@@ -185,5 +185,54 @@ namespace BastionMarch.Simulation.Turns.Resolution
                 startedExecution,
                 outcome);
         }
+
+        public static OrderPhaseCommitResult RecordWeaponPreparationFailure(
+            ResolvedOrderPhaseIntent resolution,
+            OrderExecutionRegistry registry)
+        {
+            if (resolution == null)
+                throw new ArgumentNullException(nameof(resolution));
+
+            if (registry == null)
+                throw new ArgumentNullException(nameof(registry));
+
+            if (resolution.IsApproved ||
+                resolution.Assessment.FailureReason !=
+                    OrderPhaseAssessmentFailureReason.WeaponPreparationRejected ||
+                !resolution.Assessment.WeaponPreparationFailureReason.HasValue)
+            {
+                throw new ArgumentException(
+                    "Expected a rejected weapon preparation order.",
+                    nameof(resolution));
+            }
+
+            OrderPhaseIntent intent = resolution.Intent;
+
+            bool startedExecution = !registry.TryGet(
+                intent.OrderId,
+                out OrderExecutionState state);
+
+            if (startedExecution)
+            {
+                state = OrderExecutionState.Start(intent.Order);
+            }
+            else if (state.RequiredPhases != intent.Order.RequiredPhases ||
+                    !state.IsActive)
+            {
+                throw new InvalidOperationException(
+                    "Weapon preparation execution is not active.");
+            }
+
+            OrderExecutionOutcome outcome = state.Fail();
+
+            if (startedExecution)
+                registry.Add(state);
+
+            return new OrderPhaseCommitResult(
+                intent.OrderId,
+                intent.ActionPhase,
+                startedExecution,
+                outcome);
+        }
     }
 }

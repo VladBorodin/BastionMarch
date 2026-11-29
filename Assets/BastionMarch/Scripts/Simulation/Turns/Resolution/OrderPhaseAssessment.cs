@@ -1,5 +1,6 @@
 using System;
 using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Combat;
 
 namespace BastionMarch.Simulation.Turns.Resolution
 {
@@ -33,6 +34,13 @@ namespace BastionMarch.Simulation.Turns.Resolution
             get; 
         }
 
+
+        public WeaponMountPreparationFailureReason? WeaponPreparationFailureReason 
+        { 
+            get; 
+        }
+
+
         public bool IsAllowed =>
             FailureReason ==
             OrderPhaseAssessmentFailureReason.None;
@@ -42,8 +50,11 @@ namespace BastionMarch.Simulation.Turns.Resolution
             int actionPhase,
             bool requiresExecutionStart,
             OrderPhaseAssessmentFailureReason failureReason,
-            BrigadeMoveAssessment moveAssessment = null)
+            BrigadeMoveAssessment moveAssessment = null,
+            WeaponMountPreparationFailureReason? weaponPreparationFailureReason = null)
         {
+            WeaponPreparationFailureReason = weaponPreparationFailureReason;
+
             MoveAssessment = moveAssessment;
             if (orderId == Guid.Empty)
             {
@@ -128,6 +139,27 @@ namespace BastionMarch.Simulation.Turns.Resolution
                 requiresExecutionStart: false,
                 OrderPhaseAssessmentFailureReason.MoveDomainRejected,
                 moveAssessment);
+        }
+
+        public static OrderPhaseAssessment RejectedWeapon(
+            Guid orderId,
+            int actionPhase,
+            WeaponMountPreparationFailureReason reason)
+        {
+            if (reason == WeaponMountPreparationFailureReason.None)
+            {
+                throw new ArgumentException(
+                    "Rejected weapon preparation requires a failure reason.",
+                    nameof(reason));
+            }
+
+            return new OrderPhaseAssessment(
+                orderId,
+                actionPhase,
+                requiresExecutionStart: false,
+                OrderPhaseAssessmentFailureReason.WeaponPreparationRejected,
+                moveAssessment: null,
+                weaponPreparationFailureReason: reason);
         }
     }
 }

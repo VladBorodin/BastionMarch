@@ -1,0 +1,14 @@
+﻿Key,Id,English(en),Russian(ru)
+enum.OrderPhaseAssessmentFailureReason.WeaponPreparationRejected,0,Weapon preparation rejected,Подготовка оружия отклонена
+enum.WeaponMountPreparationFailureReason.None,0,No error,Нет ошибки
+enum.WeaponMountPreparationFailureReason.BrigadeNotFound,0,Brigade does not exist,Бригада не найдена
+enum.WeaponMountPreparationFailureReason.BrigadeDisbanded,0,Brigade has disbanded,Бригада расформирована
+enum.WeaponMountPreparationFailureReason.BrigadeNotDeployed,0,Brigade is not deployed,Бригада не размещена в отсеке
+enum.WeaponMountPreparationFailureReason.BrigadeInOtherModule,0,Brigade is in another compartment,Бригада находится в другом отсеке
+enum.WeaponMountPreparationFailureReason.ModuleNotFound,0,Weapon compartment not found,Орудийный отсек не найден
+enum.WeaponMountPreparationFailureReason.ModuleDestroyed,0,Weapon compartment is destroyed,Орудийный отсек разрушен
+enum.WeaponMountPreparationFailureReason.ModuleNotFriendlyControlled,0,Weapon compartment is not under friendly control,Орудийный отсек не под нашим контролем
+enum.WeaponMountPreparationFailureReason.WeaponMountNotFound,0,Weapon mount not found,Оружейная установка не найдена
+enum.WeaponMountPreparationFailureReason.InsufficientPersonnel,0,Not enough personnel to operate weapon,Недостаточно личного состава для обслуживания орудия
+enum.WeaponMountPreparationFailureReason.MountUnavailable,0,Weapon mount is not available for preparation,Оружейная установка недоступна для подготовки
+enum.WeaponMountPreparationFailureReason.MountContested,0,Multiple orders assigned to the same weapon mount,Несколько приказов на одну оружейную установку

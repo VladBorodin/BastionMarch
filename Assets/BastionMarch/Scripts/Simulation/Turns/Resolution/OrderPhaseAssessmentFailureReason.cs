@@ -10,15 +10,11 @@ namespace BastionMarch.Simulation.Turns.Resolution
     public enum OrderPhaseAssessmentFailureReason
     {
         None,
-
         ExecutionOrderMismatch,
-
         ExecutionDurationMismatch,
-
         ExecutionAlreadyCompleted,
-
         ExecutionAlreadyFailed,
-
-        MoveDomainRejected
+        MoveDomainRejected,
+        WeaponPreparationRejected
     }
 }

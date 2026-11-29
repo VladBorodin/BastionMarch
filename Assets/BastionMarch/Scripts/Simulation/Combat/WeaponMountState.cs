@@ -106,6 +106,29 @@ namespace BastionMarch.Simulation.Combat
             }
         }
 
+        public bool TryApplyPreparationPhase()
+        {
+            if (Stage == WeaponMountStage.Idle)
+            {
+                if (!TryBeginPreparation())
+                    return false;
+
+                // Нулевая длительность подготовки
+                // и наведения: приказ выполнен.
+                if (IsReadyToFire)
+                    return true;
+            }
+            else if (Stage != WeaponMountStage.Preparing &&
+                    Stage != WeaponMountStage.Aiming)
+            {
+                return false;
+            }
+
+            // Не более одного шага подготовки
+            // или наведения за Action Phase.
+            return TryAdvanceActionPhase();
+        }
+
         /// <summary>
         /// Регистрирует уже подтверждённый выстрел.
         /// Проверка цели, питания, экипажа и боеприпасов

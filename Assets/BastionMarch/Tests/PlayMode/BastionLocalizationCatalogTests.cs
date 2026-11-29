@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using BastionMarch.Presentation.Localization;
 using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Combat;
 using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Modules.Catalog;
@@ -39,6 +40,7 @@ namespace BastionMarch.Presentation.PlayModeTests
                     CheckEnum<ModulePassageTraversalFailureReason>();
                     CheckEnum<BrigadeMoveFailureReason>();
                     CheckEnum<OrderPhaseAssessmentFailureReason>();
+                    CheckEnum<WeaponMountPreparationFailureReason>();
                 }
             }
             finally

@@ -3,6 +3,8 @@ using System;
 using System.Collections.Generic;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Crew;
+using BastionMarch.Simulation.Combat;
+using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Turns;
 using BastionMarch.Simulation.Turns.Activities;
 using BastionMarch.Simulation.Turns.Orders;
@@ -82,10 +84,11 @@ namespace BastionMarch.Simulation.Turns.Resolution
             IReadOnlyList<OrderPhaseIntent> orderIntents = OrderPhaseIntentFactory.CreateForPhase(_plan, phase);
             foreach (OrderPhaseIntent intent in orderIntents)
             {
-                if (intent.Order is PrepareWeaponMountOrder)
+                if (intent.Order is PrepareWeaponMountOrder &&
+                    _bastion == null)
                 {
                     throw new NotSupportedException(
-                        "Weapon preparation execution is not implemented yet.");
+                        "Weapon preparation requires a Bastion execution context.");
                 }
 
                 if (intent.Order is MoveBrigadeOrder && _bastion == null)
@@ -181,37 +184,83 @@ namespace BastionMarch.Simulation.Turns.Resolution
             var assessed = new List<AssessedOrderPhaseIntent>();
 
             var allowedMoves = new Dictionary<Guid, BrigadeMoveAssessment>();
+
             foreach (OrderPhaseIntent intent in orderIntents)
             {
-                _registry.TryGet(intent.OrderId, out OrderExecutionState state);
+                _registry.TryGet(
+                    intent.OrderId,
+                    out OrderExecutionState state);
 
-                OrderPhaseAssessment assessment = OrderPhaseExecutionAssessor.Assess(intent, state);
+                OrderPhaseAssessment assessment =
+                    OrderPhaseExecutionAssessor.Assess(intent, state);
 
-                if (assessment.IsAllowed && intent.Order is MoveBrigadeOrder)
+                // Проверка перемещения бригады.
+                if (assessment.IsAllowed &&
+                    intent.Order is MoveBrigadeOrder)
                 {
-                    BrigadeMoveAssessment moveAssessment = MoveBrigadeOrderAssessor.Assess(intent, _bastion);
+                    BrigadeMoveAssessment moveAssessment =
+                        MoveBrigadeOrderAssessor.Assess(
+                            intent,
+                            _bastion);
 
                     if (moveAssessment.IsAllowed)
                     {
-                        allowedMoves.Add(intent.OrderId, moveAssessment);
+                        allowedMoves.Add(
+                            intent.OrderId,
+                            moveAssessment);
                     }
                     else
                     {
-                        assessment = OrderPhaseAssessment.RejectedMove(intent.OrderId, intent.ActionPhase, moveAssessment);
+                        assessment = OrderPhaseAssessment.RejectedMove(
+                            intent.OrderId,
+                            intent.ActionPhase,
+                            moveAssessment);
                     }
                 }
 
-                assessed.Add(new AssessedOrderPhaseIntent(intent, assessment));
+                // Проверка подготовки оружия.
+                if (assessment.IsAllowed &&
+                    intent.Order is PrepareWeaponMountOrder weapon)
+                {
+                    if (intent.ReservedBrigadeCount != 1 ||
+                        intent.ReservedBrigadeIds[0] != weapon.BrigadeId)
+                    {
+                        throw new ArgumentException(
+                            "Weapon preparation requires one reservation " +
+                            "for its own brigade.");
+                    }
+
+                    WeaponMountPreparationFailureReason reason =
+                        WeaponMountPreparationAssessor.Assess(
+                            _bastion,
+                            weapon);
+
+                    if (reason != WeaponMountPreparationFailureReason.None)
+                    {
+                        assessment = OrderPhaseAssessment.RejectedWeapon(
+                            intent.OrderId,
+                            intent.ActionPhase,
+                            reason);
+                    }
+                }
+
+                // Только теперь фиксируем итоговый assessment.
+                assessed.Add(
+                    new AssessedOrderPhaseIntent(
+                        intent,
+                        assessment));
             }
 
-            IReadOnlyList<ResolvedOrderPhaseIntent> resolutions = OrderPhaseConflictResolver.Resolve(assessed);
+            IReadOnlyList<ResolvedOrderPhaseIntent> resolutions =
+                OrderPhaseConflictResolver.Resolve(assessed);
 
             // All execution mutations are staged on a copy.
             OrderExecutionRegistry preparedRegistry = _registry.CreateCopy();
 
             var commits = new List<OrderPhaseCommitResult>();
             var movesToCommit = new List<BrigadeMoveAssessment>();
-
+            var weaponsToCommit = new List<PrepareWeaponMountOrder>();
+            
             foreach (ResolvedOrderPhaseIntent resolution in resolutions)
             {
                 if (!resolution.IsApproved)
@@ -223,6 +272,15 @@ namespace BastionMarch.Simulation.Turns.Resolution
                             resolution, preparedRegistry));
                     }
 
+                    if (resolution.Assessment.FailureReason ==
+                        OrderPhaseAssessmentFailureReason.WeaponPreparationRejected)
+                    {
+                        commits.Add(
+                            OrderPhaseCommitter.RecordWeaponPreparationFailure(
+                                resolution,
+                                preparedRegistry));
+                    }
+
                     continue;
                 }
 
@@ -232,6 +290,11 @@ namespace BastionMarch.Simulation.Turns.Resolution
                 if (resolution.Intent.Order is MoveBrigadeOrder)
                 {
                     movesToCommit.Add(allowedMoves[resolution.OrderId]);
+                }
+
+                if (resolution.Intent.Order is PrepareWeaponMountOrder weapon)
+                {
+                    weaponsToCommit.Add(weapon);
                 }
             }
 
@@ -300,10 +363,49 @@ namespace BastionMarch.Simulation.Turns.Resolution
                 }
             }
 
+            var preparedMountKeys = new HashSet<(Guid ModuleId, string MountKey)>();
+
+            foreach (PrepareWeaponMountOrder weapon in weaponsToCommit)
+            {
+                // Дополнительная защита от двойной подготовки
+                // одной установки в одной фазе.
+                if (!preparedMountKeys.Add((
+                        weapon.ModuleId,
+                        weapon.MountKey)))
+                {
+                    throw new InvalidOperationException(
+                        "Duplicate weapon preparation in one phase.");
+                }
+
+                WeaponMountPreparationFailureReason reason =
+                    WeaponMountPreparationAssessor.Assess(
+                        _bastion,
+                        weapon);
+
+                if (reason != WeaponMountPreparationFailureReason.None)
+                {
+                    throw new InvalidOperationException(
+                        "Weapon preparation preconditions changed before commit.");
+                }
+            }
+
             if (movesToCommit.Count > 0 || workStarts.Count > 0)
             {
                 _bastion.CommitBrigadePhaseActions(
                     movesToCommit, workStarts);
+            }
+
+            foreach (PrepareWeaponMountOrder weapon in weaponsToCommit)
+            {
+                if (!_bastion.TryGetModule(
+                        weapon.ModuleId, out ModuleInstance module) ||
+                    !module.TryGetWeaponMount(
+                        weapon.MountKey, out WeaponMountState mount) ||
+                    !mount.TryApplyPreparationPhase())
+                {
+                    throw new InvalidOperationException(
+                        "Prepared weapon action could not be committed.");
+                }
             }
 
             TurnTransitionResult actualTransition = _cycle.TryAdvanceActionPhase();

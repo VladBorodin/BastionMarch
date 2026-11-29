@@ -12,6 +12,7 @@ namespace BastionMarch.Simulation.Combat
         ModuleNotFriendlyControlled,
         WeaponMountNotFound,
         InsufficientPersonnel,
-        MountUnavailable
+        MountUnavailable,
+        MountContested
     }
 }

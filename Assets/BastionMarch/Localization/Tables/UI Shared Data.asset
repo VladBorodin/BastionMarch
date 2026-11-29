@@ -15,6 +15,58 @@ MonoBehaviour:
   m_TableCollectionName: UI
   m_TableCollectionNameGuidString: 30e859a8001cac1418dc7e2708bf0543
   m_Entries:
+  - m_Id: 7703694007734272
+    m_Key: enum.OrderPhaseAssessmentFailureReason.WeaponPreparationRejected
+    m_Metadata:
+      m_Items: []
+  - m_Id: 7703694116786176
+    m_Key: enum.WeaponMountPreparationFailureReason.None
+    m_Metadata:
+      m_Items: []
+  - m_Id: 7703694116786177
+    m_Key: enum.WeaponMountPreparationFailureReason.BrigadeNotFound
+    m_Metadata:
+      m_Items: []
+  - m_Id: 7703694116786178
+    m_Key: enum.WeaponMountPreparationFailureReason.BrigadeDisbanded
+    m_Metadata:
+      m_Items: []
+  - m_Id: 7703694116786179
+    m_Key: enum.WeaponMountPreparationFailureReason.BrigadeNotDeployed
+    m_Metadata:
+      m_Items: []
+  - m_Id: 7703694116786180
+    m_Key: enum.WeaponMountPreparationFailureReason.BrigadeInOtherModule
+    m_Metadata:
+      m_Items: []
+  - m_Id: 7703694116786181
+    m_Key: enum.WeaponMountPreparationFailureReason.ModuleNotFound
+    m_Metadata:
+      m_Items: []
+  - m_Id: 7703694116786182
+    m_Key: enum.WeaponMountPreparationFailureReason.ModuleDestroyed
+    m_Metadata:
+      m_Items: []
+  - m_Id: 7703694116786183
+    m_Key: enum.WeaponMountPreparationFailureReason.ModuleNotFriendlyControlled
+    m_Metadata:
+      m_Items: []
+  - m_Id: 7703694116786184
+    m_Key: enum.WeaponMountPreparationFailureReason.WeaponMountNotFound
+    m_Metadata:
+      m_Items: []
+  - m_Id: 7703694116786185
+    m_Key: enum.WeaponMountPreparationFailureReason.InsufficientPersonnel
+    m_Metadata:
+      m_Items: []
+  - m_Id: 7703694116786186
+    m_Key: enum.WeaponMountPreparationFailureReason.MountUnavailable
+    m_Metadata:
+      m_Items: []
+  - m_Id: 7703694116786187
+    m_Key: enum.WeaponMountPreparationFailureReason.MountContested
+    m_Metadata:
+      m_Items: []
   - m_Id: 26857496514560
     m_Key: turn.confirm_plan
     m_Metadata:

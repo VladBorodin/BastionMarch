@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using BastionMarch.Simulation.Combat;
+using BastionMarch.Simulation.Turns.Orders;
 
 namespace BastionMarch.Simulation.Turns.Resolution
 {
@@ -76,6 +78,18 @@ namespace BastionMarch.Simulation.Turns.Resolution
                             candidate.OrderId)
                         .ToArray();
 
+            HashSet<(Guid ModuleId, string MountKey)> contestedMounts =
+                orderedCandidates
+                    .Where(candidate => candidate.PassedAssessment)
+                    .Select(candidate => candidate.Intent.Order)
+                    .OfType<PrepareWeaponMountOrder>()
+                    .GroupBy(order => (
+                        order.ModuleId,
+                        order.MountKey))
+                    .Where(group => group.Count() > 1)
+                    .Select(group => group.Key)
+                    .ToHashSet();
+
             var resolutions =
                 new List<
                     ResolvedOrderPhaseIntent>(
@@ -84,6 +98,31 @@ namespace BastionMarch.Simulation.Turns.Resolution
             foreach (AssessedOrderPhaseIntent
                      candidate in orderedCandidates)
             {
+
+                if (candidate.PassedAssessment &&
+                    candidate.Intent.Order is PrepareWeaponMountOrder weapon &&
+                    contestedMounts.Contains((
+                        weapon.ModuleId,
+                        weapon.MountKey)))
+                {
+                    OrderPhaseAssessment rejection =
+                        OrderPhaseAssessment.RejectedWeapon(
+                            candidate.OrderId,
+                            candidate.ActionPhase,
+                            WeaponMountPreparationFailureReason.MountContested);
+
+                    var rejectedCandidate =
+                        new AssessedOrderPhaseIntent(
+                            candidate.Intent,
+                            rejection);
+
+                    resolutions.Add(
+                        ResolvedOrderPhaseIntent.RejectedByAssessment(
+                            rejectedCandidate));
+
+                    continue;
+                }
+
                 if (candidate.PassedAssessment)
                 {
                     resolutions.Add(

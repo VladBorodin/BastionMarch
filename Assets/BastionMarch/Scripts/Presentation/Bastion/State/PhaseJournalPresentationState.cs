@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using BastionMarch.Presentation.Localization;
 using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Combat;
 using BastionMarch.Simulation.Turns.Orders;
 using BastionMarch.Simulation.Turns.Planning;
 using BastionMarch.Simulation.Turns.Resolution;
@@ -98,6 +99,13 @@ namespace BastionMarch.Presentation.Bastions.State
                 return BastionTexts.EnumLabel(passage);
             if (entry.MoveFailureReason is BrigadeMoveFailureReason move && move != BrigadeMoveFailureReason.None)
                 return BastionTexts.EnumLabel(move);
+
+            if (entry.WeaponPreparationFailureReason
+                    is WeaponMountPreparationFailureReason weapon &&
+                weapon != WeaponMountPreparationFailureReason.None)
+            {
+                return BastionTexts.EnumLabel(weapon);
+            }
 
             return BastionTexts.EnumLabel(entry.AssessmentFailureReason);
         }

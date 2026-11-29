@@ -1,5 +1,6 @@
 using System;
 using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Combat;
 
 namespace BastionMarch.Simulation.Turns.Resolution
 {
@@ -38,6 +39,9 @@ namespace BastionMarch.Simulation.Turns.Resolution
 
         public int? RemainingPhases { get; }
 
+        public WeaponMountPreparationFailureReason? WeaponPreparationFailureReason { get; }
+
+
         internal OrderPhaseJournalEntry(
             ResolvedOrderPhaseIntent resolution,
             OrderPhaseCommitResult commit)
@@ -56,8 +60,10 @@ namespace BastionMarch.Simulation.Turns.Resolution
             }
 
             if (!resolution.IsApproved && commit != null &&
-                (resolution.Assessment.FailureReason !=
-                    OrderPhaseAssessmentFailureReason.MoveDomainRejected ||
+                ((resolution.Assessment.FailureReason !=
+                    OrderPhaseAssessmentFailureReason.MoveDomainRejected &&
+                resolution.Assessment.FailureReason !=
+                    OrderPhaseAssessmentFailureReason.WeaponPreparationRejected) ||
                 commit.Outcome.Kind != OrderExecutionOutcomeKind.Failed))
             {
                 throw new ArgumentException(
@@ -86,6 +92,7 @@ namespace BastionMarch.Simulation.Turns.Resolution
             AssessmentFailureReason = resolution.Assessment.FailureReason;
             MoveFailureReason = resolution.Assessment.MoveAssessment?.FailureReason;
             MoveTraversalFailureReason = resolution.Assessment.MoveAssessment?.TraversalFailureReason;
+            WeaponPreparationFailureReason = resolution.Assessment.WeaponPreparationFailureReason;
             WasCommitted = resolution.IsApproved && commit != null;
 
             if (commit != null)
