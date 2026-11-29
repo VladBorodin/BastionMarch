@@ -1,0 +1,170 @@
+using System;
+using BastionMarch.Simulation.Modules.Features;
+
+namespace BastionMarch.Simulation.Combat
+{
+    /// <summary>
+    /// Изменяемое состояние конкретной оружейной установки.
+    ///
+    /// Один вызов TryAdvanceActionPhase соответствует
+    /// одной успешно выделенной фазе работы установки.
+    ///
+    /// Не создаёт выстрел и не расходует ресурсы.
+    /// </summary>
+    public sealed class WeaponMountState
+    {
+        public WeaponMountFeatureDefinition Definition { get; }
+
+        public string MountKey => Definition.MountKey;
+
+        public WeaponMountStage Stage { get; private set; }
+
+        public int PreparationProgress { get; private set; }
+
+        public int AimingProgress { get; private set; }
+
+        public int RemainingReloadPhases { get; private set; }
+
+        public int RemainingCooldownPhases { get; private set; }
+
+        public int RecordedShotCount { get; private set; }
+
+        public bool IsReadyToFire =>
+            Stage == WeaponMountStage.ReadyToFire;
+
+        public bool IsReloading =>
+            RemainingReloadPhases > 0;
+
+        public bool IsCoolingDown =>
+            RemainingCooldownPhases > 0;
+
+        public WeaponMountState(
+            WeaponMountFeatureDefinition definition)
+        {
+            Definition = definition ??
+                throw new ArgumentNullException(nameof(definition));
+
+            Stage = WeaponMountStage.Idle;
+        }
+
+        public bool TryBeginPreparation()
+        {
+            if (Stage != WeaponMountStage.Idle)
+                return false;
+
+            PreparationProgress = 0;
+            AimingProgress = 0;
+
+            Stage = WeaponMountStage.Preparing;
+
+            SkipZeroDurationPreparation();
+
+            return true;
+        }
+
+        public bool TryAdvanceActionPhase()
+        {
+            switch (Stage)
+            {
+                case WeaponMountStage.Preparing:
+                    PreparationProgress++;
+
+                    if (PreparationProgress >=
+                        Definition.PreparationPhases)
+                    {
+                        Stage = WeaponMountStage.Aiming;
+                        SkipZeroDurationPreparation();
+                    }
+
+                    return true;
+
+                case WeaponMountStage.Aiming:
+                    AimingProgress++;
+
+                    if (AimingProgress >=
+                        Definition.AimingPhases)
+                    {
+                        Stage = WeaponMountStage.ReadyToFire;
+                    }
+
+                    return true;
+
+                case WeaponMountStage.Recovering:
+                    if (RemainingReloadPhases > 0)
+                        RemainingReloadPhases--;
+
+                    if (RemainingCooldownPhases > 0)
+                        RemainingCooldownPhases--;
+
+                    if (!IsReloading && !IsCoolingDown)
+                        Stage = WeaponMountStage.Idle;
+
+                    return true;
+
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>
+        /// Регистрирует уже подтверждённый выстрел.
+        /// Проверка цели, питания, экипажа и боеприпасов
+        /// будет выполняться внешней боевой системой.
+        /// </summary>
+        public bool TryRecordShot()
+        {
+            if (!IsReadyToFire)
+                return false;
+
+            RecordedShotCount =
+                checked(RecordedShotCount + 1);
+
+            PreparationProgress = 0;
+            AimingProgress = 0;
+
+            RemainingReloadPhases =
+                Definition.ReloadPhases;
+
+            RemainingCooldownPhases =
+                Definition.CooldownPhases;
+
+            Stage = IsReloading || IsCoolingDown
+                ? WeaponMountStage.Recovering
+                : WeaponMountStage.Idle;
+
+            return true;
+        }
+
+        public bool TryCancelPreparation()
+        {
+            if (Stage != WeaponMountStage.Preparing &&
+                Stage != WeaponMountStage.Aiming &&
+                Stage != WeaponMountStage.ReadyToFire)
+            {
+                return false;
+            }
+
+            Stage = WeaponMountStage.Idle;
+
+            PreparationProgress = 0;
+            AimingProgress = 0;
+
+            return true;
+        }
+
+        private void SkipZeroDurationPreparation()
+        {
+            if (Stage == WeaponMountStage.Preparing &&
+                Definition.PreparationPhases == 0)
+            {
+                Stage = WeaponMountStage.Aiming;
+            }
+
+            if (Stage == WeaponMountStage.Aiming &&
+                Definition.AimingPhases == 0)
+            {
+                Stage = WeaponMountStage.ReadyToFire;
+            }
+        }
+    }
+}

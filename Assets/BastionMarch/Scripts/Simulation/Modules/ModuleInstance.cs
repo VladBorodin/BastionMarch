@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using BastionMarch.Simulation.Power;
+using System.Linq;
+using BastionMarch.Simulation.Combat;
+using BastionMarch.Simulation.Modules.Features;
 
 namespace BastionMarch.Simulation.Modules
 {
@@ -29,32 +32,48 @@ namespace BastionMarch.Simulation.Modules
         /// Текущий фактический режим.
         /// Оставлено как короткое представление EffectivePowerMode.
         /// </summary>
-        public ModulePowerMode PowerMode =>
-            EffectivePowerMode;
+        public ModulePowerMode PowerMode => EffectivePowerMode;
 
         public PowerPriority PowerPriority { get; private set; }
 
-        public bool IsManuallyPoweredOff =>
-            RequestedPowerMode == ModulePowerMode.Offline;
+        public bool IsManuallyPoweredOff => RequestedPowerMode == ModulePowerMode.Offline;
 
-        public int RequestedContinuousPowerDemand =>
-            GetContinuousPowerDemand(RequestedPowerMode);
+        public int RequestedContinuousPowerDemand => GetContinuousPowerDemand(RequestedPowerMode);
 
-        public int CurrentContinuousPowerDemand =>
-            GetContinuousPowerDemand(EffectivePowerMode);
+        public int CurrentContinuousPowerDemand => GetContinuousPowerDemand(EffectivePowerMode);
         
         /// <summary>
         /// Бригады, физически находящиеся в отсеке.
         /// </summary>
-        public IReadOnlyCollection<Guid> OccupyingBrigadeIds =>
-            _occupyingBrigadeIds;
+        public IReadOnlyCollection<Guid> OccupyingBrigadeIds => _occupyingBrigadeIds;
 
         /// <summary>
         /// Бригады, занявшие рабочие места в отсеке.
         /// Рабочая бригада всегда также является находящейся в отсеке.
         /// </summary>
-        public IReadOnlyCollection<Guid> WorkingBrigadeIds =>
-            _workingBrigadeIds;
+        public IReadOnlyCollection<Guid> WorkingBrigadeIds => _workingBrigadeIds;
+
+        private readonly Dictionary<string, WeaponMountState>
+            _weaponMountsByKey =
+                new Dictionary<string, WeaponMountState>(
+                    StringComparer.Ordinal);
+
+        public IReadOnlyCollection<WeaponMountState> WeaponMounts =>
+            _weaponMountsByKey.Values.ToArray();
+
+        public bool TryGetWeaponMount(
+            string mountKey,
+            out WeaponMountState state)
+        {
+            if (string.IsNullOrWhiteSpace(mountKey))
+            {
+                state = null;
+                return false;
+            }
+
+            return _weaponMountsByKey.TryGetValue(
+                mountKey, out state);
+        }
 
         public ModuleTechnicalState TechnicalState
         {
@@ -65,14 +84,12 @@ namespace BastionMarch.Simulation.Modules
                     return ModuleTechnicalState.Destroyed;
                 }
 
-                if (CurrentDurability <=
-                    Definition.CriticalDurabilityThreshold)
+                if (CurrentDurability <= Definition.CriticalDurabilityThreshold)
                 {
                     return ModuleTechnicalState.Critical;
                 }
 
-                if (CurrentDurability <=
-                    Definition.DamagedDurabilityThreshold)
+                if (CurrentDurability <= Definition.DamagedDurabilityThreshold)
                 {
                     return ModuleTechnicalState.Damaged;
                 }
@@ -85,8 +102,7 @@ namespace BastionMarch.Simulation.Modules
             ModuleDefinition definition,
             GridPosition position)
         {
-            Definition = definition ??
-                throw new ArgumentNullException(nameof(definition));
+            Definition = definition ?? throw new ArgumentNullException(nameof(definition));
 
             Id = Guid.NewGuid();
             Position = position;
@@ -95,6 +111,21 @@ namespace BastionMarch.Simulation.Modules
             RequestedPowerMode = ModulePowerMode.Standby;
             EffectivePowerMode = ModulePowerMode.Standby;
             PowerPriority = PowerPriority.Normal;
+
+            foreach (WeaponMountFeatureDefinition mount
+                in definition.GetFeatures<WeaponMountFeatureDefinition>())
+            {
+                if (_weaponMountsByKey.ContainsKey(mount.MountKey))
+                {
+                    throw new ArgumentException(
+                        "Duplicate weapon mount key.",
+                        nameof(definition));
+                }
+
+                _weaponMountsByKey.Add(
+                    mount.MountKey,
+                    new WeaponMountState(mount));
+            }
         }
 
         /// <summary>
