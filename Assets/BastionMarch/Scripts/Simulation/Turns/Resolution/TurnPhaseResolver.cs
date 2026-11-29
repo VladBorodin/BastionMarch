@@ -82,9 +82,16 @@ namespace BastionMarch.Simulation.Turns.Resolution
             IReadOnlyList<OrderPhaseIntent> orderIntents = OrderPhaseIntentFactory.CreateForPhase(_plan, phase);
             foreach (OrderPhaseIntent intent in orderIntents)
             {
+                if (intent.Order is PrepareWeaponMountOrder)
+                {
+                    throw new NotSupportedException(
+                        "Weapon preparation execution is not implemented yet.");
+                }
+
                 if (intent.Order is MoveBrigadeOrder && _bastion == null)
                 {
-                    throw new NotSupportedException("MoveBrigadeOrder requires a Bastion execution context.");
+                    throw new NotSupportedException(
+                        "MoveBrigadeOrder requires a Bastion execution context.");
                 }
             }
             
