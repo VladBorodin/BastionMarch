@@ -1,0 +1,131 @@
+using System;
+using BastionMarch.Simulation.Combat;
+using BastionMarch.Simulation.Modules;
+using BastionMarch.Simulation.Modules.Catalog;
+using BastionMarch.Simulation.Modules.Features;
+using NUnit.Framework;
+
+namespace BastionMarch.Simulation.EditModeTests.Modules
+{
+    [TestFixture]
+    public sealed class WeaponMountFeatureDefinitionTests
+    {
+        [Test]
+        public void BallisticMountStoresParameters()
+        {
+            WeaponMountFeatureDefinition mount = CreateMount();
+
+            Assert.That(mount.MountKey, Is.EqualTo("main"));
+            Assert.That(mount.WeaponTypeId, Is.EqualTo("weapon.200mm"));
+            Assert.That(mount.DeliveryMode,
+                Is.EqualTo(WeaponDeliveryMode.BallisticProjectile));
+            Assert.That(mount.RequiredGunners, Is.EqualTo(5));
+            Assert.That(mount.PreparationPhases, Is.EqualTo(2));
+            Assert.That(mount.AimingPhases, Is.EqualTo(1));
+            Assert.That(mount.ReloadPhases, Is.EqualTo(3));
+            Assert.That(mount.CooldownPhases, Is.Zero);
+            Assert.That(mount.EnergyPerShot, Is.Zero);
+        }
+
+        [Test]
+        public void BeamMountSupportsAutomatedOperation()
+        {
+            var mount = new WeaponMountFeatureDefinition(
+                mountKey: "beam",
+                weaponTypeId: "weapon.heavy-laser",
+                deliveryMode: WeaponDeliveryMode.InstantBeam,
+                requiredGunners: 0,
+                preparationPhases: 2,
+                aimingPhases: 1,
+                reloadPhases: 0,
+                cooldownPhases: 2,
+                energyPerShot: 100);
+
+            Assert.That(mount.RequiredGunners, Is.Zero);
+            Assert.That(mount.ReloadPhases, Is.Zero);
+            Assert.That(mount.EnergyPerShot, Is.EqualTo(100));
+            Assert.That(mount.CooldownPhases, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void InvalidConfigurationIsRejected()
+        {
+            Assert.Throws<ArgumentException>(() => CreateMount(mountKey: ""));
+
+            Assert.Throws<ArgumentException>(() => CreateMount(weaponTypeId: ""));
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => CreateMount(requiredGunners: -1));
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => CreateMount(preparationPhases: -1));
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => CreateMount(aimingPhases: -1));
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => CreateMount(reloadPhases: -1));
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => CreateMount(cooldownPhases: -1));
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => CreateMount(energyPerShot: -1));
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => CreateMount(deliveryMode: (WeaponDeliveryMode)999));
+        }
+
+        [Test]
+        public void ModuleDefinitionExposesWeaponMount()
+        {
+            ModuleDefinition source =
+                InitialModuleDefinitions.CreateCatalog()
+                    .GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+
+            WeaponMountFeatureDefinition mount = CreateMount();
+
+            var armedDefinition = new ModuleDefinition(
+                id: "module.test-armed",
+                nameLocalizationKey: "module.test-armed",
+                category: source.Category,
+                type: source.Type,
+                size: source.Size,
+                massKg: source.MassKg,
+                cost: source.Cost,
+                maxDurability: source.MaxDurability,
+                damagedDurabilityThreshold:
+                    source.DamagedDurabilityThreshold,
+                criticalDurabilityThreshold:
+                    source.CriticalDurabilityThreshold,
+                idlePowerConsumption: source.IdlePowerConsumption,
+                activePowerConsumption: source.ActivePowerConsumption,
+                heatGeneration: source.HeatGeneration,
+                crewRequirement: source.CrewRequirement,
+                features: new IModuleFeatureDefinition[] { mount });
+
+            bool found = armedDefinition.TryGetFeature(
+                out WeaponMountFeatureDefinition retrieved);
+
+            Assert.That(found, Is.True);
+            Assert.That(retrieved, Is.SameAs(mount));
+        }
+
+        private static WeaponMountFeatureDefinition CreateMount(
+            string mountKey = "main",
+            string weaponTypeId = "weapon.200mm",
+            WeaponDeliveryMode deliveryMode =
+                WeaponDeliveryMode.BallisticProjectile,
+            int requiredGunners = 5,
+            int preparationPhases = 2,
+            int aimingPhases = 1,
+            int reloadPhases = 3,
+            int cooldownPhases = 0,
+            int energyPerShot = 0)
+        {
+            return new WeaponMountFeatureDefinition(
+                mountKey,
+                weaponTypeId,
+                deliveryMode,
+                requiredGunners,
+                preparationPhases,
+                aimingPhases,
+                reloadPhases,
+                cooldownPhases,
+                energyPerShot);
+        }
+    }
+}
