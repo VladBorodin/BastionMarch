@@ -1,5 +1,6 @@
 using System;
 using BastionMarch.Simulation.Modules.Features;
+using BastionMarch.Simulation.Combat.Resources;
 
 namespace BastionMarch.Simulation.Combat
 {
@@ -14,6 +15,9 @@ namespace BastionMarch.Simulation.Combat
     public sealed class WeaponMountState
     {
         public WeaponMountFeatureDefinition Definition { get; }
+
+        // Null for mounts with no ammunition feed profile.
+        public WeaponMagazineState Magazine { get; }
 
         public string MountKey => Definition.MountKey;
 
@@ -43,6 +47,10 @@ namespace BastionMarch.Simulation.Combat
         {
             Definition = definition ??
                 throw new ArgumentNullException(nameof(definition));
+
+            Magazine = definition.Magazine == null
+                ? null
+                : new WeaponMagazineState(definition.Magazine);
 
             Stage = WeaponMountStage.Idle;
         }

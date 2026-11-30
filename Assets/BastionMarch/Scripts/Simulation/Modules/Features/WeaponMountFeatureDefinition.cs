@@ -1,5 +1,6 @@
 using System;
 using BastionMarch.Simulation.Combat;
+using BastionMarch.Simulation.Combat.Resources;
 
 namespace BastionMarch.Simulation.Modules.Features
 {
@@ -33,6 +34,9 @@ namespace BastionMarch.Simulation.Modules.Features
         // Импульсный расход, не постоянное питание модуля.
         public int EnergyPerShot { get; }
 
+        // Optional configured ammunition feed; energy-only mounts use null.
+        public WeaponMagazineDefinition Magazine { get; }
+
         public WeaponMountFeatureDefinition(
             string mountKey,
             string weaponTypeId,
@@ -42,7 +46,8 @@ namespace BastionMarch.Simulation.Modules.Features
             int aimingPhases,
             int reloadPhases,
             int cooldownPhases,
-            int energyPerShot)
+            int energyPerShot,
+            WeaponMagazineDefinition magazine = null)
         {
             if (string.IsNullOrWhiteSpace(mountKey))
                 throw new ArgumentException(
@@ -92,6 +97,7 @@ namespace BastionMarch.Simulation.Modules.Features
             ReloadPhases = reloadPhases;
             CooldownPhases = cooldownPhases;
             EnergyPerShot = energyPerShot;
+            Magazine = magazine;
         }
     }
 }
