@@ -29,6 +29,14 @@ namespace BastionMarch.Simulation.Combat
 
         public int RemainingReloadPhases { get; private set; }
 
+        /// <summary>
+        /// Optional supply method selected for the ongoing ammunition-reload cycle.
+        /// Null preserves the existing legacy reload semantics.
+        /// </summary>
+        public WeaponReloadSupplyMode? SelectedReloadSupplyMode { get; private set; }
+
+        public int CompletedReloadWorkPhases { get; private set; }
+
         public int RemainingCooldownPhases { get; private set; }
 
         public int RecordedShotCount { get; private set; }
@@ -132,6 +140,59 @@ namespace BastionMarch.Simulation.Combat
         /// Проверка доступности расчёта выполняется
         /// внешней системой до вызова метода.
         /// </summary>
+        /// <summary>
+        /// Activate a previously assessed reload method BEFORE any crew reload work.
+        /// Selection is a runtime decision, not a logistics transaction.
+        /// It does not assert a real feed route or install an ammunition package.
+        /// The phase resolver still performs each crew step via TryApplyReloadPhase.
+        /// </summary>
+        public bool TrySelectReloadSupply(WeaponReloadSupplyAssessment assessment)
+        {
+            if (assessment == null)
+                throw new ArgumentNullException(nameof(assessment));
+
+            if (Magazine == null || Stage != WeaponMountStage.Recovering ||
+                !IsReloading || !assessment.IsAllowed ||
+                !assessment.SelectedMode.HasValue)
+            {
+                return false;
+            }
+
+            WeaponReloadSupplyMode mode = assessment.SelectedMode.Value;
+            int requiredPhases;
+
+            switch (mode)
+            {
+                case WeaponReloadSupplyMode.Mechanized:
+                    requiredPhases = Definition.ReloadPhases;
+                    break;
+
+                case WeaponReloadSupplyMode.Manual:
+                    if (!Definition.CanReloadManually)
+                        return false;
+                    requiredPhases = Definition.ManualReloadPhases;
+                    break;
+
+                default:
+                    return false;
+            }
+
+            if (requiredPhases <= 0 ||
+                assessment.RequiredReloadPhases != requiredPhases)
+            {
+                return false;
+            }
+
+            // Work that has already started must never be rescaled for free.
+            // A re-assessment of the same selected mode is safe and idempotent.
+            if (CompletedReloadWorkPhases > 0)
+                return SelectedReloadSupplyMode == mode;
+
+            SelectedReloadSupplyMode = mode;
+            RemainingReloadPhases = requiredPhases;
+            return true;
+        }
+
         public bool TryApplyReloadPhase()
         {
             if (Stage != WeaponMountStage.Recovering ||
@@ -141,6 +202,10 @@ namespace BastionMarch.Simulation.Combat
             }
 
             RemainingReloadPhases--;
+            CompletedReloadWorkPhases++;
+
+            if (!IsReloading)
+                SelectedReloadSupplyMode = null;
 
             if (!IsReloading && !IsCoolingDown)
             {
@@ -191,6 +256,8 @@ namespace BastionMarch.Simulation.Combat
 
             RemainingReloadPhases =
                 Definition.ReloadPhases;
+            CompletedReloadWorkPhases = 0;
+            SelectedReloadSupplyMode = null;
 
             RemainingCooldownPhases =
                 Definition.CooldownPhases;
