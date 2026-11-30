@@ -65,6 +65,26 @@ namespace BastionMarch.Simulation.Modules
         /// <summary>Null for modules without an ammunition-storage feature.</summary>
         public AmmoStorageState AmmoStorage { get; }
 
+        private readonly Dictionary<string, EnergyAccumulatorState>
+            _energyAccumulatorsByKey = new Dictionary<string, EnergyAccumulatorState>(
+                StringComparer.Ordinal);
+
+        public IReadOnlyCollection<EnergyAccumulatorState> EnergyAccumulators =>
+            _energyAccumulatorsByKey.Values.ToArray();
+
+        public bool TryGetEnergyAccumulator(
+            string accumulatorKey,
+            out EnergyAccumulatorState state)
+        {
+            if (string.IsNullOrWhiteSpace(accumulatorKey))
+            {
+                state = null;
+                return false;
+            }
+
+            return _energyAccumulatorsByKey.TryGetValue(accumulatorKey, out state);
+        }
+
         public bool TryGetWeaponMount(
             string mountKey,
             out WeaponMountState state)
@@ -128,6 +148,20 @@ namespace BastionMarch.Simulation.Modules
 
             if (storageFeatures.Length == 1)
                 AmmoStorage = new AmmoStorageState(storageFeatures[0]);
+
+            foreach (EnergyAccumulatorFeatureDefinition accumulator
+                in definition.GetFeatures<EnergyAccumulatorFeatureDefinition>())
+            {
+                if (_energyAccumulatorsByKey.ContainsKey(accumulator.AccumulatorKey))
+                {
+                    throw new ArgumentException(
+                        "Duplicate energy accumulator key.", nameof(definition));
+                }
+
+                _energyAccumulatorsByKey.Add(
+                    accumulator.AccumulatorKey,
+                    new EnergyAccumulatorState(accumulator));
+            }
 
             foreach (WeaponMountFeatureDefinition mount
                 in definition.GetFeatures<WeaponMountFeatureDefinition>())
