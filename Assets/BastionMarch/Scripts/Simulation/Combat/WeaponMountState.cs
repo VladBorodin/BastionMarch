@@ -106,6 +106,31 @@ namespace BastionMarch.Simulation.Combat
             }
         }
 
+        /// <summary>
+        /// Пассивное уменьшение задержки охлаждения.
+        ///
+        /// Не изменяет прогресс перезарядки.
+        /// Вызывается один раз при успешном исполнении
+        /// игровой Action Phase.
+        /// </summary>
+        public bool TryAdvancePassiveCooldownPhase()
+        {
+            if (Stage != WeaponMountStage.Recovering ||
+                RemainingCooldownPhases <= 0)
+            {
+                return false;
+            }
+
+            RemainingCooldownPhases--;
+
+            if (!IsCoolingDown && !IsReloading)
+            {
+                Stage = WeaponMountStage.Idle;
+            }
+
+            return true;
+        }
+
         public bool TryApplyPreparationPhase()
         {
             if (Stage == WeaponMountStage.Idle)

@@ -1,5 +1,6 @@
 
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Crew;
@@ -77,6 +78,19 @@ namespace BastionMarch.Simulation.Turns.Resolution
             }
 
             int phase = expectedActionPhase;
+
+            // Запоминаем установки, которые уже охлаждались
+            // на момент начала текущей фазы.
+            //
+            // Это исключит преждевременное охлаждение установки,
+            // если позже в игру добавится выстрел в той же фазе.
+            List<WeaponMountState> coolingMounts =
+                _bastion == null
+                    ? new List<WeaponMountState>()
+                    : _bastion.Modules
+                        .SelectMany(module => module.WeaponMounts)
+                        .Where(mount => mount.IsCoolingDown)
+                        .ToList();
 
             var context = new PersistentWorldPhaseContext(_cycle.TurnNumber, phase, _cycle.ActionPhaseCount);
 
@@ -395,6 +409,7 @@ namespace BastionMarch.Simulation.Turns.Resolution
                     movesToCommit, workStarts);
             }
 
+            // Исполнение разрешённых приказов подготовки оружия.
             foreach (PrepareWeaponMountOrder weapon in weaponsToCommit)
             {
                 if (!_bastion.TryGetModule(
@@ -406,6 +421,14 @@ namespace BastionMarch.Simulation.Turns.Resolution
                     throw new InvalidOperationException(
                         "Prepared weapon action could not be committed.");
                 }
+            }
+
+            // Пассивное охлаждение всех установок,
+            // которые уже охлаждались в начале фазы.
+            // Не зависит от наличия приказов.
+            foreach (WeaponMountState mount in coolingMounts)
+            {
+                mount.TryAdvancePassiveCooldownPhase();
             }
 
             TurnTransitionResult actualTransition = _cycle.TryAdvanceActionPhase();
