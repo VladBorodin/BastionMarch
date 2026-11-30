@@ -69,8 +69,7 @@ namespace BastionMarch.Simulation.Combat
                 case WeaponMountStage.Preparing:
                     PreparationProgress++;
 
-                    if (PreparationProgress >=
-                        Definition.PreparationPhases)
+                    if (PreparationProgress >= Definition.PreparationPhases)
                     {
                         Stage = WeaponMountStage.Aiming;
                         SkipZeroDurationPreparation();
@@ -81,23 +80,10 @@ namespace BastionMarch.Simulation.Combat
                 case WeaponMountStage.Aiming:
                     AimingProgress++;
 
-                    if (AimingProgress >=
-                        Definition.AimingPhases)
+                    if (AimingProgress >= Definition.AimingPhases)
                     {
                         Stage = WeaponMountStage.ReadyToFire;
                     }
-
-                    return true;
-
-                case WeaponMountStage.Recovering:
-                    if (RemainingReloadPhases > 0)
-                        RemainingReloadPhases--;
-
-                    if (RemainingCooldownPhases > 0)
-                        RemainingCooldownPhases--;
-
-                    if (!IsReloading && !IsCoolingDown)
-                        Stage = WeaponMountStage.Idle;
 
                     return true;
 
@@ -124,6 +110,31 @@ namespace BastionMarch.Simulation.Combat
             RemainingCooldownPhases--;
 
             if (!IsCoolingDown && !IsReloading)
+            {
+                Stage = WeaponMountStage.Idle;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Один шаг перезарядки, выполняемый расчётом.
+        ///
+        /// Не продвигает охлаждение.
+        /// Проверка доступности расчёта выполняется
+        /// внешней системой до вызова метода.
+        /// </summary>
+        public bool TryApplyReloadPhase()
+        {
+            if (Stage != WeaponMountStage.Recovering ||
+                RemainingReloadPhases <= 0)
+            {
+                return false;
+            }
+
+            RemainingReloadPhases--;
+
+            if (!IsReloading && !IsCoolingDown)
             {
                 Stage = WeaponMountStage.Idle;
             }

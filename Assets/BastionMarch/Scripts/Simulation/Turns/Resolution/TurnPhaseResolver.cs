@@ -98,6 +98,14 @@ namespace BastionMarch.Simulation.Turns.Resolution
             IReadOnlyList<OrderPhaseIntent> orderIntents = OrderPhaseIntentFactory.CreateForPhase(_plan, phase);
             foreach (OrderPhaseIntent intent in orderIntents)
             {
+
+                if (intent.Order is ReloadWeaponMountOrder)
+                {
+                    throw new NotSupportedException(
+                        "Weapon reload orders are not integrated " +
+                        "into phase resolution yet.");
+                }
+
                 if (intent.Order is PrepareWeaponMountOrder &&
                     _bastion == null)
                 {

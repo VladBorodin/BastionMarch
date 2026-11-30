@@ -53,28 +53,28 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             MakeReady(state);
 
             Assert.That(state.TryRecordShot(), Is.True);
-            Assert.That(state.RecordedShotCount, Is.EqualTo(1));
             Assert.That(state.Stage, Is.EqualTo(WeaponMountStage.Recovering));
             Assert.That(state.RemainingReloadPhases, Is.EqualTo(3));
             Assert.That(state.RemainingCooldownPhases, Is.EqualTo(2));
 
-            state.TryAdvanceActionPhase();
+            Assert.That(state.TryApplyReloadPhase(), Is.True);
+            Assert.That(state.TryAdvancePassiveCooldownPhase(), Is.True);
 
             Assert.That(state.RemainingReloadPhases, Is.EqualTo(2));
             Assert.That(state.RemainingCooldownPhases, Is.EqualTo(1));
 
-            state.TryAdvanceActionPhase();
+            Assert.That(state.TryApplyReloadPhase(), Is.True);
+            Assert.That(state.TryAdvancePassiveCooldownPhase(), Is.True);
 
             Assert.That(state.RemainingReloadPhases, Is.EqualTo(1));
             Assert.That(state.RemainingCooldownPhases, Is.Zero);
-            Assert.That(state.IsCoolingDown, Is.False);
-            Assert.That(state.IsReloading, Is.True);
+            Assert.That(state.Stage, Is.EqualTo(WeaponMountStage.Recovering));
 
-            state.TryAdvanceActionPhase();
+            Assert.That(state.TryApplyReloadPhase(), Is.True);
 
+            Assert.That(state.RemainingReloadPhases, Is.Zero);
             Assert.That(state.Stage, Is.EqualTo(WeaponMountStage.Idle));
-            Assert.That(state.IsReloading, Is.False);
-            Assert.That(state.TryBeginPreparation(), Is.True);
+            Assert.That(state.TryApplyReloadPhase(), Is.False);
         }
 
         [Test]
@@ -234,6 +234,52 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 heatGeneration: source.HeatGeneration,
                 crewRequirement: source.CrewRequirement,
                 features: mounts);
+        }
+
+        [Test]
+        public void GenericActionPhaseCannotReloadRecoveringMount()
+        {
+            var state = new WeaponMountState(CreateDefinition());
+            MakeReady(state);
+
+            Assert.That(state.TryRecordShot(), Is.True);
+
+            Assert.That(state.TryAdvanceActionPhase(), Is.False);
+
+            Assert.That(state.RemainingReloadPhases, Is.EqualTo(3));
+            Assert.That(state.RemainingCooldownPhases, Is.EqualTo(2));
+            Assert.That(state.Stage, Is.EqualTo(WeaponMountStage.Recovering));
+        }
+
+        [Test]
+        public void ReloadCanFinishBeforeCooldown()
+        {
+            var state = new WeaponMountState(CreateDefinition(
+                reload: 1,
+                cooldown: 3));
+
+            Assert.That(state.TryApplyReloadPhase(), Is.False);
+
+            MakeReady(state);
+            Assert.That(state.TryRecordShot(), Is.True);
+
+            Assert.That(state.TryApplyReloadPhase(), Is.True);
+
+            Assert.That(state.RemainingReloadPhases, Is.Zero);
+            Assert.That(state.RemainingCooldownPhases, Is.EqualTo(3));
+            Assert.That(state.Stage, Is.EqualTo(WeaponMountStage.Recovering));
+
+            Assert.That(state.TryApplyReloadPhase(), Is.False);
+
+            for (int i = 0; i < 3; i++)
+            {
+                Assert.That(
+                    state.TryAdvancePassiveCooldownPhase(),
+                    Is.True);
+            }
+
+            Assert.That(state.Stage, Is.EqualTo(WeaponMountStage.Idle));
+            Assert.That(state.TryBeginPreparation(), Is.True);
         }
     }
 }
