@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Combat;
 using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Turns.Activities;
 using BastionMarch.Simulation.Turns.Planning;
@@ -203,6 +204,90 @@ namespace BastionMarch.Simulation.Turns
             }
 
             return MovePlanningResult.Success(order);
+        }
+
+        public WeaponPreparationPlanningResult TryPlanWeaponPreparation(
+            Guid brigadeId,
+            Guid moduleId,
+            string mountKey,
+            int actionPhase)
+        {
+            WeaponPreparationPlanningResult Reject(
+                WeaponPreparationPlanningFailureReason reason)
+            {
+                return WeaponPreparationPlanningResult.Rejected(reason);
+            }
+
+            if (Cycle.Stage != TurnStage.Planning)
+            {
+                return Reject(
+                    WeaponPreparationPlanningFailureReason.PlanningNotActive);
+            }
+
+            if (actionPhase < 1 ||
+                actionPhase > Cycle.ActionPhaseCount)
+            {
+                return Reject(
+                    WeaponPreparationPlanningFailureReason.ActionPhaseOutOfRange);
+            }
+
+            if (!Cycle.ActiveBrigades.Any(
+                    participant => participant.BrigadeId == brigadeId))
+            {
+                return Reject(
+                    WeaponPreparationPlanningFailureReason.BrigadeNotParticipant);
+            }
+
+            if (Draft.PhaseReservations.Any(
+                    reservation =>
+                        reservation.BrigadeId == brigadeId &&
+                        reservation.ActionPhase == actionPhase))
+            {
+                return Reject(
+                    WeaponPreparationPlanningFailureReason.BrigadePhaseReserved);
+            }
+
+            if (moduleId == Guid.Empty)
+            {
+                return WeaponPreparationPlanningResult.RejectedDomain(
+                    WeaponMountPreparationFailureReason.ModuleNotFound);
+            }
+
+            if (string.IsNullOrWhiteSpace(mountKey))
+            {
+                return WeaponPreparationPlanningResult.RejectedDomain(
+                    WeaponMountPreparationFailureReason.WeaponMountNotFound);
+            }
+
+            var order = new PrepareWeaponMountOrder(
+                Guid.NewGuid(),
+                brigadeId,
+                moduleId,
+                mountKey);
+
+            WeaponMountPreparationFailureReason domainReason =
+                WeaponMountPreparationAssessor.Assess(
+                    Bastion,
+                    order);
+
+            if (domainReason != WeaponMountPreparationFailureReason.None)
+            {
+                return WeaponPreparationPlanningResult.RejectedDomain(
+                    domainReason);
+            }
+
+            var reservation = new PhaseReservation(
+                order.OrderId,
+                actionPhase,
+                brigadeId);
+
+            if (!Draft.TryAddOrderWithReservation(order, reservation))
+            {
+                return Reject(
+                    WeaponPreparationPlanningFailureReason.PlanRegistrationFailed);
+            }
+
+            return WeaponPreparationPlanningResult.Success(order);
         }
 
         public RoutePlanningResult TryPlanRoute(
