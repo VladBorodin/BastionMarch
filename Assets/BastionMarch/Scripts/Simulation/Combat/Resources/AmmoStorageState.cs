@@ -38,6 +38,23 @@ namespace BastionMarch.Simulation.Combat.Resources
             return _counts.TryGetValue(packageId, out int count) ? count : 0;
         }
 
+        /// <summary>
+        /// Return the exact registered definition for stocked full packages.
+        /// Distinguishes stable identity from a same-ID but different object.
+        /// </summary>
+        public bool TryGetStoredFullPackage(
+            string packageId, out AmmoPackageDefinition package)
+        {
+            if (string.IsNullOrWhiteSpace(packageId))
+                throw new ArgumentException("Package id is required.", nameof(packageId));
+
+            if (_counts.ContainsKey(packageId))
+                return _knownPackages.TryGetValue(packageId, out package);
+
+            package = null;
+            return false;
+        }
+
         public bool TryStoreFullPackages(AmmoPackageDefinition package, int count)
         {
             if (package == null)

@@ -27,24 +27,28 @@ namespace BastionMarch.Simulation.Combat.Resources
         /// logistics transaction. Does not withdraw anything from a store.
         /// The supplying subsystem must establish package ownership.
         /// </summary>
-        public bool TryInstallFullPackage(AmmoPackageDefinition package)
+        /// <summary>Read-only validation of a full supply package.</summary>
+        public bool CanInstallFullPackage(AmmoPackageDefinition package)
         {
             if (package == null)
                 throw new ArgumentNullException(nameof(package));
 
-            if (IsLoaded ||
-                !string.Equals(
+            return !IsLoaded &&
+                string.Equals(
                     package.Ammunition.CompatibilityKey,
                     Definition.CompatibilityKey,
-                    StringComparison.Ordinal) ||
-                !string.Equals(
+                    StringComparison.Ordinal) &&
+                string.Equals(
                     package.FeedFormatId,
                     Definition.FeedFormatId,
-                    StringComparison.Ordinal) ||
-                package.RoundsPerPackage > Definition.CapacityRounds)
-            {
+                    StringComparison.Ordinal) &&
+                package.RoundsPerPackage <= Definition.CapacityRounds;
+        }
+
+        public bool TryInstallFullPackage(AmmoPackageDefinition package)
+        {
+            if (!CanInstallFullPackage(package))
                 return false;
-            }
 
             InstalledPackage = package;
             RemainingRounds = package.RoundsPerPackage;
