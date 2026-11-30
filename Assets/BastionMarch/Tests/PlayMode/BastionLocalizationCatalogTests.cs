@@ -41,6 +41,7 @@ namespace BastionMarch.Presentation.PlayModeTests
                     CheckEnum<BrigadeMoveFailureReason>();
                     CheckEnum<OrderPhaseAssessmentFailureReason>();
                     CheckEnum<WeaponMountPreparationFailureReason>();
+                    CheckEnum<WeaponMountReloadFailureReason>();
                 }
             }
             finally

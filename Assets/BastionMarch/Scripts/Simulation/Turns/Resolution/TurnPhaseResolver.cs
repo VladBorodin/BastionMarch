@@ -98,14 +98,12 @@ namespace BastionMarch.Simulation.Turns.Resolution
             IReadOnlyList<OrderPhaseIntent> orderIntents = OrderPhaseIntentFactory.CreateForPhase(_plan, phase);
             foreach (OrderPhaseIntent intent in orderIntents)
             {
-
-                if (intent.Order is ReloadWeaponMountOrder)
+                if (intent.Order is ReloadWeaponMountOrder &&
+                    _bastion == null)
                 {
                     throw new NotSupportedException(
-                        "Weapon reload orders are not integrated " +
-                        "into phase resolution yet.");
+                        "Weapon reload requires a Bastion execution context.");
                 }
-
                 if (intent.Order is PrepareWeaponMountOrder &&
                     _bastion == null)
                 {
@@ -266,6 +264,32 @@ namespace BastionMarch.Simulation.Turns.Resolution
                     }
                 }
 
+                // Проверка перезарядки оружия.
+                if (assessment.IsAllowed &&
+                    intent.Order is ReloadWeaponMountOrder reload)
+                {
+                    if (intent.ReservedBrigadeCount != 1 ||
+                        intent.ReservedBrigadeIds[0] != reload.BrigadeId)
+                    {
+                        throw new ArgumentException(
+                            "Weapon reload requires one reservation " +
+                            "for its own brigade.");
+                    }
+
+                    WeaponMountReloadFailureReason reason =
+                        WeaponMountReloadAssessor.Assess(
+                            _bastion,
+                            reload);
+
+                    if (reason != WeaponMountReloadFailureReason.None)
+                    {
+                        assessment = OrderPhaseAssessment.RejectedReload(
+                            intent.OrderId,
+                            intent.ActionPhase,
+                            reason);
+                    }
+                }
+
                 // Только теперь фиксируем итоговый assessment.
                 assessed.Add(
                     new AssessedOrderPhaseIntent(
@@ -282,7 +306,8 @@ namespace BastionMarch.Simulation.Turns.Resolution
             var commits = new List<OrderPhaseCommitResult>();
             var movesToCommit = new List<BrigadeMoveAssessment>();
             var weaponsToCommit = new List<PrepareWeaponMountOrder>();
-            
+            var reloadsToCommit = new List<ReloadWeaponMountOrder>();
+
             foreach (ResolvedOrderPhaseIntent resolution in resolutions)
             {
                 if (!resolution.IsApproved)
@@ -303,9 +328,19 @@ namespace BastionMarch.Simulation.Turns.Resolution
                                 preparedRegistry));
                     }
 
+                    if (resolution.Assessment.FailureReason ==
+                        OrderPhaseAssessmentFailureReason.WeaponReloadRejected)
+                    {
+                        commits.Add(
+                            OrderPhaseCommitter.RecordWeaponReloadFailure(
+                                resolution,
+                                preparedRegistry));
+                    }
+
                     continue;
                 }
 
+                // Ниже обрабатываем только одобренные приказы.
                 commits.Add(OrderPhaseCommitter.Commit(
                     resolution, preparedRegistry));
 
@@ -317,6 +352,11 @@ namespace BastionMarch.Simulation.Turns.Resolution
                 if (resolution.Intent.Order is PrepareWeaponMountOrder weapon)
                 {
                     weaponsToCommit.Add(weapon);
+                }
+
+                if (resolution.Intent.Order is ReloadWeaponMountOrder reload)
+                {
+                    reloadsToCommit.Add(reload);
                 }
             }
 
@@ -411,6 +451,37 @@ namespace BastionMarch.Simulation.Turns.Resolution
                 }
             }
 
+            var preparedReloadKeys = new HashSet<(Guid ModuleId, string MountKey)>();
+
+            foreach (ReloadWeaponMountOrder reload in reloadsToCommit)
+            {
+                var key = (reload.ModuleId, reload.MountKey);
+
+                if (!preparedReloadKeys.Add(key))
+                {
+                    throw new InvalidOperationException(
+                        "Duplicate weapon reload in one phase.");
+                }
+
+                if (preparedMountKeys.Contains(key))
+                {
+                    throw new InvalidOperationException(
+                        "Weapon mount cannot be prepared and reloaded " +
+                        "in the same phase.");
+                }
+
+                WeaponMountReloadFailureReason reason =
+                    WeaponMountReloadAssessor.Assess(
+                        _bastion,
+                        reload);
+
+                if (reason != WeaponMountReloadFailureReason.None)
+                {
+                    throw new InvalidOperationException(
+                        "Weapon reload preconditions changed before commit.");
+                }
+            }
+
             if (movesToCommit.Count > 0 || workStarts.Count > 0)
             {
                 _bastion.CommitBrigadePhaseActions(
@@ -428,6 +499,20 @@ namespace BastionMarch.Simulation.Turns.Resolution
                 {
                     throw new InvalidOperationException(
                         "Prepared weapon action could not be committed.");
+                }
+            }
+
+            // Исполнение разрешённых приказов перезарядки.
+            foreach (ReloadWeaponMountOrder reload in reloadsToCommit)
+            {
+                if (!_bastion.TryGetModule(
+                        reload.ModuleId, out ModuleInstance module) ||
+                    !module.TryGetWeaponMount(
+                        reload.MountKey, out WeaponMountState mount) ||
+                    !mount.TryApplyReloadPhase())
+                {
+                    throw new InvalidOperationException(
+                        "Prepared weapon reload could not be committed.");
                 }
             }
 

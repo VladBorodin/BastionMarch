@@ -15,6 +15,58 @@ MonoBehaviour:
   m_TableCollectionName: UI
   m_TableCollectionNameGuidString: 30e859a8001cac1418dc7e2708bf0543
   m_Entries:
+  - m_Id: 8028773048520704
+    m_Key: enum.OrderPhaseAssessmentFailureReason.WeaponReloadRejected
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482112
+    m_Key: enum.WeaponMountReloadFailureReason.None
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482113
+    m_Key: enum.WeaponMountReloadFailureReason.BrigadeNotFound
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482114
+    m_Key: enum.WeaponMountReloadFailureReason.BrigadeDisbanded
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482115
+    m_Key: enum.WeaponMountReloadFailureReason.BrigadeNotDeployed
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482116
+    m_Key: enum.WeaponMountReloadFailureReason.BrigadeInOtherModule
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482117
+    m_Key: enum.WeaponMountReloadFailureReason.ModuleNotFound
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482118
+    m_Key: enum.WeaponMountReloadFailureReason.ModuleDestroyed
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482119
+    m_Key: enum.WeaponMountReloadFailureReason.ModuleNotFriendlyControlled
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482120
+    m_Key: enum.WeaponMountReloadFailureReason.WeaponMountNotFound
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482121
+    m_Key: enum.WeaponMountReloadFailureReason.InsufficientPersonnel
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482122
+    m_Key: enum.WeaponMountReloadFailureReason.MountNotReloading
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482123
+    m_Key: enum.WeaponMountReloadFailureReason.MountContested
+    m_Metadata:
+      m_Items: []
   - m_Id: 7703694007734272
     m_Key: enum.OrderPhaseAssessmentFailureReason.WeaponPreparationRejected
     m_Metadata:

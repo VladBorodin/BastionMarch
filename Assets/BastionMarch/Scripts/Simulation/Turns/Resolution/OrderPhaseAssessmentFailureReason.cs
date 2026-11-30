@@ -15,6 +15,7 @@ namespace BastionMarch.Simulation.Turns.Resolution
         ExecutionAlreadyCompleted,
         ExecutionAlreadyFailed,
         MoveDomainRejected,
-        WeaponPreparationRejected
+        WeaponPreparationRejected,
+        WeaponReloadRejected
     }
 }

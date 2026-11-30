@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Combat;
 using BastionMarch.Simulation.Crew;
@@ -201,33 +202,85 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         [Test]
-        public void ResolverDoesNotSilentlyCompleteUnsupportedReload()
+        public void ResolverExecutesReloadAndCooldownTogether()
         {
             RecordShot();
 
+            var run = CreateRun(null, (_order, 1));
+
+            PhaseResolutionResult result =
+                run.Resolver.ResolvePhase(1);
+
+            Assert.That(result.CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(result.RejectedOrderCount, Is.Zero);
+
+            Assert.That(_mount.RemainingReloadPhases, Is.EqualTo(1));
+            Assert.That(_mount.RemainingCooldownPhases, Is.EqualTo(2));
+            Assert.That(_mount.Stage,
+                Is.EqualTo(WeaponMountStage.Recovering));
+
+            Assert.That(run.Registry.TryGet(
+                _order.OrderId, out var execution), Is.True);
+
+            Assert.That(execution.IsCompleted, Is.True);
+            Assert.That(run.Cycle.CurrentActionPhase, Is.EqualTo(2));
+        }
+
+        private TurnBrigadeParticipant[] Participants()
+        {
+            return _bastion.Brigades
+                .Select(brigade => new TurnBrigadeParticipant(
+                    brigade.Id,
+                    brigade.Number))
+                .ToArray();
+        }
+
+        private (
+            TurnCycle Cycle,
+            OrderExecutionRegistry Registry,
+            TurnPhaseResolver Resolver)
+            CreateRun(
+                IPersistentWorldPhaseProcessor processor = null,
+                params (ReloadWeaponMountOrder Order, int Phase)[] scheduled)
+        {
             var cycle = new TurnCycle(
                 1,
                 2,
-                new[]
-                {
-                    new TurnBrigadeParticipant(
-                        _brigade.Id,
-                        _brigade.Number)
-                });
+                Participants());
 
+            var registry = new OrderExecutionRegistry();
+
+            TurnPhaseResolver resolver = CreateResolver(
+                cycle,
+                registry,
+                processor,
+                scheduled);
+
+            return (cycle, registry, resolver);
+        }
+
+        private TurnPhaseResolver CreateResolver(
+            TurnCycle cycle,
+            OrderExecutionRegistry registry,
+            IPersistentWorldPhaseProcessor processor,
+            params (ReloadWeaponMountOrder Order, int Phase)[] scheduled)
+        {
             var draft = new TurnPlanDraft(
                 cycle.TurnNumber,
                 cycle.ActionPhaseCount,
                 cycle.ActiveBrigades);
 
-            Assert.That(
-                draft.TryAddOrderWithReservation(
-                    _order,
-                    new PhaseReservation(
-                        _order.OrderId,
-                        1,
-                        _brigade.Id)),
-                Is.True);
+            foreach (var item in scheduled)
+            {
+                Assert.That(
+                    draft.TryAddOrderWithReservation(
+                        item.Order,
+                        new PhaseReservation(
+                            item.Order.OrderId,
+                            item.Phase,
+                            item.Order.BrigadeId)),
+                    Is.True);
+            }
 
             ConfirmedTurnPlan plan =
                 ConfirmedTurnPlan.CreateSnapshot(draft);
@@ -236,19 +289,24 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 cycle.TryConfirmPlanning().IsSuccess,
                 Is.True);
 
-            var resolver = new TurnPhaseResolver(
+            return new TurnPhaseResolver(
                 cycle,
                 plan,
-                new OrderExecutionRegistry(),
+                registry,
                 brigadeId => null,
-                _bastion);
+                _bastion,
+                persistentWorldProcessor: processor);
+        }
 
-            Assert.Throws<NotSupportedException>(() =>
-                resolver.ResolvePhase(1));
-
-            Assert.That(_mount.RemainingReloadPhases, Is.EqualTo(2));
-            Assert.That(_mount.RemainingCooldownPhases, Is.EqualTo(3));
-            Assert.That(cycle.CurrentActionPhase, Is.EqualTo(1));
+        private sealed class FailingProcessor
+            : IPersistentWorldPhaseProcessor
+        {
+            public PersistentWorldPhaseResult PreparePhase(
+                PersistentWorldPhaseContext context)
+            {
+                throw new InvalidOperationException(
+                    "Test persistent preparation failure.");
+            }
         }
 
         private ReloadWeaponMountOrder OrderFor(Guid brigadeId)
@@ -265,6 +323,197 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_mount.TryBeginPreparation(), Is.True);
             Assert.That(_mount.IsReadyToFire, Is.True);
             Assert.That(_mount.TryRecordShot(), Is.True);
+        }
+
+        [Test]
+        public void ReloadProgressContinuesAcrossTurns()
+        {
+            RecordShot();
+
+            var first = CreateRun(null, (_order, 1));
+
+            first.Resolver.ResolvePhase(1);
+            first.Resolver.ResolvePhase(2);
+
+            Assert.That(_mount.RemainingReloadPhases, Is.EqualTo(1));
+            Assert.That(_mount.RemainingCooldownPhases, Is.EqualTo(1));
+
+            Assert.That(first.Cycle.TryBeginNextTurn(
+                Participants()).IsSuccess, Is.True);
+
+            var nextOrder = OrderFor(_brigade.Id);
+
+            TurnPhaseResolver nextResolver = CreateResolver(
+                first.Cycle,
+                first.Registry,
+                null,
+                (nextOrder, 1));
+
+            PhaseResolutionResult result = nextResolver.ResolvePhase(1);
+
+            Assert.That(result.CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(_mount.RemainingReloadPhases, Is.Zero);
+            Assert.That(_mount.RemainingCooldownPhases, Is.Zero);
+            Assert.That(_mount.Stage, Is.EqualTo(WeaponMountStage.Idle));
+            Assert.That(first.Cycle.TurnNumber, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void TwoCrewOrdersOnSameMountAreContested()
+        {
+            RecordShot();
+
+            var second = new Brigade(
+                2, BrigadeType.Gunner, 6, 6);
+
+            Assert.That(_bastion.TryAddBrigade(second), Is.True);
+            Assert.That(_bastion.TryDeployBrigadeToModule(
+                second.Id, _module.Id).IsSuccess, Is.True);
+
+            var secondOrder = OrderFor(second.Id);
+
+            var run = CreateRun(
+                null,
+                (_order, 1),
+                (secondOrder, 1));
+
+            PhaseResolutionResult result =
+                run.Resolver.ResolvePhase(1);
+
+            Assert.That(result.CommittedOrderCount, Is.Zero);
+            Assert.That(result.RejectedOrderCount, Is.EqualTo(2));
+
+            Assert.That(result.OrderEntries.All(entry =>
+                entry.WeaponReloadFailureReason ==
+                    WeaponMountReloadFailureReason.MountContested),
+                Is.True);
+
+            Assert.That(_mount.RemainingReloadPhases, Is.EqualTo(2));
+            Assert.That(_mount.RemainingCooldownPhases, Is.EqualTo(2));
+            Assert.That(run.Registry.Count, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void InvalidMountDoesNotBlockValidReload()
+        {
+            RecordShot();
+
+            var second = new Brigade(
+                2, BrigadeType.Gunner, 6, 6);
+
+            Assert.That(_bastion.TryAddBrigade(second), Is.True);
+            Assert.That(_bastion.TryDeployBrigadeToModule(
+                second.Id, _module.Id).IsSuccess, Is.True);
+
+            var invalid = new ReloadWeaponMountOrder(
+                Guid.NewGuid(),
+                second.Id,
+                _module.Id,
+                "missing");
+
+            var run = CreateRun(
+                null,
+                (_order, 1),
+                (invalid, 1));
+
+            PhaseResolutionResult result =
+                run.Resolver.ResolvePhase(1);
+
+            Assert.That(result.CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(result.RejectedOrderCount, Is.EqualTo(1));
+
+            Assert.That(result.OrderEntries.Any(entry =>
+                entry.WeaponReloadFailureReason ==
+                    WeaponMountReloadFailureReason.WeaponMountNotFound),
+                Is.True);
+
+            Assert.That(_mount.RemainingReloadPhases, Is.EqualTo(1));
+            Assert.That(_mount.RemainingCooldownPhases, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void InvalidatedReloadOrderFailsBeforeWorldMutation()
+        {
+            RecordShot();
+
+            var run = CreateRun(null, (_order, 1));
+
+            // После подтверждения плана отсек захвачен.
+            _module.SetControlState(ModuleControlState.Occupied);
+
+            PhaseResolutionResult result =
+                run.Resolver.ResolvePhase(1);
+
+            Assert.That(result.CommittedOrderCount, Is.Zero);
+            Assert.That(result.RejectedOrderCount, Is.EqualTo(1));
+
+            Assert.That(result.OrderEntries.Single()
+                    .WeaponReloadFailureReason,
+                Is.EqualTo(
+                    WeaponMountReloadFailureReason
+                        .ModuleNotFriendlyControlled));
+
+            Assert.That(_mount.RemainingReloadPhases, Is.EqualTo(2));
+            Assert.That(_mount.RemainingCooldownPhases, Is.EqualTo(2));
+
+            Assert.That(run.Registry.TryGet(
+                _order.OrderId, out var execution), Is.True);
+
+            Assert.That(execution.IsFailed, Is.True);
+        }
+
+        [Test]
+        public void ReloadOrderWithoutShotIsRejected()
+        {
+            var run = CreateRun(null, (_order, 1));
+
+            PhaseResolutionResult result =
+                run.Resolver.ResolvePhase(1);
+
+            Assert.That(result.RejectedOrderCount, Is.EqualTo(1));
+            Assert.That(result.CommittedOrderCount, Is.Zero);
+
+            Assert.That(result.OrderEntries.Single()
+                    .WeaponReloadFailureReason,
+                Is.EqualTo(
+                    WeaponMountReloadFailureReason.MountNotReloading));
+
+            Assert.That(_mount.Stage, Is.EqualTo(WeaponMountStage.Idle));
+            Assert.That(_mount.RemainingReloadPhases, Is.Zero);
+        }
+
+        [Test]
+        public void FailedPersistentPreparationDoesNotReloadOrCool()
+        {
+            RecordShot();
+
+            var run = CreateRun(
+                new FailingProcessor(),
+                (_order, 1));
+
+            Assert.Throws<InvalidOperationException>(() =>
+                run.Resolver.ResolvePhase(1));
+
+            Assert.That(_mount.RemainingReloadPhases, Is.EqualTo(2));
+            Assert.That(_mount.RemainingCooldownPhases, Is.EqualTo(3));
+
+            Assert.That(run.Registry.Count, Is.Zero);
+            Assert.That(run.Cycle.CurrentActionPhase, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void WithoutReloadOrdersOnlyCooldownAdvances()
+        {
+            RecordShot();
+
+            var run = CreateRun();
+
+            PhaseResolutionResult result =
+                run.Resolver.ResolvePhase(1);
+
+            Assert.That(result.CommittedOrderCount, Is.Zero);
+            Assert.That(_mount.RemainingReloadPhases, Is.EqualTo(2));
+            Assert.That(_mount.RemainingCooldownPhases, Is.EqualTo(2));
         }
     }
 }

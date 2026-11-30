@@ -1,0 +1,14 @@
+Key,Id,English(en),Russian(ru)
+enum.OrderPhaseAssessmentFailureReason.WeaponReloadRejected,0,Weapon reload rejected,Перезарядка оружия отклонена
+enum.WeaponMountReloadFailureReason.None,0,No error,Нет ошибки
+enum.WeaponMountReloadFailureReason.BrigadeNotFound,0,Brigade does not exist,Бригада не найдена
+enum.WeaponMountReloadFailureReason.BrigadeDisbanded,0,Brigade has disbanded,Бригада расформирована
+enum.WeaponMountReloadFailureReason.BrigadeNotDeployed,0,Brigade is not deployed,Бригада не размещена в отсеке
+enum.WeaponMountReloadFailureReason.BrigadeInOtherModule,0,Brigade is in another compartment,Бригада находится в другом отсеке
+enum.WeaponMountReloadFailureReason.ModuleNotFound,0,Weapon compartment not found,Орудийный отсек не найден
+enum.WeaponMountReloadFailureReason.ModuleDestroyed,0,Weapon compartment is destroyed,Орудийный отсек разрушен
+enum.WeaponMountReloadFailureReason.ModuleNotFriendlyControlled,0,Weapon compartment is not under friendly control,Орудийный отсек не под нашим контролем
+enum.WeaponMountReloadFailureReason.WeaponMountNotFound,0,Weapon mount not found,Оружейная установка не найдена
+enum.WeaponMountReloadFailureReason.InsufficientPersonnel,0,Not enough personnel to reload weapon,Недостаточно личного состава для перезарядки
+enum.WeaponMountReloadFailureReason.MountNotReloading,0,Weapon mount does not require reloading,Оружейная установка не нуждается в перезарядке
+enum.WeaponMountReloadFailureReason.MountContested,0,Multiple reload orders assigned to the same weapon mount,Несколько приказов на перезарядку одной установки

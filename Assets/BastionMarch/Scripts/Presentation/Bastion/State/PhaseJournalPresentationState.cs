@@ -107,6 +107,12 @@ namespace BastionMarch.Presentation.Bastions.State
                 return BastionTexts.EnumLabel(weapon);
             }
 
+            if (entry.WeaponReloadFailureReason is WeaponMountReloadFailureReason reload &&
+                reload != WeaponMountReloadFailureReason.None)
+            {
+                return BastionTexts.EnumLabel(reload);
+            }
+
             return BastionTexts.EnumLabel(entry.AssessmentFailureReason);
         }
     }

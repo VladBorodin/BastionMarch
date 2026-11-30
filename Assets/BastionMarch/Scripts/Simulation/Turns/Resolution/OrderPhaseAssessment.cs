@@ -40,6 +40,10 @@ namespace BastionMarch.Simulation.Turns.Resolution
             get; 
         }
 
+        public WeaponMountReloadFailureReason? WeaponReloadFailureReason
+        {
+            get;
+        }
 
         public bool IsAllowed =>
             FailureReason ==
@@ -51,10 +55,11 @@ namespace BastionMarch.Simulation.Turns.Resolution
             bool requiresExecutionStart,
             OrderPhaseAssessmentFailureReason failureReason,
             BrigadeMoveAssessment moveAssessment = null,
-            WeaponMountPreparationFailureReason? weaponPreparationFailureReason = null)
+            WeaponMountPreparationFailureReason? weaponPreparationFailureReason = null,
+            WeaponMountReloadFailureReason? weaponReloadFailureReason = null)
         {
             WeaponPreparationFailureReason = weaponPreparationFailureReason;
-
+            WeaponReloadFailureReason = weaponReloadFailureReason;
             MoveAssessment = moveAssessment;
             if (orderId == Guid.Empty)
             {
@@ -160,6 +165,28 @@ namespace BastionMarch.Simulation.Turns.Resolution
                 OrderPhaseAssessmentFailureReason.WeaponPreparationRejected,
                 moveAssessment: null,
                 weaponPreparationFailureReason: reason);
+        }
+    
+        public static OrderPhaseAssessment RejectedReload(
+            Guid orderId,
+            int actionPhase,
+            WeaponMountReloadFailureReason reason)
+        {
+            if (reason == WeaponMountReloadFailureReason.None)
+            {
+                throw new ArgumentException(
+                    "Rejected weapon reload requires a failure reason.",
+                    nameof(reason));
+            }
+
+            return new OrderPhaseAssessment(
+                orderId,
+                actionPhase,
+                requiresExecutionStart: false,
+                OrderPhaseAssessmentFailureReason.WeaponReloadRejected,
+                moveAssessment: null,
+                weaponPreparationFailureReason: null,
+                weaponReloadFailureReason: reason);
         }
     }
 }

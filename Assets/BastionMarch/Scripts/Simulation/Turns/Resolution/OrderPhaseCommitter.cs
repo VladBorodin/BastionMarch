@@ -234,5 +234,53 @@ namespace BastionMarch.Simulation.Turns.Resolution
                 startedExecution,
                 outcome);
         }
+        public static OrderPhaseCommitResult RecordWeaponReloadFailure(
+            ResolvedOrderPhaseIntent resolution,
+            OrderExecutionRegistry registry)
+        {
+            if (resolution == null)
+                throw new ArgumentNullException(nameof(resolution));
+
+            if (registry == null)
+                throw new ArgumentNullException(nameof(registry));
+
+            if (resolution.IsApproved ||
+                resolution.Assessment.FailureReason !=
+                    OrderPhaseAssessmentFailureReason.WeaponReloadRejected ||
+                !resolution.Assessment.WeaponReloadFailureReason.HasValue)
+            {
+                throw new ArgumentException(
+                    "Expected a rejected weapon reload order.",
+                    nameof(resolution));
+            }
+
+            OrderPhaseIntent intent = resolution.Intent;
+
+            bool startedExecution = !registry.TryGet(
+                intent.OrderId,
+                out OrderExecutionState state);
+
+            if (startedExecution)
+            {
+                state = OrderExecutionState.Start(intent.Order);
+            }
+            else if (state.RequiredPhases != intent.Order.RequiredPhases ||
+                    !state.IsActive)
+            {
+                throw new InvalidOperationException(
+                    "Weapon reload execution is not active.");
+            }
+
+            OrderExecutionOutcome outcome = state.Fail();
+
+            if (startedExecution)
+                registry.Add(state);
+
+            return new OrderPhaseCommitResult(
+                intent.OrderId,
+                intent.ActionPhase,
+                startedExecution,
+                outcome);
+        }
     }
 }

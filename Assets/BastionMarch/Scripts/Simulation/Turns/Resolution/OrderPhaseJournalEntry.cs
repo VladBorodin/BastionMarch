@@ -21,7 +21,10 @@ namespace BastionMarch.Simulation.Turns.Resolution
         {
             get;
         }
-
+        public WeaponMountReloadFailureReason? WeaponReloadFailureReason
+        {
+            get;
+        }
         public Guid OrderId { get; }
 
         public OrderPhaseResolutionDecision Decision { get; }
@@ -58,12 +61,14 @@ namespace BastionMarch.Simulation.Turns.Resolution
                     "Approved order requires a commit result.",
                     nameof(commit));
             }
-
+ 
             if (!resolution.IsApproved && commit != null &&
                 ((resolution.Assessment.FailureReason !=
                     OrderPhaseAssessmentFailureReason.MoveDomainRejected &&
                 resolution.Assessment.FailureReason !=
-                    OrderPhaseAssessmentFailureReason.WeaponPreparationRejected) ||
+                    OrderPhaseAssessmentFailureReason.WeaponPreparationRejected &&
+                resolution.Assessment.FailureReason !=
+                    OrderPhaseAssessmentFailureReason.WeaponReloadRejected) ||
                 commit.Outcome.Kind != OrderExecutionOutcomeKind.Failed))
             {
                 throw new ArgumentException(
@@ -93,6 +98,7 @@ namespace BastionMarch.Simulation.Turns.Resolution
             MoveFailureReason = resolution.Assessment.MoveAssessment?.FailureReason;
             MoveTraversalFailureReason = resolution.Assessment.MoveAssessment?.TraversalFailureReason;
             WeaponPreparationFailureReason = resolution.Assessment.WeaponPreparationFailureReason;
+            WeaponReloadFailureReason = resolution.Assessment.WeaponReloadFailureReason;
             WasCommitted = resolution.IsApproved && commit != null;
 
             if (commit != null)

@@ -702,6 +702,58 @@ MonoBehaviour:
     m_Localized: Multiple orders assigned to the same weapon mount
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773048520704
+    m_Localized: Weapon reload rejected
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482112
+    m_Localized: No error
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482113
+    m_Localized: Brigade does not exist
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482114
+    m_Localized: Brigade has disbanded
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482115
+    m_Localized: Brigade is not deployed
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482116
+    m_Localized: Brigade is in another compartment
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482117
+    m_Localized: Weapon compartment not found
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482118
+    m_Localized: Weapon compartment is destroyed
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482119
+    m_Localized: Weapon compartment is not under friendly control
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482120
+    m_Localized: Weapon mount not found
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482121
+    m_Localized: Not enough personnel to reload weapon
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482122
+    m_Localized: Weapon mount does not require reloading
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482123
+    m_Localized: Multiple reload orders assigned to the same weapon mount
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:
