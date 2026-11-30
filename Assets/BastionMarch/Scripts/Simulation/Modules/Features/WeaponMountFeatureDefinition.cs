@@ -37,6 +37,11 @@ namespace BastionMarch.Simulation.Modules.Features
         // Optional configured ammunition feed; energy-only mounts use null.
         public WeaponMagazineDefinition Magazine { get; }
 
+        // Manual ammunition fallback when mechanized delivery is unavailable.
+        // Does not permit manual charging of an energy accumulator.
+        public bool CanReloadManually { get; }
+        public int ManualReloadPhases { get; }
+
         public WeaponMountFeatureDefinition(
             string mountKey,
             string weaponTypeId,
@@ -47,7 +52,9 @@ namespace BastionMarch.Simulation.Modules.Features
             int reloadPhases,
             int cooldownPhases,
             int energyPerShot,
-            WeaponMagazineDefinition magazine = null)
+            WeaponMagazineDefinition magazine = null,
+            bool canReloadManually = false,
+            int manualReloadPhases = 0)
         {
             if (string.IsNullOrWhiteSpace(mountKey))
                 throw new ArgumentException(
@@ -88,6 +95,22 @@ namespace BastionMarch.Simulation.Modules.Features
                 throw new ArgumentOutOfRangeException(
                     nameof(energyPerShot));
 
+            if (manualReloadPhases < 0)
+                throw new ArgumentOutOfRangeException(nameof(manualReloadPhases));
+
+            if (canReloadManually && magazine == null)
+                throw new ArgumentException(
+                    "Manual ammunition reload requires a magazine profile.",
+                    nameof(canReloadManually));
+
+            if (canReloadManually && manualReloadPhases == 0)
+                throw new ArgumentOutOfRangeException(nameof(manualReloadPhases));
+
+            if (!canReloadManually && manualReloadPhases != 0)
+                throw new ArgumentException(
+                    "A manual reload duration requires manual reload capability.",
+                    nameof(manualReloadPhases));
+
             MountKey = mountKey;
             WeaponTypeId = weaponTypeId;
             DeliveryMode = deliveryMode;
@@ -98,6 +121,8 @@ namespace BastionMarch.Simulation.Modules.Features
             CooldownPhases = cooldownPhases;
             EnergyPerShot = energyPerShot;
             Magazine = magazine;
+            CanReloadManually = canReloadManually;
+            ManualReloadPhases = manualReloadPhases;
         }
     }
 }
