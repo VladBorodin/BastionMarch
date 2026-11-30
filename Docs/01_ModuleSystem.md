@@ -8,20 +8,20 @@
 
 Неизменяемое описание из каталога:
 
-- Id;
-- NameLocalizationKey;
-- Category;
-- Type;
-- GridSize;
-- MassKg;
-- Cost;
-- MaxDurability;
+- `Id`;
+- `NameLocalizationKey`;
+- `Category`;
+- `Type`;
+- `GridSize`;
+- `MassKg`;
+- `Cost`;
+- `MaxDurability`;
 - пороги повреждения;
-- IdlePowerConsumption;
-- ActivePowerConsumption;
-- HeatGeneration;
-- CrewRequirement;
-- Features.
+- `IdlePowerConsumption`;
+- `ActivePowerConsumption`;
+- `HeatGeneration`;
+- `CrewRequirement`;
+- `Features`.
 
 Пользовательский текст не хранится в Simulation.
 
@@ -29,55 +29,49 @@
 
 Конкретный установленный отсек хранит:
 
-- Guid;
+- `Guid`;
 - определение;
 - позицию;
 - текущую прочность;
 - техническое состояние;
 - контроль;
-- RequestedPowerMode;
-- EffectivePowerMode;
+- `RequestedPowerMode`;
+- `EffectivePowerMode`;
 - приоритет питания;
-- OccupyingBrigadeIds;
-- WorkingBrigadeIds.
+- `OccupyingBrigadeIds`;
+- `WorkingBrigadeIds`;
+- runtime-состояния установленных `WeaponMountState` (реализовано в Stage 16).
 
 ## Персонал
 
-CrewRequirement агрегирует требования по WorkType:
+`CrewRequirement` агрегирует требования по `WorkType`:
 
-- MinimumPersonnel;
-- OptimalPersonnel;
-- MaximumUsefulPersonnel.
+- `MinimumPersonnel`;
+- `OptimalPersonnel`;
+- `MaximumUsefulPersonnel`.
 
-MaximumUsefulPersonnel — полезные рабочие места, а не вместимость бастиона. Переполнение считается отдельно по всем людям в отсеке.
+`MaximumUsefulPersonnel` — полезные рабочие места, а не вместимость бастиона. Переполнение считается отдельно по всем людям в отсеке.
 
 ## Функциональные особенности
 
 Реализованы:
 
-- PropulsionFeatureDefinition;
-- PowerGenerationFeatureDefinition;
-- RepairSupportFeatureDefinition;
-- AmmoStorageFeatureDefinition;
-- CrewAccommodationFeatureDefinition;
-- VentilationFeatureDefinition.
+- `PropulsionFeatureDefinition`;
+- `PowerGenerationFeatureDefinition`;
+- `RepairSupportFeatureDefinition`;
+- `AmmoStorageFeatureDefinition`;
+- `CrewAccommodationFeatureDefinition`;
+- `VentilationFeatureDefinition`;
+- `WeaponMountFeatureDefinition`.
+
+Существующий `AmmoStorageFeatureDefinition` задаёт вместимость и максимальную выдачу склада в единицах объёма. **Реальный инвентарь ещё не реализован**. В Stage 16.5 будет добавлен runtime-учёт физических упаковок: один пулемётный короб на 2000 патронов — одна складская упаковка, а не 2000 отдельных складских записей.
 
 ## Техническое и операционное состояние
 
-TechnicalState:
-
-- Operational;
-- Damaged;
-- Critical;
-- Destroyed.
-
+`TechnicalState`: `Operational`, `Damaged`, `Critical`, `Destroyed`.
 Исправный модуль может не работать из-за персонала, энергии, контроля, ресурсов или будущих опасных состояний.
 
-ControlState:
-
-- Friendly;
-- Contested;
-- Occupied.
+`ControlState`: `Friendly`, `Contested`, `Occupied`.
 
 ## Текущий каталог
 
@@ -95,8 +89,15 @@ ControlState:
 
 ## Модернизации и автоматизация
 
-Модернизация является конкретным инженерным изменением, а не уровнем качества.
-
-Она должна описывать совместимость, объём, массу, энергопотребление, тепло, ремонтопригодность, надёжность, изменение работ, функции и ограничения.
+Модернизация является конкретным инженерным изменением, а не уровнем качества. Она должна описывать совместимость, объём, массу, энергопотребление, тепло, ремонтопригодность, надёжность, изменение работ, функции и ограничения.
 
 Ручное орудие не становится автоматическим универсальным флагом. Для автоматизации нужны реальные механизмы, питание, датчики, совместимые боеприпасы и система управления.
+
+## Будущие логистические и пусковые функции
+
+- Склады боеприпасов и накопители энергии — функциональность **модуля**, а реальные предметы/заряд принадлежат конкретному **экземпляру**.
+- Подающий механизм и проводящая линия могут быть отдельными ограничениями, не тождественными проходам для экипажа.
+- Ракетный модуль, ангар дронов, ремонтный/разведывательный комплекс и пусковая десантных капсул могут использовать ту же модульную систему `Features`, но после запуска создают самостоятельные сущности мира с собственным runtime и жизненным циклом.
+- До появления конкретного первого сценария не создавать универсальный базовый класс для всех дронов, капсул и ракет.
+
+Полная ресурсная и пусковая модель: `19_CombatResourcesAndDeployment.md`.
