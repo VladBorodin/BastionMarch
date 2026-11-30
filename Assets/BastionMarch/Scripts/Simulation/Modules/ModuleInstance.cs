@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using BastionMarch.Simulation.Power;
 using System.Linq;
 using BastionMarch.Simulation.Combat;
+using BastionMarch.Simulation.Combat.Resources;
 using BastionMarch.Simulation.Modules.Features;
 
 namespace BastionMarch.Simulation.Modules
@@ -61,6 +62,9 @@ namespace BastionMarch.Simulation.Modules
         public IReadOnlyCollection<WeaponMountState> WeaponMounts =>
             _weaponMountsByKey.Values.ToArray();
 
+        /// <summary>Null for modules without an ammunition-storage feature.</summary>
+        public AmmoStorageState AmmoStorage { get; }
+
         public bool TryGetWeaponMount(
             string mountKey,
             out WeaponMountState state)
@@ -111,6 +115,19 @@ namespace BastionMarch.Simulation.Modules
             RequestedPowerMode = ModulePowerMode.Standby;
             EffectivePowerMode = ModulePowerMode.Standby;
             PowerPriority = PowerPriority.Normal;
+
+            AmmoStorageFeatureDefinition[] storageFeatures =
+                definition.GetFeatures<AmmoStorageFeatureDefinition>().ToArray();
+
+            if (storageFeatures.Length > 1)
+            {
+                throw new ArgumentException(
+                    "Multiple ammunition storage features in one module are not supported.",
+                    nameof(definition));
+            }
+
+            if (storageFeatures.Length == 1)
+                AmmoStorage = new AmmoStorageState(storageFeatures[0]);
 
             foreach (WeaponMountFeatureDefinition mount
                 in definition.GetFeatures<WeaponMountFeatureDefinition>())
