@@ -4,6 +4,7 @@ using System.Linq;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Combat;
 using BastionMarch.Simulation.Power;
+using BastionMarch.Simulation.Crew;
 
 namespace BastionMarch.Simulation.Combat.Resources
 {
@@ -44,6 +45,10 @@ namespace BastionMarch.Simulation.Combat.Resources
         public IReadOnlyList<WeaponActionExecutionRecord> ExecutedActions { get; private set; } = Array.Empty<WeaponActionExecutionRecord>();
 
         public bool IsExecuted => ExecutedActions.Count > 0;
+
+        public WeaponActionCrewFailureReason LastCrewFailureReason { get; private set; }
+
+        public Guid? LastFailedCrewRequestId { get; private set; }
 
         public Guid? FailedRequestId { get; }
 
@@ -358,9 +363,10 @@ namespace BastionMarch.Simulation.Combat.Resources
         /// Must run synchronously on the simulation thread.
         /// Does not resolve targets, projectiles or damage.
         /// </summary>
-        public bool TryExecute(
-            out WeaponActionResourceBatchFailureReason failureReason)
+        public bool TryExecute(out WeaponActionResourceBatchFailureReason failureReason, BrigadeWorkProfileCatalog profiles = null)
         {
+            LastCrewFailureReason = WeaponActionCrewFailureReason.None;
+            LastFailedCrewRequestId = null;
             if (!IsApproved)
             {
                 failureReason = FailureReason;
@@ -403,8 +409,8 @@ namespace BastionMarch.Simulation.Combat.Resources
                 return false;
             }
 
-            var executionRecords =
-                new List<WeaponActionExecutionRecord>();
+            var executionRecords = new List<WeaponActionExecutionRecord>();
+            var participatingBrigades = new HashSet<Guid>();
 
             // Validate every intended weapon action
             // before consuming any resources.
@@ -449,6 +455,33 @@ namespace BastionMarch.Simulation.Combat.Resources
                     return false;
                 }
 
+                var crewReason = WeaponActionCrewAssessor.Assess(
+                    _bastion, request, mount, profiles, out int? gunneryEfficiency);
+
+                if (crewReason != WeaponActionCrewFailureReason.None)
+                    return RejectCrew(request.RequestId, crewReason, out failureReason);
+
+                if (request.BrigadeId.HasValue)
+                {
+                    Guid brigadeId = request.BrigadeId.Value;
+
+                    if (!participatingBrigades.Add(brigadeId))
+                    {
+                        return RejectCrew(
+                            request.RequestId,
+                            WeaponActionCrewFailureReason.BrigadeContestedInBatch,
+                            out failureReason);
+                    }
+
+                    if (_gridBudget.HasExecutedWeaponBrigade(brigadeId))
+                    {
+                        return RejectCrew(
+                            request.RequestId,
+                            WeaponActionCrewFailureReason.BrigadeAlreadyExecuted,
+                            out failureReason);
+                    }
+                }
+
                 int rounds = mount.Magazine == null
                     ? 0
                     : request.RequestedRounds ??
@@ -464,7 +497,9 @@ namespace BastionMarch.Simulation.Combat.Resources
                         mount.RecordedShotCount + 1,
                         rounds,
                         mount.Definition.EnergyPerShot,
-                        mount.Definition.EnergySupplyMode));
+                        mount.Definition.EnergySupplyMode,
+                        request.BrigadeId,
+                        gunneryEfficiency));
             }
 
             // Existing atomic resource operation.
@@ -482,11 +517,11 @@ namespace BastionMarch.Simulation.Combat.Resources
                     throw new InvalidOperationException(
                         "Validated weapon failed to record its shot.");
                 }
-
                 _gridBudget.RecordExecutedWeaponAction(
                     entry.Request.RequestId,
                     entry.Request.WeaponModuleId,
-                    entry.Request.MountKey);
+                    entry.Request.MountKey,
+                    entry.Request.BrigadeId);
             }
 
             ExecutedActions = executionRecords.AsReadOnly();
@@ -495,6 +530,19 @@ namespace BastionMarch.Simulation.Combat.Resources
                 WeaponActionResourceBatchFailureReason.None;
 
             return true;
+        }
+
+        private bool RejectCrew(
+            Guid requestId,
+            WeaponActionCrewFailureReason crewReason,
+            out WeaponActionResourceBatchFailureReason failureReason)
+        {
+            LastCrewFailureReason = crewReason;
+            LastFailedCrewRequestId = requestId;
+
+            failureReason = WeaponActionResourceBatchFailureReason.CrewNotReady;
+
+            return false;
         }
 
         private static WeaponActionResourceAssessment ResolveEntry(

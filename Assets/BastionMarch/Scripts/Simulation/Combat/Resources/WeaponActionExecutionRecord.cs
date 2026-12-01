@@ -25,6 +25,10 @@ namespace BastionMarch.Simulation.Combat.Resources
 
         public long EnergySpent { get; }
 
+        public Guid? BrigadeId { get; }
+
+        public int? GunneryEfficiencyPercent { get; }
+
         public WeaponEnergySupplyMode EnergySupplyMode { get; }
 
         internal WeaponActionExecutionRecord(
@@ -36,7 +40,9 @@ namespace BastionMarch.Simulation.Combat.Resources
             int shotNumber,
             int roundsSpent,
             long energySpent,
-            WeaponEnergySupplyMode energySupplyMode)
+            WeaponEnergySupplyMode energySupplyMode,
+            Guid? brigadeId = null,
+            int? gunneryEfficiencyPercent = null)
         {
             RequestId = requestId;
             WeaponModuleId = weaponModuleId;
@@ -47,6 +53,8 @@ namespace BastionMarch.Simulation.Combat.Resources
             RoundsSpent = roundsSpent;
             EnergySpent = energySpent;
             EnergySupplyMode = energySupplyMode;
+            BrigadeId = brigadeId;
+            GunneryEfficiencyPercent = gunneryEfficiencyPercent;
         }
     }
 }

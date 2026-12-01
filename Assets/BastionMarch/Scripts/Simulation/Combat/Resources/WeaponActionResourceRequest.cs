@@ -8,6 +8,8 @@ namespace BastionMarch.Simulation.Combat.Resources
     /// </summary>
     public sealed class WeaponActionResourceRequest
     {
+        public Guid? BrigadeId { get; }
+
         public Guid RequestId { get; }
 
         public Guid WeaponModuleId { get; }
@@ -23,7 +25,8 @@ namespace BastionMarch.Simulation.Combat.Resources
             Guid weaponModuleId,
             string mountKey,
             int? requestedRounds = null,
-            WeaponCapacitorLink capacitorLink = null)
+            WeaponCapacitorLink capacitorLink = null,
+            Guid? brigadeId = null)
         {
             if (requestId == Guid.Empty)
                 throw new ArgumentException(
@@ -45,11 +48,15 @@ namespace BastionMarch.Simulation.Combat.Resources
                     nameof(requestedRounds));
             }
 
+            if (brigadeId == Guid.Empty)
+                throw new ArgumentException("Brigade id cannot be empty.", nameof(brigadeId));
+
             RequestId = requestId;
             WeaponModuleId = weaponModuleId;
             MountKey = mountKey;
             RequestedRounds = requestedRounds;
             CapacitorLink = capacitorLink;
+            BrigadeId = brigadeId;
         }
     }
 }
