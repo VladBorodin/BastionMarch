@@ -19,6 +19,11 @@ namespace BastionMarch.Simulation.Power
         private readonly HashSet<Guid> _allocatedRequestIds = new HashSet<Guid>();
 
         private readonly HashSet<(Guid ModuleId, string MountKey)> _allocatedWeapons = new HashSet<(Guid ModuleId, string MountKey)>();
+        
+        private readonly HashSet<Guid> _executedWeaponRequestIds = new HashSet<Guid>();
+
+        private readonly HashSet<(Guid ModuleId, string MountKey)> _executedWeapons = new HashSet<(Guid ModuleId, string MountKey)>();
+        
         public int TurnNumber { get; }
 
         public int ActionPhase { get; }
@@ -195,8 +200,28 @@ namespace BastionMarch.Simulation.Power
             IsClosed = true;
         }
 
-        private static void ValidateEnergyAmount(
-            long energyUnits)
+        internal bool HasExecutedWeaponAction(Guid requestId, Guid moduleId, string mountKey)
+        {
+            return _executedWeaponRequestIds.Contains(requestId) ||
+                _executedWeapons.Contains((moduleId, mountKey));
+        }
+
+        internal void RecordExecutedWeaponAction(Guid requestId, Guid moduleId, string mountKey)
+        {
+            if (IsClosed ||
+                HasExecutedWeaponAction(
+                    requestId, moduleId, mountKey))
+            {
+                throw new InvalidOperationException(
+                    "Cannot record a duplicate or closed-phase weapon action.");
+            }
+
+            _executedWeaponRequestIds.Add(requestId);
+
+            _executedWeapons.Add((moduleId, mountKey));
+        }
+
+        private static void ValidateEnergyAmount(long energyUnits)
         {
             if (energyUnits <= 0)
                 throw new ArgumentOutOfRangeException(

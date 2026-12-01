@@ -10,6 +10,11 @@ namespace BastionMarch.Simulation.Combat.Resources
         ResourceBatchRejected,
         DirectGridBatchRejected,
         StateChanged,
-        AlreadyCommitted
+        AlreadyCommitted,
+        PhaseBudgetMissing,
+        PhaseBudgetClosed,
+        PhaseBudgetNotOwnedByBastion,
+        WeaponActionAlreadyExecuted,
+        ShotCountLimitReached
     }
 }

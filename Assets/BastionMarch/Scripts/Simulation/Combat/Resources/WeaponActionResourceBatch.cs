@@ -15,7 +15,10 @@ namespace BastionMarch.Simulation.Combat.Resources
     /// before making any resource changes.
     ///
     /// All mutations must run on one simulation thread.
-    /// Does not execute or record weapon shots.
+    /// TryCommit only consumes resources.
+    /// TryExecute also records weapon actions and advances
+    /// mount recovery state.
+    /// Neither method resolves targets or damage.
     /// </summary>
     public sealed class WeaponActionResourceBatch
     {
@@ -37,6 +40,10 @@ namespace BastionMarch.Simulation.Combat.Resources
                 WeaponActionResourceBatchFailureReason.None;
 
         public bool IsCommitted { get; private set; }
+
+        public IReadOnlyList<WeaponActionExecutionRecord> ExecutedActions { get; private set; } = Array.Empty<WeaponActionExecutionRecord>();
+
+        public bool IsExecuted => ExecutedActions.Count > 0;
 
         public Guid? FailedRequestId { get; }
 
@@ -342,6 +349,154 @@ namespace BastionMarch.Simulation.Combat.Resources
             return true;
         }
 
+        /// <summary>
+        /// Commits all resources and records every weapon action.
+        ///
+        /// Requires an open phase budget owned by the Bastion,
+        /// including for weapons that do not consume grid energy.
+        ///
+        /// Must run synchronously on the simulation thread.
+        /// Does not resolve targets, projectiles or damage.
+        /// </summary>
+        public bool TryExecute(
+            out WeaponActionResourceBatchFailureReason failureReason)
+        {
+            if (!IsApproved)
+            {
+                failureReason = FailureReason;
+                return false;
+            }
+
+            if (IsCommitted)
+            {
+                failureReason =
+                    WeaponActionResourceBatchFailureReason
+                        .AlreadyCommitted;
+
+                return false;
+            }
+
+            if (_gridBudget == null)
+            {
+                failureReason =
+                    WeaponActionResourceBatchFailureReason
+                        .PhaseBudgetMissing;
+
+                return false;
+            }
+
+            if (!_bastion.OwnsPhaseGridEnergyBudget(_gridBudget))
+            {
+                failureReason =
+                    WeaponActionResourceBatchFailureReason
+                        .PhaseBudgetNotOwnedByBastion;
+
+                return false;
+            }
+
+            if (_gridBudget.IsClosed)
+            {
+                failureReason =
+                    WeaponActionResourceBatchFailureReason
+                        .PhaseBudgetClosed;
+
+                return false;
+            }
+
+            var executionRecords =
+                new List<WeaponActionExecutionRecord>();
+
+            // Validate every intended weapon action
+            // before consuming any resources.
+            foreach (Entry entry in _entries)
+            {
+                WeaponActionResourceRequest request =
+                    entry.Request;
+
+                WeaponMountState mount = entry.Mount;
+
+                if (_gridBudget.HasExecutedWeaponAction(
+                        request.RequestId,
+                        request.WeaponModuleId,
+                        request.MountKey))
+                {
+                    failureReason =
+                        WeaponActionResourceBatchFailureReason
+                            .WeaponActionAlreadyExecuted;
+
+                    return false;
+                }
+
+                if (!mount.IsReadyToFire ||
+                    mount.RecordedShotCount !=
+                        entry.RecordedShotCount)
+                {
+                    failureReason =
+                        WeaponActionResourceBatchFailureReason
+                            .StateChanged;
+
+                    return false;
+                }
+
+                // TryRecordShot increments this counter
+                // using checked arithmetic.
+                if (mount.RecordedShotCount == int.MaxValue)
+                {
+                    failureReason =
+                        WeaponActionResourceBatchFailureReason
+                            .ShotCountLimitReached;
+
+                    return false;
+                }
+
+                int rounds = mount.Magazine == null
+                    ? 0
+                    : request.RequestedRounds ??
+                        mount.Magazine.Definition.DefaultRoundsPerAction;
+
+                executionRecords.Add(
+                    new WeaponActionExecutionRecord(
+                        request.RequestId,
+                        request.WeaponModuleId,
+                        request.MountKey,
+                        _gridBudget.TurnNumber,
+                        _gridBudget.ActionPhase,
+                        mount.RecordedShotCount + 1,
+                        rounds,
+                        mount.Definition.EnergyPerShot,
+                        mount.Definition.EnergySupplyMode));
+            }
+
+            // Existing atomic resource operation.
+            // On rejection no weapon action is recorded.
+            if (!TryCommit(out failureReason))
+                return false;
+
+            // Resources are committed. Every mount was validated
+            // before the commit, and resource spending does not
+            // change weapon readiness or recorded shot counters.
+            foreach (Entry entry in _entries)
+            {
+                if (!entry.Mount.TryRecordShot())
+                {
+                    throw new InvalidOperationException(
+                        "Validated weapon failed to record its shot.");
+                }
+
+                _gridBudget.RecordExecutedWeaponAction(
+                    entry.Request.RequestId,
+                    entry.Request.WeaponModuleId,
+                    entry.Request.MountKey);
+            }
+
+            ExecutedActions = executionRecords.AsReadOnly();
+
+            failureReason =
+                WeaponActionResourceBatchFailureReason.None;
+
+            return true;
+        }
+
         private static WeaponActionResourceAssessment ResolveEntry(
             Bastion bastion,
             PhaseGridEnergyBudget gridBudget,
@@ -413,6 +568,8 @@ namespace BastionMarch.Simulation.Combat.Resources
 
             public EnergyAccumulatorState Accumulator { get; }
 
+            public int RecordedShotCount { get; }
+
             public Entry(
                 WeaponActionResourceRequest request,
                 WeaponMountState mount,
@@ -421,6 +578,7 @@ namespace BastionMarch.Simulation.Combat.Resources
                 Request = request;
                 Mount = mount;
                 Accumulator = accumulator;
+                RecordedShotCount = mount.RecordedShotCount;
             }
         }
     }

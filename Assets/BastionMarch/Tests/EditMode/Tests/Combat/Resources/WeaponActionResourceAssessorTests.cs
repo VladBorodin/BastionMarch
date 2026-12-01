@@ -1018,6 +1018,543 @@ namespace BastionMarch.Simulation.EditModeTests.Combat.Resources
                 Is.Zero);
         }
 
+        [Test]
+        public void ExecutedMixedBatchConsumesResourcesAndRecordsShots()
+        {
+            InstallGenerator();
+
+            var ballistic = InstallGun(
+                2, WeaponEnergySupplyMode.None, magazine: true);
+
+            var plasma = InstallGun(
+                4, WeaponEnergySupplyMode.LocalAccumulator,
+                magazine: true);
+
+            var turret = InstallGun(
+                6, WeaponEnergySupplyMode.DirectGrid);
+
+            LoadMagazine(ballistic);
+            LoadMagazine(plasma);
+            Charge(plasma, 300);
+
+            var budget = CreateBudget();
+
+            var batch = PrepareResourceBatch(
+                budget,
+                ActionRequest(ballistic, rounds: 1),
+                ActionRequest(plasma, rounds: 1),
+                ActionRequest(turret));
+
+            Assert.That(batch.IsApproved, Is.True);
+            Assert.That(batch.IsExecuted, Is.False);
+            Assert.That(batch.ExecutedActions, Is.Empty);
+
+            AssertExecution(batch);
+
+            Assert.That(batch.ExecutedActions.Count,
+                Is.EqualTo(3));
+
+            Assert.That(
+                Mount(ballistic).Magazine.RemainingRounds,
+                Is.EqualTo(1999));
+
+            Assert.That(
+                Mount(plasma).Magazine.RemainingRounds,
+                Is.EqualTo(1999));
+
+            Assert.That(
+                Accumulator(plasma).StoredEnergyUnits,
+                Is.EqualTo(200));
+
+            Assert.That(
+                budget.DirectGridSpentEnergyUnits,
+                Is.EqualTo(100));
+
+            foreach (var module in new[]
+            {
+                ballistic, plasma, turret
+            })
+            {
+                var mount = Mount(module);
+
+                Assert.That(mount.RecordedShotCount,
+                    Is.EqualTo(1));
+
+                Assert.That(mount.Stage,
+                    Is.EqualTo(WeaponMountStage.Recovering));
+
+                Assert.That(mount.RemainingReloadPhases,
+                    Is.EqualTo(1));
+
+                Assert.That(mount.RemainingCooldownPhases,
+                    Is.EqualTo(1));
+
+                Assert.That(mount.IsReadyToFire, Is.False);
+            }
+        }
+
+        [Test]
+        public void ExecutionRecordContainsActualResourceConsumption()
+        {
+            var weapon = InstallGun(
+                2,
+                WeaponEnergySupplyMode.LocalAccumulator,
+                magazine: true);
+
+            LoadMagazine(weapon);
+            Charge(weapon, 300);
+
+            var budget = CreateBudget();
+            var request = ActionRequest(weapon, rounds: 25);
+
+            var batch = PrepareResourceBatch(
+                budget, request);
+
+            AssertExecution(batch);
+
+            var record = batch.ExecutedActions[0];
+
+            Assert.That(record.RequestId,
+                Is.EqualTo(request.RequestId));
+
+            Assert.That(record.WeaponModuleId,
+                Is.EqualTo(weapon.Id));
+
+            Assert.That(record.MountKey,
+                Is.EqualTo("main"));
+
+            Assert.That(record.TurnNumber, Is.EqualTo(1));
+            Assert.That(record.ActionPhase, Is.EqualTo(1));
+            Assert.That(record.ShotNumber, Is.EqualTo(1));
+
+            Assert.That(record.RoundsSpent, Is.EqualTo(25));
+            Assert.That(record.EnergySpent, Is.EqualTo(100));
+
+            Assert.That(record.EnergySupplyMode,
+                Is.EqualTo(
+                    WeaponEnergySupplyMode.LocalAccumulator));
+
+            Assert.That(
+                Mount(weapon).Magazine.RemainingRounds,
+                Is.EqualTo(1975));
+
+            Assert.That(
+                Accumulator(weapon).StoredEnergyUnits,
+                Is.EqualTo(200));
+        }
+
+        [Test]
+        public void RejectedBatchDoesNotRecordAnyWeaponAction()
+        {
+            InstallGenerator();
+
+            var ballistic = InstallGun(
+                2, WeaponEnergySupplyMode.None, magazine: true);
+
+            var laser = InstallGun(
+                4, WeaponEnergySupplyMode.LocalAccumulator);
+
+            var turret = InstallGun(
+                6, WeaponEnergySupplyMode.DirectGrid);
+
+            Charge(laser, 300);
+
+            var budget = CreateBudget();
+
+            var batch = PrepareResourceBatch(
+                budget,
+                ActionRequest(ballistic),
+                ActionRequest(laser),
+                ActionRequest(turret));
+
+            AssertExecutionRejected(
+                batch,
+                WeaponActionResourceBatchFailureReason
+                    .ActionNotReady);
+
+            Assert.That(Mount(ballistic).RecordedShotCount, Is.Zero);
+            Assert.That(Mount(laser).RecordedShotCount, Is.Zero);
+            Assert.That(Mount(turret).RecordedShotCount, Is.Zero);
+
+            Assert.That(
+                Accumulator(laser).StoredEnergyUnits,
+                Is.EqualTo(300));
+
+            Assert.That(budget.TotalSpentEnergyUnits, Is.Zero);
+        }
+
+        [Test]
+        public void ChangedResourcesPreventShotRegistration()
+        {
+            InstallGenerator();
+
+            var plasma = InstallGun(
+                2,
+                WeaponEnergySupplyMode.LocalAccumulator,
+                magazine: true);
+
+            var turret = InstallGun(
+                4, WeaponEnergySupplyMode.DirectGrid);
+
+            LoadMagazine(plasma);
+            Charge(plasma, 300);
+
+            var budget = CreateBudget();
+
+            var batch = PrepareResourceBatch(
+                budget,
+                ActionRequest(plasma),
+                ActionRequest(turret));
+
+            Assert.That(batch.IsApproved, Is.True);
+
+            Assert.That(
+                Accumulator(plasma).TryDischarge(50),
+                Is.True);
+
+            AssertExecutionRejected(
+                batch,
+                WeaponActionResourceBatchFailureReason.StateChanged);
+
+            Assert.That(Mount(plasma).RecordedShotCount, Is.Zero);
+            Assert.That(Mount(turret).RecordedShotCount, Is.Zero);
+
+            Assert.That(
+                Mount(plasma).Magazine.RemainingRounds,
+                Is.EqualTo(2000));
+
+            Assert.That(budget.TotalSpentEnergyUnits, Is.Zero);
+        }
+
+        [Test]
+        public void BallisticExecutionRequiresPhaseContext()
+        {
+            var weapon = InstallGun(
+                2, WeaponEnergySupplyMode.None, magazine: true);
+
+            LoadMagazine(weapon);
+
+            var batch = PrepareResourceBatch(
+                null, ActionRequest(weapon));
+
+            Assert.That(batch.IsApproved, Is.True);
+
+            AssertExecutionRejected(
+                batch,
+                WeaponActionResourceBatchFailureReason
+                    .PhaseBudgetMissing);
+
+            Assert.That(
+                Mount(weapon).Magazine.RemainingRounds,
+                Is.EqualTo(2000));
+
+            Assert.That(Mount(weapon).RecordedShotCount, Is.Zero);
+        }
+
+        [Test]
+        public void ClosedPhaseRejectsBallisticExecution()
+        {
+            var weapon = InstallGun(
+                2, WeaponEnergySupplyMode.None, magazine: true);
+
+            LoadMagazine(weapon);
+
+            var budget = CreateBudget();
+
+            var batch = PrepareResourceBatch(
+                budget, ActionRequest(weapon));
+
+            Assert.That(batch.IsApproved, Is.True);
+
+            budget.Close();
+
+            AssertExecutionRejected(
+                batch,
+                WeaponActionResourceBatchFailureReason
+                    .PhaseBudgetClosed);
+
+            Assert.That(
+                Mount(weapon).Magazine.RemainingRounds,
+                Is.EqualTo(2000));
+
+            Assert.That(Mount(weapon).RecordedShotCount, Is.Zero);
+        }
+
+        [Test]
+        public void ForeignPhaseBudgetRejectsBallisticExecution()
+        {
+            var weapon = InstallGun(
+                2, WeaponEnergySupplyMode.None, magazine: true);
+
+            LoadMagazine(weapon);
+
+            var other = new Bastion("Other", 4, 2);
+
+            var foreignBudget =
+                other.GetOrCreatePhaseGridEnergyBudget(1, 1, 1);
+
+            var batch = PrepareResourceBatch(
+                foreignBudget, ActionRequest(weapon));
+
+            AssertExecutionRejected(
+                batch,
+                WeaponActionResourceBatchFailureReason
+                    .PhaseBudgetNotOwnedByBastion);
+
+            Assert.That(
+                Mount(weapon).Magazine.RemainingRounds,
+                Is.EqualTo(2000));
+
+            Assert.That(Mount(weapon).RecordedShotCount, Is.Zero);
+        }
+
+        [Test]
+        public void ExecutedBatchCannotBeExecutedAgain()
+        {
+            var weapon = InstallGun(
+                2, WeaponEnergySupplyMode.None, magazine: true);
+
+            LoadMagazine(weapon);
+
+            var budget = CreateBudget();
+
+            var batch = PrepareResourceBatch(
+                budget, ActionRequest(weapon, rounds: 1));
+
+            AssertExecution(batch);
+
+            Assert.That(
+                batch.TryExecute(out var reason),
+                Is.False);
+
+            Assert.That(reason,
+                Is.EqualTo(
+                    WeaponActionResourceBatchFailureReason
+                        .AlreadyCommitted));
+
+            Assert.That(batch.ExecutedActions.Count,
+                Is.EqualTo(1));
+
+            Assert.That(
+                Mount(weapon).Magazine.RemainingRounds,
+                Is.EqualTo(1999));
+
+            Assert.That(Mount(weapon).RecordedShotCount,
+                Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ZeroRecoveryWeaponCannotExecuteTwiceInSamePhase()
+        {
+            var weapon = InstallGun(
+                2,
+                WeaponEnergySupplyMode.None,
+                magazine: true,
+                reloadPhases: 0,
+                cooldownPhases: 0);
+
+            LoadMagazine(weapon);
+
+            var budget = CreateBudget();
+
+            var first = PrepareResourceBatch(
+                budget, ActionRequest(weapon, rounds: 1));
+
+            AssertExecution(first);
+
+            Assert.That(Mount(weapon).Stage,
+                Is.EqualTo(WeaponMountStage.Idle));
+
+            Assert.That(
+                Mount(weapon).TryBeginPreparation(),
+                Is.True);
+
+            Assert.That(Mount(weapon).IsReadyToFire, Is.True);
+
+            var second = PrepareResourceBatch(
+                budget, ActionRequest(weapon, rounds: 1));
+
+            Assert.That(second.IsApproved, Is.True);
+
+            AssertExecutionRejected(
+                second,
+                WeaponActionResourceBatchFailureReason
+                    .WeaponActionAlreadyExecuted);
+
+            Assert.That(
+                Mount(weapon).Magazine.RemainingRounds,
+                Is.EqualTo(1999));
+
+            Assert.That(Mount(weapon).RecordedShotCount,
+                Is.EqualTo(1));
+        }
+
+        [Test]
+        public void WeaponCanExecuteAgainInNextPhase()
+        {
+            var weapon = InstallGun(
+                2,
+                WeaponEnergySupplyMode.None,
+                magazine: true,
+                reloadPhases: 0,
+                cooldownPhases: 0);
+
+            LoadMagazine(weapon);
+
+            var firstBudget = CreateBudget();
+
+            AssertExecution(
+                PrepareResourceBatch(
+                    firstBudget,
+                    ActionRequest(weapon, rounds: 1)));
+
+            _bastion.ResolveAccumulatorCharging(1, 1, 1);
+
+            Assert.That(firstBudget.IsClosed, Is.True);
+
+            var secondBudget =
+                _bastion.GetOrCreatePhaseGridEnergyBudget(
+                    1, 2, 1);
+
+            Assert.That(
+                Mount(weapon).TryBeginPreparation(),
+                Is.True);
+
+            var second = PrepareResourceBatch(
+                secondBudget,
+                ActionRequest(weapon, rounds: 1));
+
+            AssertExecution(second);
+
+            Assert.That(Mount(weapon).RecordedShotCount,
+                Is.EqualTo(2));
+
+            Assert.That(
+                Mount(weapon).Magazine.RemainingRounds,
+                Is.EqualTo(1998));
+
+            Assert.That(
+                second.ExecutedActions[0].ActionPhase,
+                Is.EqualTo(2));
+
+            Assert.That(
+                second.ExecutedActions[0].ShotNumber,
+                Is.EqualTo(2));
+        }
+
+        [Test]
+        public void ExecutedRequestIdCannotBeReusedByAnotherWeapon()
+        {
+            var first = InstallGun(
+                2, WeaponEnergySupplyMode.None, magazine: true);
+
+            var second = InstallGun(
+                4, WeaponEnergySupplyMode.None, magazine: true);
+
+            LoadMagazine(first);
+            LoadMagazine(second);
+
+            var budget = CreateBudget();
+            var request = ActionRequest(first, rounds: 1);
+
+            AssertExecution(
+                PrepareResourceBatch(budget, request));
+
+            var duplicate = new WeaponActionResourceRequest(
+                request.RequestId,
+                second.Id,
+                "main",
+                requestedRounds: 1);
+
+            var batch = PrepareResourceBatch(
+                budget, duplicate);
+
+            AssertExecutionRejected(
+                batch,
+                WeaponActionResourceBatchFailureReason
+                    .WeaponActionAlreadyExecuted);
+
+            Assert.That(
+                Mount(second).Magazine.RemainingRounds,
+                Is.EqualTo(2000));
+
+            Assert.That(Mount(second).RecordedShotCount, Is.Zero);
+        }
+
+        [Test]
+        public void ChangedShotCounterRejectsPreviouslyPreparedExecution()
+        {
+            var weapon = InstallGun(
+                2,
+                WeaponEnergySupplyMode.None,
+                magazine: true,
+                reloadPhases: 0,
+                cooldownPhases: 0);
+
+            LoadMagazine(weapon);
+
+            var budget = CreateBudget();
+
+            var batch = PrepareResourceBatch(
+                budget, ActionRequest(weapon));
+
+            Assert.That(batch.IsApproved, Is.True);
+
+            // Simulate an external change to the low-level mount state.
+            Assert.That(Mount(weapon).TryRecordShot(), Is.True);
+
+            Assert.That(
+                Mount(weapon).TryBeginPreparation(),
+                Is.True);
+
+            Assert.That(Mount(weapon).IsReadyToFire, Is.True);
+
+            AssertExecutionRejected(
+                batch,
+                WeaponActionResourceBatchFailureReason.StateChanged);
+
+            Assert.That(Mount(weapon).RecordedShotCount,
+                Is.EqualTo(1));
+
+            Assert.That(
+                Mount(weapon).Magazine.RemainingRounds,
+                Is.EqualTo(2000));
+        }
+
+        private static void AssertExecution(
+            WeaponActionResourceBatch batch)
+        {
+            Assert.That(batch.IsApproved, Is.True);
+
+            Assert.That(
+                batch.TryExecute(out var reason),
+                Is.True);
+
+            Assert.That(
+                reason,
+                Is.EqualTo(
+                    WeaponActionResourceBatchFailureReason.None));
+
+            Assert.That(batch.IsCommitted, Is.True);
+            Assert.That(batch.IsExecuted, Is.True);
+            Assert.That(batch.ExecutedActions, Is.Not.Empty);
+        }
+
+        private static void AssertExecutionRejected(
+            WeaponActionResourceBatch batch,
+            WeaponActionResourceBatchFailureReason expected)
+        {
+            Assert.That(
+                batch.TryExecute(out var reason),
+                Is.False);
+
+            Assert.That(reason, Is.EqualTo(expected));
+
+            Assert.That(batch.IsCommitted, Is.False);
+            Assert.That(batch.IsExecuted, Is.False);
+            Assert.That(batch.ExecutedActions, Is.Empty);
+        }
+
         private WeaponActionResourceBatch PrepareResourceBatch(
             PhaseGridEnergyBudget budget,
             params WeaponActionResourceRequest[] requests)
@@ -1130,7 +1667,9 @@ namespace BastionMarch.Simulation.EditModeTests.Combat.Resources
             int x,
             WeaponEnergySupplyMode mode,
             bool magazine = false,
-            bool ready = true)
+            bool ready = true,
+            int reloadPhases = 1,
+            int cooldownPhases = 1)
         {
             bool usesAccumulator =
                 mode == WeaponEnergySupplyMode.LocalAccumulator ||
@@ -1146,8 +1685,8 @@ namespace BastionMarch.Simulation.EditModeTests.Combat.Resources
                 requiredGunners: 0,
                 preparationPhases: 0,
                 aimingPhases: 0,
-                reloadPhases: 1,
-                cooldownPhases: 1,
+                reloadPhases: reloadPhases,
+                cooldownPhases: cooldownPhases,
                 energyPerShot:
                     mode == WeaponEnergySupplyMode.None ? 0 : 100,
                 magazine: magazine
