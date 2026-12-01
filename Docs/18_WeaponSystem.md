@@ -97,3 +97,19 @@
 ## 10. Stage 16.5.5b.2: применение выбранной длительности перезарядки
 
 `WeaponMountState.TrySelectReloadSupply(assessment)` устанавливает реальную длительность ручного или механизированного цикла **до первой фазы работы расчёта**. Приказ `ReloadWeaponMountOrder` и `TurnPhaseResolver` по-прежнему выполняют ровно один шаг за Action Phase. Поздняя смена режима после начала работы запрещена. Отдельная линия доставки, запас боеприпасов и её повреждения пока не являются частью допуска и должны подтверждаться отдельной системой (см. TDD-19).
+
+## Stage 16.5.6a: weapon energy-source modes
+
+`WeaponMountFeatureDefinition` now carries `EnergySupplyMode` and optional
+`EnergyAccumulatorKey` alongside `EnergyPerShot`.
+
+- `None` for zero-pulse kinetic shot energy.
+- `DirectGrid` for a weapon that immediately needs electrical pulse supply.
+- `LocalAccumulator` for a weapon using a capacitor/battery in the same module.
+
+Read-only `WeaponEnergyReadinessAssessor` reports whether a source is presently
+available; it does not authorize or record a shot. The legacy readiness
+assessor and current preparation/reload orders remain unchanged. The final
+fire-assessment must combine resource readiness, physical state, crew, module
+operation, target tracking, electrical routes, and shared resource allocation.
+For combined ammunition+energy weapons, both conditions must be satisfied.

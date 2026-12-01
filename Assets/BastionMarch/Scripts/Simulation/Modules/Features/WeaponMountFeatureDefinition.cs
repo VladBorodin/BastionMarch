@@ -34,6 +34,11 @@ namespace BastionMarch.Simulation.Modules.Features
         // Импульсный расход, не постоянное питание модуля.
         public int EnergyPerShot { get; }
 
+        // The source is independent of EnergyPerShot (pulse size).
+        // Missing optional mode preserves legacy accumulator semantics.
+        public WeaponEnergySupplyMode EnergySupplyMode { get; }
+        public string EnergyAccumulatorKey { get; }
+
         // Optional configured ammunition feed; energy-only mounts use null.
         public WeaponMagazineDefinition Magazine { get; }
 
@@ -54,7 +59,9 @@ namespace BastionMarch.Simulation.Modules.Features
             int energyPerShot,
             WeaponMagazineDefinition magazine = null,
             bool canReloadManually = false,
-            int manualReloadPhases = 0)
+            int manualReloadPhases = 0,
+            WeaponEnergySupplyMode? energySupplyMode = null,
+            string energyAccumulatorKey = null)
         {
             if (string.IsNullOrWhiteSpace(mountKey))
                 throw new ArgumentException(
@@ -111,6 +118,61 @@ namespace BastionMarch.Simulation.Modules.Features
                     "A manual reload duration requires manual reload capability.",
                     nameof(manualReloadPhases));
 
+            if (energySupplyMode.HasValue &&
+                !Enum.IsDefined(typeof(WeaponEnergySupplyMode),
+                    energySupplyMode.Value))
+            {
+                throw new ArgumentOutOfRangeException(nameof(energySupplyMode));
+            }
+
+            WeaponEnergySupplyMode resolvedEnergyMode = energySupplyMode ??
+                (energyPerShot > 0
+                    ? WeaponEnergySupplyMode.LocalAccumulator
+                    : WeaponEnergySupplyMode.None);
+
+            if (energyPerShot == 0 &&
+                resolvedEnergyMode != WeaponEnergySupplyMode.None)
+            {
+                throw new ArgumentException(
+                    "A pulse-energy supply requires positive EnergyPerShot.",
+                    nameof(energySupplyMode));
+            }
+
+            if (energyPerShot > 0 &&
+                resolvedEnergyMode == WeaponEnergySupplyMode.None)
+            {
+                throw new ArgumentException(
+                    "A weapon with pulse demand requires an energy source.",
+                    nameof(energySupplyMode));
+            }
+
+            if (energyAccumulatorKey != null &&
+                string.IsNullOrWhiteSpace(energyAccumulatorKey))
+            {
+                throw new ArgumentException(
+                    "An accumulator key cannot be blank.",
+                    nameof(energyAccumulatorKey));
+            }
+
+            if (resolvedEnergyMode != WeaponEnergySupplyMode.LocalAccumulator &&
+                energyAccumulatorKey != null)
+            {
+                throw new ArgumentException(
+                    "Only local-accumulator weapons can bind an accumulator.",
+                    nameof(energyAccumulatorKey));
+            }
+
+            // Explicit new capacitor definitions must choose the matching
+            // accumulator. Unbound legacy definitions remain valid for the
+            // original WeaponResourceReadinessAssessor API.
+            if (energySupplyMode == WeaponEnergySupplyMode.LocalAccumulator &&
+                energyAccumulatorKey == null)
+            {
+                throw new ArgumentException(
+                    "An explicit local accumulator mode requires its key.",
+                    nameof(energyAccumulatorKey));
+            }
+
             MountKey = mountKey;
             WeaponTypeId = weaponTypeId;
             DeliveryMode = deliveryMode;
@@ -123,6 +185,8 @@ namespace BastionMarch.Simulation.Modules.Features
             Magazine = magazine;
             CanReloadManually = canReloadManually;
             ManualReloadPhases = manualReloadPhases;
+            EnergySupplyMode = resolvedEnergyMode;
+            EnergyAccumulatorKey = energyAccumulatorKey;
         }
     }
 }

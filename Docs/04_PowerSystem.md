@@ -76,3 +76,38 @@
 - РСЗО могут допускать аварийные механические/гидравлические режимы пуска, тогда как управляемые ракеты могут требовать питание, систему наведения и целеуказание. Это **условия допустимости запуска**, а не определение длительности зарядки. Профили зависимостей обсудить при введении оружейного fire-assessment и конкретных образцов вооружения.
 
 Линии подачи боеприпасов (`AmmoFeedLineDefinition`) не служат электрическими кабелями. На этапе 16.5.5b.3 новые проверки мощности и электрического распределения не реализуются.
+
+## Stage 16.5.6a: weapon energy source policy
+
+`WeaponEnergySupplyMode` distinguishes **None**, **DirectGrid**, and
+**LocalAccumulator** for the *pulse energy consumed per shot*. This source
+choice is separate from the existing numeric `EnergyPerShot` and from continuous
+module load (`IdlePowerConsumption`, `ActivePowerConsumption`).
+
+- **DirectGrid** (small beam turret): the energy-source check requires the
+  module's effective power mode to be `Active` **and** a separately granted
+  pulse-energy budget for that phase. `Active` alone is not proof that spare
+  pulse power exists. A power loss blocks direct-grid shots.
+- **LocalAccumulator** (heavy laser): the weapon binds an accumulator by key in
+  the same installed module. Stored charge is still available when grid power
+  is lost; charging it again requires future, explicit power allocation. Pulse
+  readiness checks both charge and `MaxDischargeUnitsPerAction`.
+- **None** (kinetic weapons): no pulse energy is required by the shot itself.
+  This does **not** exempt powered aiming, fire control, feeding, targeting,
+  or module-operational checks in future fire-assessment.
+
+`WeaponEnergyReadinessAssessor` is **read-only**. Its direct-grid grant is an
+*external input*, not produced or consumed here. No central simultaneous
+allocation, electrical paths, automatic capacitor charging, fire Orders or
+atomic energy spending were implemented by this stage.
+
+For backward compatibility, a preexisting weapon definition with
+`EnergyPerShot > 0` and no mode still defaults to `LocalAccumulator` with an
+unbound key. The older `WeaponResourceReadinessAssessor` accepting an explicit
+accumulator is unchanged; the new module-aware assessor reports
+`AccumulatorKeyNotConfigured` until the catalog binds the source.
+
+Later stages should explicitly allocate grid pulse energy once per Action
+Phase, reserve it across simultaneous shots, and connect charge production to
+`EnergyAccumulatorState.TryChargeForPhase`. Do not convert continuous generator
+units to pulse energy units without a defined conversion contract.

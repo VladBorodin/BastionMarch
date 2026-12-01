@@ -373,3 +373,18 @@ Simulation остаётся независимой от Unity API. Данные 
 - В какой момент реализовывать отдельные топологии снабжения и электросетей (до первой демонстрации допускается минимальное явное соединение).
 
 Не считать эти решения реализованными или утверждёнными численно до соответствующих этапов и тестов.
+
+### Stage 16.5.6a: energy source for weapons
+
+This substage adds source **selection and read-only local assessment**, not
+physical electricity transfer. A directly powered laser turret requires an
+external phase-granted energy budget; a capacitor-fed heavy laser can use its
+already stored energy after network interruption. `EnergyPerShot` still means
+energy quantity, not charging speed. Maximum charging speed is held by the
+accumulator definition, and no new charge is granted automatically.
+
+Weapon firing, target acquisition, launch mechanics for rockets, crew duties,
+energy distribution through damaged cable segments and atomic multi-weapon
+pulse allocation remain future stages. In particular, a mechanical rocket
+launcher can have `EnergyPerShot = 0` and **still** require powered guidance or
+a specialized module; those requirements are *not* this source-mode flag.
