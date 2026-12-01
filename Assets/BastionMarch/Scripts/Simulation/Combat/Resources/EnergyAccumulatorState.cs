@@ -41,28 +41,20 @@ namespace BastionMarch.Simulation.Combat.Resources
 
             StoredEnergyUnits = initialStoredEnergyUnits;
         }
-
-        /// <summary>
-        /// Charge an amount granted by an external energy source in one phase.
-        /// Repeated calls for the same phase share ONE charge-rate budget.
-        /// Failed calls do not change energy or consume the rate budget.
-        /// </summary>
-        public bool TryChargeForPhase(
+        public long GetRemainingChargeCapacityForPhase(
             int turnNumber,
-            int actionPhase,
-            long energyUnits)
+            int actionPhase)
         {
             if (turnNumber < 1)
                 throw new ArgumentOutOfRangeException(nameof(turnNumber));
+
             if (actionPhase < 1)
                 throw new ArgumentOutOfRangeException(nameof(actionPhase));
-            if (energyUnits <= 0)
-                throw new ArgumentOutOfRangeException(nameof(energyUnits));
 
             if (_lastChargedTurnNumber > 0 &&
                 (turnNumber < _lastChargedTurnNumber ||
-                 (turnNumber == _lastChargedTurnNumber &&
-                  actionPhase < _lastChargedActionPhase)))
+                (turnNumber == _lastChargedTurnNumber &&
+                actionPhase < _lastChargedActionPhase)))
             {
                 throw new InvalidOperationException(
                     "Cannot charge in an earlier Action Phase.");
@@ -76,20 +68,58 @@ namespace BastionMarch.Simulation.Combat.Resources
                 ? _chargedEnergyUnitsThisPhase
                 : 0;
 
-            if (energyUnits >
-                    Definition.MaxChargeUnitsPerPhase - alreadyCharged ||
-                energyUnits > FreeEnergyUnits)
-            {
+            long remainingChargeLimit =
+                Definition.MaxChargeUnitsPerPhase - alreadyCharged;
+
+            return Math.Min(
+                FreeEnergyUnits,
+                remainingChargeLimit);
+        }
+        /// <summary>
+        /// Charge an amount granted by an external energy source in one phase.
+        /// Repeated calls for the same phase share ONE charge-rate budget.
+        /// Failed calls do not change energy or consume the rate budget.
+        /// </summary>
+        public bool TryChargeForPhase(
+            int turnNumber,
+            int actionPhase,
+            long energyUnits)
+        {
+            if (turnNumber < 1)
+                throw new ArgumentOutOfRangeException(nameof(turnNumber));
+
+            if (actionPhase < 1)
+                throw new ArgumentOutOfRangeException(nameof(actionPhase));
+
+            if (energyUnits <= 0)
+                throw new ArgumentOutOfRangeException(nameof(energyUnits));
+
+            long remainingCapacity =
+                GetRemainingChargeCapacityForPhase(
+                    turnNumber,
+                    actionPhase);
+
+            if (energyUnits > remainingCapacity)
                 return false;
-            }
+
+            bool samePhase =
+                turnNumber == _lastChargedTurnNumber &&
+                actionPhase == _lastChargedActionPhase;
+
+            long alreadyCharged = samePhase
+                ? _chargedEnergyUnitsThisPhase
+                : 0;
 
             StoredEnergyUnits += energyUnits;
+
             _lastChargedTurnNumber = turnNumber;
             _lastChargedActionPhase = actionPhase;
-            _chargedEnergyUnitsThisPhase = alreadyCharged + energyUnits;
+
+            _chargedEnergyUnitsThisPhase =
+                alreadyCharged + energyUnits;
+
             return true;
         }
-
         /// <summary>
         /// Consume energy for ONE confirmed action, subject to the pulse limit.
         /// Does not create a weapon shot and does not change the charging budget.
