@@ -176,30 +176,34 @@ namespace BastionMarch.Simulation.Combat.Resources
                 stockSnapshots.ToArray(), magazineSnapshots, energySnapshots);
         }
 
+        internal CombatResourceBatchFailureReason GetCommitFailureReason()
+        {
+            if (!IsApproved)
+                return FailureReason;
+
+            if (_committed)
+                return CombatResourceBatchFailureReason.AlreadyCommitted;
+
+            if (_supplySnapshots.Any(snapshot => !snapshot.Matches()) ||
+                _magazineSnapshots.Any(snapshot => !snapshot.Matches()) ||
+                _energySnapshots.Any(snapshot => !snapshot.Matches()))
+            {
+                return CombatResourceBatchFailureReason.StateChanged;
+            }
+
+            return CombatResourceBatchFailureReason.None;
+        }
+
         /// <summary>
         /// Return false without ANY resource change if the batch was rejected,
         /// was already committed, or any captured input state has changed.
         /// </summary>
         public bool TryCommit(out CombatResourceBatchFailureReason failureReason)
         {
-            if (!IsApproved)
-            {
-                failureReason = FailureReason;
-                return false;
-            }
-            if (_committed)
-            {
-                failureReason = CombatResourceBatchFailureReason.AlreadyCommitted;
-                return false;
-            }
+            failureReason = GetCommitFailureReason();
 
-            if (_supplySnapshots.Any(snapshot => !snapshot.Matches()) ||
-                _magazineSnapshots.Any(snapshot => !snapshot.Matches()) ||
-                _energySnapshots.Any(snapshot => !snapshot.Matches()))
-            {
-                failureReason = CombatResourceBatchFailureReason.StateChanged;
+            if (failureReason != CombatResourceBatchFailureReason.None)
                 return false;
-            }
 
             // After collective validation these operations cannot normally fail.
             // There are no callbacks/yields between the checks and the writes.

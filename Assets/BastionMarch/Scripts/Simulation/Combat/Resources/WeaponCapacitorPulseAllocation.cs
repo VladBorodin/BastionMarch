@@ -137,7 +137,7 @@ namespace BastionMarch.Simulation.Combat.Resources
             return true;
         }
 
-        private static WeaponCapacitorAllocationFailureReason Resolve(
+        internal static WeaponCapacitorAllocationFailureReason Resolve(
             Bastion bastion,
             WeaponCapacitorPulseRequest request,
             out ModuleInstance weaponModule,
