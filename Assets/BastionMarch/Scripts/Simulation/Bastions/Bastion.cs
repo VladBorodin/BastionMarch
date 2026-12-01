@@ -20,6 +20,7 @@ namespace BastionMarch.Simulation.Bastions
         private readonly BastionGrid _grid;
         private int _lastAccumulatorChargeTurnNumber;
         private int _lastAccumulatorChargeActionPhase;
+        private PhaseGridEnergyBudget _phaseGridEnergyBudget;
         // Shared domain grid for the ONE session-owned ammunition delivery manager.
         // Do not expose mutable grid state to Presentation or outside Simulation.
         internal BastionGrid ResourceSupplyGrid => _grid;
@@ -471,13 +472,67 @@ namespace BastionMarch.Simulation.Bastions
                 allocations:
                     allocations);
         }
-        
+
         /// <summary>
-        /// Charges installed accumulators using surplus generator power.
-        /// Charging is resolved at most once per Action Phase.
-        /// Returns the total amount of stored energy added.
+        /// Returns the single owned grid budget for the specified phase.
+        /// Repeated requests cannot generate additional energy.
         /// </summary>
-        public long ResolveAccumulatorCharging(
+        public PhaseGridEnergyBudget GetOrCreatePhaseGridEnergyBudget(
+            int turnNumber,
+            int actionPhase,
+            long energyUnitsPerPowerUnitPerPhase)
+        {
+            ValidateGridEnergyPhase(
+                turnNumber,
+                actionPhase,
+                energyUnitsPerPowerUnitPerPhase);
+
+            if (IsCurrentGridEnergyPhase(turnNumber, actionPhase))
+            {
+                if (_phaseGridEnergyBudget
+                        .EnergyUnitsPerPowerUnitPerPhase !=
+                    energyUnitsPerPowerUnitPerPhase)
+                {
+                    throw new InvalidOperationException(
+                        "Cannot change the conversion factor of an existing budget.");
+                }
+
+                return _phaseGridEnergyBudget;
+            }
+
+            if (turnNumber == _lastAccumulatorChargeTurnNumber &&
+                actionPhase == _lastAccumulatorChargeActionPhase)
+            {
+                throw new InvalidOperationException(
+                    "Cannot open a budget for a completed Action Phase.");
+            }
+
+            _phaseGridEnergyBudget = new PhaseGridEnergyBudget(
+                ResolvePowerDistribution(),
+                turnNumber,
+                actionPhase,
+                energyUnitsPerPowerUnitPerPhase);
+
+            return _phaseGridEnergyBudget;
+        }
+
+        internal bool OwnsPhaseGridEnergyBudget(
+            PhaseGridEnergyBudget budget)
+        {
+            return budget != null &&
+                ReferenceEquals(_phaseGridEnergyBudget, budget);
+        }
+
+        private bool IsCurrentGridEnergyPhase(
+            int turnNumber,
+            int actionPhase)
+        {
+            return _phaseGridEnergyBudget != null &&
+                _phaseGridEnergyBudget.TurnNumber == turnNumber &&
+                _phaseGridEnergyBudget.ActionPhase == actionPhase;
+        }
+
+        private void ValidateGridEnergyPhase(
             int turnNumber,
             int actionPhase,
             long energyUnitsPerPowerUnitPerPhase)
@@ -494,14 +549,54 @@ namespace BastionMarch.Simulation.Bastions
                 throw new ArgumentOutOfRangeException(
                     nameof(energyUnitsPerPowerUnitPerPhase));
 
-            if (_lastAccumulatorChargeTurnNumber > 0 &&
-                (turnNumber < _lastAccumulatorChargeTurnNumber ||
-                (turnNumber == _lastAccumulatorChargeTurnNumber &&
-                actionPhase < _lastAccumulatorChargeActionPhase)))
+            var requestedPhase = (turnNumber, actionPhase);
+
+            var lastCompletedPhase = (
+                _lastAccumulatorChargeTurnNumber,
+                _lastAccumulatorChargeActionPhase);
+
+            if (requestedPhase.CompareTo(lastCompletedPhase) < 0)
             {
                 throw new InvalidOperationException(
-                    "Cannot resolve charging for an earlier Action Phase.");
+                    "Cannot access an earlier Action Phase.");
             }
+
+            if (_phaseGridEnergyBudget == null)
+                return;
+
+            var currentBudgetPhase = (
+                _phaseGridEnergyBudget.TurnNumber,
+                _phaseGridEnergyBudget.ActionPhase);
+
+            int comparison =
+                requestedPhase.CompareTo(currentBudgetPhase);
+
+            if (comparison < 0)
+            {
+                throw new InvalidOperationException(
+                    "Cannot access an earlier energy budget.");
+            }
+
+            if (comparison > 0 && !_phaseGridEnergyBudget.IsClosed)
+            {
+                throw new InvalidOperationException(
+                    "The previous phase energy budget is still open.");
+            }
+        }
+
+        /// <summary>
+        /// Charges installed accumulators from the remaining owned
+        /// phase energy budget and closes the phase budget.
+        /// </summary>
+        public long ResolveAccumulatorCharging(
+            int turnNumber,
+            int actionPhase,
+            long energyUnitsPerPowerUnitPerPhase)
+        {
+            ValidateGridEnergyPhase(
+                turnNumber,
+                actionPhase,
+                energyUnitsPerPowerUnitPerPhase);
 
             bool alreadyResolved =
                 turnNumber == _lastAccumulatorChargeTurnNumber &&
@@ -510,50 +605,75 @@ namespace BastionMarch.Simulation.Bastions
             if (alreadyResolved)
                 return 0;
 
-            BastionPowerDistributionResult powerDistribution =
-                ResolvePowerDistribution();
-
-            EnergyAccumulatorState[] accumulators = Modules
-                .Where(module =>
-                    IsAvailableForPowerOperation(module) &&
-                    module.EffectivePowerMode != ModulePowerMode.Offline)
-                .OrderBy(module => module.Id)
-                .SelectMany(module =>
-                    module.EnergyAccumulators
-                        .OrderBy(
-                            accumulator => accumulator.AccumulatorKey,
-                            StringComparer.Ordinal))
-                .ToArray();
-
-            IReadOnlyList<long> grants =
-                EnergyAccumulatorChargeAllocator.Calculate(
-                    powerDistribution,
-                    accumulators,
-                    turnNumber,
-                    actionPhase,
-                    energyUnitsPerPowerUnitPerPhase);
-
             long totalChargedEnergy = 0;
 
-            for (int i = 0; i < accumulators.Length; i++)
+            bool requiresBudget =
+                IsCurrentGridEnergyPhase(turnNumber, actionPhase) ||
+                Modules.Any(module =>
+                    module.EnergyAccumulators.Count > 0);
+
+            if (requiresBudget)
             {
-                long grantedEnergy = grants[i];
+                PhaseGridEnergyBudget budget =
+                    GetOrCreatePhaseGridEnergyBudget(
+                        turnNumber,
+                        actionPhase,
+                        energyUnitsPerPowerUnitPerPhase);
 
-                if (grantedEnergy == 0)
-                    continue;
-
-                bool charged = accumulators[i].TryChargeForPhase(
-                    turnNumber,
-                    actionPhase,
-                    grantedEnergy);
-
-                if (!charged)
+                if (!budget.IsClosed)
                 {
-                    throw new InvalidOperationException(
-                        "Accumulator rejected a previously calculated charge.");
-                }
+                    EnergyAccumulatorState[] accumulators = Modules
+                        .Where(module =>
+                            IsAvailableForPowerOperation(module) &&
+                            module.EffectivePowerMode !=
+                                ModulePowerMode.Offline &&
+                            budget.WasGrantedChargingPower(module.Id))
+                        .OrderBy(module => module.Id)
+                        .SelectMany(module =>
+                            module.EnergyAccumulators.OrderBy(
+                                accumulator => accumulator.AccumulatorKey,
+                                StringComparer.Ordinal))
+                        .ToArray();
 
-                totalChargedEnergy += grantedEnergy;
+                    IReadOnlyList<long> grants =
+                        EnergyAccumulatorChargeAllocator.CalculateFromEnergy(
+                            budget.RemainingEnergyUnits,
+                            accumulators,
+                            turnNumber,
+                            actionPhase);
+
+                    foreach (long grant in grants)
+                        totalChargedEnergy += grant;
+
+                    if (totalChargedEnergy > 0 &&
+                        !budget.TrySpendForCharging(totalChargedEnergy))
+                    {
+                        throw new InvalidOperationException(
+                            "The phase budget rejected the calculated charge.");
+                    }
+
+                    for (int i = 0; i < accumulators.Length; i++)
+                    {
+                        long grantedEnergy = grants[i];
+
+                        if (grantedEnergy == 0)
+                            continue;
+
+                        bool charged =
+                            accumulators[i].TryChargeForPhase(
+                                turnNumber,
+                                actionPhase,
+                                grantedEnergy);
+
+                        if (!charged)
+                        {
+                            throw new InvalidOperationException(
+                                "Accumulator rejected a previously calculated charge.");
+                        }
+                    }
+
+                    budget.Close();
+                }
             }
 
             _lastAccumulatorChargeTurnNumber = turnNumber;
@@ -561,7 +681,7 @@ namespace BastionMarch.Simulation.Bastions
 
             return totalChargedEnergy;
         }
-
+        
         private static ModulePowerMode ResolveGrantedPowerMode(
             ModuleInstance module,
             long remainingPower)

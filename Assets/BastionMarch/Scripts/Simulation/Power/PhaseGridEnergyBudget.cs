@@ -12,6 +12,8 @@ namespace BastionMarch.Simulation.Power
     /// </summary>
     public sealed class PhaseGridEnergyBudget
     {
+        private readonly HashSet<Guid> _poweredModuleIds = new HashSet<Guid>();
+
         private readonly HashSet<Guid> _activeModuleIds = new HashSet<Guid>();
 
         private readonly HashSet<Guid> _allocatedRequestIds = new HashSet<Guid>();
@@ -79,6 +81,11 @@ namespace BastionMarch.Simulation.Power
         
             foreach (ModulePowerAllocation allocation in powerDistribution.Allocations)
             {
+                if (allocation.EffectiveMode != ModulePowerMode.Offline)
+                {
+                    _poweredModuleIds.Add(allocation.ModuleId);
+                }
+
                 if (allocation.EffectiveMode == ModulePowerMode.Active)
                 {
                     _activeModuleIds.Add(allocation.ModuleId);
@@ -119,6 +126,11 @@ namespace BastionMarch.Simulation.Power
         internal bool WasGrantedActivePower(Guid moduleId)
         {
             return _activeModuleIds.Contains(moduleId);
+        }
+
+        internal bool WasGrantedChargingPower(Guid moduleId)
+        {
+            return _poweredModuleIds.Contains(moduleId);
         }
 
         internal bool HasDirectGridAllocation(

@@ -1,6 +1,7 @@
 using System;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Combat.Resources;
+using BastionMarch.Simulation.Combat;
 using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Modules.Catalog;
@@ -264,6 +265,256 @@ namespace BastionMarch.Simulation.EditModeTests.Turns
 
             Assert.That(second.FreeEnergyUnits,
                 Is.EqualTo(450));
+        }
+
+        [Test]
+        public void DirectGridAndChargingConsumeSamePhaseBudget()
+        {
+            InstallGenerator(
+                maximumPowerOutput: 300);
+
+            var weapon = InstallDirectGridWeapon(2);
+
+            var accumulator = GetAccumulator(
+                InstallAccumulator(4));
+
+            var session = CreateSession();
+
+            Assert.That(
+                session.ConfirmPlanning().IsSuccess,
+                Is.True);
+
+            var budget =
+                session.GetCurrentPhaseGridEnergyBudget();
+
+            var request = new WeaponDirectGridPulseRequest(
+                Guid.NewGuid(),
+                weapon.Id,
+                "main");
+
+            var allocation =
+                WeaponDirectGridPulseAllocation.Prepare(
+                    _bastion,
+                    budget,
+                    new[] { request });
+
+            Assert.That(allocation.IsApproved, Is.True);
+
+            Assert.That(
+                allocation.TryCommit(out var reason),
+                Is.True);
+
+            Assert.That(
+                reason,
+                Is.EqualTo(
+                    WeaponDirectGridAllocationFailureReason.None));
+
+            // Generation: 300.
+            // Continuous demand: 20 + 10 + 10 = 40.
+            // DirectGrid: 100.
+            // Remaining energy for charging: 160.
+
+            Assert.That(budget.InitialEnergyUnits,
+                Is.EqualTo(260));
+
+            Assert.That(budget.RemainingEnergyUnits,
+                Is.EqualTo(160));
+
+            session.ResolveCurrentPhase();
+
+            Assert.That(session.LastChargedEnergyUnits,
+                Is.EqualTo(160));
+
+            Assert.That(accumulator.StoredEnergyUnits,
+                Is.EqualTo(160));
+
+            Assert.That(budget.DirectGridSpentEnergyUnits,
+                Is.EqualTo(100));
+
+            Assert.That(budget.ChargingSpentEnergyUnits,
+                Is.EqualTo(160));
+
+            Assert.That(budget.TotalSpentEnergyUnits,
+                Is.EqualTo(260));
+
+            Assert.That(budget.RemainingEnergyUnits, Is.Zero);
+            Assert.That(budget.IsClosed, Is.True);
+        }
+
+        [Test]
+        public void BudgetClosesEvenWithoutAccumulators()
+        {
+            InstallGenerator();
+
+            var session = CreateSession();
+
+            Assert.That(
+                session.ConfirmPlanning().IsSuccess,
+                Is.True);
+
+            var budget =
+                session.GetCurrentPhaseGridEnergyBudget();
+
+            session.ResolveCurrentPhase();
+
+            Assert.That(budget.IsClosed, Is.True);
+            Assert.That(budget.ChargingSpentEnergyUnits, Is.Zero);
+
+            Assert.That(
+                budget.TrySpendForDirectGrid(1),
+                Is.False);
+        }
+
+        [Test]
+        public void CompletedPhaseWithoutBudgetCannotBeReopened()
+        {
+            InstallGenerator();
+
+            var session = CreateSession();
+
+            Assert.That(
+                session.ConfirmPlanning().IsSuccess,
+                Is.True);
+
+            session.ResolveCurrentPhase();
+
+            Assert.Throws<InvalidOperationException>(() =>
+                _bastion.GetOrCreatePhaseGridEnergyBudget(
+                    1, 1, 1));
+        }
+
+        [Test]
+        public void NextPhaseReceivesNewIndependentBudget()
+        {
+            InstallGenerator();
+
+            var session = CreateSession();
+
+            Assert.That(
+                session.ConfirmPlanning().IsSuccess,
+                Is.True);
+
+            var first =
+                session.GetCurrentPhaseGridEnergyBudget();
+
+            Assert.That(
+                first.TrySpendForDirectGrid(30),
+                Is.True);
+
+            session.ResolveCurrentPhase();
+
+            var second =
+                session.GetCurrentPhaseGridEnergyBudget();
+
+            Assert.That(first.IsClosed, Is.True);
+            Assert.That(second, Is.Not.SameAs(first));
+
+            Assert.That(second.TurnNumber, Is.EqualTo(1));
+            Assert.That(second.ActionPhase, Is.EqualTo(2));
+
+            Assert.That(second.InitialEnergyUnits,
+                Is.EqualTo(80));
+
+            Assert.That(second.TotalSpentEnergyUnits,
+                Is.Zero);
+
+            Assert.Throws<InvalidOperationException>(() =>
+                _bastion.GetOrCreatePhaseGridEnergyBudget(
+                    1, 1, 1));
+        }
+
+        [Test]
+        public void PlanningCannotOpenGridEnergyBudget()
+        {
+            InstallGenerator();
+
+            var session = CreateSession();
+
+            Assert.Throws<InvalidOperationException>(() =>
+                session.GetCurrentPhaseGridEnergyBudget());
+
+            Assert.That(session.Cycle.Stage,
+                Is.EqualTo(TurnStage.Planning));
+        }
+
+        [Test]
+        public void GenerationSnapshotRemainsFixedUntilNextPhase()
+        {
+            var generator = InstallGenerator();
+
+            var accumulator = GetAccumulator(
+                InstallAccumulator(2));
+
+            var session = CreateSession();
+
+            Assert.That(
+                session.ConfirmPlanning().IsSuccess,
+                Is.True);
+
+            var first =
+                session.GetCurrentPhaseGridEnergyBudget();
+
+            generator.SetPowerMode(ModulePowerMode.Offline);
+
+            var repeated =
+                session.GetCurrentPhaseGridEnergyBudget();
+
+            Assert.That(repeated, Is.SameAs(first));
+
+            Assert.That(first.InitialEnergyUnits,
+                Is.EqualTo(70));
+
+            session.ResolveCurrentPhase();
+
+            Assert.That(accumulator.StoredEnergyUnits,
+                Is.EqualTo(70));
+
+            var second =
+                session.GetCurrentPhaseGridEnergyBudget();
+
+            Assert.That(second.InitialEnergyUnits, Is.Zero);
+
+            session.ResolveCurrentPhase();
+
+            Assert.That(session.LastChargedEnergyUnits,
+                Is.Zero);
+
+            Assert.That(accumulator.StoredEnergyUnits,
+                Is.EqualTo(70));
+        }
+
+        private ModuleInstance InstallDirectGridWeapon(int x)
+        {
+            var weapon = new WeaponMountFeatureDefinition(
+                mountKey: "main",
+                weaponTypeId: "weapon.grid-budget-test",
+                deliveryMode: WeaponDeliveryMode.InstantBeam,
+                requiredGunners: 0,
+                preparationPhases: 0,
+                aimingPhases: 0,
+                reloadPhases: 0,
+                cooldownPhases: 0,
+                energyPerShot: 100,
+                energySupplyMode:
+                    WeaponEnergySupplyMode.DirectGrid);
+
+            var definition = CreateDefinition(
+                "direct-grid-weapon",
+                10,
+                weapon);
+
+            var module = Install(definition, x);
+
+            module.SetPowerMode(ModulePowerMode.Active);
+
+            Assert.That(
+                module.TryGetWeaponMount("main", out var mount),
+                Is.True);
+
+            Assert.That(mount.TryBeginPreparation(), Is.True);
+            Assert.That(mount.IsReadyToFire, Is.True);
+
+            return module;
         }
 
         private BastionTurnSession CreateSession(

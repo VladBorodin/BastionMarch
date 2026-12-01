@@ -178,6 +178,12 @@ namespace BastionMarch.Simulation.Combat.Resources
                 return WeaponDirectGridAllocationFailureReason
                     .BudgetClosed;
 
+            if (!bastion.OwnsPhaseGridEnergyBudget(budget))
+            {
+                return WeaponDirectGridAllocationFailureReason
+                    .BudgetNotOwnedByBastion;
+            }
+
             var requestIds = new HashSet<Guid>();
 
             var weapons =

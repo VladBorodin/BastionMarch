@@ -10,6 +10,7 @@ using BastionMarch.Simulation.Turns.Planning;
 using BastionMarch.Simulation.Turns.Resolution;
 using BastionMarch.Simulation.Turns.Orders;
 using BastionMarch.Simulation.Modules;
+using BastionMarch.Simulation.Power;
 
 namespace BastionMarch.Simulation.Turns
 {
@@ -551,6 +552,26 @@ namespace BastionMarch.Simulation.Turns
             return result;
         }
 
+        /// <summary>
+        /// Provides the single grid energy budget of the active phase.
+        /// Planning and TurnEnd cannot open an energy budget.
+        /// </summary>
+        public PhaseGridEnergyBudget GetCurrentPhaseGridEnergyBudget()
+        {
+            if (_resolver == null ||
+                Cycle.Stage != TurnStage.ActionResolution ||
+                !Cycle.CurrentActionPhase.HasValue)
+            {
+                throw new InvalidOperationException(
+                    "No active Action Phase for grid energy allocation.");
+            }
+
+            return Bastion.GetOrCreatePhaseGridEnergyBudget(
+                Cycle.TurnNumber,
+                Cycle.CurrentActionPhase.Value,
+                DefaultEnergyUnitsPerPowerUnitPerPhase);
+        }
+
         public PhaseResolutionResult ResolveCurrentPhase()
         {
             if (_resolver == null ||
@@ -623,16 +644,11 @@ namespace BastionMarch.Simulation.Turns
             }
             LastAmmoFeedPhaseEntries = feedEntries.AsReadOnly();
 
-            // Charge accumulators using the phase that has just
-            // been resolved, not the next active Action Phase.
             LastChargedEnergyUnits =
-                Bastion.Modules.Any(module =>
-                    module.EnergyAccumulators.Count > 0)
-                ? Bastion.ResolveAccumulatorCharging(
+                Bastion.ResolveAccumulatorCharging(
                     resolvedTurn,
                     resolvedActionPhase,
-                    DefaultEnergyUnitsPerPowerUnitPerPhase)
-                : 0;
+                    DefaultEnergyUnitsPerPowerUnitPerPhase);
 
             LastPhaseResult = result;
 

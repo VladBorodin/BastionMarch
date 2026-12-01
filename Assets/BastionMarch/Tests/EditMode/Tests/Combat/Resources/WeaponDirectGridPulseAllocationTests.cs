@@ -422,8 +422,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat.Resources
 
         private PhaseGridEnergyBudget CreateBudget()
         {
-            return new PhaseGridEnergyBudget(
-                _bastion.ResolvePowerDistribution(),
+            return _bastion.GetOrCreatePhaseGridEnergyBudget(
                 turnNumber: 1,
                 actionPhase: 1,
                 energyUnitsPerPowerUnitPerPhase: 1);
@@ -569,6 +568,82 @@ namespace BastionMarch.Simulation.EditModeTests.Combat.Resources
                 Is.False);
 
             Assert.That(reason, Is.EqualTo(expected));
+        }
+        
+        [Test]
+        public void RepeatedBudgetRequestReturnsSameInstance()
+        {
+            var weapon = InstallWeapon(2);
+
+            var first = CreateBudget();
+
+            AssertCommit(Prepare(first, Pulse(weapon)));
+
+            var second = CreateBudget();
+
+            Assert.That(second, Is.SameAs(first));
+            Assert.That(second.DirectGridSpentEnergyUnits,
+                Is.EqualTo(100));
+            Assert.That(second.RemainingEnergyUnits,
+                Is.EqualTo(170));
+        }
+
+        [Test]
+        public void ForeignBastionBudgetIsRejected()
+        {
+            var weapon = InstallWeapon(2);
+
+            var otherBastion = new Bastion(
+                "Other bastion", 12, 3);
+
+            var foreignBudget =
+                otherBastion.GetOrCreatePhaseGridEnergyBudget(
+                    1, 1, 1);
+
+            AssertRejected(
+                Prepare(foreignBudget, Pulse(weapon)),
+                WeaponDirectGridAllocationFailureReason
+                    .BudgetNotOwnedByBastion);
+
+            Assert.That(
+                foreignBudget.TotalSpentEnergyUnits,
+                Is.Zero);
+        }
+
+        [Test]
+        public void DetachedBudgetCannotAuthorizeWeaponAllocation()
+        {
+            var weapon = InstallWeapon(2);
+
+            var detachedBudget = new PhaseGridEnergyBudget(
+                _bastion.ResolvePowerDistribution(),
+                1, 1, 1);
+
+            AssertRejected(
+                Prepare(detachedBudget, Pulse(weapon)),
+                WeaponDirectGridAllocationFailureReason
+                    .BudgetNotOwnedByBastion);
+
+            Assert.That(
+                detachedBudget.TotalSpentEnergyUnits,
+                Is.Zero);
+        }
+
+        [Test]
+        public void ExistingBudgetConversionCannotBeChanged()
+        {
+            InstallWeapon(2);
+
+            var budget = CreateBudget();
+
+            Assert.Throws<InvalidOperationException>(() =>
+                _bastion.GetOrCreatePhaseGridEnergyBudget(
+                    1, 1, 2));
+
+            Assert.That(budget.InitialEnergyUnits,
+                Is.EqualTo(270));
+
+            Assert.That(CreateBudget(), Is.SameAs(budget));
         }
     }
 }

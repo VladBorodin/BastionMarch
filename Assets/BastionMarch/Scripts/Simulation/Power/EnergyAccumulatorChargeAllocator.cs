@@ -5,8 +5,8 @@ using BastionMarch.Simulation.Combat.Resources;
 namespace BastionMarch.Simulation.Power
 {
     /// <summary>
-    /// Calculates accumulator charging from unused continuous power.
-    /// Does not modify accumulator states or resolve the power grid.
+    /// Calculates accumulator charging without modifying
+    /// accumulator states or consuming grid energy.
     /// </summary>
     public static class EnergyAccumulatorChargeAllocator
     {
@@ -21,6 +21,42 @@ namespace BastionMarch.Simulation.Power
                 throw new ArgumentNullException(
                     nameof(powerDistribution));
 
+            if (energyUnitsPerPowerUnitPerPhase <= 0)
+                throw new ArgumentOutOfRangeException(
+                    nameof(energyUnitsPerPowerUnitPerPhase));
+
+            return CalculateCore(
+                accumulators,
+                turnNumber,
+                actionPhase,
+                () => checked(
+                    Math.Max(0L, powerDistribution.PowerReserve) *
+                    energyUnitsPerPowerUnitPerPhase));
+        }
+
+        internal static IReadOnlyList<long> CalculateFromEnergy(
+            long availableEnergyUnits,
+            IReadOnlyList<EnergyAccumulatorState> accumulators,
+            int turnNumber,
+            int actionPhase)
+        {
+            if (availableEnergyUnits < 0)
+                throw new ArgumentOutOfRangeException(
+                    nameof(availableEnergyUnits));
+
+            return CalculateCore(
+                accumulators,
+                turnNumber,
+                actionPhase,
+                () => availableEnergyUnits);
+        }
+
+        private static IReadOnlyList<long> CalculateCore(
+            IReadOnlyList<EnergyAccumulatorState> accumulators,
+            int turnNumber,
+            int actionPhase,
+            Func<long> getAvailableEnergy)
+        {
             if (accumulators == null)
                 throw new ArgumentNullException(
                     nameof(accumulators));
@@ -32,10 +68,6 @@ namespace BastionMarch.Simulation.Power
             if (actionPhase < 1)
                 throw new ArgumentOutOfRangeException(
                     nameof(actionPhase));
-
-            if (energyUnitsPerPowerUnitPerPhase <= 0)
-                throw new ArgumentOutOfRangeException(
-                    nameof(energyUnitsPerPowerUnitPerPhase));
 
             var grants = new long[accumulators.Count];
             var capacities = new long[accumulators.Count];
@@ -69,14 +101,10 @@ namespace BastionMarch.Simulation.Power
                     activeCount++;
             }
 
-            long powerReserve =
-                Math.Max(0L, powerDistribution.PowerReserve);
-
-            if (powerReserve == 0 || activeCount == 0)
+            if (activeCount == 0)
                 return Array.AsReadOnly(grants);
 
-            long remainingEnergy = checked(
-                powerReserve * energyUnitsPerPowerUnitPerPhase);
+            long remainingEnergy = getAvailableEnergy();
 
             while (remainingEnergy > 0 && activeCount > 0)
             {
