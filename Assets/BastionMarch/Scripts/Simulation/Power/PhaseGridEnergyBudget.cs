@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace BastionMarch.Simulation.Power
 {
@@ -11,6 +12,11 @@ namespace BastionMarch.Simulation.Power
     /// </summary>
     public sealed class PhaseGridEnergyBudget
     {
+        private readonly HashSet<Guid> _activeModuleIds = new HashSet<Guid>();
+
+        private readonly HashSet<Guid> _allocatedRequestIds = new HashSet<Guid>();
+
+        private readonly HashSet<(Guid ModuleId, string MountKey)> _allocatedWeapons = new HashSet<(Guid ModuleId, string MountKey)>();
         public int TurnNumber { get; }
 
         public int ActionPhase { get; }
@@ -70,6 +76,14 @@ namespace BastionMarch.Simulation.Power
             InitialEnergyUnits = checked(
                 InitialPowerReserve *
                 EnergyUnitsPerPowerUnitPerPhase);
+        
+            foreach (ModulePowerAllocation allocation in powerDistribution.Allocations)
+            {
+                if (allocation.EffectiveMode == ModulePowerMode.Active)
+                {
+                    _activeModuleIds.Add(allocation.ModuleId);
+                }
+            }
         }
 
         public bool TrySpendForDirectGrid(long energyUnits)
@@ -98,6 +112,68 @@ namespace BastionMarch.Simulation.Power
             }
 
             ChargingSpentEnergyUnits += energyUnits;
+
+            return true;
+        }
+
+        internal bool WasGrantedActivePower(Guid moduleId)
+        {
+            return _activeModuleIds.Contains(moduleId);
+        }
+
+        internal bool HasDirectGridAllocation(
+            Guid requestId,
+            Guid moduleId,
+            string mountKey)
+        {
+            return _allocatedRequestIds.Contains(requestId) ||
+                _allocatedWeapons.Contains((moduleId, mountKey));
+        }
+
+        internal bool TrySpendForDirectGridBatch(
+            long energyUnits,
+            IReadOnlyList<(
+                Guid RequestId,
+                Guid ModuleId,
+                string MountKey)> claims)
+        {
+            ValidateEnergyAmount(energyUnits);
+
+            if (claims == null)
+                throw new ArgumentNullException(nameof(claims));
+
+            if (claims.Count == 0)
+                throw new ArgumentException(
+                    "At least one claim is required.",
+                    nameof(claims));
+
+            if (IsClosed || energyUnits > RemainingEnergyUnits)
+                return false;
+
+            var requestIds = new HashSet<Guid>();
+
+            var weapons =
+                new HashSet<(Guid ModuleId, string MountKey)>();
+
+            foreach (var claim in claims)
+            {
+                if (!_activeModuleIds.Contains(claim.ModuleId) ||
+                    HasDirectGridAllocation(
+                        claim.RequestId,
+                        claim.ModuleId,
+                        claim.MountKey) ||
+                    !requestIds.Add(claim.RequestId) ||
+                    !weapons.Add((claim.ModuleId, claim.MountKey)))
+                {
+                    return false;
+                }
+            }
+
+            if (!TrySpendForDirectGrid(energyUnits))
+                return false;
+
+            _allocatedRequestIds.UnionWith(requestIds);
+            _allocatedWeapons.UnionWith(weapons);
 
             return true;
         }
