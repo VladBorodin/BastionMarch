@@ -4,10 +4,8 @@ using BastionMarch.Simulation.Combat;
 namespace BastionMarch.Simulation.Combat.Resources
 {
     /// <summary>
-    /// Read-only snapshot of a weapon's LOCAL ammunition and pulse-energy
-    /// readiness. The provided accumulator is assumed to have a VALID
-    /// local connection. Routing, simultaneous allocation and actual firing
-    /// are deliberately not implemented here.
+    /// Legacy local resource assessment.
+    /// The caller supplies an already validated accumulator.
     /// </summary>
     public static class WeaponResourceReadinessAssessor
     {
@@ -16,19 +14,64 @@ namespace BastionMarch.Simulation.Combat.Resources
             EnergyAccumulatorState accumulator = null,
             int? requestedRounds = null)
         {
+            var reason = AssessMountAndAmmunition(
+                mount, requestedRounds);
+
+            if (reason != WeaponResourceReadinessFailureReason.None)
+                return reason;
+
+            long energyNeeded = mount.Definition.EnergyPerShot;
+
+            if (energyNeeded > 0)
+            {
+                if (accumulator == null)
+                {
+                    return WeaponResourceReadinessFailureReason
+                        .EnergySourceMissing;
+                }
+
+                if (energyNeeded >
+                    accumulator.Definition.MaxDischargeUnitsPerAction)
+                {
+                    return WeaponResourceReadinessFailureReason
+                        .DischargeLimitExceeded;
+                }
+
+                if (energyNeeded > accumulator.StoredEnergyUnits)
+                {
+                    return WeaponResourceReadinessFailureReason
+                        .InsufficientEnergy;
+                }
+            }
+
+            return WeaponResourceReadinessFailureReason.None;
+        }
+
+        internal static WeaponResourceReadinessFailureReason
+            AssessMountAndAmmunition(
+                WeaponMountState mount,
+                int? requestedRounds)
+        {
             if (mount == null)
                 throw new ArgumentNullException(nameof(mount));
 
-            if (requestedRounds.HasValue && requestedRounds.Value <= 0)
-                throw new ArgumentOutOfRangeException(nameof(requestedRounds));
+            if (requestedRounds.HasValue &&
+                requestedRounds.Value <= 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(requestedRounds));
+            }
 
             if (!mount.IsReadyToFire)
-                return WeaponResourceReadinessFailureReason.WeaponNotReady;
+            {
+                return WeaponResourceReadinessFailureReason
+                    .WeaponNotReady;
+            }
 
             WeaponMagazineState magazine = mount.Magazine;
-            long energyNeeded = mount.Definition.EnergyPerShot;
 
-            if (magazine == null && energyNeeded == 0)
+            if (magazine == null &&
+                mount.Definition.EnergyPerShot == 0)
             {
                 return WeaponResourceReadinessFailureReason
                     .ResourceProfileNotConfigured;
@@ -55,28 +98,6 @@ namespace BastionMarch.Simulation.Combat.Resources
                 {
                     return WeaponResourceReadinessFailureReason
                         .InsufficientRounds;
-                }
-            }
-
-            if (energyNeeded > 0)
-            {
-                if (accumulator == null)
-                {
-                    return WeaponResourceReadinessFailureReason
-                        .EnergySourceMissing;
-                }
-
-                if (energyNeeded >
-                    accumulator.Definition.MaxDischargeUnitsPerAction)
-                {
-                    return WeaponResourceReadinessFailureReason
-                        .DischargeLimitExceeded;
-                }
-
-                if (energyNeeded > accumulator.StoredEnergyUnits)
-                {
-                    return WeaponResourceReadinessFailureReason
-                        .InsufficientEnergy;
                 }
             }
 

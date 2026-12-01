@@ -15,6 +15,11 @@ namespace BastionMarch.Simulation.Combat.Resources
         InsufficientRounds,
         EnergySourceMissing,
         DischargeLimitExceeded,
-        InsufficientEnergy
+        InsufficientEnergy,
+        WeaponModuleMissing,
+        WeaponModuleUnavailable,
+        MountMissing,
+        GridBudgetMissing,
+        UnexpectedCapacitorLink
     }
 }
