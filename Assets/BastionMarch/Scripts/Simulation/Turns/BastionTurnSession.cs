@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Combat;
+using BastionMarch.Simulation.Combat.Resources;
 using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Turns.Activities;
 using BastionMarch.Simulation.Turns.Planning;
@@ -21,6 +22,20 @@ namespace BastionMarch.Simulation.Turns
     public sealed class BastionTurnSession
     {
         private readonly BrigadeWorkProfileCatalog _profiles;
+
+        // Persistent automatic feed tasks. These jobs are NOT brigade orders.
+        private readonly AmmoFeedDeliveryManager _ammoDeliveryManager;
+        private readonly Dictionary<Guid, AmmoFeedDeliveryJob> _ammoDeliveryJobs =
+            new Dictionary<Guid, AmmoFeedDeliveryJob>();
+
+        public IReadOnlyCollection<AmmoFeedDeliveryJob> ActiveAmmoFeedDeliveryJobs =>
+            _ammoDeliveryJobs.Values
+                .Where(job => job.IsActive)
+                .OrderBy(job => job.JobId)
+                .ToArray();
+
+        public IReadOnlyList<AmmoFeedPhaseEntry> LastAmmoFeedPhaseEntries { get; private set; } =
+            Array.Empty<AmmoFeedPhaseEntry>();
 
         private readonly TurnPlanningCoordinator _planningCoordinator =
             new TurnPlanningCoordinator();
@@ -64,6 +79,8 @@ namespace BastionMarch.Simulation.Turns
             Bastion = bastion ??
                 throw new ArgumentNullException(nameof(bastion));
 
+            _ammoDeliveryManager = new AmmoFeedDeliveryManager(Bastion.ResourceSupplyGrid);
+
             _profiles = profiles ??
                 throw new ArgumentNullException(nameof(profiles));
 
@@ -75,6 +92,39 @@ namespace BastionMarch.Simulation.Turns
             ExecutionRegistry = new OrderExecutionRegistry();
 
             Draft = CreateDraft();
+        }
+
+        /// <summary>
+        /// Plan one automatic, crew-independent full-package delivery.
+        /// No package is withdrawn until the final successful Action Phase.
+        /// This is not a brigade Order and needs no brigade phase reservation.
+        /// </summary>
+        public AmmoFeedDeliveryStartFailureReason TryPlanAmmoFeedDelivery(
+            AmmoFeedLineState line,
+            AmmoPackageDefinition package,
+            out AmmoFeedDeliveryJob job)
+        {
+            job = null;
+            if (Cycle.Stage != TurnStage.Planning)
+                return AmmoFeedDeliveryStartFailureReason.PlanningNotActive;
+
+            AmmoFeedDeliveryStartFailureReason reason =
+                _ammoDeliveryManager.TryStart(line, package, out job);
+
+            if (reason == AmmoFeedDeliveryStartFailureReason.None)
+                _ammoDeliveryJobs.Add(job.JobId, job);
+
+            return reason;
+        }
+
+        /// <summary>
+        /// Cancel an automatic feed task during Planning; releases reservation.
+        /// Active Action Resolution cannot be silently edited.
+        /// </summary>
+        public bool TryCancelAmmoFeedDelivery(Guid jobId)
+        {
+            return Cycle.Stage == TurnStage.Planning &&
+                _ammoDeliveryManager.TryCancel(jobId);
         }
 
         public MovePlanningResult TryPlanMove(
@@ -501,9 +551,12 @@ namespace BastionMarch.Simulation.Turns
                     "No active Action Phase to resolve.");
             }
 
+            // ResolvePhase advances TurnCycle, so capture the phase FIRST.
+            int resolvedTurn = Cycle.TurnNumber;
+            int resolvedActionPhase = Cycle.CurrentActionPhase.Value;
+
             PhaseResolutionResult result =
-                _resolver.ResolvePhase(
-                    Cycle.CurrentActionPhase.Value);
+                _resolver.ResolvePhase(resolvedActionPhase);
 
             foreach (OrderPhaseJournalEntry entry in result.OrderEntries)
             {
@@ -544,6 +597,22 @@ namespace BastionMarch.Simulation.Turns
                 }
             }
 
+            // Advance automatic mechanized deliveries only after a SUCCESSFUL
+            // world phase. Use the phase that was just resolved, not the next one.
+            // Fixed ordering is important for shared warehouse throughput.
+            var feedEntries = new List<AmmoFeedPhaseEntry>();
+            foreach (AmmoFeedDeliveryJob job in _ammoDeliveryJobs.Values
+                .Where(item => item.IsActive)
+                .OrderBy(item => item.Line.Definition.LineKey, StringComparer.Ordinal)
+                .ThenBy(item => item.JobId))
+            {
+                AmmoFeedDeliveryResult feedResult = _ammoDeliveryManager.Advance(
+                    job.JobId, resolvedTurn, resolvedActionPhase);
+                feedEntries.Add(new AmmoFeedPhaseEntry(
+                    job.JobId, resolvedTurn, resolvedActionPhase, feedResult));
+            }
+            LastAmmoFeedPhaseEntries = feedEntries.AsReadOnly();
+
             LastPhaseResult = result;
 
             return result;
@@ -562,6 +631,7 @@ namespace BastionMarch.Simulation.Turns
             Draft = CreateDraft();
             ConfirmedPlan = null;
             LastPhaseResult = null;
+            LastAmmoFeedPhaseEntries = Array.Empty<AmmoFeedPhaseEntry>();
             _resolver = null;
 
             // Старые приказы уже относятся к предыдущему ходу.

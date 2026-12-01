@@ -22,6 +22,7 @@ namespace BastionMarch.Simulation.Combat.Resources
         MagazineBusy,
         PackageReserved,
         LineDefinitionConflict,
-        PackageExceedsWarehouseThroughput
+        PackageExceedsWarehouseThroughput,
+        PlanningNotActive
     }
 }

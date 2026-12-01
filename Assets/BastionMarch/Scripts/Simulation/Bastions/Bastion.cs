@@ -18,6 +18,10 @@ namespace BastionMarch.Simulation.Bastions
     {
         private readonly BastionGrid _grid;
 
+        // Shared domain grid for the ONE session-owned ammunition delivery manager.
+        // Do not expose mutable grid state to Presentation or outside Simulation.
+        internal BastionGrid ResourceSupplyGrid => _grid;
+
         public Guid Id { get; }
 
         public string Name { get; }
