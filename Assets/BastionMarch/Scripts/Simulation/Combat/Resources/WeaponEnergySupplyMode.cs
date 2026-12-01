@@ -8,6 +8,8 @@ namespace BastionMarch.Simulation.Combat.Resources
     {
         None,
         DirectGrid,
-        LocalAccumulator
+        LocalAccumulator,
+        // Connected capacitor bank in a different installed Bastion module.
+        SharedAccumulator
     }
 }

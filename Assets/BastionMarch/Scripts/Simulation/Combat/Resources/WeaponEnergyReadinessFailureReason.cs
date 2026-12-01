@@ -13,6 +13,7 @@ namespace BastionMarch.Simulation.Combat.Resources
         AccumulatorKeyNotConfigured,
         AccumulatorMissing,
         InsufficientAccumulatorCharge,
-        AccumulatorDischargeLimitExceeded
+        AccumulatorDischargeLimitExceeded,
+        SharedAccumulatorConnectionRequired
     }
 }

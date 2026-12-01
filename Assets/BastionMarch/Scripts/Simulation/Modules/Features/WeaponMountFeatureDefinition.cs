@@ -155,17 +155,19 @@ namespace BastionMarch.Simulation.Modules.Features
             }
 
             if (resolvedEnergyMode != WeaponEnergySupplyMode.LocalAccumulator &&
+                resolvedEnergyMode != WeaponEnergySupplyMode.SharedAccumulator &&
                 energyAccumulatorKey != null)
             {
                 throw new ArgumentException(
-                    "Only local-accumulator weapons can bind an accumulator.",
+                    "Only accumulator-powered weapons can bind an accumulator.",
                     nameof(energyAccumulatorKey));
             }
 
             // Explicit new capacitor definitions must choose the matching
             // accumulator. Unbound legacy definitions remain valid for the
             // original WeaponResourceReadinessAssessor API.
-            if (energySupplyMode == WeaponEnergySupplyMode.LocalAccumulator &&
+            if ((energySupplyMode == WeaponEnergySupplyMode.LocalAccumulator ||
+                 energySupplyMode == WeaponEnergySupplyMode.SharedAccumulator) &&
                 energyAccumulatorKey == null)
             {
                 throw new ArgumentException(

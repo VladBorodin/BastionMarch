@@ -88,6 +88,13 @@ namespace BastionMarch.Simulation.Combat.Resources
                     }
                     return WeaponEnergyReadinessFailureReason.None;
 
+                case WeaponEnergySupplyMode.SharedAccumulator:
+                    // A remote source must be checked through an explicit
+                    // WeaponCapacitorLink by WeaponCapacitorPulseAllocation.
+                    // Do not assume every capacitor room powers every weapon.
+                    return WeaponEnergyReadinessFailureReason
+                        .SharedAccumulatorConnectionRequired;
+
                 default:
                     throw new InvalidOperationException(
                         "Unsupported weapon energy supply mode.");
