@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Collections.Generic;
+using BastionMarch.Simulation.Combat.Resources;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Modules.Features;
 using BastionMarch.Simulation.Power;
@@ -17,7 +18,8 @@ namespace BastionMarch.Simulation.Bastions
     public sealed class Bastion
     {
         private readonly BastionGrid _grid;
-
+        private int _lastAccumulatorChargeTurnNumber;
+        private int _lastAccumulatorChargeActionPhase;
         // Shared domain grid for the ONE session-owned ammunition delivery manager.
         // Do not expose mutable grid state to Presentation or outside Simulation.
         internal BastionGrid ResourceSupplyGrid => _grid;
@@ -468,6 +470,96 @@ namespace BastionMarch.Simulation.Bastions
                     totalGrantedDemand,
                 allocations:
                     allocations);
+        }
+        
+        /// <summary>
+        /// Charges installed accumulators using surplus generator power.
+        /// Charging is resolved at most once per Action Phase.
+        /// Returns the total amount of stored energy added.
+        /// </summary>
+        public long ResolveAccumulatorCharging(
+            int turnNumber,
+            int actionPhase,
+            long energyUnitsPerPowerUnitPerPhase)
+        {
+            if (turnNumber < 1)
+                throw new ArgumentOutOfRangeException(
+                    nameof(turnNumber));
+
+            if (actionPhase < 1)
+                throw new ArgumentOutOfRangeException(
+                    nameof(actionPhase));
+
+            if (energyUnitsPerPowerUnitPerPhase <= 0)
+                throw new ArgumentOutOfRangeException(
+                    nameof(energyUnitsPerPowerUnitPerPhase));
+
+            if (_lastAccumulatorChargeTurnNumber > 0 &&
+                (turnNumber < _lastAccumulatorChargeTurnNumber ||
+                (turnNumber == _lastAccumulatorChargeTurnNumber &&
+                actionPhase < _lastAccumulatorChargeActionPhase)))
+            {
+                throw new InvalidOperationException(
+                    "Cannot resolve charging for an earlier Action Phase.");
+            }
+
+            bool alreadyResolved =
+                turnNumber == _lastAccumulatorChargeTurnNumber &&
+                actionPhase == _lastAccumulatorChargeActionPhase;
+
+            if (alreadyResolved)
+                return 0;
+
+            BastionPowerDistributionResult powerDistribution =
+                ResolvePowerDistribution();
+
+            EnergyAccumulatorState[] accumulators = Modules
+                .Where(module =>
+                    IsAvailableForPowerOperation(module) &&
+                    module.EffectivePowerMode != ModulePowerMode.Offline)
+                .OrderBy(module => module.Id)
+                .SelectMany(module =>
+                    module.EnergyAccumulators
+                        .OrderBy(
+                            accumulator => accumulator.AccumulatorKey,
+                            StringComparer.Ordinal))
+                .ToArray();
+
+            IReadOnlyList<long> grants =
+                EnergyAccumulatorChargeAllocator.Calculate(
+                    powerDistribution,
+                    accumulators,
+                    turnNumber,
+                    actionPhase,
+                    energyUnitsPerPowerUnitPerPhase);
+
+            long totalChargedEnergy = 0;
+
+            for (int i = 0; i < accumulators.Length; i++)
+            {
+                long grantedEnergy = grants[i];
+
+                if (grantedEnergy == 0)
+                    continue;
+
+                bool charged = accumulators[i].TryChargeForPhase(
+                    turnNumber,
+                    actionPhase,
+                    grantedEnergy);
+
+                if (!charged)
+                {
+                    throw new InvalidOperationException(
+                        "Accumulator rejected a previously calculated charge.");
+                }
+
+                totalChargedEnergy += grantedEnergy;
+            }
+
+            _lastAccumulatorChargeTurnNumber = turnNumber;
+            _lastAccumulatorChargeActionPhase = actionPhase;
+
+            return totalChargedEnergy;
         }
 
         private static ModulePowerMode ResolveGrantedPowerMode(
