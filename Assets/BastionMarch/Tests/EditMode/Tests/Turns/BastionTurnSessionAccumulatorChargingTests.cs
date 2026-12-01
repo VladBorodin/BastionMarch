@@ -1,0 +1,366 @@
+using System;
+using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Combat.Resources;
+using BastionMarch.Simulation.Crew;
+using BastionMarch.Simulation.Modules;
+using BastionMarch.Simulation.Modules.Catalog;
+using BastionMarch.Simulation.Modules.Features;
+using BastionMarch.Simulation.Power;
+using BastionMarch.Simulation.Turns;
+using NUnit.Framework;
+
+namespace BastionMarch.Simulation.EditModeTests.Turns
+{
+    [TestFixture]
+    public sealed class BastionTurnSessionAccumulatorChargingTests
+    {
+        private Bastion _bastion;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _bastion = new Bastion(
+                name: "Session accumulator charging test",
+                width: 12,
+                deckCount: 3);
+        }
+
+        [Test]
+        public void PlanningDoesNotChargeAccumulators()
+        {
+            InstallGenerator();
+
+            var accumulator = GetAccumulator(
+                InstallAccumulator(2));
+
+            var session = CreateSession();
+
+            Assert.That(accumulator.StoredEnergyUnits, Is.Zero);
+
+            Assert.Throws<InvalidOperationException>(() =>
+                session.ResolveCurrentPhase());
+
+            Assert.That(
+                session.ConfirmPlanning().IsSuccess,
+                Is.True);
+
+            Assert.That(accumulator.StoredEnergyUnits, Is.Zero);
+            Assert.That(session.LastChargedEnergyUnits, Is.Zero);
+        }
+
+        [Test]
+        public void EachResolvedPhaseChargesAccumulators()
+        {
+            InstallGenerator();
+
+            var accumulator = GetAccumulator(
+                InstallAccumulator(2));
+
+            var session = CreateSession();
+
+            Assert.That(
+                session.ConfirmPlanning().IsSuccess,
+                Is.True);
+
+            var first = session.ResolveCurrentPhase();
+
+            Assert.That(first.ActionPhase, Is.EqualTo(1));
+            Assert.That(accumulator.StoredEnergyUnits,
+                Is.EqualTo(70));
+            Assert.That(session.LastChargedEnergyUnits,
+                Is.EqualTo(70));
+
+            var second = session.ResolveCurrentPhase();
+
+            Assert.That(second.ActionPhase, Is.EqualTo(2));
+            Assert.That(accumulator.StoredEnergyUnits,
+                Is.EqualTo(140));
+            Assert.That(session.LastChargedEnergyUnits,
+                Is.EqualTo(70));
+
+            Assert.That(session.Cycle.Stage,
+                Is.EqualTo(TurnStage.TurnEnd));
+        }
+
+        [Test]
+        public void StoredEnergySurvivesTransitionToNextTurn()
+        {
+            InstallGenerator();
+
+            var accumulator = GetAccumulator(
+                InstallAccumulator(2));
+
+            var session = CreateSession();
+
+            Assert.That(
+                session.ConfirmPlanning().IsSuccess,
+                Is.True);
+
+            session.ResolveCurrentPhase();
+            session.ResolveCurrentPhase();
+
+            Assert.That(
+                session.BeginNextTurn().IsSuccess,
+                Is.True);
+
+            Assert.That(accumulator.StoredEnergyUnits,
+                Is.EqualTo(140));
+            Assert.That(session.LastChargedEnergyUnits,
+                Is.Zero);
+
+            Assert.That(
+                session.ConfirmPlanning().IsSuccess,
+                Is.True);
+
+            session.ResolveCurrentPhase();
+
+            Assert.That(accumulator.StoredEnergyUnits,
+                Is.EqualTo(210));
+            Assert.That(session.LastChargedEnergyUnits,
+                Is.EqualTo(70));
+        }
+
+        [Test]
+        public void GeneratorShutdownStopsAutomaticCharging()
+        {
+            var generator = InstallGenerator();
+
+            var accumulator = GetAccumulator(
+                InstallAccumulator(2));
+
+            var session = CreateSession();
+
+            Assert.That(
+                session.ConfirmPlanning().IsSuccess,
+                Is.True);
+
+            session.ResolveCurrentPhase();
+
+            generator.SetPowerMode(ModulePowerMode.Offline);
+
+            session.ResolveCurrentPhase();
+
+            Assert.That(session.LastChargedEnergyUnits,
+                Is.Zero);
+            Assert.That(accumulator.StoredEnergyUnits,
+                Is.EqualTo(70));
+        }
+
+        [Test]
+        public void SinglePhaseTurnChargesExactlyOnce()
+        {
+            InstallGenerator();
+
+            var accumulator = GetAccumulator(
+                InstallAccumulator(2));
+
+            var session = CreateSession(actionPhaseCount: 1);
+
+            Assert.That(
+                session.ConfirmPlanning().IsSuccess,
+                Is.True);
+
+            session.ResolveCurrentPhase();
+
+            Assert.That(accumulator.StoredEnergyUnits,
+                Is.EqualTo(70));
+            Assert.That(session.Cycle.Stage,
+                Is.EqualTo(TurnStage.TurnEnd));
+
+            Assert.Throws<InvalidOperationException>(() =>
+                session.ResolveCurrentPhase());
+
+            Assert.That(accumulator.StoredEnergyUnits,
+                Is.EqualTo(70));
+        }
+
+        [Test]
+        public void BastionWithoutAccumulatorsReportsZeroCharge()
+        {
+            InstallGenerator();
+
+            var session = CreateSession();
+
+            Assert.That(
+                session.ConfirmPlanning().IsSuccess,
+                Is.True);
+
+            session.ResolveCurrentPhase();
+
+            Assert.That(session.LastChargedEnergyUnits,
+                Is.Zero);
+            Assert.That(session.Cycle.CurrentActionPhase,
+                Is.EqualTo(2));
+        }
+
+        [Test]
+        public void AlreadyResolvedChargingCannotBeRepeatedBySession()
+        {
+            InstallGenerator();
+
+            var accumulator = GetAccumulator(
+                InstallAccumulator(2));
+
+            var session = CreateSession();
+
+            Assert.That(
+                session.ConfirmPlanning().IsSuccess,
+                Is.True);
+
+            Assert.That(
+                _bastion.ResolveAccumulatorCharging(1, 1, 1),
+                Is.EqualTo(70));
+
+            session.ResolveCurrentPhase();
+
+            Assert.That(session.LastChargedEnergyUnits,
+                Is.Zero);
+
+            Assert.That(accumulator.StoredEnergyUnits,
+                Is.EqualTo(70));
+        }
+
+        [Test]
+        public void GeneratorsAndAccumulatorsUseAbsoluteUnits()
+        {
+            InstallGenerator(
+                x: 0,
+                maximumPowerOutput: 100);
+
+            InstallGenerator(
+                x: 1,
+                maximumPowerOutput: 60);
+
+            var first = GetAccumulator(
+                InstallAccumulator(2, capacity: 100));
+
+            var second = GetAccumulator(
+                InstallAccumulator(4, capacity: 500));
+
+            var session = CreateSession();
+
+            Assert.That(
+                session.ConfirmPlanning().IsSuccess,
+                Is.True);
+
+            session.ResolveCurrentPhase();
+
+            // Generation: 100 + 60 = 160.
+            // Continuous demand: 20 + 20 + 10 + 10 = 60.
+            // Surplus: 100.
+            // Each accumulator receives 50 energy units.
+
+            Assert.That(session.LastChargedEnergyUnits,
+                Is.EqualTo(100));
+
+            Assert.That(first.StoredEnergyUnits,
+                Is.EqualTo(50));
+
+            Assert.That(second.StoredEnergyUnits,
+                Is.EqualTo(50));
+
+            Assert.That(first.FreeEnergyUnits,
+                Is.EqualTo(50));
+
+            Assert.That(second.FreeEnergyUnits,
+                Is.EqualTo(450));
+        }
+
+        private BastionTurnSession CreateSession(
+            int actionPhaseCount = 2)
+        {
+            return new BastionTurnSession(
+                _bastion,
+                InitialBrigadeWorkProfiles.CreateCatalog(),
+                actionPhaseCount);
+        }
+
+        private ModuleInstance InstallGenerator(
+            int x = 0,
+            int maximumPowerOutput = 100)
+        {
+            var definition = CreateDefinition(
+                "generator",
+                20,
+                new PowerGenerationFeatureDefinition(
+                    maximumPowerOutput,
+                    fuelConsumptionPerTurn: 0));
+
+            var module = Install(definition, x);
+
+            module.SetPowerMode(ModulePowerMode.Active);
+
+            return module;
+        }
+
+        private ModuleInstance InstallAccumulator(
+            int x,
+            long capacity = 500)
+        {
+            var definition = CreateDefinition(
+                "accumulator",
+                10,
+                new EnergyAccumulatorFeatureDefinition(
+                    accumulatorKey: "main",
+                    capacityEnergyUnits: capacity,
+                    maxChargeUnitsPerPhase: 200,
+                    maxDischargeUnitsPerAction: 500));
+
+            return Install(definition, x);
+        }
+
+        private ModuleInstance Install(
+            ModuleDefinition definition,
+            int x)
+        {
+            var result = _bastion.TryInstallModule(
+                definition,
+                new GridPosition(x, 0));
+
+            Assert.That(result.IsSuccess, Is.True);
+
+            return result.Module;
+        }
+
+        private static EnergyAccumulatorState GetAccumulator(
+            ModuleInstance module)
+        {
+            Assert.That(
+                module.TryGetEnergyAccumulator(
+                    "main",
+                    out var accumulator),
+                Is.True);
+
+            return accumulator;
+        }
+
+        private static ModuleDefinition CreateDefinition(
+            string id,
+            int powerConsumption,
+            params IModuleFeatureDefinition[] features)
+        {
+            var source = InitialModuleDefinitions
+                .CreateCatalog()
+                .GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+
+            return new ModuleDefinition(
+                id: id,
+                nameLocalizationKey: id,
+                category: source.Category,
+                type: source.Type,
+                size: new GridSize(1, 1),
+                massKg: source.MassKg,
+                cost: source.Cost,
+                maxDurability: source.MaxDurability,
+                damagedDurabilityThreshold:
+                    source.DamagedDurabilityThreshold,
+                criticalDurabilityThreshold:
+                    source.CriticalDurabilityThreshold,
+                idlePowerConsumption: powerConsumption,
+                activePowerConsumption: powerConsumption,
+                heatGeneration: 0,
+                crewRequirement: source.CrewRequirement,
+                features: features);
+        }
+    }
+}

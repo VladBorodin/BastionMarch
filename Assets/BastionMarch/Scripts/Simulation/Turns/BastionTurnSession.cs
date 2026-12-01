@@ -21,6 +21,12 @@ namespace BastionMarch.Simulation.Turns
     /// </summary>
     public sealed class BastionTurnSession
     {
+        /// <summary>
+        /// Prototype conversion from continuous power
+        /// to energy generated during one Action Phase.
+        /// Not a physical unit or final balance value.
+        /// </summary>
+        public const long DefaultEnergyUnitsPerPowerUnitPerPhase = 1;
         private readonly BrigadeWorkProfileCatalog _profiles;
 
         // Persistent automatic feed tasks. These jobs are NOT brigade orders.
@@ -51,7 +57,11 @@ namespace BastionMarch.Simulation.Turns
         public ConfirmedTurnPlan ConfirmedPlan { get; private set; }
 
         public OrderExecutionRegistry ExecutionRegistry { get; }
-
+        /// <summary>
+        /// Total energy added to installed accumulators
+        /// during the last successfully resolved Action Phase.
+        /// </summary>
+        public long LastChargedEnergyUnits { get; private set; }
         public PhaseResolutionResult LastPhaseResult { get; private set; }
         private readonly Dictionary<Guid, BrigadeRoutePlan> _routePlans =
             new Dictionary<Guid, BrigadeRoutePlan>();
@@ -613,6 +623,17 @@ namespace BastionMarch.Simulation.Turns
             }
             LastAmmoFeedPhaseEntries = feedEntries.AsReadOnly();
 
+            // Charge accumulators using the phase that has just
+            // been resolved, not the next active Action Phase.
+            LastChargedEnergyUnits =
+                Bastion.Modules.Any(module =>
+                    module.EnergyAccumulators.Count > 0)
+                ? Bastion.ResolveAccumulatorCharging(
+                    resolvedTurn,
+                    resolvedActionPhase,
+                    DefaultEnergyUnitsPerPowerUnitPerPhase)
+                : 0;
+
             LastPhaseResult = result;
 
             return result;
@@ -631,6 +652,7 @@ namespace BastionMarch.Simulation.Turns
             Draft = CreateDraft();
             ConfirmedPlan = null;
             LastPhaseResult = null;
+            LastChargedEnergyUnits = 0;
             LastAmmoFeedPhaseEntries = Array.Empty<AmmoFeedPhaseEntry>();
             _resolver = null;
 
