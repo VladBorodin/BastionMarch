@@ -15,13 +15,20 @@ namespace BastionMarch.Simulation.Combat
         public string Name { get; }
         public BattlePosition Position { get; }
         public Bastion Bastion { get; }
+        public BattleGeometry Geometry { get; }
+        public bool HasGeometry => Geometry != null;
 
         public BattleParticipant(Guid id, Guid sideId, string name, BattlePosition position)
-            : this(id, sideId, name, position, null)
+            : this(id, sideId, name, position, null, null)
         {
         }
 
-        private BattleParticipant(Guid id, Guid sideId, string name, BattlePosition position, Bastion bastion)
+        public BattleParticipant(Guid id, Guid sideId, string name, BattlePosition position, BattleGeometry geometry)
+            : this(id, sideId, name, position, null, geometry ?? throw new ArgumentNullException(nameof(geometry)))
+        {
+        }
+
+        private BattleParticipant(Guid id, Guid sideId, string name, BattlePosition position, Bastion bastion, BattleGeometry geometry)
         {
             if (id == Guid.Empty)
                 throw new ArgumentException("Participant id cannot be empty.", nameof(id));
@@ -37,6 +44,7 @@ namespace BastionMarch.Simulation.Combat
             Name = name;
             Position = position;
             Bastion = bastion;
+            Geometry = geometry;
         }
 
         public static BattleParticipant FromBastion(Bastion bastion, Guid sideId, BattlePosition position)
@@ -44,7 +52,39 @@ namespace BastionMarch.Simulation.Combat
             if (bastion == null)
                 throw new ArgumentNullException(nameof(bastion));
 
-            return new BattleParticipant(bastion.Id, sideId, bastion.Name, position, bastion);
+            return new BattleParticipant(bastion.Id, sideId, bastion.Name, position, bastion, null);
+        }
+
+        public static BattleParticipant FromBastion(Bastion bastion, Guid sideId, BattlePosition position, BattleGeometry geometry)
+        {
+            if (bastion == null)
+                throw new ArgumentNullException(nameof(bastion));
+
+            if (geometry == null)
+                throw new ArgumentNullException(nameof(geometry));
+
+            return new BattleParticipant(bastion.Id, sideId, bastion.Name, position, bastion, geometry);
+        }
+
+        public BattlePosition ToBattlePosition(BattlePosition localPoint)
+        {
+            return RequireGeometry().ToBattlePosition(Position, localPoint);
+        }
+
+        public BattlePosition ToLocalPosition(BattlePosition battlePoint)
+        {
+            return RequireGeometry().ToLocalPosition(Position, battlePoint);
+        }
+
+        public bool ContainsBattlePoint(BattlePosition battlePoint)
+        {
+            BattleGeometry geometry = RequireGeometry();
+            return geometry.ContainsLocalPoint(geometry.ToLocalPosition(Position, battlePoint));
+        }
+
+        private BattleGeometry RequireGeometry()
+        {
+            return Geometry ?? throw new InvalidOperationException("Participant geometry is not configured.");
         }
     }
 }
