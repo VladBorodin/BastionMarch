@@ -47,6 +47,20 @@ namespace BastionMarch.Simulation.Combat
             LocalGridBounds = new BattleBounds(localGridOrigin, max);
         }
 
+        // Spatial participants are immutable. Rebind to the current roster
+        // after movement while preserving the explicit local grid layout.
+        public BastionBattleGridMapping Rebind(BattleSpace space)
+        {
+            if (space == null)
+                throw new ArgumentNullException(nameof(space));
+
+            if (!space.TryGetParticipant(Participant.Id, out BattleParticipant current) ||
+                !ReferenceEquals(current.Bastion, Participant.Bastion) || current.SideId != Participant.SideId)
+                throw new ArgumentException("The original bastion participant is not present.", nameof(space));
+
+            return new BastionBattleGridMapping(current, CellWidth, DeckHeight, LocalGridOrigin);
+        }
+
         public BattleBounds GetCellLocalBounds(GridPosition position)
         {
             if (!Participant.Bastion.IsInsideGrid(position))

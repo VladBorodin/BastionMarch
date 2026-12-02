@@ -1,17 +1,18 @@
 using System;
+using System.Collections.Generic;
 using BastionMarch.Simulation.Turns;
 
 namespace BastionMarch.Simulation.Combat
 {
     /// <summary>
-    /// Owns the initial battle roster and its common clock.
-    /// Does not yet coordinate local BastionTurnSessions or execute world actions.
+    /// Owns the current spatial roster and its common clock.
+    /// Resolves spatial movement, but does not yet coordinate local BastionTurnSessions.
     /// </summary>
     public sealed class BattleSession
     {
         private readonly TurnCycle _cycle;
 
-        public BattleSpace Space { get; }
+        public BattleSpace Space { get; private set; }
         public BattleTimeSnapshot CurrentTime { get; private set; }
 
         public BattleSession(BattleSpace space, int actionPhaseCount = TurnCycle.DefaultActionPhaseCount)
@@ -31,6 +32,32 @@ namespace BastionMarch.Simulation.Combat
         {
             ValidateExpectedTime(expectedTime);
             return PublishTransition(_cycle.TryAdvanceActionPhase());
+        }
+
+        public BattleMovementResult TryResolveMovementPhase(BattleTimeSnapshot expectedTime, IEnumerable<BattleMoveRequest> requests)
+        {
+            ValidateExpectedTime(expectedTime);
+
+            if (requests == null)
+                throw new ArgumentNullException(nameof(requests));
+
+            if (CurrentTime.Stage != TurnStage.ActionResolution)
+                return BattleMovementResult.Rejected(Space, BattleMovementFailureReason.ActionPhaseNotActive);
+
+            BattleMovementResult result = BattleMovementBatch.Prepare(Space, requests);
+
+            if (!result.IsSuccess)
+                return result;
+
+            ValidateExpectedTime(expectedTime);
+            TurnTransitionResult transition = _cycle.TryAdvanceActionPhase();
+
+            if (!transition.IsSuccess)
+                throw new InvalidOperationException("Prepared movement phase could not advance.");
+
+            Space = result.Space;
+            PublishTransition(transition);
+            return result;
         }
 
         public TurnTransitionResult TryBeginNextTurn(BattleTimeSnapshot expectedTime)

@@ -4,9 +4,9 @@ using BastionMarch.Simulation.Bastions;
 namespace BastionMarch.Simulation.Combat
 {
     /// <summary>
-    /// Initial spatial state and identity of a battle participant.
+    /// Immutable spatial state and identity of a battle participant.
     /// A participant can refer to an existing Bastion, but a module grid is optional.
-    /// Position and side are fixed in the initial roster; movement is a later stage.
+    /// Movement publishes a new spatial instance with the same identity and domain reference.
     /// </summary>
     public sealed class BattleParticipant
     {
@@ -17,6 +17,7 @@ namespace BastionMarch.Simulation.Combat
         public Bastion Bastion { get; }
         public BattleGeometry Geometry { get; }
         public bool HasGeometry => Geometry != null;
+        public BattleMovementLimits MovementLimits { get; }
 
         public BattleParticipant(Guid id, Guid sideId, string name, BattlePosition position)
             : this(id, sideId, name, position, null, null)
@@ -28,7 +29,7 @@ namespace BastionMarch.Simulation.Combat
         {
         }
 
-        private BattleParticipant(Guid id, Guid sideId, string name, BattlePosition position, Bastion bastion, BattleGeometry geometry)
+        private BattleParticipant(Guid id, Guid sideId, string name, BattlePosition position, Bastion bastion, BattleGeometry geometry, BattleMovementLimits movementLimits = null)
         {
             if (id == Guid.Empty)
                 throw new ArgumentException("Participant id cannot be empty.", nameof(id));
@@ -45,6 +46,7 @@ namespace BastionMarch.Simulation.Combat
             Position = position;
             Bastion = bastion;
             Geometry = geometry;
+            MovementLimits = movementLimits;
         }
 
         public static BattleParticipant FromBastion(Bastion bastion, Guid sideId, BattlePosition position)
@@ -64,6 +66,20 @@ namespace BastionMarch.Simulation.Combat
                 throw new ArgumentNullException(nameof(geometry));
 
             return new BattleParticipant(bastion.Id, sideId, bastion.Name, position, bastion, geometry);
+        }
+
+        public BattleParticipant WithMovementLimits(BattleMovementLimits limits)
+        {
+            if (limits == null)
+                throw new ArgumentNullException(nameof(limits));
+
+            RequireGeometry();
+            return new BattleParticipant(Id, SideId, Name, Position, Bastion, Geometry, limits);
+        }
+
+        internal BattleParticipant WithPosition(BattlePosition position)
+        {
+            return new BattleParticipant(Id, SideId, Name, position, Bastion, Geometry, MovementLimits);
         }
 
         public BattlePosition ToBattlePosition(BattlePosition localPoint)

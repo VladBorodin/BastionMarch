@@ -5,9 +5,9 @@ using System.Linq;
 namespace BastionMarch.Simulation.Combat
 {
     /// <summary>
-    /// Initial battle roster, shared by every side.
+    /// Spatial roster snapshot, shared by every side.
     /// Membership and spatial state are read-only; Bastion references are live domain objects.
-    /// This class neither advances time nor resolves movement or attacks.
+    /// This class neither advances time nor mutates participants.
     /// </summary>
     public sealed class BattleSpace
     {
