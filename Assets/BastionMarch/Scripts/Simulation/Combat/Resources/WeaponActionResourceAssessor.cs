@@ -58,13 +58,15 @@ namespace BastionMarch.Simulation.Combat.Resources
                         .WeaponModuleMissing);
             }
 
-            if (module.TechnicalState ==
-                    ModuleTechnicalState.Destroyed ||
+            if (module.TechnicalState == ModuleTechnicalState.Destroyed ||
                 module.ControlState != ModuleControlState.Friendly)
             {
-                return Reject(
-                    WeaponResourceReadinessFailureReason
-                        .WeaponModuleUnavailable);
+                return Reject(WeaponResourceReadinessFailureReason.WeaponModuleUnavailable);
+            }
+
+            if (module.TechnicalState == ModuleTechnicalState.Critical)
+            {
+                return Reject(WeaponResourceReadinessFailureReason.WeaponModuleCriticalDamage);
             }
 
             if (!module.TryGetWeaponMount(

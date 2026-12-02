@@ -70,13 +70,6 @@ namespace BastionMarch.Simulation.Combat
                     .WeaponMountNotFound;
             }
 
-            if (brigade.CurrentPersonnel <
-                mount.Definition.RequiredGunners)
-            {
-                return WeaponMountReloadFailureReason
-                    .InsufficientPersonnel;
-            }
-
             if (mount.Stage != WeaponMountStage.Recovering ||
                 !mount.IsReloading)
             {

@@ -67,13 +67,6 @@ namespace BastionMarch.Simulation.Combat
                     .WeaponMountNotFound;
             }
 
-            if (brigade.CurrentPersonnel <
-                mount.Definition.RequiredGunners)
-            {
-                return WeaponMountPreparationFailureReason
-                    .InsufficientPersonnel;
-            }
-
             if (mount.Stage != WeaponMountStage.Idle &&
                 mount.Stage != WeaponMountStage.Preparing &&
                 mount.Stage != WeaponMountStage.Aiming)

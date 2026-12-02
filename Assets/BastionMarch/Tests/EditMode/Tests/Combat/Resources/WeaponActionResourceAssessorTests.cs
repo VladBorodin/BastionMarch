@@ -1629,7 +1629,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat.Resources
         }
 
         [Test]
-        public void ZeroGunneryAffinityPreventsExecution()
+        public void ZeroGunneryAffinityDoesNotBlockExecution()
         {
             var weapon = InstallGun(2, WeaponEnergySupplyMode.None, magazine: true, requiredGunners: 5);
 
@@ -1645,10 +1645,14 @@ namespace BastionMarch.Simulation.EditModeTests.Combat.Resources
             var batch = PrepareResourceBatch(
                 CreateBudget(), ActionRequest(weapon, brigadeId: brigade.Id));
 
-            Assert.That(batch.TryExecute(out var reason, profiles), Is.False);
-            Assert.That(reason, Is.EqualTo(WeaponActionResourceBatchFailureReason.CrewNotReady));
-            Assert.That(batch.LastCrewFailureReason, Is.EqualTo(WeaponActionCrewFailureReason.InsufficientGunneryAffinity));
-            Assert.That(Mount(weapon).Magazine.RemainingRounds, Is.EqualTo(2000));
+            Assert.That(batch.TryExecute(out var reason, profiles), Is.True);
+            Assert.That(reason, Is.EqualTo(WeaponActionResourceBatchFailureReason.None));
+
+            Assert.That(batch.ExecutedActions[0].GunneryEfficiencyPercent, Is.Zero);
+            Assert.That(batch.ExecutedActions[0].CrewPerformanceRatio, Is.EqualTo(0.0));
+
+            Assert.That(Mount(weapon).Magazine.RemainingRounds, Is.EqualTo(1900));
+            Assert.That(Mount(weapon).RecordedShotCount, Is.EqualTo(1));
         }
 
         [Test]
@@ -1759,7 +1763,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat.Resources
         }
 
         [Test]
-        public void CrewCasualtiesAfterPreparationPreventExecution()
+        public void CrewCasualtiesAfterPreparationReducePerformance()
         {
             var weapon = InstallGun(2, WeaponEnergySupplyMode.LocalAccumulator, requiredGunners: 5);
 
@@ -1774,13 +1778,16 @@ namespace BastionMarch.Simulation.EditModeTests.Combat.Resources
 
             brigade.ApplyCasualties(2);
 
-            AssertCrewRejected(batch, WeaponActionCrewFailureReason.InsufficientPersonnel);
+            AssertCrewExecution(batch);
 
             Assert.That(brigade.CurrentPersonnel, Is.EqualTo(4));
-            Assert.That(Accumulator(weapon).StoredEnergyUnits, Is.EqualTo(300));
-            Assert.That(Mount(weapon).RecordedShotCount, Is.Zero);
-        }
 
+            Assert.That(batch.ExecutedActions[0].CrewPerformanceRatio,
+                Is.EqualTo(0.64).Within(0.0001));
+
+            Assert.That(Accumulator(weapon).StoredEnergyUnits, Is.EqualTo(200));
+            Assert.That(Mount(weapon).RecordedShotCount, Is.EqualTo(1));
+        }
         [Test]
         public void DisbandedCrewCannotExecuteWeaponAction()
         {
@@ -2160,6 +2167,170 @@ namespace BastionMarch.Simulation.EditModeTests.Combat.Resources
             }
 
             return module;
+        }
+
+        [Test]
+        public void SingleSurvivingCrewMemberCanExecuteWeaponAction()
+        {
+            var weapon = InstallGun(2, WeaponEnergySupplyMode.None, magazine: true, requiredGunners: 5);
+
+            LoadMagazine(weapon);
+
+            var brigade = AddCrew(weapon, personnel: 1);
+
+            var batch = PrepareResourceBatch(
+                CreateBudget(), ActionRequest(weapon, brigadeId: brigade.Id));
+
+            AssertCrewExecution(batch);
+
+            Assert.That(batch.ExecutedActions[0].CrewPerformanceRatio,
+                Is.EqualTo(0.16).Within(0.0001));
+
+            Assert.That(Mount(weapon).RecordedShotCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void IdlePersonnelCreateOvercrowdingWithoutAddingPerformance()
+        {
+            var weapon = InstallGun(2, WeaponEnergySupplyMode.None, magazine: true, requiredGunners: 3);
+
+            LoadMagazine(weapon);
+
+            var brigade = AddCrew(weapon, personnel: 3);
+
+            // Three additional people occupy the compartment,
+            // but do not participate in this weapon action.
+            AddCrew(weapon, personnel: 3);
+
+            var batch = PrepareResourceBatch(
+                CreateBudget(), ActionRequest(weapon, brigadeId: brigade.Id));
+
+            AssertCrewExecution(batch);
+
+            // Base performance: 80%.
+            // Six occupants with four useful positions: 90% multiplier.
+            Assert.That(batch.ExecutedActions[0].CrewPerformanceRatio,
+                Is.EqualTo(0.72).Within(0.0001));
+        }
+
+        [Test]
+        public void ExcessCrewDoesNotImproveWeaponPerformance()
+        {
+            var weapon = InstallGun(2, WeaponEnergySupplyMode.None, magazine: true, requiredGunners: 3);
+
+            LoadMagazine(weapon);
+
+            var brigade = AddCrew(weapon, personnel: 4);
+
+            var batch = PrepareResourceBatch(
+                CreateBudget(), ActionRequest(weapon, brigadeId: brigade.Id));
+
+            AssertCrewExecution(batch);
+
+            Assert.That(batch.ExecutedActions[0].CrewPerformanceRatio,
+                Is.EqualTo(0.80).Within(0.0001));
+        }
+
+        [Test]
+        public void CrewExperienceImprovesWeaponPerformance()
+        {
+            var weapon = InstallGun(2, WeaponEnergySupplyMode.None, magazine: true, requiredGunners: 3);
+
+            LoadMagazine(weapon);
+
+            var brigade = AddCrew(weapon, personnel: 3);
+
+            brigade.GainExperience(100);
+
+            var batch = PrepareResourceBatch(
+                CreateBudget(), ActionRequest(weapon, brigadeId: brigade.Id));
+
+            AssertCrewExecution(batch);
+
+            Assert.That(batch.ExecutedActions[0].CrewPerformanceRatio,
+                Is.EqualTo(1.20).Within(0.0001));
+        }
+
+        [Test]
+        public void CrewMoraleAndFatigueReduceWeaponPerformance()
+        {
+            var weapon = InstallGun(2, WeaponEnergySupplyMode.None, magazine: true, requiredGunners: 3);
+
+            LoadMagazine(weapon);
+
+            var brigade = AddCrew(weapon, personnel: 3);
+
+            brigade.ChangeMorale(-50);
+            brigade.ChangeFatigue(50);
+
+            var batch = PrepareResourceBatch(
+                CreateBudget(), ActionRequest(weapon, brigadeId: brigade.Id));
+
+            AssertCrewExecution(batch);
+
+            // 0.80 experience * 0.85 morale * 0.80 fatigue.
+            Assert.That(batch.ExecutedActions[0].CrewPerformanceRatio,
+                Is.EqualTo(0.544).Within(0.0001));
+        }
+
+        [Test]
+        public void AutomaticWeaponHasNoCrewPerformancePenalty()
+        {
+            var weapon = InstallGun(2, WeaponEnergySupplyMode.None, magazine: true);
+
+            LoadMagazine(weapon);
+
+            var batch = PrepareResourceBatch(CreateBudget(), ActionRequest(weapon));
+
+            AssertExecution(batch);
+
+            Assert.That(batch.ExecutedActions[0].CrewPerformanceRatio, Is.Null);
+            Assert.That(batch.ExecutedActions[0].CrewPerformancePercent, Is.Null);
+        }
+
+        [Test]
+        public void CriticallyDamagedWeaponCompartmentRejectsNormalAction()
+        {
+            var weapon = InstallGun(2, WeaponEnergySupplyMode.None, magazine: true);
+
+            LoadMagazine(weapon);
+
+            weapon.ApplyDamage(
+                weapon.CurrentDurability - weapon.Definition.CriticalDurabilityThreshold);
+
+            Assert.That(weapon.TechnicalState, Is.EqualTo(ModuleTechnicalState.Critical));
+
+            var batch = PrepareResourceBatch(CreateBudget(), ActionRequest(weapon));
+
+            AssertResourceRejected(batch, WeaponActionResourceBatchFailureReason.ActionNotReady);
+
+            Assert.That(batch.FailedActionAssessment.ResourceFailureReason,
+                Is.EqualTo(WeaponResourceReadinessFailureReason.WeaponModuleCriticalDamage));
+
+            Assert.That(Mount(weapon).Magazine.RemainingRounds, Is.EqualTo(2000));
+            Assert.That(Mount(weapon).RecordedShotCount, Is.Zero);
+        }
+
+        [Test]
+        public void CriticalDamageAfterPreparationPreventsResourceSpending()
+        {
+            var weapon = InstallGun(2, WeaponEnergySupplyMode.LocalAccumulator);
+
+            Charge(weapon, 300);
+
+            var batch = PrepareResourceBatch(CreateBudget(), ActionRequest(weapon));
+
+            Assert.That(batch.IsApproved, Is.True);
+
+            weapon.ApplyDamage(
+                weapon.CurrentDurability - weapon.Definition.CriticalDurabilityThreshold);
+
+            Assert.That(weapon.TechnicalState, Is.EqualTo(ModuleTechnicalState.Critical));
+
+            AssertExecutionRejected(batch, WeaponActionResourceBatchFailureReason.StateChanged);
+
+            Assert.That(Accumulator(weapon).StoredEnergyUnits, Is.EqualTo(300));
+            Assert.That(Mount(weapon).RecordedShotCount, Is.Zero);
         }
     }
 }

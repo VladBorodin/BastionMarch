@@ -123,9 +123,7 @@ namespace BastionMarch.Simulation.Crew
                     workAssessments);
         }
 
-        private static double CalculateBrigadeContribution(
-            Brigade brigade,
-            int affinityPercent)
+        internal static double CalculateBrigadeContribution(Brigade brigade, int affinityPercent)
         {
             double affinityMultiplier =
                 affinityPercent / 100.0;
@@ -152,10 +150,7 @@ namespace BastionMarch.Simulation.Crew
                    * fatigueMultiplier;
         }
 
-        private static double
-            CalculateOvercrowdingMultiplier(
-                int totalPersonnel,
-                int maximumUsefulPersonnel)
+        internal static double CalculateOvercrowdingMultiplier(int totalPersonnel, int maximumUsefulPersonnel)
         {
             if (maximumUsefulPersonnel <= 0 ||
                 totalPersonnel <= maximumUsefulPersonnel)

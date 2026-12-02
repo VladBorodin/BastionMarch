@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Combat;
@@ -6,8 +7,8 @@ using BastionMarch.Simulation.Crew;
 namespace BastionMarch.Simulation.Combat.Resources
 {
     /// <summary>
-    /// Read-only crew validation for an installed weapon action.
-    /// The caller validates weapon identity and module availability.
+    /// Validates crew availability and calculates its performance.
+    /// Understaffing reduces efficiency without blocking weapon actions.
     /// </summary>
     internal static class WeaponActionCrewAssessor
     {
@@ -16,9 +17,11 @@ namespace BastionMarch.Simulation.Combat.Resources
             WeaponActionResourceRequest request,
             WeaponMountState mount,
             BrigadeWorkProfileCatalog profiles,
-            out int? gunneryEfficiencyPercent)
+            out int? gunneryEfficiencyPercent,
+            out double? crewPerformanceRatio)
         {
             gunneryEfficiencyPercent = null;
+            crewPerformanceRatio = null;
 
             int requiredGunners = mount.Definition.RequiredGunners;
 
@@ -32,7 +35,7 @@ namespace BastionMarch.Simulation.Combat.Resources
             if (!request.BrigadeId.HasValue)
                 return WeaponActionCrewFailureReason.CrewRequired;
 
-            var brigadeId = request.BrigadeId.Value;
+            Guid brigadeId = request.BrigadeId.Value;
 
             if (!bastion.TryGetBrigade(brigadeId, out var brigade))
                 return WeaponActionCrewFailureReason.BrigadeNotFound;
@@ -46,21 +49,35 @@ namespace BastionMarch.Simulation.Combat.Resources
             if (location.Id != request.WeaponModuleId)
                 return WeaponActionCrewFailureReason.BrigadeInOtherModule;
 
-            if (brigade.CurrentPersonnel < requiredGunners)
-                return WeaponActionCrewFailureReason.InsufficientPersonnel;
-
-            var profile = profiles?.All.FirstOrDefault(
-                item => item.BrigadeType == brigade.Type);
+            var profile = profiles?.All.FirstOrDefault(item => item.BrigadeType == brigade.Type);
 
             if (profile == null)
                 return WeaponActionCrewFailureReason.WorkProfileMissing;
 
-            int efficiency = profile.GetEfficiencyPercent(WorkType.Gunnery);
+            int affinity = profile.GetEfficiencyPercent(WorkType.Gunnery);
 
-            if (efficiency <= 0)
-                return WeaponActionCrewFailureReason.InsufficientGunneryAffinity;
+            double effectivePersonnel = ModuleWorkEfficiencyCalculator.CalculateBrigadeContribution(brigade, affinity);
 
-            gunneryEfficiencyPercent = efficiency;
+            // Personnel above the nominal gun crew do not increase its output.
+            double usefulPersonnelRatio = Math.Min(1.0, requiredGunners / (double)brigade.CurrentPersonnel);
+
+            effectivePersonnel *= usefulPersonnelRatio;
+
+            var staffing = bastion.CalculateModuleStaffing(location.Id);
+
+            double overcrowdingMultiplier = ModuleWorkEfficiencyCalculator.CalculateOvercrowdingMultiplier(
+                staffing.TotalOccupyingPersonnel,
+                location.Definition.CrewRequirement.MaximumUsefulPersonnel);
+
+            var workAssessment = new ModuleWorkTypeAssessment(
+                WorkType.Gunnery,
+                effectivePersonnel,
+                minimumPersonnel: 0,
+                optimalPersonnel: requiredGunners,
+                maximumUsefulPersonnel: requiredGunners);
+
+            gunneryEfficiencyPercent = affinity;
+            crewPerformanceRatio = workAssessment.EfficiencyRatio * overcrowdingMultiplier;
 
             return WeaponActionCrewFailureReason.None;
         }

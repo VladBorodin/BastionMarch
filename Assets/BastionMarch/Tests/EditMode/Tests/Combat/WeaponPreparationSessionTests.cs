@@ -136,7 +136,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         [Test]
-        public void InsufficientPersonnelIsRejectedDuringPlanning()
+        public void UnderstaffedCrewCanPlanPreparation()
         {
             var setup = CreateSetup(personnel: 3);
             var session = CreateSession(setup.Bastion);
@@ -144,13 +144,9 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             var result = session.TryPlanWeaponPreparation(
                 setup.Brigade.Id, setup.Module.Id, "main", 1);
 
-            Assert.That(result.DomainFailureReason,
-                Is.EqualTo(
-                    WeaponMountPreparationFailureReason.InsufficientPersonnel));
-
-            Assert.That(session.Draft.OrderCount, Is.Zero);
-            Assert.That(GetMount(setup.Module).Stage,
-                Is.EqualTo(WeaponMountStage.Idle));
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(session.Draft.OrderCount, Is.EqualTo(1));
+            Assert.That(GetMount(setup.Module).Stage, Is.EqualTo(WeaponMountStage.Idle));
         }
 
         [Test]

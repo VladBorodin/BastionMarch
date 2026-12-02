@@ -142,7 +142,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         [Test]
-        public void InsufficientPersonnelIsRejectedDuringPlanning()
+        public void UnderstaffedCrewCanPlanReload()
         {
             var setup = CreateSetup(personnel: 3);
             WeaponMountState mount = RecordShot(setup.Module);
@@ -151,11 +151,8 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             var result = session.TryPlanWeaponReload(
                 setup.Brigade.Id, setup.Module.Id, "main", 1);
 
-            Assert.That(result.DomainFailureReason,
-                Is.EqualTo(
-                    WeaponMountReloadFailureReason.InsufficientPersonnel));
-
-            Assert.That(session.Draft.OrderCount, Is.Zero);
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(session.Draft.OrderCount, Is.EqualTo(1));
             Assert.That(mount.RemainingReloadPhases, Is.EqualTo(3));
         }
 

@@ -178,29 +178,25 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         [Test]
-        public void InsufficientPersonnelCannotReload()
+        public void UnderstaffedCrewCanReloadWeapon()
         {
             RecordShot();
 
-            var smallCrew = new Brigade(
-                3, BrigadeType.Gunner, 3, 3);
+            var smallCrew = new Brigade(3, BrigadeType.Gunner, 3, 3);
 
             Assert.That(_bastion.TryAddBrigade(smallCrew), Is.True);
 
             Assert.That(
-                _bastion.TryDeployBrigadeToModule(
-                    smallCrew.Id, _module.Id).IsSuccess,
+                _bastion.TryDeployBrigadeToModule(smallCrew.Id, _module.Id).IsSuccess,
                 Is.True);
 
             Assert.That(
-                WeaponMountReloadAssessor.Assess(
-                    _bastion, OrderFor(smallCrew.Id)),
-                Is.EqualTo(
-                    WeaponMountReloadFailureReason.InsufficientPersonnel));
+                WeaponMountReloadAssessor.Assess(_bastion, OrderFor(smallCrew.Id)),
+                Is.EqualTo(WeaponMountReloadFailureReason.None));
 
             Assert.That(_mount.RemainingReloadPhases, Is.EqualTo(2));
         }
-
+        
         [Test]
         public void ResolverExecutesReloadAndCooldownTogether()
         {

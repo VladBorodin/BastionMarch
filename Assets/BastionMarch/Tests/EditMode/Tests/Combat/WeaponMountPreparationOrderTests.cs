@@ -119,16 +119,14 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         [Test]
-        public void RejectsInsufficientPersonnel()
+        public void UnderstaffedCrewCanPrepareWeapon()
         {
             var setup = CreateSetup(personnel: 3);
             var order = CreateOrder(setup);
 
             Assert.That(
-                WeaponMountPreparationAssessor.Assess(
-                    setup.Bastion, order),
-                Is.EqualTo(
-                    WeaponMountPreparationFailureReason.InsufficientPersonnel));
+                WeaponMountPreparationAssessor.Assess(setup.Bastion, order),
+                Is.EqualTo(WeaponMountPreparationFailureReason.None));
         }
 
         [Test]

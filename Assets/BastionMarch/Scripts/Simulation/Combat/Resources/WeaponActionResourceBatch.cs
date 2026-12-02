@@ -456,7 +456,9 @@ namespace BastionMarch.Simulation.Combat.Resources
                 }
 
                 var crewReason = WeaponActionCrewAssessor.Assess(
-                    _bastion, request, mount, profiles, out int? gunneryEfficiency);
+                    _bastion, request, mount, profiles,
+                    out int? gunneryEfficiency,
+                    out double? crewPerformanceRatio);
 
                 if (crewReason != WeaponActionCrewFailureReason.None)
                     return RejectCrew(request.RequestId, crewReason, out failureReason);
@@ -499,7 +501,8 @@ namespace BastionMarch.Simulation.Combat.Resources
                         mount.Definition.EnergyPerShot,
                         mount.Definition.EnergySupplyMode,
                         request.BrigadeId,
-                        gunneryEfficiency));
+                        gunneryEfficiency,
+                        crewPerformanceRatio));
             }
 
             // Existing atomic resource operation.
