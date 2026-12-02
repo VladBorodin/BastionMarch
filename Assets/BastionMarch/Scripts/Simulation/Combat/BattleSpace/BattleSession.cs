@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BastionMarch.Simulation.Turns;
+using BastionMarch.Simulation.Crew;
 
 namespace BastionMarch.Simulation.Combat
 {
@@ -11,13 +12,17 @@ namespace BastionMarch.Simulation.Combat
     public sealed class BattleSession
     {
         private readonly TurnCycle _cycle;
+        private readonly BrigadeWorkProfileCatalog _propulsionProfiles;
 
         public BattleSpace Space { get; private set; }
         public BattleTimeSnapshot CurrentTime { get; private set; }
 
-        public BattleSession(BattleSpace space, int actionPhaseCount = TurnCycle.DefaultActionPhaseCount)
+        // Null preserves explicit scenario-only limits until local sessions are coordinated.
+        public BattleSession(BattleSpace space, int actionPhaseCount = TurnCycle.DefaultActionPhaseCount,
+            BrigadeWorkProfileCatalog propulsionProfiles = null)
         {
             Space = space ?? throw new ArgumentNullException(nameof(space));
+            _propulsionProfiles = propulsionProfiles;
             _cycle = new TurnCycle(TurnCycle.FirstTurnNumber, actionPhaseCount);
             CurrentTime = new BattleTimeSnapshot(_cycle);
         }
@@ -44,7 +49,7 @@ namespace BastionMarch.Simulation.Combat
             if (CurrentTime.Stage != TurnStage.ActionResolution)
                 return BattleMovementResult.Rejected(Space, BattleMovementFailureReason.ActionPhaseNotActive);
 
-            BattleMovementResult result = BattleMovementBatch.Prepare(Space, requests);
+            BattleMovementResult result = BattleMovementBatch.Prepare(Space, requests, _propulsionProfiles);
 
             if (!result.IsSuccess)
                 return result;

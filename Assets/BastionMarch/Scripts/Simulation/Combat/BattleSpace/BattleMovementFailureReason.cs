@@ -8,6 +8,8 @@ namespace BastionMarch.Simulation.Combat
         ParticipantNotFound,
         MovementNotConfigured,
         MovementLimitExceeded,
-        CoordinateOverflow
+        CoordinateOverflow,
+        PropulsionUnavailable,
+        PropulsionLimitExceeded
     }
 }

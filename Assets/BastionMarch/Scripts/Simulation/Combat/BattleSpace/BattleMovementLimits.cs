@@ -4,7 +4,7 @@ namespace BastionMarch.Simulation.Combat
 {
     /// <summary>
     /// Explicit prototype displacement limits per action phase.
-    /// Not yet derived from propulsion, crew, fuel or terrain.
+    /// Scenario envelope; runtime propulsion may reduce these limits.
     /// </summary>
     public sealed class BattleMovementLimits
     {
@@ -26,6 +26,11 @@ namespace BastionMarch.Simulation.Combat
             MaxForward = maxForward;
             MaxReverse = maxReverse;
             MaxVertical = maxVertical;
+        }
+
+        internal BattleMovementLimits Scale(decimal ratio)
+        {
+            return new BattleMovementLimits(MaxForward * ratio, MaxReverse * ratio, MaxVertical * ratio);
         }
 
         internal bool Allows(BattleMoveRequest request)

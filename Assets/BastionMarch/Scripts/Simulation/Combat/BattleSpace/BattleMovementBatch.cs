@@ -1,16 +1,18 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using BastionMarch.Simulation.Crew;
 
 namespace BastionMarch.Simulation.Combat
 {
     /// <summary>
     /// Read-only preparation of simultaneous translations from one spatial snapshot.
-    /// No collision, terrain or propulsion resolution at this stage.
+    /// Optional read-only bastion propulsion assessment; no collision or terrain resolution.
     /// </summary>
     internal static class BattleMovementBatch
     {
-        internal static BattleMovementResult Prepare(BattleSpace space, IEnumerable<BattleMoveRequest> requests)
+        internal static BattleMovementResult Prepare(BattleSpace space, IEnumerable<BattleMoveRequest> requests,
+            BrigadeWorkProfileCatalog propulsionProfiles = null)
         {
             BattleMoveRequest[] items = requests.ToArray();
 
@@ -42,6 +44,17 @@ namespace BastionMarch.Simulation.Combat
 
                 if (!participant.MovementLimits.Allows(request))
                     return BattleMovementResult.Rejected(space, BattleMovementFailureReason.MovementLimitExceeded, id);
+
+                if (propulsionProfiles != null && participant.Bastion != null)
+                {
+                    var propulsion = BastionPropulsionAssessment.Calculate(participant.Bastion, propulsionProfiles);
+
+                    if (!propulsion.CanMove)
+                        return BattleMovementResult.Rejected(space, BattleMovementFailureReason.PropulsionUnavailable, id);
+
+                    if (!participant.MovementLimits.Scale(propulsion.MovementRatio).Allows(request))
+                        return BattleMovementResult.Rejected(space, BattleMovementFailureReason.PropulsionLimitExceeded, id);
+                }
 
                 decimal deltaX = participant.Geometry.Facing == BattleFacing.Right
                     ? request.LongitudinalDelta : -request.LongitudinalDelta;
