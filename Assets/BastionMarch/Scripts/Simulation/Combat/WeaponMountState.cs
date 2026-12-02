@@ -14,6 +14,14 @@ namespace BastionMarch.Simulation.Combat
     /// </summary>
     public sealed class WeaponMountState
     {
+        private decimal _preparationWorkFraction;
+        private decimal _aimingWorkFraction;
+        private decimal _reloadWorkFraction;
+
+        public decimal PreparationWorkFraction => _preparationWorkFraction;
+        public decimal AimingWorkFraction => _aimingWorkFraction;
+        public decimal ReloadWorkFraction => _reloadWorkFraction;
+
         public WeaponMountFeatureDefinition Definition { get; }
 
         // Null for mounts with no ammunition feed profile.
@@ -70,6 +78,7 @@ namespace BastionMarch.Simulation.Combat
 
             PreparationProgress = 0;
             AimingProgress = 0;
+            ResetPreparationFractions();
 
             Stage = WeaponMountStage.Preparing;
 
@@ -80,10 +89,21 @@ namespace BastionMarch.Simulation.Combat
 
         public bool TryAdvanceActionPhase()
         {
+            return TryAdvanceActionPhase(1m);
+        }
+
+        public bool TryAdvanceActionPhase(decimal workUnits)
+        {
+            ValidateWorkUnits(workUnits);
+
             switch (Stage)
             {
                 case WeaponMountStage.Preparing:
-                    PreparationProgress++;
+                {
+                    int remainingWork = Definition.PreparationPhases - PreparationProgress;
+
+                    PreparationProgress += AccumulateWork(
+                        ref _preparationWorkFraction, workUnits, remainingWork);
 
                     if (PreparationProgress >= Definition.PreparationPhases)
                     {
@@ -92,16 +112,20 @@ namespace BastionMarch.Simulation.Combat
                     }
 
                     return true;
+                }
 
                 case WeaponMountStage.Aiming:
-                    AimingProgress++;
+                {
+                    int remainingWork = Definition.AimingPhases - AimingProgress;
+
+                    AimingProgress += AccumulateWork(
+                        ref _aimingWorkFraction, workUnits, remainingWork);
 
                     if (AimingProgress >= Definition.AimingPhases)
-                    {
                         Stage = WeaponMountStage.ReadyToFire;
-                    }
 
                     return true;
+                }
 
                 default:
                     return false;
@@ -183,9 +207,7 @@ namespace BastionMarch.Simulation.Combat
                 return false;
             }
 
-            // Work that has already started must never be rescaled for free.
-            // A re-assessment of the same selected mode is safe and idempotent.
-            if (CompletedReloadWorkPhases > 0)
+            if (CompletedReloadWorkPhases > 0 || _reloadWorkFraction > 0m)
                 return SelectedReloadSupplyMode == mode;
 
             SelectedReloadSupplyMode = mode;
@@ -195,35 +217,45 @@ namespace BastionMarch.Simulation.Combat
 
         public bool TryApplyReloadPhase()
         {
-            if (Stage != WeaponMountStage.Recovering ||
-                RemainingReloadPhases <= 0)
-            {
-                return false;
-            }
+            return TryApplyReloadPhase(1m);
+        }
 
-            RemainingReloadPhases--;
-            CompletedReloadWorkPhases++;
+        public bool TryApplyReloadPhase(decimal workUnits)
+        {
+            ValidateWorkUnits(workUnits);
+
+            if (Stage != WeaponMountStage.Recovering || RemainingReloadPhases <= 0)
+                return false;
+
+            int completedWork = AccumulateWork(
+                ref _reloadWorkFraction, workUnits, RemainingReloadPhases);
+
+            RemainingReloadPhases -= completedWork;
+            CompletedReloadWorkPhases += completedWork;
 
             if (!IsReloading)
                 SelectedReloadSupplyMode = null;
 
             if (!IsReloading && !IsCoolingDown)
-            {
                 Stage = WeaponMountStage.Idle;
-            }
 
             return true;
         }
-
+        
         public bool TryApplyPreparationPhase()
         {
+            return TryApplyPreparationPhase(1m);
+        }
+
+        public bool TryApplyPreparationPhase(decimal workUnits)
+        {
+            ValidateWorkUnits(workUnits);
+
             if (Stage == WeaponMountStage.Idle)
             {
                 if (!TryBeginPreparation())
                     return false;
 
-                // Нулевая длительность подготовки
-                // и наведения: приказ выполнен.
                 if (IsReadyToFire)
                     return true;
             }
@@ -233,11 +265,9 @@ namespace BastionMarch.Simulation.Combat
                 return false;
             }
 
-            // Не более одного шага подготовки
-            // или наведения за Action Phase.
-            return TryAdvanceActionPhase();
+            return TryAdvanceActionPhase(workUnits);
         }
-
+        
         /// <summary>
         /// Регистрирует уже подтверждённый выстрел.
         /// Проверка цели, питания, экипажа и боеприпасов
@@ -253,6 +283,8 @@ namespace BastionMarch.Simulation.Combat
 
             PreparationProgress = 0;
             AimingProgress = 0;
+            ResetPreparationFractions();
+            _reloadWorkFraction = 0m;
 
             RemainingReloadPhases =
                 Definition.ReloadPhases;
@@ -282,8 +314,34 @@ namespace BastionMarch.Simulation.Combat
 
             PreparationProgress = 0;
             AimingProgress = 0;
+            ResetPreparationFractions();
 
             return true;
+        }
+
+        private static void ValidateWorkUnits(decimal workUnits)
+        {
+            if (workUnits <= 0m || workUnits > 1.25m)
+                throw new ArgumentOutOfRangeException(nameof(workUnits));
+        }
+
+        private static int AccumulateWork(ref decimal fraction, decimal workUnits, int remainingWork)
+        {
+            decimal totalWork = fraction + workUnits;
+
+            int completedWork = Math.Min((int)decimal.Floor(totalWork), remainingWork);
+
+            fraction = completedWork == remainingWork
+                ? 0m
+                : totalWork - completedWork;
+
+            return completedWork;
+        }
+
+        private void ResetPreparationFractions()
+        {
+            _preparationWorkFraction = 0m;
+            _aimingWorkFraction = 0m;
         }
 
         private void SkipZeroDurationPreparation()
