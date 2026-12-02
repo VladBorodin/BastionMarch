@@ -54,7 +54,19 @@ namespace BastionMarch.Simulation.Combat
             if (!result.IsSuccess)
                 return result;
 
+            CommitPreparedMovementPhase(expectedTime, result);
+            return result;
+        }
+
+        // The coordinator prepares movement before executing any local phase.
+        // Do not re-assess propulsion after those phases have changed the world.
+        internal void CommitPreparedMovementPhase(BattleTimeSnapshot expectedTime, BattleMovementResult result)
+        {
             ValidateExpectedTime(expectedTime);
+
+            if (CurrentTime.Stage != TurnStage.ActionResolution || result == null || !result.IsSuccess)
+                throw new InvalidOperationException("Only approved movement in an active phase can be committed.");
+
             TurnTransitionResult transition = _cycle.TryAdvanceActionPhase();
 
             if (!transition.IsSuccess)
@@ -62,7 +74,6 @@ namespace BastionMarch.Simulation.Combat
 
             Space = result.Space;
             PublishTransition(transition);
-            return result;
         }
 
         public TurnTransitionResult TryBeginNextTurn(BattleTimeSnapshot expectedTime)

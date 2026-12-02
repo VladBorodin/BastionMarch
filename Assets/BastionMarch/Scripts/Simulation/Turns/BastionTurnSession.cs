@@ -48,6 +48,27 @@ namespace BastionMarch.Simulation.Turns
             new TurnPlanningCoordinator();
 
         private TurnPhaseResolver _resolver;
+        private bool _managedByBattle;
+
+        internal void BindToBattle()
+        {
+            if (_managedByBattle)
+                throw new InvalidOperationException("Local session is already managed by a battle.");
+
+            _managedByBattle = true;
+        }
+
+        private void RequireStandalone()
+        {
+            if (_managedByBattle)
+                throw new InvalidOperationException("Use the battle coordinator to advance this local session.");
+        }
+
+        private void RequireBattleOwnership()
+        {
+            if (!_managedByBattle)
+                throw new InvalidOperationException("Local session is not managed by a battle.");
+        }
 
         public Bastion Bastion { get; }
 
@@ -530,6 +551,18 @@ namespace BastionMarch.Simulation.Turns
 
         public TurnPlanningConfirmationResult ConfirmPlanning()
         {
+            RequireStandalone();
+            return ConfirmPlanningCore();
+        }
+
+        internal TurnPlanningConfirmationResult ConfirmPlanningForBattle()
+        {
+            RequireBattleOwnership();
+            return ConfirmPlanningCore();
+        }
+
+        private TurnPlanningConfirmationResult ConfirmPlanningCore()
+        {
             TurnPlanningConfirmationResult result =
                 _planningCoordinator.TryConfirmPlan(Cycle, Draft);
 
@@ -573,6 +606,18 @@ namespace BastionMarch.Simulation.Turns
         }
 
         public PhaseResolutionResult ResolveCurrentPhase()
+        {
+            RequireStandalone();
+            return ResolveCurrentPhaseCore();
+        }
+
+        internal PhaseResolutionResult ResolveCurrentPhaseForBattle()
+        {
+            RequireBattleOwnership();
+            return ResolveCurrentPhaseCore();
+        }
+
+        private PhaseResolutionResult ResolveCurrentPhaseCore()
         {
             if (_resolver == null ||
                 Cycle.Stage != TurnStage.ActionResolution ||
@@ -656,6 +701,18 @@ namespace BastionMarch.Simulation.Turns
         }
 
         public TurnTransitionResult BeginNextTurn()
+        {
+            RequireStandalone();
+            return BeginNextTurnCore();
+        }
+
+        internal TurnTransitionResult BeginNextTurnForBattle()
+        {
+            RequireBattleOwnership();
+            return BeginNextTurnCore();
+        }
+
+        private TurnTransitionResult BeginNextTurnCore()
         {
             TurnTransitionResult transition =
                 Cycle.TryBeginNextTurn(CaptureParticipants());
