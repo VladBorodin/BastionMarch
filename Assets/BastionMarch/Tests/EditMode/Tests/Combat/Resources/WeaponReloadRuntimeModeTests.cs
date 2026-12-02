@@ -187,12 +187,16 @@ namespace BastionMarch.Simulation.EditModeTests.Combat.Resources
                 source.Cost, source.MaxDurability,
                 source.DamagedDurabilityThreshold, source.CriticalDurabilityThreshold,
                 source.IdlePowerConsumption, source.ActivePowerConsumption,
-                source.HeatGeneration, source.CrewRequirement,
+                source.HeatGeneration,
+                new CrewRequirement(new[]
+                {
+                    new ModuleWorkRequirement(WorkType.Mechanical, 2, 3, 12)
+                }),
                 new IModuleFeatureDefinition[] { weapon });
             var bastion = new Bastion("manual-runtime", 2, 1);
             var placed = bastion.TryInstallModule(definition, new GridPosition(0, 0));
             Assert.That(placed.IsSuccess, Is.True);
-            var brigade = new Brigade(1, BrigadeType.Gunner, 6, 6);
+            var brigade = new Brigade(1, BrigadeType.Gunner, 6, 6, experience: 50);
             Assert.That(bastion.TryAddBrigade(brigade), Is.True);
             Assert.That(bastion.TryDeployBrigadeToModule(brigade.Id, placed.Module.Id)
                 .IsSuccess, Is.True);

@@ -425,30 +425,29 @@ namespace BastionMarch.Simulation.Turns.Resolution
                 }
             }
 
+            var weaponWorkUnits = new Dictionary<Guid, decimal>();
+
+            BrigadeWorkProfileCatalog weaponProfiles = _defaultWorkProfiles;
+
+            if (weaponsToCommit.Count > 0 || reloadsToCommit.Count > 0)
+                weaponProfiles = weaponProfiles ?? InitialBrigadeWorkProfiles.CreateCatalog();
+            
             var preparedMountKeys = new HashSet<(Guid ModuleId, string MountKey)>();
 
             foreach (PrepareWeaponMountOrder weapon in weaponsToCommit)
             {
-                // Дополнительная защита от двойной подготовки
-                // одной установки в одной фазе.
-                if (!preparedMountKeys.Add((
-                        weapon.ModuleId,
-                        weapon.MountKey)))
-                {
-                    throw new InvalidOperationException(
-                        "Duplicate weapon preparation in one phase.");
-                }
+                if (!preparedMountKeys.Add((weapon.ModuleId, weapon.MountKey)))
+                    throw new InvalidOperationException("Duplicate weapon preparation in one phase.");
 
-                WeaponMountPreparationFailureReason reason =
-                    WeaponMountPreparationAssessor.Assess(
-                        _bastion,
-                        weapon);
+                var reason = WeaponMountPreparationAssessor.Assess(_bastion, weapon);
 
                 if (reason != WeaponMountPreparationFailureReason.None)
-                {
-                    throw new InvalidOperationException(
-                        "Weapon preparation preconditions changed before commit.");
-                }
+                    throw new InvalidOperationException("Weapon preparation preconditions changed before commit.");
+
+                weaponWorkUnits.Add(
+                    weapon.OrderId,
+                    CalculateWeaponWorkUnits(
+                        weapon.BrigadeId, weapon.ModuleId, weapon.MountKey, weaponProfiles));
             }
 
             var preparedReloadKeys = new HashSet<(Guid ModuleId, string MountKey)>();
@@ -458,28 +457,20 @@ namespace BastionMarch.Simulation.Turns.Resolution
                 var key = (reload.ModuleId, reload.MountKey);
 
                 if (!preparedReloadKeys.Add(key))
-                {
-                    throw new InvalidOperationException(
-                        "Duplicate weapon reload in one phase.");
-                }
+                    throw new InvalidOperationException("Duplicate weapon reload in one phase.");
 
                 if (preparedMountKeys.Contains(key))
-                {
-                    throw new InvalidOperationException(
-                        "Weapon mount cannot be prepared and reloaded " +
-                        "in the same phase.");
-                }
+                    throw new InvalidOperationException("Weapon mount cannot be prepared and reloaded in the same phase.");
 
-                WeaponMountReloadFailureReason reason =
-                    WeaponMountReloadAssessor.Assess(
-                        _bastion,
-                        reload);
+                var reason = WeaponMountReloadAssessor.Assess(_bastion, reload);
 
                 if (reason != WeaponMountReloadFailureReason.None)
-                {
-                    throw new InvalidOperationException(
-                        "Weapon reload preconditions changed before commit.");
-                }
+                    throw new InvalidOperationException("Weapon reload preconditions changed before commit.");
+
+                weaponWorkUnits.Add(
+                    reload.OrderId,
+                    CalculateWeaponWorkUnits(
+                        reload.BrigadeId, reload.ModuleId, reload.MountKey, weaponProfiles));
             }
 
             if (movesToCommit.Count > 0 || workStarts.Count > 0)
@@ -495,7 +486,7 @@ namespace BastionMarch.Simulation.Turns.Resolution
                         weapon.ModuleId, out ModuleInstance module) ||
                     !module.TryGetWeaponMount(
                         weapon.MountKey, out WeaponMountState mount) ||
-                    !mount.TryApplyPreparationPhase())
+                    !mount.TryApplyPreparationPhase(weaponWorkUnits[weapon.OrderId]))
                 {
                     throw new InvalidOperationException(
                         "Prepared weapon action could not be committed.");
@@ -509,7 +500,7 @@ namespace BastionMarch.Simulation.Turns.Resolution
                         reload.ModuleId, out ModuleInstance module) ||
                     !module.TryGetWeaponMount(
                         reload.MountKey, out WeaponMountState mount) ||
-                    !mount.TryApplyReloadPhase())
+                    !mount.TryApplyReloadPhase(weaponWorkUnits[reload.OrderId]))
                 {
                     throw new InvalidOperationException(
                         "Prepared weapon reload could not be committed.");
@@ -537,6 +528,23 @@ namespace BastionMarch.Simulation.Turns.Resolution
             _registry.ReplaceFrom(preparedRegistry);
 
             return result;
+        }
+
+        private decimal CalculateWeaponWorkUnits(
+            Guid brigadeId,
+            Guid moduleId,
+            string mountKey,
+            BrigadeWorkProfileCatalog profiles)
+        {
+            if (!_bastion.TryGetBrigade(brigadeId, out Brigade brigade) ||
+                !_bastion.TryGetModule(moduleId, out ModuleInstance module) ||
+                !module.TryGetWeaponMount(mountKey, out WeaponMountState mount))
+            {
+                throw new InvalidOperationException("Weapon work participants are unavailable.");
+            }
+
+            return WeaponCrewPerformanceCalculator.CalculateWorkUnits(
+                _bastion, module, mount, brigade, profiles);
         }
 
         private void ValidateCycleAndPlan()

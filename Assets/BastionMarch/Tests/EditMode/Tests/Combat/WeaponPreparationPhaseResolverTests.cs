@@ -47,7 +47,10 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 idlePowerConsumption: source.IdlePowerConsumption,
                 activePowerConsumption: source.ActivePowerConsumption,
                 heatGeneration: source.HeatGeneration,
-                crewRequirement: source.CrewRequirement,
+                crewRequirement: new CrewRequirement(new[]
+                {
+                    new ModuleWorkRequirement(WorkType.Mechanical, 2, 3, 12)
+                }),
                 features: new IModuleFeatureDefinition[]
                 {
                     Mount("main"),
@@ -63,8 +66,8 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(placement.IsSuccess, Is.True);
             _armed = placement.Module;
 
-            _first = new Brigade(1, BrigadeType.Gunner, 6, 6);
-            _second = new Brigade(2, BrigadeType.Gunner, 6, 6);
+            _first = new Brigade(1, BrigadeType.Gunner, 6, 6, experience: 50);
+            _second = new Brigade(2, BrigadeType.Gunner, 6, 6, experience: 50);
 
             Assert.That(_bastion.TryAddBrigade(_first), Is.True);
             Assert.That(_bastion.TryAddBrigade(_second), Is.True);

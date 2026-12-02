@@ -294,6 +294,81 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(mount.RemainingCooldownPhases, Is.EqualTo(1));
         }
 
+        [Test]
+        public void UnderstaffedCrewReloadsSlowerWithoutSlowingCooldown()
+        {
+            var setup = CreateSetup(personnel: 3);
+            var mount = RecordShot(setup.Module);
+            var session = CreateSession(setup.Bastion);
+
+            Assert.That(session.TryPlanWeaponReload(
+                setup.Brigade.Id, setup.Module.Id, "main", 1).IsSuccess, Is.True);
+
+            Assert.That(session.TryPlanWeaponReload(
+                setup.Brigade.Id, setup.Module.Id, "main", 2).IsSuccess, Is.True);
+
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+
+            Assert.That(mount.RemainingReloadPhases, Is.EqualTo(3));
+            Assert.That(mount.ReloadWorkFraction, Is.EqualTo(0.6m));
+            Assert.That(mount.RemainingCooldownPhases, Is.EqualTo(1));
+
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+
+            Assert.That(mount.RemainingReloadPhases, Is.EqualTo(2));
+            Assert.That(mount.ReloadWorkFraction, Is.EqualTo(0.2m));
+            Assert.That(mount.RemainingCooldownPhases, Is.Zero);
+        }
+
+        [Test]
+        public void ReplacementCrewPreservesPreviouslyCompletedReloadWork()
+        {
+            var setup = CreateSetup(personnel: 3, secondBrigade: true);
+            var mount = RecordShot(setup.Module);
+            var session = CreateSession(setup.Bastion);
+
+            Assert.That(session.TryPlanWeaponReload(
+                setup.Brigade.Id, setup.Module.Id, "main", 1).IsSuccess, Is.True);
+
+            Assert.That(session.TryPlanWeaponReload(
+                setup.Second.Id, setup.Module.Id, "main", 2).IsSuccess, Is.True);
+
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+
+            Assert.That(mount.RemainingReloadPhases, Is.EqualTo(3));
+            Assert.That(mount.ReloadWorkFraction, Is.EqualTo(0.6m));
+
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+
+            Assert.That(mount.RemainingReloadPhases, Is.EqualTo(2));
+            Assert.That(mount.ReloadWorkFraction, Is.EqualTo(0.6m));
+        }
+
+        [Test]
+        public void CrewFatigueReducesReloadWork()
+        {
+            var setup = CreateSetup();
+            var mount = RecordShot(setup.Module);
+
+            setup.Brigade.ChangeFatigue(50);
+
+            var session = CreateSession(setup.Bastion);
+
+            Assert.That(session.TryPlanWeaponReload(
+                setup.Brigade.Id, setup.Module.Id, "main", 1).IsSuccess, Is.True);
+
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+
+            Assert.That(mount.RemainingReloadPhases, Is.EqualTo(3));
+            Assert.That(mount.ReloadWorkFraction, Is.EqualTo(0.8m));
+            Assert.That(mount.RemainingCooldownPhases, Is.EqualTo(1));
+        }
+
         private static BastionTurnSession CreateSession(Bastion bastion)
         {
             return new BastionTurnSession(
@@ -359,7 +434,10 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 idlePowerConsumption: source.IdlePowerConsumption,
                 activePowerConsumption: source.ActivePowerConsumption,
                 heatGeneration: source.HeatGeneration,
-                crewRequirement: source.CrewRequirement,
+                crewRequirement: new CrewRequirement(new[]
+                {
+                    new ModuleWorkRequirement(WorkType.Mechanical, 2, 3, 12)
+                }),
                 features: new IModuleFeatureDefinition[] { mount });
 
             var bastion = new Bastion("reload-session-test", 2, 1);
@@ -371,8 +449,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
 
             Assert.That(placement.IsSuccess, Is.True);
 
-            var brigade = new Brigade(
-                1, BrigadeType.Gunner, personnel, 6);
+            var brigade = new Brigade(1, BrigadeType.Gunner, personnel, 6, experience: 50);
 
             Assert.That(bastion.TryAddBrigade(brigade), Is.True);
 
@@ -384,8 +461,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
 
             if (secondBrigade)
             {
-                second = new Brigade(
-                    2, BrigadeType.Gunner, 6, 6);
+                second = new Brigade(2, BrigadeType.Gunner, 6, 6, experience: 50);
 
                 Assert.That(bastion.TryAddBrigade(second), Is.True);
 

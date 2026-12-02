@@ -56,28 +56,10 @@ namespace BastionMarch.Simulation.Combat.Resources
 
             int affinity = profile.GetEfficiencyPercent(WorkType.Gunnery);
 
-            double effectivePersonnel = ModuleWorkEfficiencyCalculator.CalculateBrigadeContribution(brigade, affinity);
-
-            // Personnel above the nominal gun crew do not increase its output.
-            double usefulPersonnelRatio = Math.Min(1.0, requiredGunners / (double)brigade.CurrentPersonnel);
-
-            effectivePersonnel *= usefulPersonnelRatio;
-
-            var staffing = bastion.CalculateModuleStaffing(location.Id);
-
-            double overcrowdingMultiplier = ModuleWorkEfficiencyCalculator.CalculateOvercrowdingMultiplier(
-                staffing.TotalOccupyingPersonnel,
-                location.Definition.CrewRequirement.MaximumUsefulPersonnel);
-
-            var workAssessment = new ModuleWorkTypeAssessment(
-                WorkType.Gunnery,
-                effectivePersonnel,
-                minimumPersonnel: 0,
-                optimalPersonnel: requiredGunners,
-                maximumUsefulPersonnel: requiredGunners);
-
             gunneryEfficiencyPercent = affinity;
-            crewPerformanceRatio = workAssessment.EfficiencyRatio * overcrowdingMultiplier;
+
+            crewPerformanceRatio = WeaponCrewPerformanceCalculator.Calculate(
+                bastion, location, mount, brigade, affinity);
 
             return WeaponActionCrewFailureReason.None;
         }

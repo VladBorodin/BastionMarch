@@ -221,6 +221,128 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 Is.EqualTo(WeaponMountStage.Idle));
         }
 
+        [Test]
+        public void UnderstaffedCrewProducesFractionalPreparationProgress()
+        {
+            var setup = CreateSetup(personnel: 3);
+            var session = CreateSession(setup.Bastion);
+
+            Assert.That(session.TryPlanWeaponPreparation(
+                setup.Brigade.Id, setup.Module.Id, "main", 1).IsSuccess, Is.True);
+
+            Assert.That(session.TryPlanWeaponPreparation(
+                setup.Brigade.Id, setup.Module.Id, "main", 2).IsSuccess, Is.True);
+
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+
+            var mount = GetMount(setup.Module);
+
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(mount.PreparationProgress, Is.Zero);
+            Assert.That(mount.PreparationWorkFraction, Is.EqualTo(0.6m));
+
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(mount.PreparationProgress, Is.EqualTo(1));
+            Assert.That(mount.PreparationWorkFraction, Is.EqualTo(0.2m));
+            Assert.That(mount.Stage, Is.EqualTo(WeaponMountStage.Preparing));
+        }
+
+        [Test]
+        public void FractionalPreparationProgressSurvivesTurnBoundary()
+        {
+            var setup = CreateSetup(personnel: 3);
+            var session = CreateSession(setup.Bastion);
+            var mount = GetMount(setup.Module);
+
+            Assert.That(session.TryPlanWeaponPreparation(
+                setup.Brigade.Id, setup.Module.Id, "main", 1).IsSuccess, Is.True);
+
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+
+            session.ResolveCurrentPhase();
+            session.ResolveCurrentPhase();
+
+            Assert.That(mount.PreparationWorkFraction, Is.EqualTo(0.6m));
+
+            Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+
+            Assert.That(session.TryPlanWeaponPreparation(
+                setup.Brigade.Id, setup.Module.Id, "main", 1).IsSuccess, Is.True);
+
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+
+            Assert.That(mount.PreparationProgress, Is.EqualTo(1));
+            Assert.That(mount.PreparationWorkFraction, Is.EqualTo(0.2m));
+        }
+
+        [Test]
+        public void CasualtiesAfterPlanningReduceActualPreparationWork()
+        {
+            var setup = CreateSetup();
+            var session = CreateSession(setup.Bastion);
+
+            Assert.That(session.TryPlanWeaponPreparation(
+                setup.Brigade.Id, setup.Module.Id, "main", 1).IsSuccess, Is.True);
+
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+
+            setup.Brigade.ApplyCasualties(3);
+
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+
+            var mount = GetMount(setup.Module);
+
+            Assert.That(mount.PreparationProgress, Is.Zero);
+            Assert.That(mount.PreparationWorkFraction, Is.EqualTo(0.6m));
+            Assert.That(setup.Brigade.CurrentPersonnel, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void VeteranCrewAcceleratesPreparation()
+        {
+            var setup = CreateSetup();
+            setup.Brigade.GainExperience(50);
+
+            var session = CreateSession(setup.Bastion);
+
+            Assert.That(session.TryPlanWeaponPreparation(
+                setup.Brigade.Id, setup.Module.Id, "main", 1).IsSuccess, Is.True);
+
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+
+            var mount = GetMount(setup.Module);
+
+            Assert.That(mount.PreparationProgress, Is.EqualTo(1));
+            Assert.That(mount.PreparationWorkFraction, Is.EqualTo(0.2m));
+        }
+
+        [Test]
+        public void ZeroAffinityCrewStillProducesMinimumWork()
+        {
+            var setup = CreateSetup();
+
+            var profile = new BrigadeWorkProfile(
+                BrigadeType.Gunner, 0, Array.Empty<WorkAffinityDefinition>());
+
+            var profiles = new BrigadeWorkProfileCatalog(new[] { profile });
+
+            var session = new BastionTurnSession(setup.Bastion, profiles);
+
+            Assert.That(session.TryPlanWeaponPreparation(
+                setup.Brigade.Id, setup.Module.Id, "main", 1).IsSuccess, Is.True);
+
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+
+            var mount = GetMount(setup.Module);
+
+            Assert.That(mount.PreparationProgress, Is.Zero);
+            Assert.That(mount.PreparationWorkFraction, Is.EqualTo(0.01m));
+            Assert.That(mount.Stage, Is.EqualTo(WeaponMountStage.Preparing));
+        }
+
         private static BastionTurnSession CreateSession(Bastion bastion)
         {
             return new BastionTurnSession(
@@ -274,7 +396,10 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 idlePowerConsumption: source.IdlePowerConsumption,
                 activePowerConsumption: source.ActivePowerConsumption,
                 heatGeneration: source.HeatGeneration,
-                crewRequirement: source.CrewRequirement,
+                crewRequirement: new CrewRequirement(new[]
+                {
+                    new ModuleWorkRequirement(WorkType.Mechanical, 2, 3, 12)
+                }),
                 features: new IModuleFeatureDefinition[] { mount });
 
             var bastion = new Bastion("weapon-session-test", 2, 1);
@@ -285,8 +410,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
 
             Assert.That(placement.IsSuccess, Is.True);
 
-            var brigade = new Brigade(
-                1, BrigadeType.Gunner, personnel, 6);
+            var brigade = new Brigade(1, BrigadeType.Gunner, personnel, 6, experience: 50);
 
             Assert.That(bastion.TryAddBrigade(brigade), Is.True);
 
@@ -298,8 +422,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
 
             if (secondBrigade)
             {
-                second = new Brigade(
-                    2, BrigadeType.Gunner, 6, 6);
+                second = new Brigade(2, BrigadeType.Gunner, 6, 6, experience: 50);
 
                 Assert.That(bastion.TryAddBrigade(second), Is.True);
 

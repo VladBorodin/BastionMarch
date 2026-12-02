@@ -57,7 +57,10 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 idlePowerConsumption: source.IdlePowerConsumption,
                 activePowerConsumption: source.ActivePowerConsumption,
                 heatGeneration: source.HeatGeneration,
-                crewRequirement: source.CrewRequirement,
+                crewRequirement: new CrewRequirement(new[]
+                {
+                    new ModuleWorkRequirement(WorkType.Mechanical, 2, 3, 12)
+                }),
                 features: new IModuleFeatureDefinition[] { weapon });
 
             _bastion = new Bastion("reload-test", 2, 1);
@@ -75,8 +78,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 _module.TryGetWeaponMount("main", out _mount),
                 Is.True);
 
-            _brigade = new Brigade(
-                1, BrigadeType.Gunner, 6, 6);
+            _brigade = new Brigade(1, BrigadeType.Gunner, 6, 6, experience: 50);
 
             Assert.That(_bastion.TryAddBrigade(_brigade), Is.True);
 
@@ -196,7 +198,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
 
             Assert.That(_mount.RemainingReloadPhases, Is.EqualTo(2));
         }
-        
+
         [Test]
         public void ResolverExecutesReloadAndCooldownTogether()
         {
