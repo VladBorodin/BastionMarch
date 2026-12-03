@@ -3,6 +3,8 @@ using System.Linq;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Modules.Features;
+using BastionMarch.Simulation.Modules;
+using BastionMarch.Simulation.Power;
 
 namespace BastionMarch.Simulation.Combat
 {
@@ -26,12 +28,19 @@ namespace BastionMarch.Simulation.Combat
 
         public static BastionPropulsionAssessment Calculate(Bastion bastion, BrigadeWorkProfileCatalog profiles)
         {
+            return Calculate(bastion, profiles, null);
+        }
+
+        internal static BastionPropulsionAssessment Calculate(Bastion bastion, BrigadeWorkProfileCatalog profiles,
+            BastionPowerDistributionResult distribution)
+        {
             if (bastion == null)
                 throw new ArgumentNullException(nameof(bastion));
 
             if (profiles == null)
                 throw new ArgumentNullException(nameof(profiles));
 
+            var allocations = distribution?.Allocations.ToDictionary(item => item.ModuleId);
             long installed = 0;
             decimal available = 0m;
 
@@ -44,7 +53,19 @@ namespace BastionMarch.Simulation.Combat
                     continue;
 
                 installed = checked(installed + nominal);
-                var operational = bastion.CalculateModuleOperationalAssessment(module.Id, profiles);
+                ModuleOperationalAssessment operational;
+
+                if (allocations == null)
+                {
+                    operational = bastion.CalculateModuleOperationalAssessment(module.Id, profiles);
+                }
+                else
+                {
+                    allocations.TryGetValue(module.Id, out ModulePowerAllocation allocation);
+                    var work = bastion.CalculateModuleWorkEfficiency(module.Id, profiles);
+                    operational = ModuleOperationalEfficiencyCalculator.Calculate(module, work,
+                        Bastion.ResolveProjectedPowerMode(module, allocation));
+                }
 
                 if (operational.CanPerformActiveWork)
                     available += nominal * (decimal)operational.OverallEfficiencyRatio;

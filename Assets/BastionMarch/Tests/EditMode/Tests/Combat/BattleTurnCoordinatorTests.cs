@@ -4,6 +4,8 @@ using BastionMarch.Simulation.Combat;
 using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Modules.Catalog;
+using BastionMarch.Simulation.Modules.Features;
+using System.Linq;
 using BastionMarch.Simulation.Power;
 using BastionMarch.Simulation.Turns;
 using BastionMarch.Simulation.Turns.Orders;
@@ -80,6 +82,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         {
             var first = CreateBastion(FirstId);
             InstallEngine(first.Bastion);
+            InstallGenerator(first.Bastion);
             var vehicle = CreateVehicle();
             var battle = Create(first, vehicle);
             var initial = battle.Space;
@@ -182,7 +185,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         [Test]
-        public void UnexpectedLocalCommitErrorFaultsBattleAndPreventsReplay()
+        public void CorruptedPowerTimelineFaultsBeforeLocalExecutionAndPreventsReplay()
         {
             var first = CreateBastion(FirstId);
             var second = CreateBastion(SecondId);
@@ -194,7 +197,8 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.Throws<InvalidOperationException>(() => battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()));
             Assert.That(battle.IsFaulted, Is.True);
             Assert.That(battle.CurrentTime, Is.SameAs(time));
-            Assert.That(Local(battle, first).LastPhaseResult.ActionPhase, Is.EqualTo(1));
+            Assert.That(Local(battle, first).LastPhaseResult, Is.Null);
+            Assert.That(Local(battle, second).LastPhaseResult, Is.Null);
             Assert.Throws<InvalidOperationException>(() => battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()));
         }
 
@@ -208,6 +212,209 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(local.BeginNextTurn().IsSuccess, Is.True);
         }
 
+        [Test]
+        public void PreviewPowerDistributionDoesNotMutateActualModes()
+        {
+            var first = CreateBastion(FirstId);
+            var engine = InstallEngine(first.Bastion);
+            var preview = first.Bastion.PreviewPowerDistribution();
+            Assert.That(preview.Allocations.Single(item => item.ModuleId == engine.Id).EffectiveMode, Is.EqualTo(ModulePowerMode.Offline));
+            Assert.That(engine.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Active));
+            Assert.That(engine.RequestedPowerMode, Is.EqualTo(ModulePowerMode.Active));
+            Assert.That(first.Bastion.ResolvePowerDistribution().PowerReserve, Is.EqualTo(preview.PowerReserve));
+            Assert.That(engine.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Offline));
+        }
+
+        [Test]
+        public void RequestedActiveEngineCannotMoveWithoutRealGridPower()
+        {
+            var first = CreateBastion(FirstId);
+            var engine = InstallEngine(first.Bastion);
+            var battle = Create(first);
+            Confirm(battle);
+            var time = battle.CurrentTime;
+            var result = battle.TryResolvePhase(time, new[] { new BattleMoveRequest(first.Id, 10m) });
+            Assert.That(result.FailureReason, Is.EqualTo(BattleMovementFailureReason.PropulsionUnavailable));
+            Assert.That(engine.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Active));
+            Assert.That(Local(battle, first).LastPhaseResult, Is.Null);
+            Assert.That(battle.CurrentTime, Is.SameAs(time));
+            InstallGenerator(first.Bastion);
+            Assert.That(battle.TryResolvePhase(time, new[] { new BattleMoveRequest(first.Id, 10m) }).IsSuccess, Is.True);
+            Assert.That(engine.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Active));
+        }
+
+        [Test]
+        public void RejectedMovementDoesNotFreezeOtherBastionPower()
+        {
+            var first = CreateBastion(FirstId);
+            var second = CreateBastion(SecondId);
+            var engine = InstallEngine(first.Bastion);
+            var generator = InstallGenerator(first.Bastion);
+            var battle = Create(first, second);
+            Confirm(battle);
+            var time = battle.CurrentTime;
+            var result = battle.TryResolvePhase(time, new[] { new BattleMoveRequest(second.Id, 10m) });
+            Assert.That(result.FailureReason, Is.EqualTo(BattleMovementFailureReason.PropulsionUnavailable));
+            Assert.That(engine.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Active));
+            Assert.That(Local(battle, first).LastPhaseResult, Is.Null);
+            generator.SetPowerMode(ModulePowerMode.Offline);
+            var budget = Local(battle, first).GetCurrentPhaseGridEnergyBudget();
+            Assert.That(budget.InitialPowerReserve, Is.Zero);
+            Assert.That(budget.PowerDistribution.GrossPowerGeneration, Is.Zero);
+            Assert.That(battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            Assert.That(engine.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Offline));
+            Assert.That(budget.IsClosed, Is.True);
+        }
+
+        [Test]
+        public void RaisingEnginePriorityAllowsRetryWithoutPartialPowerChanges()
+        {
+            var first = CreateBastion(FirstId, 10);
+            var engine = InstallEngine(first.Bastion);
+            InstallGenerator(first.Bastion);
+            InstallCompetingLoads(first.Bastion);
+            engine.SetPowerPriority(PowerPriority.Low);
+            var battle = Create(first);
+            Confirm(battle);
+            var time = battle.CurrentTime;
+            var moves = new[] { new BattleMoveRequest(first.Id, 10m) };
+            Assert.That(battle.TryResolvePhase(time, moves).FailureReason, Is.EqualTo(BattleMovementFailureReason.PropulsionUnavailable));
+            Assert.That(engine.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Active));
+            Assert.That(battle.CurrentTime, Is.SameAs(time));
+            engine.SetPowerPriority(PowerPriority.Critical);
+            Assert.That(battle.TryResolvePhase(time, moves).IsSuccess, Is.True);
+            Assert.That(engine.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Active));
+            Assert.That(first.Bastion.Modules.Any(module => module.RequestedPowerMode == ModulePowerMode.Active && module.EffectivePowerMode != ModulePowerMode.Active), Is.True);
+        }
+
+        [Test]
+        public void ManualShutdownOverridesCriticalPriority()
+        {
+            var first = CreateBastion(FirstId);
+            var engine = InstallEngine(first.Bastion);
+            InstallGenerator(first.Bastion);
+            engine.SetPowerPriority(PowerPriority.Critical);
+            engine.SetPowerMode(ModulePowerMode.Offline);
+            var battle = Create(first);
+            Confirm(battle);
+            Assert.That(battle.TryResolvePhase(battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            Assert.That(engine.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Offline));
+            Assert.That(engine.RequestedPowerMode, Is.EqualTo(ModulePowerMode.Offline));
+            engine.SetPowerMode(ModulePowerMode.Active);
+            Assert.That(battle.TryResolvePhase(battle.CurrentTime, new[] { new BattleMoveRequest(first.Id, 10m) }).IsSuccess, Is.True);
+        }
+
+        [Test]
+        public void ShuttingDownCompetingLoadRestoresOriginalEngineRequestNextPhase()
+        {
+            var first = CreateBastion(FirstId, 10);
+            var engine = InstallEngine(first.Bastion);
+            InstallGenerator(first.Bastion);
+            InstallCompetingLoads(first.Bastion);
+            engine.SetPowerPriority(PowerPriority.Low);
+            var battle = Create(first);
+            Confirm(battle);
+            Assert.That(battle.TryResolvePhase(battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            Assert.That(engine.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Standby));
+            Assert.That(engine.RequestedPowerMode, Is.EqualTo(ModulePowerMode.Active));
+            Assert.That(first.Bastion.TryGetModuleAt(new GridPosition(3, 0), out var load), Is.True);
+            load.SetPowerMode(ModulePowerMode.Offline);
+            Assert.That(battle.TryResolvePhase(battle.CurrentTime, new[] { new BattleMoveRequest(first.Id, 10m) }).IsSuccess, Is.True);
+            Assert.That(engine.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Active));
+        }
+
+        [Test]
+        public void DestroyedGeneratorStopsMovementInNextPhase()
+        {
+            var first = CreateBastion(FirstId);
+            var engine = InstallEngine(first.Bastion);
+            var generator = InstallGenerator(first.Bastion);
+            var battle = Create(first);
+            Confirm(battle);
+            var moves = new[] { new BattleMoveRequest(first.Id, 10m) };
+            Assert.That(battle.TryResolvePhase(battle.CurrentTime, moves).IsSuccess, Is.True);
+            generator.ApplyDamage(generator.CurrentDurability);
+            Assert.That(battle.TryResolvePhase(battle.CurrentTime, moves).FailureReason, Is.EqualTo(BattleMovementFailureReason.PropulsionUnavailable));
+            Assert.That(Local(battle, first).LastPhaseResult.ActionPhase, Is.EqualTo(1));
+            Assert.That(battle.TryResolvePhase(battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            Assert.That(engine.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Offline));
+            Assert.That(generator.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Offline));
+        }
+
+        [Test]
+        public void CoordinatedMovementAndChargingUseTheSamePhasePowerReserve()
+        {
+            var first = CreateBastion(FirstId);
+            InstallEngine(first.Bastion);
+            InstallGenerator(first.Bastion);
+            var bank = InstallBank(first.Bastion, 3);
+            Assert.That(bank.TryGetEnergyAccumulator("main", out var accumulator), Is.True);
+            var battle = Create(first);
+            Confirm(battle);
+            Assert.That(battle.TryResolvePhase(battle.CurrentTime, new[] { new BattleMoveRequest(first.Id, 10m) }).IsSuccess, Is.True);
+            var budget = first.Bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, 1);
+            Assert.That(budget.PowerDistribution.GrossPowerGeneration, Is.EqualTo(40));
+            Assert.That(budget.InitialPowerReserve, Is.EqualTo(32));
+            Assert.That(budget.ChargingSpentEnergyUnits, Is.EqualTo(32));
+            Assert.That(accumulator.StoredEnergyUnits, Is.EqualTo(32));
+            Assert.That(budget.IsClosed, Is.True);
+        }
+
+        [Test]
+        public void ExistingPhaseBudgetIsReusedWithoutRegeneratingSpentEnergy()
+        {
+            var first = CreateBastion(FirstId);
+            InstallEngine(first.Bastion);
+            InstallGenerator(first.Bastion);
+            var bank = InstallBank(first.Bastion, 3);
+            Assert.That(bank.TryGetEnergyAccumulator("main", out var accumulator), Is.True);
+            var battle = Create(first);
+            Confirm(battle);
+            var budget = Local(battle, first).GetCurrentPhaseGridEnergyBudget();
+            Assert.That(budget.TrySpendForDirectGrid(12), Is.True);
+            Assert.That(battle.TryResolvePhase(battle.CurrentTime, new[] { new BattleMoveRequest(first.Id, 10m) }).IsSuccess, Is.True);
+            Assert.That(first.Bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, 1), Is.SameAs(budget));
+            Assert.That(budget.ChargingSpentEnergyUnits, Is.EqualTo(20));
+            Assert.That(accumulator.StoredEnergyUnits, Is.EqualTo(20));
+            Assert.That(budget.TotalSpentEnergyUnits, Is.EqualTo(32));
+        }
+
+        [Test]
+        public void NewPowerRequestCannotIncreaseAlreadyFrozenGrant()
+        {
+            var first = CreateBastion(FirstId);
+            var engine = InstallEngine(first.Bastion);
+            InstallGenerator(first.Bastion);
+            engine.SetPowerMode(ModulePowerMode.Offline);
+            var battle = Create(first);
+            Confirm(battle);
+            var budget = Local(battle, first).GetCurrentPhaseGridEnergyBudget();
+            engine.SetPowerMode(ModulePowerMode.Active);
+            var moves = new[] { new BattleMoveRequest(first.Id, 10m) };
+            Assert.That(battle.TryResolvePhase(battle.CurrentTime, moves).FailureReason, Is.EqualTo(BattleMovementFailureReason.PropulsionUnavailable));
+            Assert.That(battle.TryResolvePhase(battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            Assert.That(engine.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Offline));
+            Assert.That(budget.IsClosed, Is.True);
+            Assert.That(battle.TryResolvePhase(battle.CurrentTime, moves).IsSuccess, Is.True);
+            Assert.That(engine.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Active));
+        }
+
+        [Test]
+        public void ManualShutdownAfterBudgetOpeningDoesNotReviveEngine()
+        {
+            var first = CreateBastion(FirstId);
+            var engine = InstallEngine(first.Bastion);
+            InstallGenerator(first.Bastion);
+            var battle = Create(first);
+            Confirm(battle);
+            var budget = Local(battle, first).GetCurrentPhaseGridEnergyBudget();
+            engine.SetPowerMode(ModulePowerMode.Offline);
+            Assert.That(battle.TryResolvePhase(battle.CurrentTime, new[] { new BattleMoveRequest(first.Id, 10m) }).FailureReason, Is.EqualTo(BattleMovementFailureReason.PropulsionUnavailable));
+            Assert.That(battle.TryResolvePhase(battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            Assert.That(engine.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Offline));
+            Assert.That(budget.InitialPowerReserve, Is.EqualTo(34));
+        }
+
         private static BrigadeWorkProfileCatalog Profiles() => InitialBrigadeWorkProfiles.CreateCatalog();
 
         private static BattleTurnCoordinator Create(params BattleParticipant[] participants)
@@ -215,10 +422,10 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             return new BattleTurnCoordinator(new BattleSpace(participants), Profiles());
         }
 
-        private static BattleParticipant CreateBastion(Guid id)
+        private static BattleParticipant CreateBastion(Guid id, int width = 4)
         {
-            var bastion = new Bastion(id, "Bastion", 4, 1);
-            return BattleParticipant.FromBastion(bastion, SideId, default, new BattleGeometry(40m, 10m, BattleFacing.Right))
+            var bastion = new Bastion(id, "Bastion", width, 1);
+            return BattleParticipant.FromBastion(bastion, SideId, default, new BattleGeometry(width * 10m, 10m, BattleFacing.Right))
                 .WithMovementLimits(new BattleMovementLimits(100m, 40m, 0m));
         }
 
@@ -228,7 +435,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 new BattleGeometry(5m, 2m, BattleFacing.Left)).WithMovementLimits(new BattleMovementLimits(50m, 20m, 0m));
         }
 
-        private static void InstallEngine(Bastion bastion)
+        private static ModuleInstance InstallEngine(Bastion bastion)
         {
             var definition = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
             var placement = bastion.TryInstallModule(definition, new GridPosition(0, 0));
@@ -238,6 +445,40 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(bastion.TryAddBrigade(crew), Is.True);
             Assert.That(bastion.TryDeployBrigadeToModule(crew.Id, placement.Module.Id).IsSuccess, Is.True);
             Assert.That(bastion.TryStartBrigadeWork(crew.Id).IsSuccess, Is.True);
+            return placement.Module;
+        }
+
+        private static ModuleInstance InstallGenerator(Bastion bastion)
+        {
+            return InstallActive(bastion, ModuleDefinitionIds.StandardGeneratorRoom, 1);
+        }
+
+        private static ModuleInstance InstallActive(Bastion bastion, string definitionId, int x)
+        {
+            var definition = InitialModuleDefinitions.CreateCatalog().GetRequired(definitionId);
+            var placed = bastion.TryInstallModule(definition, new GridPosition(x, 0));
+            Assert.That(placed.IsSuccess, Is.True);
+            placed.Module.SetPowerMode(ModulePowerMode.Active);
+            return placed.Module;
+        }
+
+        private static ModuleInstance InstallBank(Bastion bastion, int x)
+        {
+            var source = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            var definition = new ModuleDefinition("test.bank", "test.bank", source.Category, source.Type,
+                new GridSize(1, 1), source.MassKg, source.Cost, source.MaxDurability,
+                source.DamagedDurabilityThreshold, source.CriticalDurabilityThreshold, 2, 2, 0,
+                source.CrewRequirement, new IModuleFeatureDefinition[] { new EnergyAccumulatorFeatureDefinition("main", 500, 100, 100) });
+            var placed = bastion.TryInstallModule(definition, new GridPosition(x, 0));
+            Assert.That(placed.IsSuccess, Is.True);
+            return placed.Module;
+        }
+
+        private static void InstallCompetingLoads(Bastion bastion)
+        {
+            InstallActive(bastion, ModuleDefinitionIds.StandardRepairBay, 3);
+            InstallActive(bastion, ModuleDefinitionIds.StandardRepairBay, 5);
+            InstallActive(bastion, ModuleDefinitionIds.StandardRepairBay, 7);
         }
 
         private static BastionTurnSession Local(BattleTurnCoordinator battle, BattleParticipant participant)

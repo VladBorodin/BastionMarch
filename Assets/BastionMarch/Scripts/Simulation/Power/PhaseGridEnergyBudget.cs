@@ -30,6 +30,8 @@ namespace BastionMarch.Simulation.Power
 
         public int ActionPhase { get; }
 
+        public BastionPowerDistributionResult PowerDistribution { get; }
+
         public long InitialPowerReserve { get; }
 
         public long EnergyUnitsPerPowerUnitPerPhase { get; }
@@ -71,6 +73,7 @@ namespace BastionMarch.Simulation.Power
                 throw new ArgumentOutOfRangeException(
                     nameof(energyUnitsPerPowerUnitPerPhase));
 
+            PowerDistribution = powerDistribution;
             TurnNumber = turnNumber;
 
             ActionPhase = actionPhase;

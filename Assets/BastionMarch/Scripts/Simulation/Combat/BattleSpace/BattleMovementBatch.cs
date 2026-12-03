@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using BastionMarch.Simulation.Crew;
+using BastionMarch.Simulation.Power;
 
 namespace BastionMarch.Simulation.Combat
 {
@@ -12,7 +13,8 @@ namespace BastionMarch.Simulation.Combat
     internal static class BattleMovementBatch
     {
         internal static BattleMovementResult Prepare(BattleSpace space, IEnumerable<BattleMoveRequest> requests,
-            BrigadeWorkProfileCatalog propulsionProfiles = null)
+            BrigadeWorkProfileCatalog propulsionProfiles = null,
+            IReadOnlyDictionary<Guid, BastionPowerDistributionResult> powerDistributions = null)
         {
             BattleMoveRequest[] items = requests.ToArray();
 
@@ -47,7 +49,8 @@ namespace BastionMarch.Simulation.Combat
 
                 if (propulsionProfiles != null && participant.Bastion != null)
                 {
-                    var propulsion = BastionPropulsionAssessment.Calculate(participant.Bastion, propulsionProfiles);
+                    var distribution = powerDistributions == null ? null : powerDistributions[id];
+                    var propulsion = BastionPropulsionAssessment.Calculate(participant.Bastion, propulsionProfiles, distribution);
 
                     if (!propulsion.CanMove)
                         return BattleMovementResult.Rejected(space, BattleMovementFailureReason.PropulsionUnavailable, id);

@@ -17,6 +17,15 @@ namespace BastionMarch.Simulation.Modules
                 throw new ArgumentNullException(nameof(module));
             }
 
+            return Calculate(module, workEfficiency, module.EffectivePowerMode);
+        }
+
+        internal static ModuleOperationalAssessment Calculate(ModuleInstance module,
+            ModuleWorkEfficiencyAssessment workEfficiency, ModulePowerMode effectivePowerMode)
+        {
+            if (module == null)
+                throw new ArgumentNullException(nameof(module));
+
             if (workEfficiency == null)
             {
                 throw new ArgumentNullException(
@@ -26,7 +35,8 @@ namespace BastionMarch.Simulation.Modules
             ModuleOperationalIssue issues =
                 ResolveIssues(
                     module,
-                    workEfficiency);
+                    workEfficiency,
+                    effectivePowerMode);
 
             double technicalMultiplier =
                 ResolveTechnicalEfficiencyMultiplier(
@@ -47,7 +57,7 @@ namespace BastionMarch.Simulation.Modules
                 moduleId: module.Id,
                 technicalState: module.TechnicalState,
                 controlState: module.ControlState,
-                effectivePowerMode: module.EffectivePowerMode,
+                effectivePowerMode: effectivePowerMode,
                 issues: issues,
                 workEfficiency: workEfficiency,
                 technicalEfficiencyMultiplier:
@@ -60,7 +70,8 @@ namespace BastionMarch.Simulation.Modules
 
         private static ModuleOperationalIssue ResolveIssues(
             ModuleInstance module,
-            ModuleWorkEfficiencyAssessment workEfficiency)
+            ModuleWorkEfficiencyAssessment workEfficiency,
+            ModulePowerMode effectivePowerMode)
         {
             ModuleOperationalIssue issues =
                 ModuleOperationalIssue.None;
@@ -91,8 +102,7 @@ namespace BastionMarch.Simulation.Modules
                         .NotFriendlyControlled;
             }
 
-            if (module.EffectivePowerMode !=
-                ModulePowerMode.Active)
+            if (effectivePowerMode != ModulePowerMode.Active)
             {
                 issues |=
                     ModuleOperationalIssue

@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Turns;
 using BastionMarch.Simulation.Turns.Planning;
+using BastionMarch.Simulation.Power;
 
 namespace BastionMarch.Simulation.Combat
 {
@@ -87,7 +89,25 @@ namespace BastionMarch.Simulation.Combat
             if (requests == null)
                 throw new ArgumentNullException(nameof(requests));
 
-            BattleMovementResult movement = BattleMovementBatch.Prepare(Space, requests, _profiles);
+            // Materialize external input before taking any power snapshots.
+            BattleMoveRequest[] moves = requests.ToArray();
+            ValidateBoundary(expectedTime, TurnStage.ActionResolution);
+            int phase = expectedTime.CurrentActionPhase.Value;
+            const long factor = BastionTurnSession.DefaultEnergyUnitsPerPowerUnitPerPhase;
+            var distributions = new Dictionary<Guid, BastionPowerDistributionResult>();
+
+            try
+            {
+                foreach (var item in _localSessions)
+                    distributions.Add(item.Key, item.Value.Bastion.PreviewPhasePowerDistribution(expectedTime.TurnNumber, phase, factor));
+            }
+            catch
+            {
+                IsFaulted = true;
+                throw;
+            }
+
+            BattleMovementResult movement = BattleMovementBatch.Prepare(Space, moves, _profiles, distributions);
             ValidateBoundary(expectedTime, TurnStage.ActionResolution);
 
             if (!movement.IsSuccess)
@@ -95,6 +115,11 @@ namespace BastionMarch.Simulation.Combat
 
             try
             {
+                // Publish every approved power snapshot before any local phase.
+                // Movement, continuous consumers and pulse/charging budgets agree.
+                foreach (var item in _localSessions)
+                    item.Value.Bastion.CommitPreparedPhasePower(expectedTime.TurnNumber, phase, factor, distributions[item.Key]);
+
                 foreach (BastionTurnSession session in _localSessions.Values)
                 {
                     var result = session.ResolveCurrentPhaseForBattle();

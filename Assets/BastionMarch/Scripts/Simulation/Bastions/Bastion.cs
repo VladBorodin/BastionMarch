@@ -352,125 +352,89 @@ namespace BastionMarch.Simulation.Bastions
                     ModuleControlState.Friendly;
         }
 
-        public BastionPowerDistributionResult ResolvePowerDistribution()
+        /// <summary>
+        /// Calculates the current distribution without changing any module mode.
+        /// The coordinator can validate movement against these grants before commit.
+        /// </summary>
+        public BastionPowerDistributionResult PreviewPowerDistribution()
         {
-            var allocations =
-                new List<ModulePowerAllocation>();
-
-            List<ModuleInstance> availableModules =
-                Modules
-                    .Where(IsAvailableForPowerOperation)
-                    .ToList();
-
-            // Недоступные модули физически не могут получать питание.
-            foreach (ModuleInstance module in Modules)
-            {
-                if (!IsAvailableForPowerOperation(module))
-                {
-                    module.ApplyPowerAllocation(
-                        ModulePowerMode.Offline);
-                }
-            }
-
+            var allocations = new List<ModulePowerAllocation>();
+            ModuleInstance[] availableModules = Modules.Where(IsAvailableForPowerOperation).ToArray();
             long grossPowerGeneration = 0;
             long totalRequestedDemand = 0;
             long totalGrantedDemand = 0;
-
-            var activeGeneratorIds =
-                new HashSet<Guid>();
+            var activeGeneratorIds = new HashSet<Guid>();
 
             foreach (ModuleInstance module in availableModules)
             {
-                totalRequestedDemand +=
-                    module.RequestedContinuousPowerDemand;
+                totalRequestedDemand += module.RequestedContinuousPowerDemand;
 
-                if (module.RequestedPowerMode ==
-                    ModulePowerMode.Offline)
+                if (module.RequestedPowerMode == ModulePowerMode.Offline)
                 {
-                    module.ApplyPowerAllocation(
-                        ModulePowerMode.Offline);
-
-                    allocations.Add(
-                        CreatePowerAllocation(module));
-
+                    allocations.Add(CreatePowerAllocation(module, ModulePowerMode.Offline));
                     continue;
                 }
 
-                IReadOnlyList<PowerGenerationFeatureDefinition>
-                    generationFeatures =
-                        module.Definition.GetFeatures<
-                            PowerGenerationFeatureDefinition>();
+                IReadOnlyList<PowerGenerationFeatureDefinition> generationFeatures =
+                    module.Definition.GetFeatures<PowerGenerationFeatureDefinition>();
 
-                bool isActiveGenerator =
-                    module.RequestedPowerMode ==
-                        ModulePowerMode.Active &&
-                    generationFeatures.Count > 0;
-
-                if (!isActiveGenerator)
-                {
+                if (module.RequestedPowerMode != ModulePowerMode.Active || generationFeatures.Count == 0)
                     continue;
-                }
-
-                module.ApplyPowerAllocation(
-                    ModulePowerMode.Active);
 
                 activeGeneratorIds.Add(module.Id);
 
-                foreach (
-                    PowerGenerationFeatureDefinition generation
-                    in generationFeatures)
-                {
-                    grossPowerGeneration +=
-                        generation.MaximumPowerOutput;
-                }
+                foreach (PowerGenerationFeatureDefinition generation in generationFeatures)
+                    grossPowerGeneration += generation.MaximumPowerOutput;
 
-                totalGrantedDemand +=
-                    module.CurrentContinuousPowerDemand;
-
-                allocations.Add(
-                    CreatePowerAllocation(module));
+                ModulePowerAllocation allocation = CreatePowerAllocation(module, ModulePowerMode.Active);
+                totalGrantedDemand += allocation.GrantedDemand;
+                allocations.Add(allocation);
             }
 
-            long remainingPower =
-                grossPowerGeneration - totalGrantedDemand;
-
-            IEnumerable<ModuleInstance> consumers =
-                availableModules
-                    .Where(module =>
-                        module.RequestedPowerMode !=
-                            ModulePowerMode.Offline &&
-                        !activeGeneratorIds.Contains(module.Id))
-                    .OrderBy(module => module.PowerPriority)
-                    .ThenBy(module => module.Id);
+            long remainingPower = grossPowerGeneration - totalGrantedDemand;
+            IEnumerable<ModuleInstance> consumers = availableModules
+                .Where(module => module.RequestedPowerMode != ModulePowerMode.Offline && !activeGeneratorIds.Contains(module.Id))
+                .OrderBy(module => module.PowerPriority)
+                .ThenBy(module => module.Id);
 
             foreach (ModuleInstance module in consumers)
             {
-                ModulePowerMode grantedMode =
-                    ResolveGrantedPowerMode(
-                        module,
-                        remainingPower);
-
-                module.ApplyPowerAllocation(grantedMode);
-
-                int grantedDemand =
-                    module.CurrentContinuousPowerDemand;
-
-                totalGrantedDemand += grantedDemand;
-                remainingPower -= grantedDemand;
-
-                allocations.Add(
-                    CreatePowerAllocation(module));
+                ModulePowerMode grantedMode = ResolveGrantedPowerMode(module, remainingPower);
+                ModulePowerAllocation allocation = CreatePowerAllocation(module, grantedMode);
+                totalGrantedDemand += allocation.GrantedDemand;
+                remainingPower -= allocation.GrantedDemand;
+                allocations.Add(allocation);
             }
 
-            return new BastionPowerDistributionResult(
-                grossPowerGeneration:
-                    grossPowerGeneration,
-                totalRequestedDemand:
-                    totalRequestedDemand,
-                totalGrantedDemand:
-                    totalGrantedDemand,
-                allocations:
-                    allocations);
+            return new BastionPowerDistributionResult(grossPowerGeneration, totalRequestedDemand, totalGrantedDemand, allocations);
+        }
+
+        public BastionPowerDistributionResult ResolvePowerDistribution()
+        {
+            BastionPowerDistributionResult distribution = PreviewPowerDistribution();
+            ApplyPowerDistribution(distribution);
+            return distribution;
+        }
+
+        // A frozen phase grant is an upper bound. A manual shutdown or an
+        // unavailable module cannot be revived by the old allocation.
+        internal static ModulePowerMode ResolveProjectedPowerMode(ModuleInstance module, ModulePowerAllocation allocation)
+        {
+            if (allocation == null || !IsAvailableForPowerOperation(module))
+                return ModulePowerMode.Offline;
+
+            return allocation.EffectiveMode > module.RequestedPowerMode ? module.RequestedPowerMode : allocation.EffectiveMode;
+        }
+
+        private void ApplyPowerDistribution(BastionPowerDistributionResult distribution)
+        {
+            var allocations = distribution.Allocations.ToDictionary(item => item.ModuleId);
+
+            foreach (ModuleInstance module in Modules)
+            {
+                allocations.TryGetValue(module.Id, out ModulePowerAllocation allocation);
+                module.ApplyPowerAllocation(ResolveProjectedPowerMode(module, allocation));
+            }
         }
 
         /// <summary>
@@ -514,6 +478,51 @@ namespace BastionMarch.Simulation.Bastions
                 energyUnitsPerPowerUnitPerPhase);
 
             return _phaseGridEnergyBudget;
+        }
+
+        // Preview the same allocation that the phase will spend from. If a
+        // budget has already been opened, it cannot be regenerated on retry.
+        internal BastionPowerDistributionResult PreviewPhasePowerDistribution(int turnNumber, int actionPhase, long factor)
+        {
+            ValidateGridEnergyPhase(turnNumber, actionPhase, factor);
+
+            if (IsCurrentGridEnergyPhase(turnNumber, actionPhase))
+            {
+                if (_phaseGridEnergyBudget.IsClosed || _phaseGridEnergyBudget.EnergyUnitsPerPowerUnitPerPhase != factor)
+                    throw new InvalidOperationException("The active phase budget is closed or incompatible.");
+
+                return _phaseGridEnergyBudget.PowerDistribution;
+            }
+
+            if (turnNumber == _lastAccumulatorChargeTurnNumber && actionPhase == _lastAccumulatorChargeActionPhase)
+                throw new InvalidOperationException("Cannot prepare power for a completed Action Phase.");
+
+            return PreviewPowerDistribution();
+        }
+
+        // Only the battle coordinator commits the read-only prepared snapshot.
+        // No user callbacks are run between preparation and this operation.
+        internal void CommitPreparedPhasePower(int turnNumber, int actionPhase, long factor,
+            BastionPowerDistributionResult distribution)
+        {
+            ValidateGridEnergyPhase(turnNumber, actionPhase, factor);
+
+            if (IsCurrentGridEnergyPhase(turnNumber, actionPhase))
+            {
+                if (_phaseGridEnergyBudget.IsClosed || _phaseGridEnergyBudget.EnergyUnitsPerPowerUnitPerPhase != factor ||
+                    !ReferenceEquals(_phaseGridEnergyBudget.PowerDistribution, distribution))
+                    throw new InvalidOperationException("Prepared power does not match the existing phase budget.");
+
+                ApplyPowerDistribution(distribution);
+                return;
+            }
+
+            if (turnNumber == _lastAccumulatorChargeTurnNumber && actionPhase == _lastAccumulatorChargeActionPhase)
+                throw new InvalidOperationException("Cannot open power for a completed Action Phase.");
+
+            var budget = new PhaseGridEnergyBudget(distribution, turnNumber, actionPhase, factor);
+            ApplyPowerDistribution(distribution);
+            _phaseGridEnergyBudget = budget;
         }
 
         internal bool OwnsPhaseGridEnergyBudget(
@@ -717,18 +726,13 @@ namespace BastionMarch.Simulation.Bastions
             return ModulePowerMode.Offline;
         }
 
-        private static ModulePowerAllocation CreatePowerAllocation(
-            ModuleInstance module)
+        private static ModulePowerAllocation CreatePowerAllocation(ModuleInstance module, ModulePowerMode grantedMode)
         {
-            return new ModulePowerAllocation(
-                moduleId: module.Id,
-                requestedMode: module.RequestedPowerMode,
-                effectiveMode: module.EffectivePowerMode,
-                priority: module.PowerPriority,
-                requestedDemand:
-                    module.RequestedContinuousPowerDemand,
-                grantedDemand:
-                    module.CurrentContinuousPowerDemand);
+            int grantedDemand = grantedMode == ModulePowerMode.Active ? module.Definition.ActivePowerConsumption :
+                grantedMode == ModulePowerMode.Standby ? module.Definition.IdlePowerConsumption : 0;
+
+            return new ModulePowerAllocation(module.Id, module.RequestedPowerMode, grantedMode,
+                module.PowerPriority, module.RequestedContinuousPowerDemand, grantedDemand);
         }
 
         public bool TryAddBrigade(Brigade brigade)
