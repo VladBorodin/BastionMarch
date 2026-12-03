@@ -1,0 +1,496 @@
+diff --git a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleIntelAimEstimate.cs b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleIntelAimEstimate.cs
+new file mode 100644
+index 0000000..adbdcd2
+--- /dev/null
++++ b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleIntelAimEstimate.cs
+@@ -0,0 +1,25 @@
++namespace BastionMarch.Simulation.Combat
++{
++    /// <summary>
++    /// Spatial estimate from disclosed observations only, not a trajectory or hit prediction.
++    /// Success means that coordinates are available, not that the intended attack is possible.
++    /// </summary>
++    public sealed class BattleIntelAimEstimate
++    {
++        public BattleIntelAimStatus Status { get; }
++        public BattlePosition? BattlePoint { get; }
++        public BattleBounds? BattleArea { get; }
++        public BattleIntelContact Observation { get; }
++        public bool IsSuccess => Status == BattleIntelAimStatus.WorldIntent ||
++            Status == BattleIntelAimStatus.CurrentObservation || Status == BattleIntelAimStatus.LastKnownObservation;
++
++        internal BattleIntelAimEstimate(BattleIntelAimStatus status, BattlePosition? point = null,
++            BattleBounds? area = null, BattleIntelContact observation = null)
++        {
++            Status = status;
++            BattlePoint = point;
++            BattleArea = area;
++            Observation = observation;
++        }
++    }
++}
+diff --git a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleIntelAimEstimate.cs.meta b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleIntelAimEstimate.cs.meta
+new file mode 100644
+index 0000000..17418ca
+--- /dev/null
++++ b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleIntelAimEstimate.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 4091fde269e84c4ab14967e72e6b0f0e
+diff --git a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleIntelAimStatus.cs b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleIntelAimStatus.cs
+new file mode 100644
+index 0000000..1413d6e
+--- /dev/null
++++ b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleIntelAimStatus.cs
+@@ -0,0 +1,13 @@
++namespace BastionMarch.Simulation.Combat
++{
++    public enum BattleIntelAimStatus
++    {
++        UnknownContact,
++        GeometryUnknown,
++        PointOutsideKnownEnvelope,
++        CoordinateOverflow,
++        WorldIntent,
++        CurrentObservation,
++        LastKnownObservation
++    }
++}
+diff --git a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleIntelAimStatus.cs.meta b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleIntelAimStatus.cs.meta
+new file mode 100644
+index 0000000..f0d8e12
+--- /dev/null
++++ b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleIntelAimStatus.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 5d907d5d03fc4e59a4e5ce1845db8c8d
+diff --git a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleIntelContact.cs b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleIntelContact.cs
+new file mode 100644
+index 0000000..2ba3507
+--- /dev/null
++++ b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleIntelContact.cs
+@@ -0,0 +1,36 @@
++using System;
++
++namespace BastionMarch.Simulation.Combat
++{
++    /// <summary>
++    /// A side's observed spatial contact, not a reference to the real participant.
++    /// The observed geometry may be unknown. Observation time is supplied by the caller.
++    /// </summary>
++    public sealed class BattleIntelContact
++    {
++        public Guid ParticipantId { get; }
++        public BattlePosition ObservedPosition { get; }
++        public BattleGeometry ObservedGeometry { get; }
++        public int ObservedTurnNumber { get; }
++        public int ObservedActionPhase { get; }
++
++        public BattleIntelContact(Guid participantId, BattlePosition observedPosition,
++            int observedTurnNumber, int observedActionPhase, BattleGeometry observedGeometry = null)
++        {
++            if (participantId == Guid.Empty)
++                throw new ArgumentException("Contact participant id cannot be empty.", nameof(participantId));
++
++            if (observedTurnNumber < 1)
++                throw new ArgumentOutOfRangeException(nameof(observedTurnNumber));
++
++            if (observedActionPhase < 1)
++                throw new ArgumentOutOfRangeException(nameof(observedActionPhase));
++
++            ParticipantId = participantId;
++            ObservedPosition = observedPosition;
++            ObservedGeometry = observedGeometry;
++            ObservedTurnNumber = observedTurnNumber;
++            ObservedActionPhase = observedActionPhase;
++        }
++    }
++}
+diff --git a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleIntelContact.cs.meta b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleIntelContact.cs.meta
+new file mode 100644
+index 0000000..40da3c6
+--- /dev/null
++++ b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleIntelContact.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 204de03c0c884e9684788b0cfa7d8d29
+diff --git a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleIntelSnapshot.cs b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleIntelSnapshot.cs
+new file mode 100644
+index 0000000..a2e6cf8
+--- /dev/null
++++ b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleIntelSnapshot.cs
+@@ -0,0 +1,102 @@
++using System;
++using System.Collections.Generic;
++using System.Linq;
++
++namespace BastionMarch.Simulation.Combat
++{
++    /// <summary>
++    /// Immutable, side-specific disclosed observations at a supplied turn/phase.
++    /// No authoritative BattleSpace, Bastion, module or crew references are accepted.
++    /// Collection and authorization of observations belong to the future intel producer.
++    /// </summary>
++    public sealed class BattleIntelSnapshot
++    {
++        private readonly Dictionary<Guid, BattleIntelContact> _contactsById = new();
++
++        public Guid ObserverSideId { get; }
++        public int TurnNumber { get; }
++        public int ActionPhase { get; }
++        public IReadOnlyList<BattleIntelContact> Contacts { get; }
++
++        public BattleIntelSnapshot(Guid observerSideId, int turnNumber, int actionPhase,
++            IEnumerable<BattleIntelContact> contacts)
++        {
++            if (observerSideId == Guid.Empty)
++                throw new ArgumentException("Observer side id cannot be empty.", nameof(observerSideId));
++
++            if (turnNumber < 1)
++                throw new ArgumentOutOfRangeException(nameof(turnNumber));
++
++            if (actionPhase < 1)
++                throw new ArgumentOutOfRangeException(nameof(actionPhase));
++
++            if (contacts == null)
++                throw new ArgumentNullException(nameof(contacts));
++
++            ObserverSideId = observerSideId;
++            TurnNumber = turnNumber;
++            ActionPhase = actionPhase;
++
++            foreach (BattleIntelContact contact in contacts)
++            {
++                if (contact == null)
++                    throw new ArgumentException("Contacts cannot contain null.", nameof(contacts));
++
++                if (contact.ObservedTurnNumber > turnNumber ||
++                    (contact.ObservedTurnNumber == turnNumber && contact.ObservedActionPhase > actionPhase))
++                    throw new ArgumentException("Contact observation cannot be in the future.", nameof(contacts));
++
++                if (_contactsById.ContainsKey(contact.ParticipantId))
++                    throw new ArgumentException("Duplicate contact participant id.", nameof(contacts));
++
++                _contactsById.Add(contact.ParticipantId, contact);
++            }
++
++            Contacts = Array.AsReadOnly(_contactsById.Values.OrderBy(contact => contact.ParticipantId).ToArray());
++        }
++
++        public bool TryGetContact(Guid participantId, out BattleIntelContact contact)
++        {
++            return _contactsById.TryGetValue(participantId, out contact);
++        }
++
++        public BattleIntelAimEstimate Estimate(BattleAimTarget target)
++        {
++            if (target == null)
++                throw new ArgumentNullException(nameof(target));
++
++            if (target.Kind == BattleAimKind.WorldPoint)
++                return new BattleIntelAimEstimate(BattleIntelAimStatus.WorldIntent, point: target.Point);
++
++            if (target.Kind == BattleAimKind.WorldArea)
++                return new BattleIntelAimEstimate(BattleIntelAimStatus.WorldIntent, area: target.Area);
++
++            if (!TryGetContact(target.ParticipantId.Value, out BattleIntelContact contact))
++                return new BattleIntelAimEstimate(BattleIntelAimStatus.UnknownContact);
++
++            BattleGeometry geometry = contact.ObservedGeometry;
++
++            if (geometry == null)
++                return new BattleIntelAimEstimate(BattleIntelAimStatus.GeometryUnknown, observation: contact);
++
++            BattlePosition localPoint = target.Point.Value;
++
++            if (!geometry.ContainsLocalPoint(localPoint))
++                return new BattleIntelAimEstimate(BattleIntelAimStatus.PointOutsideKnownEnvelope, observation: contact);
++
++            try
++            {
++                BattlePosition point = geometry.ToBattlePosition(contact.ObservedPosition, localPoint);
++                bool isCurrent = contact.ObservedTurnNumber == TurnNumber && contact.ObservedActionPhase == ActionPhase;
++                BattleIntelAimStatus status = isCurrent
++                    ? BattleIntelAimStatus.CurrentObservation : BattleIntelAimStatus.LastKnownObservation;
++
++                return new BattleIntelAimEstimate(status, point: point, observation: contact);
++            }
++            catch (OverflowException)
++            {
++                return new BattleIntelAimEstimate(BattleIntelAimStatus.CoordinateOverflow, observation: contact);
++            }
++        }
++    }
++}
+diff --git a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleIntelSnapshot.cs.meta b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleIntelSnapshot.cs.meta
+new file mode 100644
+index 0000000..e0026f1
+--- /dev/null
++++ b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleIntelSnapshot.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 7817182eb76a4ba49e0a4e7ecf818c46
+diff --git a/Assets/BastionMarch/Tests/EditMode/Tests/Combat/BattleIntelSnapshotTests.cs b/Assets/BastionMarch/Tests/EditMode/Tests/Combat/BattleIntelSnapshotTests.cs
+new file mode 100644
+index 0000000..0a7b98d
+--- /dev/null
++++ b/Assets/BastionMarch/Tests/EditMode/Tests/Combat/BattleIntelSnapshotTests.cs
+@@ -0,0 +1,214 @@
++using System;
++using System.Collections.Generic;
++using BastionMarch.Simulation.Combat;
++using NUnit.Framework;
++
++namespace BastionMarch.Simulation.EditModeTests.Combat
++{
++    [TestFixture]
++    public sealed class BattleIntelSnapshotTests
++    {
++        private static readonly Guid SideId = new Guid("10000000-0000-0000-0000-000000000001");
++        private static readonly Guid OtherSideId = new Guid("10000000-0000-0000-0000-000000000002");
++        private static readonly Guid TargetId = new Guid("20000000-0000-0000-0000-000000000001");
++        private static readonly Guid OtherId = new Guid("20000000-0000-0000-0000-000000000002");
++
++        [TestCase(BattleFacing.Right, 96)]
++        [TestCase(BattleFacing.Left, 104)]
++        public void CurrentObservationResolvesContinuousPoint(BattleFacing facing, int expectedX)
++        {
++            var contact = Contact(facing: facing);
++            var estimate = Snapshot(contact).Estimate(LocalTarget());
++
++            AssertPoint(estimate, BattleIntelAimStatus.CurrentObservation, new BattlePosition(expectedX, 22.375m));
++            Assert.That(estimate.Observation, Is.SameAs(contact));
++        }
++
++        [Test]
++        public void HiddenMovementDoesNotUpdateLastKnownPosition()
++        {
++            var contact = Contact();
++            var snapshot = new BattleIntelSnapshot(SideId, 1, 2, new[] { contact });
++            var participant = new BattleParticipant(TargetId, OtherSideId, "Target", contact.ObservedPosition, contact.ObservedGeometry)
++                .WithMovementLimits(new BattleMovementLimits(100m, 20m, 0m));
++            var session = new BattleSession(new BattleSpace(new[] { participant }));
++            Assert.That(session.TryConfirmPlanning(session.CurrentTime).IsSuccess, Is.True);
++            Assert.That(session.TryResolveMovementPhase(session.CurrentTime, new[] { new BattleMoveRequest(TargetId, 30m) }).IsSuccess, Is.True);
++
++            var target = LocalTarget();
++            var actual = target.Resolve(session.Space);
++            Assert.That(actual.IsSuccess, Is.True);
++            Assert.That(actual.BattlePoint, Is.EqualTo(new BattlePosition(126m, 22.375m)));
++            AssertPoint(snapshot.Estimate(target), BattleIntelAimStatus.LastKnownObservation, new BattlePosition(96m, 22.375m));
++        }
++
++        [Test]
++        public void NewObservationDoesNotModifyEarlierSnapshot()
++        {
++            var oldSnapshot = Snapshot(Contact());
++            var updated = new BattleIntelContact(TargetId, new BattlePosition(130m, 20m), 1, 2, Geometry());
++            var newSnapshot = new BattleIntelSnapshot(SideId, 1, 2, new[] { updated });
++
++            AssertPoint(newSnapshot.Estimate(LocalTarget()), BattleIntelAimStatus.CurrentObservation, new BattlePosition(126m, 22.375m));
++            AssertPoint(oldSnapshot.Estimate(LocalTarget()), BattleIntelAimStatus.CurrentObservation, new BattlePosition(96m, 22.375m));
++        }
++
++        [Test]
++        public void EarlierTurnIsLastKnownEvenIfPhaseNumberMatches()
++        {
++            var snapshot = new BattleIntelSnapshot(SideId, 2, 1, new[] { Contact() });
++            AssertPoint(snapshot.Estimate(LocalTarget()), BattleIntelAimStatus.LastKnownObservation, new BattlePosition(96m, 22.375m));
++        }
++
++        [Test]
++        public void DifferentSidesCanHaveDifferentKnowledgeOfSameContact()
++        {
++            var first = Snapshot(Contact());
++            var second = new BattleIntelSnapshot(OtherSideId, 1, 1, Array.Empty<BattleIntelContact>());
++            Assert.That(first.ObserverSideId, Is.EqualTo(SideId));
++            Assert.That(second.ObserverSideId, Is.EqualTo(OtherSideId));
++            Assert.That(first.Estimate(LocalTarget()).IsSuccess, Is.True);
++            AssertRejected(second.Estimate(LocalTarget()), BattleIntelAimStatus.UnknownContact);
++        }
++
++        [Test]
++        public void UnknownContactReturnsNoCoordinatesEvenWhenRealParticipantExists()
++        {
++            var actual = new BattleParticipant(TargetId, OtherSideId, "Hidden", new BattlePosition(100m, 20m), Geometry());
++            Assert.That(LocalTarget().Resolve(new BattleSpace(new[] { actual })).IsSuccess, Is.True);
++            AssertRejected(Snapshot().Estimate(LocalTarget()), BattleIntelAimStatus.UnknownContact);
++        }
++
++        [Test]
++        public void ContactWithoutGeometryCannotResolveLocalPoint()
++        {
++            var contact = new BattleIntelContact(TargetId, new BattlePosition(100m, 20m), 1, 1);
++            var estimate = Snapshot(contact).Estimate(LocalTarget());
++            AssertRejected(estimate, BattleIntelAimStatus.GeometryUnknown);
++            Assert.That(estimate.Observation, Is.SameAs(contact));
++        }
++
++        [Test]
++        public void PointOutsideKnownEnvelopeIsNotClamped()
++        {
++            var target = BattleAimTarget.AtParticipant(TargetId, new BattlePosition(11m, 1m));
++            AssertRejected(Snapshot(Contact()).Estimate(target), BattleIntelAimStatus.PointOutsideKnownEnvelope);
++        }
++
++        [Test]
++        public void EnvelopeBoundaryRemainsAValidIntention()
++        {
++            var target = BattleAimTarget.AtParticipant(TargetId, new BattlePosition(10m, 4m));
++            AssertPoint(Snapshot(Contact()).Estimate(target), BattleIntelAimStatus.CurrentObservation, new BattlePosition(105m, 24m));
++        }
++
++        [Test]
++        public void UnrepresentableObservedPointIsRejected()
++        {
++            var contact = new BattleIntelContact(TargetId, new BattlePosition(decimal.MaxValue, 0m), 1, 1, Geometry());
++            var target = BattleAimTarget.AtParticipant(TargetId, new BattlePosition(10m, 0m));
++            AssertRejected(Snapshot(contact).Estimate(target), BattleIntelAimStatus.CoordinateOverflow);
++        }
++
++        [Test]
++        public void FixedPointDoesNotRequireContactOrImplyVisibility()
++        {
++            var point = new BattlePosition(-15.5m, 7m);
++            var result = Snapshot().Estimate(BattleAimTarget.AtWorldPoint(point));
++            AssertPoint(result, BattleIntelAimStatus.WorldIntent, point);
++            Assert.That(result.Observation, Is.Null);
++        }
++
++        [Test]
++        public void FixedAreaDoesNotInventCenterOrContact()
++        {
++            var area = new BattleBounds(new BattlePosition(-10m, 0m), new BattlePosition(20m, 5m));
++            var result = Snapshot().Estimate(BattleAimTarget.AtWorldArea(area));
++            Assert.That(result.IsSuccess, Is.True);
++            Assert.That(result.Status, Is.EqualTo(BattleIntelAimStatus.WorldIntent));
++            Assert.That(result.BattleArea, Is.EqualTo(area));
++            Assert.That(result.BattlePoint, Is.Null);
++            Assert.That(result.Observation, Is.Null);
++        }
++
++        [Test]
++        public void SnapshotCopiesInputAndExposesStableReadOnlyContacts()
++        {
++            var first = Contact();
++            var second = new BattleIntelContact(OtherId, default, 1, 1);
++            var input = new List<BattleIntelContact> { second, first };
++            var snapshot = new BattleIntelSnapshot(SideId, 1, 1, input);
++            input.Clear();
++
++            Assert.That(snapshot.Contacts.Count, Is.EqualTo(2));
++            Assert.That(snapshot.Contacts[0], Is.SameAs(first));
++            Assert.That(snapshot.Contacts[1], Is.SameAs(second));
++            Assert.That(snapshot.TryGetContact(TargetId, out var actual), Is.True);
++            Assert.That(actual, Is.SameAs(first));
++            Assert.That(snapshot.TryGetContact(Guid.Empty, out var missing), Is.False);
++            Assert.That(missing, Is.Null);
++            Assert.Throws<NotSupportedException>(() => ((IList<BattleIntelContact>)snapshot.Contacts).Clear());
++        }
++
++        [Test]
++        public void DuplicateContactsAreRejectedInsteadOfChoosingOneSilently()
++        {
++            Assert.Throws<ArgumentException>(() => Snapshot(Contact(), Contact()));
++        }
++
++        [TestCase(1, 2)]
++        [TestCase(2, 1)]
++        public void FutureObservationCannotEnterEarlierSnapshot(int turn, int phase)
++        {
++            var contact = new BattleIntelContact(TargetId, default, turn, phase);
++            Assert.Throws<ArgumentException>(() => Snapshot(contact));
++        }
++
++        [Test]
++        public void InvalidIdentityAndTimeAreRejected()
++        {
++            Assert.Throws<ArgumentException>(() => new BattleIntelContact(Guid.Empty, default, 1, 1));
++            Assert.Throws<ArgumentOutOfRangeException>(() => new BattleIntelContact(TargetId, default, 0, 1));
++            Assert.Throws<ArgumentOutOfRangeException>(() => new BattleIntelContact(TargetId, default, 1, 0));
++            Assert.Throws<ArgumentException>(() => new BattleIntelSnapshot(Guid.Empty, 1, 1, Array.Empty<BattleIntelContact>()));
++            Assert.Throws<ArgumentOutOfRangeException>(() => new BattleIntelSnapshot(SideId, 0, 1, Array.Empty<BattleIntelContact>()));
++            Assert.Throws<ArgumentOutOfRangeException>(() => new BattleIntelSnapshot(SideId, 1, 0, Array.Empty<BattleIntelContact>()));
++        }
++
++        [Test]
++        public void NullArgumentsAreRejectedAndEmptyContactsAreAllowed()
++        {
++            Assert.Throws<ArgumentNullException>(() => new BattleIntelSnapshot(SideId, 1, 1, null));
++            Assert.Throws<ArgumentException>(() => Snapshot(new BattleIntelContact[] { null }));
++            Assert.Throws<ArgumentNullException>(() => Snapshot().Estimate(null));
++            Assert.That(Snapshot().Contacts, Is.Empty);
++        }
++
++        private static BattleGeometry Geometry(BattleFacing facing = BattleFacing.Right) => new BattleGeometry(10m, 4m, facing);
++
++        private static BattleIntelContact Contact(BattleFacing facing = BattleFacing.Right)
++        {
++            return new BattleIntelContact(TargetId, new BattlePosition(100m, 20m), 1, 1, Geometry(facing));
++        }
++
++        private static BattleIntelSnapshot Snapshot(params BattleIntelContact[] contacts) => new BattleIntelSnapshot(SideId, 1, 1, contacts);
++
++        private static BattleAimTarget LocalTarget() => BattleAimTarget.AtParticipant(TargetId, new BattlePosition(1m, 2.375m));
++
++        private static void AssertPoint(BattleIntelAimEstimate result, BattleIntelAimStatus status, BattlePosition point)
++        {
++            Assert.That(result.IsSuccess, Is.True);
++            Assert.That(result.Status, Is.EqualTo(status));
++            Assert.That(result.BattlePoint, Is.EqualTo(point));
++            Assert.That(result.BattleArea, Is.Null);
++        }
++
++        private static void AssertRejected(BattleIntelAimEstimate result, BattleIntelAimStatus status)
++        {
++            Assert.That(result.IsSuccess, Is.False);
++            Assert.That(result.Status, Is.EqualTo(status));
++            Assert.That(result.BattlePoint, Is.Null);
++            Assert.That(result.BattleArea, Is.Null);
++        }
++    }
++}
+diff --git a/Assets/BastionMarch/Tests/EditMode/Tests/Combat/BattleIntelSnapshotTests.cs.meta b/Assets/BastionMarch/Tests/EditMode/Tests/Combat/BattleIntelSnapshotTests.cs.meta
+new file mode 100644
+index 0000000..dc385c0
+--- /dev/null
++++ b/Assets/BastionMarch/Tests/EditMode/Tests/Combat/BattleIntelSnapshotTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 276991f4016240ba931027283020dfcd
+diff --git a/Docs/00_DevelopmentRoadmap.md b/Docs/00_DevelopmentRoadmap.md
+index 62bd66e..fb79715 100644
+--- a/Docs/00_DevelopmentRoadmap.md
++++ b/Docs/00_DevelopmentRoadmap.md
+@@ -1261,7 +1261,8 @@
+ - [ ] 16.6.3 (расширение питания). Управление режимами и приоритетами модулей через UI до начала фазы, сохраняемые профили питания; приоритеты импульсных расходов и зарядки отдельно.
+ - [ ] 16.6.3 (расширение). Рельеф и препятствия для обзора/траекторий; типы ходовой, проходимость, топливо, нагрузка, ускорение и столкновения. См. TDD-20.
+ - [x] 16.6.4a. Неизменяемое целеуказание: локальная точка участника, фиксированная точка или область боевого пространства; разрешение по актуальной геометрии. Контрольная точка перед этапом: 1202 успешных EditMode-теста (`bd660e6`).
+-- [ ] 16.6.4b. Контракт доступных стороне разведданных и разрешение целеуказания для прогноза без чтения скрытого состояния мира.
++- [x] 16.6.4b. Неизменяемый снимок наблюдений стороны и разрешение намерения по известным координатам, включая устаревшие сведения; без чтения реального мира. Контрольная точка перед этапом: 1219 успешных EditMode-тестов (`b1e0ea8`).
++- [ ] 16.6.4 (расширение). Производитель разведданных, обнаружение, актуализация наблюдений, известные защитные слои и препятствия; цветовая индикация сегментов прогноза в Stage 17/P5 (TDD-20).
+ - [ ] 16.6.5. Динамический состав участников, внешнее размещение бригад, отправка и возвращение без дублирования персонала. Абстрактное разрешение встречи с мобильными юнитами после появления общей фазовой обработки и источника случайности (TDD-20).
+ 
+ - [ ] 16.6.5 (расширение). Гараж/ангар, размещение, выпуск и приём малой техники, транспортировка бригад по общему пространственному контракту; полноценная симуляция техники отдельно (TDD-20).
+diff --git a/Docs/20_BattleSpaceAndTargeting.md b/Docs/20_BattleSpaceAndTargeting.md
+index b0bcc47..26ea1a0 100644
+--- a/Docs/20_BattleSpaceAndTargeting.md
++++ b/Docs/20_BattleSpaceAndTargeting.md
+@@ -267,3 +267,17 @@
+ `Resolve(BattleSpace)` возвращает read-only `BattleAimResolution` с точкой или областью в боевых координатах либо причиной отказа без результата. Локальная точка разрешается по актуальной позиции и Facing участника; произвольная точка внутри оболочки (включая границу и пустой участок) допустима. Отсутствие участника, геометрии, выход за оболочку и переполнение координат отклоняются без подмены цели или ограничения точки границей. Фиксированная точка/область не следует за участниками. Уже разрешённый результат не изменяется при движении; после запуска воздействия не разрешать намерение заново для имитации самонаведения.
+ 
+ Данный метод читает авторитетную геометрию мира; не использовать его для выдачи прогноза игроку по скрытым данным. Не проверяются сторона, разведданные, сектор, дальность, препятствия, ресурсная готовность, совместимость оружия с режимом целеуказания и попадание. Целевой модуль не определяется, состояния мира и ресурсы не меняются. Следующий подэтап 16.6.4b — отдельный контракт доступных стороне сведений; далее динамический состав участников (16.6.5) и приказ на огонь (16.7).
++
++## 26. Stage 16.6.4b: известное стороне пространство
++
++`BattleIntelContact` хранит Id известного участника, наблюдённую позицию, опциональную известную геометрию и номер хода/Action Phase наблюдения. `BattleIntelSnapshot` принадлежит стороне наблюдателя, фиксирует положительные номер хода/фазы и копирует состав наблюдений в неизменяемый список, упорядоченный по Id. Пустой состав допустим; дубликаты и наблюдения из будущего отклоняются. Время снимка задаётся вызывающей системой: это фазовая метка, а не токен перехода `BattleTimeSnapshot`. Связь с реальными часами, проверка верхней границы числа фаз и происхождение наблюдений относятся к будущему производителю разведданных.
++
++`Estimate(BattleAimTarget)` использует только переданные сведения, не принимает `BattleSpace` и не читает `Bastion`, модули, экипаж или реальные защитные слои. Для локальной точки требуется известный контакт и его геометрия; точка разрешается относительно наблюдённой позиции/Facing. Совпадение метки наблюдения с меткой снимка означает CurrentObservation, более раннее наблюдение — LastKnownObservation, без автоматического уточнения или экстраполяции. Совпадение меток не гарантирует точность или непрерывную видимость. Отсутствие контакта/геометрии, выход за известную оболочку и переполнение не возвращают оценённых координат. Фиксированная точка/область возвращается как WorldIntent без обещания видимости. Фактическое исполнение по-прежнему отдельно использует авторитетный `BattleAimTarget.Resolve`.
++
++Снимок — контракт входных данных, не система обнаружения и не проверка полномочий. Пока наблюдения формируются сценарием/тестом. Будущий производитель должен выдавать только сведения конкретной стороне, учитывать разведку, скрытие, задержки и изменение достоверности; не передавать Presentation авторитетные данные скрытой цели. Не добавлять случайность, расход ресурсов или расчёт траектории в этот контракт.
++
++### Цветовая индикация будущего прогноза
++
++В Stage 17/P5 выдавать семантические статусы прогнозируемых сегментов и предполагаемых контактов (не цвета из Simulation). Presentation может отображать неизвестность серым пунктиром, предполагаемое перекрытие препятствием красным, контакт с защитой янтарным, возможный проход через известную брешь зелёным. Палитра предварительная; дополнительно нужны различимые обозначения и пояснения без зависимости только от цвета. Линия может иметь несколько статусов на разных участках. Не выдавать возможность прохода за гарантию попадания, не подсвечивать скрытую брешь или неизвестное препятствие; учитывать достоверность и возраст наблюдений, отдельно показывать фактический результат после разрешения действия. Конкретный расчёт контактов, защита, вероятность и визуализация ещё не реализованы.
++
++Следующий этап — 16.6.5: динамический состав участников и внешний контракт размещения бригад.
