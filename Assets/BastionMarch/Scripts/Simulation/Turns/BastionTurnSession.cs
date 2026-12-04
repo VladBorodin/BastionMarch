@@ -839,7 +839,7 @@ namespace BastionMarch.Simulation.Turns
         private TurnBrigadeParticipant[] CaptureParticipants()
         {
             return Bastion.Brigades
-                .Where(brigade => !brigade.IsDisbanded)
+                .Where(brigade => !brigade.IsDisbanded && !Bastion.IsBrigadeExternal(brigade.Id))
                 .Select(brigade =>
                     new TurnBrigadeParticipant(
                         brigade.Id,

@@ -9,6 +9,12 @@ namespace BastionMarch.Simulation.Crew
         BrigadeAlreadyDeployed,
         BrigadeNotDeployed,
         BrigadeAlreadyWorking,
-        BrigadeNotWorking
+        BrigadeNotWorking,
+        BrigadeAlreadyExternal,
+        BrigadeNotExternal,
+        ExternalParticipantMismatch,
+        ExternalParticipantAlreadyAssigned,
+        SourceModuleMismatch,
+        ModuleUnavailable
     }
 }

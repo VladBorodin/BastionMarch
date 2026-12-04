@@ -18,10 +18,14 @@ namespace BastionMarch.Simulation.Crew
 
         public bool IsWorking { get; }
 
+        public Guid? ExternalParticipantId { get; }
+        public bool IsExternal => ExternalParticipantId.HasValue;
+
         public BrigadeOperationalState(
             Guid brigadeId,
             Guid? currentModuleId,
-            bool isWorking)
+            bool isWorking,
+            Guid? externalParticipantId = null)
         {
             if (brigadeId == Guid.Empty)
             {
@@ -38,9 +42,13 @@ namespace BastionMarch.Simulation.Crew
                     nameof(isWorking));
             }
 
+            if (externalParticipantId == Guid.Empty || (externalParticipantId.HasValue && currentModuleId.HasValue))
+                throw new ArgumentException("External placement must be exclusive and have a nonempty id.", nameof(externalParticipantId));
+
             BrigadeId = brigadeId;
             CurrentModuleId = currentModuleId;
             IsWorking = isWorking;
+            ExternalParticipantId = externalParticipantId;
         }
     }
 }
