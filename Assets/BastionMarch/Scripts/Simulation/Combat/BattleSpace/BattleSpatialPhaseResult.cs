@@ -1,9 +1,12 @@
+using System;
+using System.Collections.Generic;
+
 namespace BastionMarch.Simulation.Combat
 {
     /// <summary>
     /// Outcome of a coordinated spatial phase. Space is the actual published roster.
     /// PreparedMovement and RosterChange describe preflight, not independent commits.
-    /// RosterChange is null when movement or brigade transfer preflight fails.
+    /// RosterChange is null when movement, transfer or encounter preflight fails.
     /// </summary>
     public sealed class BattleSpatialPhaseResult
     {
@@ -12,18 +15,27 @@ namespace BastionMarch.Simulation.Combat
         public BattleRosterChangeResult RosterChange { get; }
         public BattleBrigadeTransferFailureReason TransferFailureReason { get; }
         public BattleBrigadeTransferRequest FailedTransfer { get; }
+        public BattleExternalEncounterFailureReason EncounterFailureReason { get; }
+        public BattleExternalEncounterRequest FailedEncounter { get; }
+        public IReadOnlyList<BattleExternalEncounterResult> ExternalEncounters { get; }
         public bool IsSuccess => PreparedMovement.IsSuccess && RosterChange != null && RosterChange.IsSuccess &&
-            TransferFailureReason == BattleBrigadeTransferFailureReason.None;
+            TransferFailureReason == BattleBrigadeTransferFailureReason.None && EncounterFailureReason == BattleExternalEncounterFailureReason.None;
 
         internal BattleSpatialPhaseResult(BattleSpace space, BattleMovementResult preparedMovement,
             BattleRosterChangeResult rosterChange, BattleBrigadeTransferFailureReason transferFailureReason = BattleBrigadeTransferFailureReason.None,
-            BattleBrigadeTransferRequest failedTransfer = null)
+            BattleBrigadeTransferRequest failedTransfer = null,
+            BattleExternalEncounterFailureReason encounterFailureReason = BattleExternalEncounterFailureReason.None,
+            BattleExternalEncounterRequest failedEncounter = null, BattleExternalEncounterResult[] externalEncounters = null)
         {
             Space = space;
             PreparedMovement = preparedMovement;
             RosterChange = rosterChange;
             TransferFailureReason = transferFailureReason;
             FailedTransfer = failedTransfer;
+            EncounterFailureReason = encounterFailureReason;
+            FailedEncounter = failedEncounter;
+            ExternalEncounters = Array.AsReadOnly(externalEncounters == null ? Array.Empty<BattleExternalEncounterResult>() :
+                (BattleExternalEncounterResult[])externalEncounters.Clone());
         }
     }
 }

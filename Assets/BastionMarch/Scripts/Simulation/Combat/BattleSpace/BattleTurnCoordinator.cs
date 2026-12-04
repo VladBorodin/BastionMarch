@@ -104,7 +104,8 @@ namespace BastionMarch.Simulation.Combat
         {
             // Legacy scenario entry point. Explicit access, when supplied, is still checked.
             return ResolveSpatialPhaseCore(expectedTime, requests, arrivals, departures,
-                brigadeTransfer == null ? Array.Empty<BattleBrigadeTransferRequest>() : new[] { brigadeTransfer }, false);
+                brigadeTransfer == null ? Array.Empty<BattleBrigadeTransferRequest>() : new[] { brigadeTransfer }, false,
+                Array.Empty<BattleExternalEncounterRequest>());
         }
 
         // The normal batch entry point requires a geometric access contract for
@@ -113,12 +114,22 @@ namespace BastionMarch.Simulation.Combat
             IEnumerable<BattleMoveRequest> requests, IEnumerable<BattleParticipant> arrivals, IEnumerable<Guid> departures,
             IEnumerable<BattleBrigadeTransferRequest> brigadeTransfers)
         {
-            return ResolveSpatialPhaseCore(expectedTime, requests, arrivals, departures, brigadeTransfers, true);
+            return ResolveSpatialPhaseCore(expectedTime, requests, arrivals, departures, brigadeTransfers, true,
+                Array.Empty<BattleExternalEncounterRequest>());
+        }
+
+        // Encounters are supplied by the scenario, not inferred from proximity.
+        // A live brigade may move and encounter risk, but not transfer in the same phase.
+        public BattleSpatialPhaseResult TryResolveSpatialPhaseWithEncounters(BattleTimeSnapshot expectedTime,
+            IEnumerable<BattleMoveRequest> requests, IEnumerable<BattleParticipant> arrivals, IEnumerable<Guid> departures,
+            IEnumerable<BattleBrigadeTransferRequest> brigadeTransfers, IEnumerable<BattleExternalEncounterRequest> externalEncounters)
+        {
+            return ResolveSpatialPhaseCore(expectedTime, requests, arrivals, departures, brigadeTransfers, true, externalEncounters);
         }
 
         private BattleSpatialPhaseResult ResolveSpatialPhaseCore(BattleTimeSnapshot expectedTime,
             IEnumerable<BattleMoveRequest> requests, IEnumerable<BattleParticipant> arrivals, IEnumerable<Guid> departures,
-            IEnumerable<BattleBrigadeTransferRequest> brigadeTransfers, bool requireAccess)
+            IEnumerable<BattleBrigadeTransferRequest> brigadeTransfers, bool requireAccess, IEnumerable<BattleExternalEncounterRequest> externalEncounters)
         {
             ValidateBoundary(expectedTime, TurnStage.ActionResolution);
 
@@ -134,11 +145,21 @@ namespace BastionMarch.Simulation.Combat
             if (brigadeTransfers == null)
                 throw new ArgumentNullException(nameof(brigadeTransfers));
 
+            if (externalEncounters == null)
+                throw new ArgumentNullException(nameof(externalEncounters));
+
             // Materialize external input before taking any power snapshots.
             BattleMoveRequest[] moves = requests.ToArray();
             BattleParticipant[] entering = arrivals.ToArray();
             Guid[] leaving = departures.ToArray();
             BattleBrigadeTransferRequest[] transfers = brigadeTransfers.ToArray();
+            BattleExternalEncounterRequest[] encounters = externalEncounters.ToArray();
+
+            if (encounters.Any(item => item == null))
+                throw new ArgumentException("External encounters cannot contain null.", nameof(externalEncounters));
+
+            encounters = encounters.OrderBy(item => item.ExternalParticipantId).ThenBy(item => item.OwnerParticipantId)
+                .ThenBy(item => item.BrigadeId).ToArray();
 
             if (transfers.Any(item => item == null))
                 throw new ArgumentException("Brigade transfers cannot contain null.", nameof(brigadeTransfers));
@@ -221,6 +242,27 @@ namespace BastionMarch.Simulation.Combat
             entering = entering.Concat(transfers.Where(item => item.Kind == BattleBrigadeTransferKind.Send).Select(item => item.Arrival)).ToArray();
             leaving = leaving.Concat(transfers.Where(item => item.Kind != BattleBrigadeTransferKind.Send).Select(item => item.ExternalParticipantId)).ToArray();
 
+            var encounterResults = new List<BattleExternalEncounterResult>();
+            var encounteredIds = new HashSet<Guid>();
+            foreach (BattleExternalEncounterRequest encounter in encounters)
+            {
+                var failure = BattleExternalEncounterFailureReason.None;
+                Brigade brigade = null;
+
+                if (!encounteredIds.Add(encounter.ExternalParticipantId))
+                    failure = BattleExternalEncounterFailureReason.DuplicateExternalParticipant;
+                else if (externalIds.Contains(encounter.ExternalParticipantId) || brigadeKeys.Contains((encounter.OwnerParticipantId, encounter.BrigadeId)))
+                    failure = BattleExternalEncounterFailureReason.TransferConflict;
+                else
+                    failure = AssessExternalEncounter(encounter, out brigade);
+
+                if (failure != BattleExternalEncounterFailureReason.None)
+                    return new BattleSpatialPhaseResult(Space, movement, null, encounterFailureReason: failure, failedEncounter: encounter);
+
+                encounterResults.Add(new BattleExternalEncounterResult(encounter, expectedTime.TurnNumber, phase, brigade.CurrentPersonnel));
+            }
+
+            leaving = leaving.Concat(encounterResults.Where(item => item.IsTotalLoss).Select(item => item.Request.ExternalParticipantId)).ToArray();
             BattleRosterChangeResult roster = BattleRosterBatch.Prepare(movement.Space, entering, leaving);
 
             if (!roster.IsSuccess)
@@ -241,19 +283,61 @@ namespace BastionMarch.Simulation.Combat
                         throw new InvalidOperationException("Local phase result does not match battle time.");
                 }
 
+                // Recheck all prepared encounters before applying any casualties.
+                foreach (BattleExternalEncounterResult encounter in encounterResults)
+                {
+                    if (AssessExternalEncounter(encounter.Request, out Brigade brigade) != BattleExternalEncounterFailureReason.None ||
+                        brigade.CurrentPersonnel != encounter.PersonnelBefore)
+                        throw new InvalidOperationException("Prepared external encounter state changed.");
+                }
+
+                foreach (BattleExternalEncounterResult encounter in encounterResults)
+                    CommitExternalEncounter(encounter);
+
                 foreach (BattleBrigadeTransferRequest transfer in transfers)
                     CommitBrigadeTransfer(transfer);
 
                 _battle.CommitPreparedMovementPhase(expectedTime, BattleMovementResult.Approved(roster.Space));
                 ValidateAlignment();
                 CollectExternalBrigades();
-                return new BattleSpatialPhaseResult(Space, movement, roster);
+                return new BattleSpatialPhaseResult(Space, movement, roster, externalEncounters: encounterResults.ToArray());
             }
             catch
             {
                 IsFaulted = true;
                 throw;
             }
+        }
+
+        private BattleExternalEncounterFailureReason AssessExternalEncounter(BattleExternalEncounterRequest request, out Brigade brigade)
+        {
+            brigade = null;
+            if (!_localSessions.TryGetValue(request.OwnerParticipantId, out BastionTurnSession session))
+                return BattleExternalEncounterFailureReason.OwnerNotFound;
+
+            if (!session.Bastion.TryGetBrigade(request.BrigadeId, out brigade) ||
+                !session.Bastion.TryGetBrigadeOperationalState(request.BrigadeId, out BrigadeOperationalState state))
+                return BattleExternalEncounterFailureReason.BrigadeNotFound;
+
+            if (state.ExternalParticipantId != request.ExternalParticipantId)
+                return BattleExternalEncounterFailureReason.ExternalBindingMismatch;
+
+            if (brigade.IsDisbanded)
+                return BattleExternalEncounterFailureReason.BrigadeDisbanded;
+
+            return BattleExternalEncounterFailureReason.None;
+        }
+
+        private void CommitExternalEncounter(BattleExternalEncounterResult encounter)
+        {
+            var request = encounter.Request;
+            var bastion = _localSessions[request.OwnerParticipantId].Bastion;
+            if (!bastion.TryGetBrigade(request.BrigadeId, out Brigade brigade) ||
+                brigade.ApplyCasualties(encounter.Casualties) != encounter.Casualties)
+                throw new InvalidOperationException("Prepared external encounter could not be committed.");
+
+            if (encounter.IsTotalLoss && !bastion.TryCompleteExternalBrigadeLoss(request.BrigadeId, request.ExternalParticipantId))
+                throw new InvalidOperationException("Prepared external loss could not be completed.");
         }
 
         // Spatial identity is distinct from brigade identity. Read actual owner

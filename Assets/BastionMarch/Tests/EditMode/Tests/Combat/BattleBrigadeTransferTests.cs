@@ -478,6 +478,269 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             AssertBatchRejected(new[] { SendWithAccess() }, BattleBrigadeTransferFailureReason.AccessCoordinateOverflow);
         }
 
+        [TestCase(0, 0, false)]
+        [TestCase(100, 99, true)]
+        [TestCase(50, 50, false)]
+        [TestCase(50, 49, true)]
+        public void EncounterUsesExplicitProbabilityAndSample(int probabilityPercent, int samplePercent, bool occurred)
+        {
+            ConfirmAndSend();
+            var request = Encounter(probabilityPercent / 100m, samplePercent / 100m, 2);
+            var result = ResolveEncounters(new[] { request });
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.ExternalEncounters.Count, Is.EqualTo(1));
+            var outcome = result.ExternalEncounters[0];
+            Assert.That(outcome.Request, Is.SameAs(request));
+            Assert.That(outcome.EncounterOccurred, Is.EqualTo(occurred));
+            Assert.That(outcome.PersonnelBefore, Is.EqualTo(6));
+            Assert.That(outcome.Casualties, Is.EqualTo(occurred ? 2 : 0));
+            Assert.That(outcome.PersonnelAfter, Is.EqualTo(occurred ? 4 : 6));
+            Assert.That(_brigade.CurrentPersonnel, Is.EqualTo(outcome.PersonnelAfter));
+            Assert.That(outcome.TurnNumber, Is.EqualTo(1));
+            Assert.That(outcome.ActionPhase, Is.EqualTo(2));
+            Assert.That(State().IsExternal, Is.True);
+            Assert.That(_battle.CurrentTime.Stage, Is.EqualTo(TurnStage.TurnEnd));
+        }
+
+        [Test]
+        public void EncounterMayOccurWithoutPersonnelLoss()
+        {
+            ConfirmAndSend();
+            var result = ResolveEncounters(new[] { Encounter(1m, 0m, 0) });
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.ExternalEncounters[0].EncounterOccurred, Is.True);
+            Assert.That(result.ExternalEncounters[0].Casualties, Is.Zero);
+            Assert.That(_brigade.CurrentPersonnel, Is.EqualTo(6));
+        }
+
+        [Test]
+        public void SurvivingBrigadeCanMoveAndRetainsIdentityAndExperience()
+        {
+            ConfirmAndSend();
+            var result = ResolveEncounters(new[] { Encounter(1m, 0m, 2) }, moves: new[] { new BattleMoveRequest(_unit.Id, 3m) });
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(_battle.Space.TryGetParticipant(_unit.Id, out var moved), Is.True);
+            Assert.That(moved.Position.X, Is.EqualTo(_unit.Position.X + 3m));
+            Assert.That(_brigade.CurrentPersonnel, Is.EqualTo(4));
+            Assert.That(_brigade.Experience, Is.EqualTo(85));
+            Assert.That(State().ExternalParticipantId, Is.EqualTo(_unit.Id));
+            Assert.That(_bastion.TryGetBrigade(_brigade.Id, out var owned), Is.True);
+            Assert.That(owned, Is.SameAs(_brigade));
+        }
+
+        [Test]
+        public void TotalLossCapsCasualtiesAndRemovesExternalParticipantInSamePhase()
+        {
+            ConfirmAndSend();
+            var oldSpace = _battle.Space;
+            var result = ResolveEncounters(new[] { Encounter(1m, 0m, 99) });
+            Assert.That(result.IsSuccess, Is.True);
+            var outcome = result.ExternalEncounters[0];
+            Assert.That(outcome.Casualties, Is.EqualTo(6));
+            Assert.That(outcome.IsTotalLoss, Is.True);
+            Assert.That(_brigade.IsDisbanded, Is.True);
+            Assert.That(State().IsExternal, Is.False);
+            Assert.That(State().IsDeployed, Is.False);
+            Assert.That(_battle.Space.TryGetParticipant(_unit.Id, out _), Is.False);
+            Assert.That(oldSpace.TryGetParticipant(_unit.Id, out _), Is.True);
+            Assert.That(_bastion.TryGetBrigade(_brigade.Id, out var owned), Is.True);
+            Assert.That(owned, Is.SameAs(_brigade));
+            _battle.BeginNextTurn(_battle.CurrentTime);
+            Assert.That(Local().Draft.Participants.Any(item => item.BrigadeId == _brigade.Id), Is.False);
+        }
+
+        [Test]
+        public void SurvivorsReturnInLaterPhaseAndOutcomeRemainsImmutable()
+        {
+            UseGeometry();
+            Confirm();
+            Assert.That(ResolveBatch(new[] { SendWithAccess() }).IsSuccess, Is.True);
+            var result = ResolveEncounters(new[] { Encounter(1m, 0m, 2) });
+            Assert.That(result.IsSuccess, Is.True);
+            _battle.BeginNextTurn(_battle.CurrentTime);
+            Confirm();
+            Assert.That(ResolveBatch(new[] { ReturnWithAccess() }).IsSuccess, Is.True);
+            Assert.That(State().CurrentModuleId, Is.EqualTo(_target.Id));
+            Assert.That(_brigade.CurrentPersonnel, Is.EqualTo(4));
+            _brigade.Reinforce(1);
+            Assert.That(result.ExternalEncounters[0].PersonnelAfter, Is.EqualTo(4));
+        }
+
+        [Test]
+        public void DuplicateEncounterRejectsEntireBatchBeforeCasualties()
+        {
+            ConfirmAndSend();
+            var request = Encounter(1m, 0m, 2);
+            AssertEncounterRejected(new[] { request, request }, BattleExternalEncounterFailureReason.DuplicateExternalParticipant);
+            Assert.That(_brigade.CurrentPersonnel, Is.EqualTo(6));
+            Assert.That(ResolveEncounters(new[] { request }).IsSuccess, Is.True);
+            Assert.That(_brigade.CurrentPersonnel, Is.EqualTo(4));
+        }
+
+        [TestCase(0, BattleExternalEncounterFailureReason.OwnerNotFound)]
+        [TestCase(1, BattleExternalEncounterFailureReason.BrigadeNotFound)]
+        [TestCase(2, BattleExternalEncounterFailureReason.ExternalBindingMismatch)]
+        public void UnknownEncounterIdentityIsRejected(int wrongId, BattleExternalEncounterFailureReason reason)
+        {
+            ConfirmAndSend();
+            var request = new BattleExternalEncounterRequest(wrongId == 0 ? Guid.NewGuid() : _owner.Id,
+                wrongId == 1 ? Guid.NewGuid() : _brigade.Id, wrongId == 2 ? Guid.NewGuid() : _unit.Id, 1m, 0m, 3);
+            AssertEncounterRejected(new[] { request }, reason);
+            Assert.That(_brigade.CurrentPersonnel, Is.EqualTo(6));
+        }
+
+        [Test]
+        public void AlreadyDisbandedExternalBrigadeCannotEncounterAgain()
+        {
+            ConfirmAndSend();
+            _brigade.ApplyCasualties(6);
+            AssertEncounterRejected(new[] { Encounter(1m, 0m, 3) }, BattleExternalEncounterFailureReason.BrigadeDisbanded);
+            Assert.That(State().IsExternal, Is.True);
+            Assert.That(Resolve(LossRequest()).IsSuccess, Is.True);
+        }
+
+        [Test]
+        public void InternalBrigadeCannotEncounterExternalRisk()
+        {
+            Confirm();
+            AssertEncounterRejected(new[] { Encounter(1m, 0m, 2) }, BattleExternalEncounterFailureReason.ExternalBindingMismatch);
+            Assert.That(State().CurrentModuleId, Is.EqualTo(_source.Id));
+        }
+
+        [Test]
+        public void SamePhaseLaunchAndEncounterConflict()
+        {
+            UseGeometry();
+            Confirm();
+            AssertEncounterRejected(new[] { Encounter(1m, 0m, 2) }, BattleExternalEncounterFailureReason.TransferConflict,
+                new[] { SendWithAccess() });
+            Assert.That(State().IsExternal, Is.False);
+        }
+
+        [Test]
+        public void SamePhaseReturnAndEncounterConflict()
+        {
+            UseGeometry();
+            Confirm();
+            Assert.That(ResolveBatch(new[] { SendWithAccess() }).IsSuccess, Is.True);
+            AssertEncounterRejected(new[] { Encounter(1m, 0m, 2) }, BattleExternalEncounterFailureReason.TransferConflict,
+                new[] { ReturnWithAccess() });
+            Assert.That(State().IsExternal, Is.True);
+            Assert.That(_brigade.CurrentPersonnel, Is.EqualTo(6));
+        }
+
+        [Test]
+        public void RejectedRosterDoesNotApplyPreparedCasualties()
+        {
+            ConfirmAndSend();
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            var result = ResolveEncounters(new[] { Encounter(1m, 0m, 6) }, arrivals: new[] { _unit });
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.RosterChange.FailureReason, Is.EqualTo(BattleRosterFailureReason.ConflictingChange));
+            Assert.That(result.ExternalEncounters, Is.Empty);
+            Assert.That(_brigade.CurrentPersonnel, Is.EqualTo(6));
+            Assert.That(_battle.CurrentTime, Is.SameAs(time));
+            Assert.That(_battle.Space, Is.SameAs(space));
+            Assert.That(State().IsExternal, Is.True);
+        }
+
+        [Test]
+        public void RejectedMovementDoesNotApplyPreparedCasualties()
+        {
+            ConfirmAndSend();
+            var time = _battle.CurrentTime;
+            var result = ResolveEncounters(new[] { Encounter(1m, 0m, 3) }, moves: new[] { new BattleMoveRequest(_unit.Id, 11m) });
+            Assert.That(result.PreparedMovement.FailureReason, Is.EqualTo(BattleMovementFailureReason.MovementLimitExceeded));
+            Assert.That(result.ExternalEncounters, Is.Empty);
+            Assert.That(_brigade.CurrentPersonnel, Is.EqualTo(6));
+            Assert.That(_battle.CurrentTime, Is.SameAs(time));
+        }
+
+        [Test]
+        public void TwoExternalBrigadesResolveDifferentOutcomesTogether()
+        {
+            var second = AddSecondBrigade();
+            UseGeometry();
+            var secondUnit = UnitAt(21m);
+            Confirm();
+            var send = BattleBrigadeTransferRequest.Send(_owner.Id, second.Id, _source.Id, secondUnit, Access());
+            Assert.That(ResolveBatch(new[] { SendWithAccess(), send }).IsSuccess, Is.True);
+            var other = new BattleExternalEncounterRequest(_owner.Id, second.Id, secondUnit.Id, 1m, 0m, 99);
+            var result = ResolveEncounters(new[] { other, Encounter(1m, 0m, 2) });
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.ExternalEncounters.Count, Is.EqualTo(2));
+            Assert.That(_brigade.CurrentPersonnel, Is.EqualTo(4));
+            Assert.That(second.IsDisbanded, Is.True);
+            Assert.That(_bastion.IsBrigadeExternal(second.Id), Is.False);
+            Assert.That(_battle.Space.TryGetParticipant(secondUnit.Id, out _), Is.False);
+            Assert.That(_battle.Space.TryGetParticipant(_unit.Id, out _), Is.True);
+            Assert.That(_battle.CurrentTime.Stage, Is.EqualTo(TurnStage.TurnEnd));
+        }
+
+        [Test]
+        public void StaleTimeCannotApplyEncounterTwice()
+        {
+            ConfirmAndSend();
+            var time = _battle.CurrentTime;
+            var request = Encounter(1m, 0m, 2);
+            Assert.That(ResolveEncounters(new[] { request }).IsSuccess, Is.True);
+            Assert.Throws<InvalidOperationException>(() => _battle.TryResolveSpatialPhaseWithEncounters(time,
+                Array.Empty<BattleMoveRequest>(), Array.Empty<BattleParticipant>(), Array.Empty<Guid>(),
+                Array.Empty<BattleBrigadeTransferRequest>(), new[] { request }));
+            Assert.That(_brigade.CurrentPersonnel, Is.EqualTo(4));
+        }
+
+        [Test]
+        public void EncounterInputRejectsInvalidProbabilitySampleOrCasualties()
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => Encounter(-0.01m, 0m, 1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => Encounter(1.01m, 0m, 1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => Encounter(1m, -0.01m, 1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => Encounter(1m, 1m, 1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => Encounter(1m, 0m, -1));
+        }
+
+        [Test]
+        public void MalformedEncounterCollectionLeavesPhaseUntouched()
+        {
+            ConfirmAndSend();
+            var time = _battle.CurrentTime;
+            Assert.Throws<ArgumentNullException>(() => ResolveEncounters(null));
+            Assert.Throws<ArgumentException>(() => ResolveEncounters(new BattleExternalEncounterRequest[] { null }));
+            Assert.That(_battle.CurrentTime, Is.SameAs(time));
+            Assert.That(_brigade.CurrentPersonnel, Is.EqualTo(6));
+        }
+
+        private BattleExternalEncounterRequest Encounter(decimal probability, decimal sample, int casualties)
+        {
+            return new BattleExternalEncounterRequest(_owner.Id, _brigade.Id, _unit.Id, probability, sample, casualties);
+        }
+
+        private BattleSpatialPhaseResult ResolveEncounters(BattleExternalEncounterRequest[] encounters,
+            BattleBrigadeTransferRequest[] transfers = null, BattleMoveRequest[] moves = null, BattleParticipant[] arrivals = null)
+        {
+            return _battle.TryResolveSpatialPhaseWithEncounters(_battle.CurrentTime, moves ?? Array.Empty<BattleMoveRequest>(),
+                arrivals ?? Array.Empty<BattleParticipant>(), Array.Empty<Guid>(), transfers ?? Array.Empty<BattleBrigadeTransferRequest>(), encounters);
+        }
+
+        private void AssertEncounterRejected(BattleExternalEncounterRequest[] requests, BattleExternalEncounterFailureReason reason,
+            BattleBrigadeTransferRequest[] transfers = null)
+        {
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            var last = Local().LastPhaseResult;
+            var result = ResolveEncounters(requests, transfers);
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.EncounterFailureReason, Is.EqualTo(reason));
+            Assert.That(result.FailedEncounter, Is.Not.Null);
+            Assert.That(result.ExternalEncounters, Is.Empty);
+            Assert.That(_battle.CurrentTime, Is.SameAs(time));
+            Assert.That(_battle.Space, Is.SameAs(space));
+            Assert.That(Local().LastPhaseResult, Is.SameAs(last));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
         private Brigade AddSecondBrigade()
         {
             var brigade = new Brigade(2, BrigadeType.Assault, 6, 6);
