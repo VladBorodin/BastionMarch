@@ -10,6 +10,7 @@ namespace BastionMarch.Simulation.Combat
         MovementLimitExceeded,
         CoordinateOverflow,
         PropulsionUnavailable,
-        PropulsionLimitExceeded
+        PropulsionLimitExceeded,
+        ExternalBrigadeDisbanded
     }
 }

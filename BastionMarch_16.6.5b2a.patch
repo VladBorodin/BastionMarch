@@ -1,0 +1,768 @@
+diff --git a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleBrigadeTransferFailureReason.cs b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleBrigadeTransferFailureReason.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..7563c1cbf0daa56d99540aac7469770153faf670
+--- /dev/null
++++ b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleBrigadeTransferFailureReason.cs
+@@ -0,0 +1,19 @@
++namespace BastionMarch.Simulation.Combat
++{
++    public enum BattleBrigadeTransferFailureReason
++    {
++        None,
++        OwnerNotFound,
++        BrigadeNotFound,
++        BrigadeAlreadyExternal,
++        BrigadeDisbanded,
++        InvalidArrival,
++        SourceModuleMismatch,
++        BrigadeReserved,
++        ActiveRoute,
++        ExternalBindingMismatch,
++        BrigadeStillAlive,
++        ModuleNotFound,
++        ModuleUnavailable
++    }
++}
+diff --git a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleBrigadeTransferFailureReason.cs.meta b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleBrigadeTransferFailureReason.cs.meta
+new file mode 100644
+index 0000000000000000000000000000000000000000..0ce3aefe58b8de285c0c61f14505704d8780cb62
+--- /dev/null
++++ b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleBrigadeTransferFailureReason.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 6dc22d1d499d4010b9ead8acb1b9bfe6
+diff --git a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleBrigadeTransferKind.cs b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleBrigadeTransferKind.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..82cdcc1806326ee033997c60c0039c0d55e22420
+--- /dev/null
++++ b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleBrigadeTransferKind.cs
+@@ -0,0 +1,9 @@
++namespace BastionMarch.Simulation.Combat
++{
++    public enum BattleBrigadeTransferKind
++    {
++        Send,
++        Return,
++        CompleteLoss
++    }
++}
+diff --git a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleBrigadeTransferKind.cs.meta b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleBrigadeTransferKind.cs.meta
+new file mode 100644
+index 0000000000000000000000000000000000000000..9561b4b60b8ec174b66d6db3ccd6e780e6ebd458
+--- /dev/null
++++ b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleBrigadeTransferKind.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 77b97bc38d9d42109679f2b6ee84322d
+diff --git a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleBrigadeTransferRequest.cs b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleBrigadeTransferRequest.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..b95abe26420dde54f1d27069141ecbca7d592f68
+--- /dev/null
++++ b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleBrigadeTransferRequest.cs
+@@ -0,0 +1,60 @@
++using System;
++
++namespace BastionMarch.Simulation.Combat
++{
++    /// <summary>
++    /// Scenario-level request for one end-of-phase brigade placement transition.
++    /// Arrival coordinates are explicit; access routes and reception range are not yet modeled.
++    /// The brigade remains owned by its Bastion, not by the spatial participant.
++    /// </summary>
++    public sealed class BattleBrigadeTransferRequest
++    {
++        public BattleBrigadeTransferKind Kind { get; }
++        public Guid OwnerParticipantId { get; }
++        public Guid BrigadeId { get; }
++        public Guid ExternalParticipantId { get; }
++        public Guid? ModuleId { get; }
++        public BattleParticipant Arrival { get; }
++
++        private BattleBrigadeTransferRequest(BattleBrigadeTransferKind kind, Guid ownerParticipantId,
++            Guid brigadeId, Guid externalParticipantId, Guid? moduleId, BattleParticipant arrival)
++        {
++            if (ownerParticipantId == Guid.Empty)
++                throw new ArgumentException("Owner participant id cannot be empty.", nameof(ownerParticipantId));
++
++            if (brigadeId == Guid.Empty)
++                throw new ArgumentException("Brigade id cannot be empty.", nameof(brigadeId));
++
++            if (externalParticipantId == Guid.Empty || externalParticipantId == ownerParticipantId)
++                throw new ArgumentException("Invalid external participant id.", nameof(externalParticipantId));
++
++            if (moduleId == Guid.Empty)
++                throw new ArgumentException("Module id cannot be empty.", nameof(moduleId));
++
++            Kind = kind;
++            OwnerParticipantId = ownerParticipantId;
++            BrigadeId = brigadeId;
++            ExternalParticipantId = externalParticipantId;
++            ModuleId = moduleId;
++            Arrival = arrival;
++        }
++
++        public static BattleBrigadeTransferRequest Send(Guid ownerParticipantId, Guid brigadeId, Guid sourceModuleId, BattleParticipant arrival)
++        {
++            if (arrival == null)
++                throw new ArgumentNullException(nameof(arrival));
++
++            return new BattleBrigadeTransferRequest(BattleBrigadeTransferKind.Send, ownerParticipantId, brigadeId, arrival.Id, sourceModuleId, arrival);
++        }
++
++        public static BattleBrigadeTransferRequest Return(Guid ownerParticipantId, Guid brigadeId, Guid externalParticipantId, Guid targetModuleId)
++        {
++            return new BattleBrigadeTransferRequest(BattleBrigadeTransferKind.Return, ownerParticipantId, brigadeId, externalParticipantId, targetModuleId, null);
++        }
++
++        public static BattleBrigadeTransferRequest CompleteLoss(Guid ownerParticipantId, Guid brigadeId, Guid externalParticipantId)
++        {
++            return new BattleBrigadeTransferRequest(BattleBrigadeTransferKind.CompleteLoss, ownerParticipantId, brigadeId, externalParticipantId, null, null);
++        }
++    }
++}
+diff --git a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleBrigadeTransferRequest.cs.meta b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleBrigadeTransferRequest.cs.meta
+new file mode 100644
+index 0000000000000000000000000000000000000000..46d0331a53dd3a9c02415bdda70fb6a8a2944258
+--- /dev/null
++++ b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleBrigadeTransferRequest.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: f8552b4413614347b1125643d1c85208
+diff --git a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleMovementFailureReason.cs b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleMovementFailureReason.cs
+index 3223a9ac26c97125b5078bf2b32e3db594752fed..73bb2acae93f0665d2f0c7a2acd03aef458816df 100644
+--- a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleMovementFailureReason.cs
++++ b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleMovementFailureReason.cs
+@@ -10,6 +10,7 @@ namespace BastionMarch.Simulation.Combat
+         MovementLimitExceeded,
+         CoordinateOverflow,
+         PropulsionUnavailable,
+-        PropulsionLimitExceeded
++        PropulsionLimitExceeded,
++        ExternalBrigadeDisbanded
+     }
+ }
+diff --git a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleRosterFailureReason.cs b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleRosterFailureReason.cs
+index 0b5975d29eae5501c50f85cc66163d4d9447f9d4..d22e2a68901bd888bd1e4fa8d80346ff9b773e3d 100644
+--- a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleRosterFailureReason.cs
++++ b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleRosterFailureReason.cs
+@@ -9,6 +9,7 @@ namespace BastionMarch.Simulation.Combat
+         ParticipantAlreadyPresent,
+         ParticipantNotFound,
+         BastionMembershipFixed,
+-        EmptyRoster
++        EmptyRoster,
++        ExternalBrigadeTransferRequired
+     }
+ }
+diff --git a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleSpatialPhaseResult.cs b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleSpatialPhaseResult.cs
+index 45c9353bc4806a603f5246cc5a7c00b6759887fb..2bcfec5e8be1056f7c645e10faac737454932ff5 100644
+--- a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleSpatialPhaseResult.cs
++++ b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleSpatialPhaseResult.cs
+@@ -3,20 +3,24 @@ namespace BastionMarch.Simulation.Combat
+     /// <summary>
+     /// Outcome of a coordinated spatial phase. Space is the actual published roster.
+     /// PreparedMovement and RosterChange describe preflight, not independent commits.
+-    /// RosterChange is null when movement preflight fails.
++    /// RosterChange is null when movement or brigade transfer preflight fails.
+     /// </summary>
+     public sealed class BattleSpatialPhaseResult
+     {
+         public BattleSpace Space { get; }
+         public BattleMovementResult PreparedMovement { get; }
+         public BattleRosterChangeResult RosterChange { get; }
+-        public bool IsSuccess => PreparedMovement.IsSuccess && RosterChange != null && RosterChange.IsSuccess;
++        public BattleBrigadeTransferFailureReason TransferFailureReason { get; }
++        public bool IsSuccess => PreparedMovement.IsSuccess && RosterChange != null && RosterChange.IsSuccess &&
++            TransferFailureReason == BattleBrigadeTransferFailureReason.None;
+ 
+-        internal BattleSpatialPhaseResult(BattleSpace space, BattleMovementResult preparedMovement, BattleRosterChangeResult rosterChange)
++        internal BattleSpatialPhaseResult(BattleSpace space, BattleMovementResult preparedMovement,
++            BattleRosterChangeResult rosterChange, BattleBrigadeTransferFailureReason transferFailureReason = BattleBrigadeTransferFailureReason.None)
+         {
+             Space = space;
+             PreparedMovement = preparedMovement;
+             RosterChange = rosterChange;
++            TransferFailureReason = transferFailureReason;
+         }
+     }
+ }
+diff --git a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleTurnCoordinator.cs b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleTurnCoordinator.cs
+index b12cb48419abbc0abc8d5daf1d7c100fdadccbec..dc941e389e1d856df92fda8be72316bc8a2bf7dd 100644
+--- a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleTurnCoordinator.cs
++++ b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleTurnCoordinator.cs
+@@ -5,6 +5,7 @@ using BastionMarch.Simulation.Crew;
+ using BastionMarch.Simulation.Turns;
+ using BastionMarch.Simulation.Turns.Planning;
+ using BastionMarch.Simulation.Power;
++using BastionMarch.Simulation.Modules;
+ 
+ namespace BastionMarch.Simulation.Combat
+ {
+@@ -38,6 +39,8 @@ namespace BastionMarch.Simulation.Combat
+                 session.BindToBattle();
+                 _localSessions.Add(participant.Id, session);
+             }
++
++            CollectExternalBrigades();
+         }
+ 
+         // Planning and local result inspection are still handled by BastionTurnSession.
+@@ -91,6 +94,13 @@ namespace BastionMarch.Simulation.Combat
+         // may complete a final movement before leaving. No independent time transition.
+         public BattleSpatialPhaseResult TryResolveSpatialPhase(BattleTimeSnapshot expectedTime,
+             IEnumerable<BattleMoveRequest> requests, IEnumerable<BattleParticipant> arrivals, IEnumerable<Guid> departures)
++        {
++            return TryResolveSpatialPhase(expectedTime, requests, arrivals, departures, null);
++        }
++
++        public BattleSpatialPhaseResult TryResolveSpatialPhase(BattleTimeSnapshot expectedTime,
++            IEnumerable<BattleMoveRequest> requests, IEnumerable<BattleParticipant> arrivals, IEnumerable<Guid> departures,
++            BattleBrigadeTransferRequest brigadeTransfer)
+         {
+             ValidateBoundary(expectedTime, TurnStage.ActionResolution);
+ 
+@@ -108,6 +118,9 @@ namespace BastionMarch.Simulation.Combat
+             BattleParticipant[] entering = arrivals.ToArray();
+             Guid[] leaving = departures.ToArray();
+ 
++            if (moves.Any(item => item == null))
++                throw new ArgumentException("Movement requests cannot contain null.", nameof(requests));
++
+             if (entering.Any(item => item == null))
+                 throw new ArgumentException("Arrivals cannot contain null.", nameof(arrivals));
+ 
+@@ -116,6 +129,17 @@ namespace BastionMarch.Simulation.Combat
+ 
+             ValidateBoundary(expectedTime, TurnStage.ActionResolution);
+             int phase = expectedTime.CurrentActionPhase.Value;
++            Dictionary<Guid, Brigade> externalBrigades = CollectExternalBrigades();
++
++            foreach (BattleMoveRequest move in moves.OrderBy(item => item.ParticipantId))
++            {
++                if (externalBrigades.TryGetValue(move.ParticipantId, out Brigade externalBrigade) && externalBrigade.IsDisbanded)
++                {
++                    var rejected = BattleMovementResult.Rejected(Space, BattleMovementFailureReason.ExternalBrigadeDisbanded, move.ParticipantId);
++                    return new BattleSpatialPhaseResult(Space, rejected, null);
++                }
++            }
++
+             const long factor = BastionTurnSession.DefaultEnergyUnitsPerPowerUnitPerPhase;
+             var distributions = new Dictionary<Guid, BastionPowerDistributionResult>();
+ 
+@@ -136,6 +160,28 @@ namespace BastionMarch.Simulation.Combat
+             if (!movement.IsSuccess)
+                 return new BattleSpatialPhaseResult(Space, movement, null);
+ 
++            foreach (Guid id in leaving.OrderBy(item => item))
++            {
++                if (externalBrigades.ContainsKey(id))
++                {
++                    var rejected = BattleRosterChangeResult.Rejected(movement.Space, BattleRosterFailureReason.ExternalBrigadeTransferRequired, id);
++                    return new BattleSpatialPhaseResult(Space, movement, rejected);
++                }
++            }
++
++            if (brigadeTransfer != null)
++            {
++                var failure = AssessBrigadeTransfer(brigadeTransfer, phase);
++
++                if (failure != BattleBrigadeTransferFailureReason.None)
++                    return new BattleSpatialPhaseResult(Space, movement, null, failure);
++
++                if (brigadeTransfer.Kind == BattleBrigadeTransferKind.Send)
++                    entering = entering.Append(brigadeTransfer.Arrival).ToArray();
++                else
++                    leaving = leaving.Append(brigadeTransfer.ExternalParticipantId).ToArray();
++            }
++
+             BattleRosterChangeResult roster = BattleRosterBatch.Prepare(movement.Space, entering, leaving);
+ 
+             if (!roster.IsSuccess)
+@@ -156,8 +202,12 @@ namespace BastionMarch.Simulation.Combat
+                         throw new InvalidOperationException("Local phase result does not match battle time.");
+                 }
+ 
++                if (brigadeTransfer != null)
++                    CommitBrigadeTransfer(brigadeTransfer);
++
+                 _battle.CommitPreparedMovementPhase(expectedTime, BattleMovementResult.Approved(roster.Space));
+                 ValidateAlignment();
++                CollectExternalBrigades();
+                 return new BattleSpatialPhaseResult(Space, movement, roster);
+             }
+             catch
+@@ -167,6 +217,110 @@ namespace BastionMarch.Simulation.Combat
+             }
+         }
+ 
++        // Spatial identity is distinct from brigade identity. Read actual owner
++        // state rather than maintaining a second personnel registry.
++        private Dictionary<Guid, Brigade> CollectExternalBrigades()
++        {
++            var result = new Dictionary<Guid, Brigade>();
++
++            foreach (var item in _localSessions)
++            {
++                if (!Space.TryGetParticipant(item.Key, out BattleParticipant owner))
++                    throw new InvalidOperationException("Brigade owner is absent from battle space.");
++
++                foreach (Brigade brigade in item.Value.Bastion.Brigades)
++                {
++                    if (!item.Value.Bastion.TryGetBrigadeOperationalState(brigade.Id, out BrigadeOperationalState state))
++                        throw new InvalidOperationException("Brigade has no operational state.");
++
++                    if (!state.IsExternal)
++                        continue;
++
++                    Guid externalId = state.ExternalParticipantId.Value;
++                    if (!Space.TryGetParticipant(externalId, out BattleParticipant external) || external.Bastion != null ||
++                        external.SideId != owner.SideId || result.ContainsKey(externalId))
++                        throw new InvalidOperationException("External brigade binding is inconsistent with battle space.");
++
++                    result.Add(externalId, brigade);
++                }
++            }
++
++            return result;
++        }
++
++        private BattleBrigadeTransferFailureReason AssessBrigadeTransfer(BattleBrigadeTransferRequest request, int phase)
++        {
++            if (!_localSessions.TryGetValue(request.OwnerParticipantId, out BastionTurnSession session) ||
++                !Space.TryGetParticipant(request.OwnerParticipantId, out BattleParticipant owner))
++                return BattleBrigadeTransferFailureReason.OwnerNotFound;
++
++            var bastion = session.Bastion;
++            if (!bastion.TryGetBrigade(request.BrigadeId, out Brigade brigade) ||
++                !bastion.TryGetBrigadeOperationalState(request.BrigadeId, out BrigadeOperationalState state))
++                return BattleBrigadeTransferFailureReason.BrigadeNotFound;
++
++            if (request.Kind == BattleBrigadeTransferKind.Send)
++            {
++                if (state.IsExternal)
++                    return BattleBrigadeTransferFailureReason.BrigadeAlreadyExternal;
++
++                if (request.Arrival.Bastion != null || request.Arrival.SideId != owner.SideId)
++                    return BattleBrigadeTransferFailureReason.InvalidArrival;
++
++                if (state.CurrentModuleId != request.ModuleId)
++                    return BattleBrigadeTransferFailureReason.SourceModuleMismatch;
++
++                // Do not invalidate an already confirmed local order or an
++                // unfinished route. Automatic work may finish the launch phase.
++                if (session.ConfirmedPlan.PhaseReservations.Any(item => item.BrigadeId == brigade.Id && item.ActionPhase >= phase))
++                    return BattleBrigadeTransferFailureReason.BrigadeReserved;
++
++                if (session.TryGetRoutePlan(brigade.Id, out var route) && route.IsActive)
++                    return BattleBrigadeTransferFailureReason.ActiveRoute;
++            }
++            else
++            {
++                if (!state.IsExternal || state.ExternalParticipantId != request.ExternalParticipantId)
++                    return BattleBrigadeTransferFailureReason.ExternalBindingMismatch;
++
++                if (request.Kind == BattleBrigadeTransferKind.CompleteLoss)
++                    return brigade.IsDisbanded ? BattleBrigadeTransferFailureReason.None : BattleBrigadeTransferFailureReason.BrigadeStillAlive;
++            }
++
++            if (brigade.IsDisbanded)
++                return BattleBrigadeTransferFailureReason.BrigadeDisbanded;
++
++            if (!bastion.TryGetModule(request.ModuleId.Value, out ModuleInstance module))
++                return BattleBrigadeTransferFailureReason.ModuleNotFound;
++
++            if (module.TechnicalState == ModuleTechnicalState.Destroyed || module.ControlState != ModuleControlState.Friendly)
++                return BattleBrigadeTransferFailureReason.ModuleUnavailable;
++
++            return BattleBrigadeTransferFailureReason.None;
++        }
++
++        private void CommitBrigadeTransfer(BattleBrigadeTransferRequest request)
++        {
++            var bastion = _localSessions[request.OwnerParticipantId].Bastion;
++            bool success;
++
++            switch (request.Kind)
++            {
++                case BattleBrigadeTransferKind.Send:
++                    success = bastion.TrySendBrigadeOutside(request.BrigadeId, request.ModuleId.Value, request.ExternalParticipantId).IsSuccess;
++                    break;
++                case BattleBrigadeTransferKind.Return:
++                    success = bastion.TryReturnBrigadeFromOutside(request.BrigadeId, request.ExternalParticipantId, request.ModuleId.Value).IsSuccess;
++                    break;
++                default:
++                    success = bastion.TryCompleteExternalBrigadeLoss(request.BrigadeId, request.ExternalParticipantId);
++                    break;
++            }
++
++            if (!success)
++                throw new InvalidOperationException("Prepared brigade transfer could not be committed.");
++        }
++
+         public void BeginNextTurn(BattleTimeSnapshot expectedTime)
+         {
+             ValidateBoundary(expectedTime, TurnStage.TurnEnd);
+diff --git a/Assets/BastionMarch/Tests/EditMode/Tests/Combat/BattleBrigadeTransferTests.cs b/Assets/BastionMarch/Tests/EditMode/Tests/Combat/BattleBrigadeTransferTests.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..5a35b5292725b0c82d3e988857159df20ae99814
+--- /dev/null
++++ b/Assets/BastionMarch/Tests/EditMode/Tests/Combat/BattleBrigadeTransferTests.cs
+@@ -0,0 +1,322 @@
++using System;
++using System.Linq;
++using BastionMarch.Simulation.Bastions;
++using BastionMarch.Simulation.Combat;
++using BastionMarch.Simulation.Crew;
++using BastionMarch.Simulation.Modules;
++using BastionMarch.Simulation.Modules.Catalog;
++using BastionMarch.Simulation.Turns;
++using NUnit.Framework;
++
++namespace BastionMarch.Simulation.EditModeTests.Combat
++{
++    [TestFixture]
++    public sealed class BattleBrigadeTransferTests
++    {
++        private Bastion _bastion;
++        private Brigade _brigade;
++        private ModuleInstance _source;
++        private ModuleInstance _target;
++        private BattleParticipant _owner;
++        private BattleParticipant _unit;
++        private BattleTurnCoordinator _battle;
++
++        [SetUp]
++        public void SetUp()
++        {
++            _bastion = new Bastion("Transfer test", 4, 1);
++            var definition = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
++            _source = _bastion.TryInstallModule(definition, new GridPosition(0, 0)).Module;
++            _target = _bastion.TryInstallModule(definition, new GridPosition(1, 0)).Module;
++            _brigade = new Brigade(1, BrigadeType.Assault, 6, 6, experience: 85);
++            Assert.That(_bastion.TryAddBrigade(_brigade), Is.True);
++            Assert.That(_bastion.TryDeployBrigadeToModule(_brigade.Id, _source.Id).IsSuccess, Is.True);
++            _owner = BattleParticipant.FromBastion(_bastion, Guid.NewGuid(), default);
++            _unit = CreateUnit(_owner.SideId);
++            _battle = CreateBattle(_owner);
++        }
++
++        [Test]
++        public void SendPublishesOneExternalObjectAndPreservesBrigade()
++        {
++            Confirm();
++            var previous = _battle.Space;
++            var result = Resolve(SendRequest());
++            Assert.That(result.IsSuccess, Is.True);
++            Assert.That(result.Space, Is.SameAs(_battle.Space));
++            Assert.That(previous.TryGetParticipant(_unit.Id, out _), Is.False);
++            Assert.That(_battle.Space.TryGetParticipant(_unit.Id, out var participant), Is.True);
++            Assert.That(participant, Is.SameAs(_unit));
++            Assert.That(State().ExternalParticipantId, Is.EqualTo(_unit.Id));
++            Assert.That(State().IsDeployed, Is.False);
++            CollectionAssert.DoesNotContain(_source.OccupyingBrigadeIds, _brigade.Id);
++            CollectionAssert.DoesNotContain(_source.WorkingBrigadeIds, _brigade.Id);
++            Assert.That(_bastion.TryGetBrigade(_brigade.Id, out var owned), Is.True);
++            Assert.That(owned, Is.SameAs(_brigade));
++            Assert.That(Local().LastPhaseResult.ActionPhase, Is.EqualTo(1));
++            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
++        }
++
++        [Test]
++        public void NewParticipantCannotMoveDuringLaunchPhase()
++        {
++            Confirm();
++            var time = _battle.CurrentTime;
++            var result = Resolve(SendRequest(), new[] { new BattleMoveRequest(_unit.Id, 1m) });
++            Assert.That(result.PreparedMovement.FailureReason, Is.EqualTo(BattleMovementFailureReason.ParticipantNotFound));
++            Assert.That(_battle.CurrentTime, Is.SameAs(time));
++            Assert.That(State().CurrentModuleId, Is.EqualTo(_source.Id));
++            Assert.That(Resolve(SendRequest()).IsSuccess, Is.True);
++            Assert.That(Resolve(moves: new[] { new BattleMoveRequest(_unit.Id, 1m) }).IsSuccess, Is.True);
++            Assert.That(_battle.Space.TryGetParticipant(_unit.Id, out var moved), Is.True);
++            Assert.That(moved.Position.X, Is.EqualTo(_unit.Position.X + 1m));
++        }
++
++        [Test]
++        public void ReturnMayFinishMovementAndRetainsSurvivors()
++        {
++            ConfirmAndSend();
++            _brigade.ApplyCasualties(2);
++            var result = Resolve(ReturnRequest(), new[] { new BattleMoveRequest(_unit.Id, 2m) });
++            Assert.That(result.IsSuccess, Is.True);
++            Assert.That(result.PreparedMovement.Space.TryGetParticipant(_unit.Id, out var moved), Is.True);
++            Assert.That(moved.Position.X, Is.EqualTo(_unit.Position.X + 2m));
++            Assert.That(_battle.Space.TryGetParticipant(_unit.Id, out _), Is.False);
++            Assert.That(State().CurrentModuleId, Is.EqualTo(_target.Id));
++            Assert.That(State().IsExternal, Is.False);
++            Assert.That(State().IsWorking, Is.False);
++            Assert.That(_brigade.CurrentPersonnel, Is.EqualTo(4));
++            Assert.That(_brigade.Experience, Is.EqualTo(85));
++            Assert.That(_battle.CurrentTime.Stage, Is.EqualTo(TurnStage.TurnEnd));
++            _battle.BeginNextTurn(_battle.CurrentTime);
++            Assert.That(Local().Draft.Participants.Any(item => item.BrigadeId == _brigade.Id), Is.True);
++        }
++
++        [Test]
++        public void OutsideBrigadeIsExcludedFromNextLocalPlanUntilReturn()
++        {
++            ConfirmAndSend();
++            Assert.That(Resolve().IsSuccess, Is.True);
++            _battle.BeginNextTurn(_battle.CurrentTime);
++            Assert.That(Local().Draft.ParticipantCount, Is.Zero);
++            Confirm();
++            Assert.That(Resolve(ReturnRequest()).IsSuccess, Is.True);
++            Assert.That(Local().ConfirmedPlan.ParticipantCount, Is.Zero);
++            Assert.That(Resolve().IsSuccess, Is.True);
++            _battle.BeginNextTurn(_battle.CurrentTime);
++            Assert.That(Local().Draft.ParticipantCount, Is.EqualTo(1));
++        }
++
++        [Test]
++        public void CompleteLossRemovesExternalObjectWithoutRevivingBrigade()
++        {
++            ConfirmAndSend();
++            _brigade.ApplyCasualties(_brigade.CurrentPersonnel);
++            Assert.That(Resolve(LossRequest()).IsSuccess, Is.True);
++            Assert.That(_battle.Space.TryGetParticipant(_unit.Id, out _), Is.False);
++            Assert.That(State().IsExternal, Is.False);
++            Assert.That(State().IsDeployed, Is.False);
++            Assert.That(_brigade.IsDisbanded, Is.True);
++            Assert.That(_bastion.TryGetBrigade(_brigade.Id, out var original), Is.True);
++            Assert.That(original, Is.SameAs(_brigade));
++        }
++
++        [Test]
++        public void DisbandedExternalBrigadeCannotMove()
++        {
++            ConfirmAndSend();
++            _brigade.ApplyCasualties(6);
++            var time = _battle.CurrentTime;
++            var result = Resolve(LossRequest(), new[] { new BattleMoveRequest(_unit.Id, 1m) });
++            Assert.That(result.PreparedMovement.FailureReason, Is.EqualTo(BattleMovementFailureReason.ExternalBrigadeDisbanded));
++            Assert.That(_battle.CurrentTime, Is.SameAs(time));
++            Assert.That(State().IsExternal, Is.True);
++            Assert.That(Resolve(LossRequest()).IsSuccess, Is.True);
++        }
++
++        [Test]
++        public void DisbandedBrigadeCannotReturn()
++        {
++            ConfirmAndSend();
++            _brigade.ApplyCasualties(6);
++            AssertTransferRejected(ReturnRequest(), BattleBrigadeTransferFailureReason.BrigadeDisbanded);
++            Assert.That(State().IsExternal, Is.True);
++        }
++
++        [Test]
++        public void LivingBrigadeCannotBeCompletedAsLoss()
++        {
++            ConfirmAndSend();
++            AssertTransferRejected(LossRequest(), BattleBrigadeTransferFailureReason.BrigadeStillAlive);
++            Assert.That(State().IsExternal, Is.True);
++        }
++
++        [Test]
++        public void WrongExternalIdentityCannotReturn()
++        {
++            ConfirmAndSend();
++            var request = BattleBrigadeTransferRequest.Return(_owner.Id, _brigade.Id, Guid.NewGuid(), _target.Id);
++            AssertTransferRejected(request, BattleBrigadeTransferFailureReason.ExternalBindingMismatch);
++            Assert.That(State().ExternalParticipantId, Is.EqualTo(_unit.Id));
++        }
++
++        [Test]
++        public void ArrivalMustBelongToOwnerSide()
++        {
++            Confirm();
++            var request = BattleBrigadeTransferRequest.Send(_owner.Id, _brigade.Id, _source.Id, CreateUnit(Guid.NewGuid()));
++            AssertTransferRejected(request, BattleBrigadeTransferFailureReason.InvalidArrival);
++            Assert.That(State().CurrentModuleId, Is.EqualTo(_source.Id));
++        }
++
++        [Test]
++        public void DestroyedSourceRejectsLaunchBeforeLocalExecution()
++        {
++            Confirm();
++            _source.ApplyDamage(_source.CurrentDurability);
++            AssertTransferRejected(SendRequest(), BattleBrigadeTransferFailureReason.ModuleUnavailable);
++            Assert.That(State().IsExternal, Is.False);
++        }
++
++        [Test]
++        public void DestroyedReceiverDoesNotRemoveExternalBrigade()
++        {
++            ConfirmAndSend();
++            _target.ApplyDamage(_target.CurrentDurability);
++            AssertTransferRejected(ReturnRequest(), BattleBrigadeTransferFailureReason.ModuleUnavailable);
++            Assert.That(State().IsExternal, Is.True);
++            Assert.That(_battle.Space.TryGetParticipant(_unit.Id, out _), Is.True);
++        }
++
++        [Test]
++        public void DuplicateArrivalRejectsTransferBeforeChangingPlacement()
++        {
++            Confirm();
++            var time = _battle.CurrentTime;
++            var result = Resolve(SendRequest(), arrivals: new[] { _unit });
++            Assert.That(result.IsSuccess, Is.False);
++            Assert.That(result.RosterChange.FailureReason, Is.EqualTo(BattleRosterFailureReason.DuplicateArrival));
++            Assert.That(_battle.CurrentTime, Is.SameAs(time));
++            Assert.That(Local().LastPhaseResult, Is.Null);
++            Assert.That(State().CurrentModuleId, Is.EqualTo(_source.Id));
++        }
++
++        [Test]
++        public void RawDepartureCannotRemoveBrigadeRepresentation()
++        {
++            ConfirmAndSend();
++            var time = _battle.CurrentTime;
++            var result = Resolve(departures: new[] { _unit.Id });
++            Assert.That(result.IsSuccess, Is.False);
++            Assert.That(result.RosterChange.FailureReason, Is.EqualTo(BattleRosterFailureReason.ExternalBrigadeTransferRequired));
++            Assert.That(_battle.CurrentTime, Is.SameAs(time));
++            Assert.That(State().IsExternal, Is.True);
++            Assert.That(Resolve(ReturnRequest()).IsSuccess, Is.True);
++        }
++
++        [TestCase(1)]
++        [TestCase(2)]
++        public void CurrentOrFutureReservationBlocksLaunch(int actionPhase)
++        {
++            Assert.That(_bastion.TryGetModuleAdjacency(_source.Id, _target.Id, out ModuleAdjacency adjacency), Is.True);
++            var passage = _bastion.TryInstallPassage(_source.Id, _target.Id, adjacency.SharedBoundaries[0],
++                ModulePassageType.Door, ModulePassageTraversalMode.Bidirectional);
++            Assert.That(passage.IsSuccess, Is.True);
++            Assert.That(Local().TryPlanMove(_brigade.Id, _target.Id, actionPhase).IsSuccess, Is.True);
++            Confirm();
++            AssertTransferRejected(SendRequest(), BattleBrigadeTransferFailureReason.BrigadeReserved);
++            Assert.That(State().CurrentModuleId, Is.EqualTo(_source.Id));
++        }
++
++        [Test]
++        public void UnknownOwnerDoesNotExecuteLocalPhase()
++        {
++            Confirm();
++            var request = BattleBrigadeTransferRequest.Send(Guid.NewGuid(), _brigade.Id, _source.Id, _unit);
++            AssertTransferRejected(request, BattleBrigadeTransferFailureReason.OwnerNotFound);
++        }
++
++        [Test]
++        public void OldTimeTokenCannotRepeatTransfer()
++        {
++            Confirm();
++            var time = _battle.CurrentTime;
++            Assert.That(Resolve(SendRequest()).IsSuccess, Is.True);
++            Assert.Throws<InvalidOperationException>(() => _battle.TryResolveSpatialPhase(time, Array.Empty<BattleMoveRequest>(),
++                Array.Empty<BattleParticipant>(), Array.Empty<Guid>(), SendRequest()));
++            Assert.That(_battle.Space.ParticipantCount, Is.EqualTo(2));
++            Assert.That(State().IsExternal, Is.True);
++        }
++
++        [Test]
++        public void ExistingExternalBindingRequiresSpatialParticipant()
++        {
++            Assert.That(_bastion.TrySendBrigadeOutside(_brigade.Id, _source.Id, _unit.Id).IsSuccess, Is.True);
++            Assert.Throws<InvalidOperationException>(() => CreateBattle(_owner));
++            _battle = CreateBattle(_owner, _unit);
++            Assert.That(Local().Draft.ParticipantCount, Is.Zero);
++            Confirm();
++            Assert.That(Resolve(ReturnRequest()).IsSuccess, Is.True);
++        }
++
++        private static BattleParticipant CreateUnit(Guid sideId)
++        {
++            return new BattleParticipant(Guid.NewGuid(), sideId, "External brigade", new BattlePosition(20m, 0m),
++                new BattleGeometry(2m, 2m, BattleFacing.Right)).WithMovementLimits(new BattleMovementLimits(10m, 10m, 0m));
++        }
++
++        private static BattleTurnCoordinator CreateBattle(params BattleParticipant[] participants)
++        {
++            return new BattleTurnCoordinator(new BattleSpace(participants), InitialBrigadeWorkProfiles.CreateCatalog());
++        }
++
++        private BastionTurnSession Local()
++        {
++            Assert.That(_battle.TryGetLocalSession(_owner.Id, out var session), Is.True);
++            return session;
++        }
++
++        private BrigadeOperationalState State()
++        {
++            Assert.That(_bastion.TryGetBrigadeOperationalState(_brigade.Id, out var state), Is.True);
++            return state;
++        }
++
++        private void Confirm()
++        {
++            Assert.That(_battle.TryConfirmPlanning(_battle.CurrentTime, out _), Is.True);
++        }
++
++        private void ConfirmAndSend()
++        {
++            Confirm();
++            Assert.That(Resolve(SendRequest()).IsSuccess, Is.True);
++        }
++
++        private BattleBrigadeTransferRequest SendRequest() => BattleBrigadeTransferRequest.Send(_owner.Id, _brigade.Id, _source.Id, _unit);
++        private BattleBrigadeTransferRequest ReturnRequest() => BattleBrigadeTransferRequest.Return(_owner.Id, _brigade.Id, _unit.Id, _target.Id);
++        private BattleBrigadeTransferRequest LossRequest() => BattleBrigadeTransferRequest.CompleteLoss(_owner.Id, _brigade.Id, _unit.Id);
++
++        private BattleSpatialPhaseResult Resolve(BattleBrigadeTransferRequest transfer = null, BattleMoveRequest[] moves = null,
++            BattleParticipant[] arrivals = null, Guid[] departures = null)
++        {
++            return _battle.TryResolveSpatialPhase(_battle.CurrentTime, moves ?? Array.Empty<BattleMoveRequest>(),
++                arrivals ?? Array.Empty<BattleParticipant>(), departures ?? Array.Empty<Guid>(), transfer);
++        }
++
++        private void AssertTransferRejected(BattleBrigadeTransferRequest transfer, BattleBrigadeTransferFailureReason reason)
++        {
++            var time = _battle.CurrentTime;
++            var space = _battle.Space;
++            var last = Local().LastPhaseResult;
++            var result = Resolve(transfer);
++            Assert.That(result.IsSuccess, Is.False);
++            Assert.That(result.TransferFailureReason, Is.EqualTo(reason));
++            Assert.That(result.Space, Is.SameAs(space));
++            Assert.That(_battle.Space, Is.SameAs(space));
++            Assert.That(_battle.CurrentTime, Is.SameAs(time));
++            Assert.That(Local().LastPhaseResult, Is.SameAs(last));
++            Assert.That(_battle.IsFaulted, Is.False);
++        }
++    }
++}
+diff --git a/Assets/BastionMarch/Tests/EditMode/Tests/Combat/BattleBrigadeTransferTests.cs.meta b/Assets/BastionMarch/Tests/EditMode/Tests/Combat/BattleBrigadeTransferTests.cs.meta
+new file mode 100644
+index 0000000000000000000000000000000000000000..c23d8ba23a1f510faa605a90d0c6dc1a63d5faab
+--- /dev/null
++++ b/Assets/BastionMarch/Tests/EditMode/Tests/Combat/BattleBrigadeTransferTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 5bb48356b977476bac8c99e840127647
+diff --git a/Docs/00_DevelopmentRoadmap.md b/Docs/00_DevelopmentRoadmap.md
+--- a/Docs/00_DevelopmentRoadmap.md
++++ b/Docs/00_DevelopmentRoadmap.md
+@@ -1265,7 +1265,8 @@
+ - [ ] 16.6.4 (расширение). Производитель разведданных, обнаружение, актуализация наблюдений, известные защитные слои и препятствия; цветовая индикация сегментов прогноза в Stage 17/P5 (TDD-20).
+ - [x] 16.6.5a. Подготовка и публикация изменения состава самостоятельных участников в конце общей фазы; запрет динамического подключения Bastion без управления локальными сессиями. Контрольная точка перед этапом: 1238 успешных EditMode-тестов (`e490d2f`).
+ - [x] 16.6.5b.1. Доменный контракт внешнего размещения Brigade: исключающее внутреннее размещение, сохранение принадлежности и состава, возврат или завершение полной потери. Контрольная точка перед этапом: 1257 успешных EditMode-тестов (`7e8def4`).
+-- [ ] 16.6.5b.2. Согласованные фазовые переходы размещения и пространственного реестра; проверка приказов, доступности места выпуска/приёма и постоянной идентичности.
++- [x] 16.6.5b.2a. Один сценарный переход внешнего размещения за общую фазу; публикация вместе с реестром, защита от обхода, конфликтов подтверждённых приказов и повторного исполнения. Контрольная точка перед этапом: 1276 успешных EditMode-тестов (`d1fd6ee`).
++- [ ] 16.6.5b.2b. Пакеты переходов, правила пространственного выпуска/приёма (выход, маршрут, дальность, вместимость), контекстные приказы и стабильная идентичность внешнего представления.
+ - [ ] 16.6.5b (расширение). Транспорт, размещение на чужом объекте, контекстные приказы, ограничение параллельной работы составом; временное использование и принятие захваченной техники, замена потерь после боя.
+ - [ ] 16.6.5c. Абстрактное разрешение внешних миссий и встречи с мобильными юнитами после появления общей фазовой обработки и источника случайности (TDD-20).
+ 
+diff --git a/Docs/20_BattleSpaceAndTargeting.md b/Docs/20_BattleSpaceAndTargeting.md
+--- a/Docs/20_BattleSpaceAndTargeting.md
++++ b/Docs/20_BattleSpaceAndTargeting.md
+@@ -311,3 +311,11 @@
+ Контекст определяет набор игровых приказов: в своём корпусе — работа, логистика, ремонт и оборона отсеков; снаружи — перемещение, разведка, подготовка позиций, абстрактные внешние столкновения и возврат; в чужом корпусе — взаимодействие с отсеками, противодействие защитникам и игровое захватывание оборудования. Внутренние механики должны переиспользовать общие правила бригад, но принадлежность не меняется автоматически при входе на чужой объект. Несколько одновременных задач в отсеке допускаются позднее с явным распределением людей и общего бюджета действий; не давать каждой задаче эффективность полного состава. Пока не изменять существующие фазовые резервации.
+ 
+ Временное игровое использование захваченного аппарата в бою и его принятие в состав владельца после боя — разные операции. Для постоянного приёма требуются совместимость, свободное место в гараже/ангаре и явный переход принадлежности; сохраняются фактические повреждения, ресурсы и идентификатор аппарата. Не создавать бесплатную копию. Правила контроля, вместимости, экипажа, транспортировки и захвата остаются будущими механиками.
++
++## 29. Stage 16.6.5b.2a: согласованный переход размещения в общей фазе
++
++`BattleBrigadeTransferRequest` задаёт один сценарный переход в конце общей Action Phase: Send, Return или CompleteLoss. Координатор сверяет владельца, исходную Brigade, текущую связь и доступность модуля; выпуск требует самостоятельный пространственный объект той же стороны. Для Send отклоняются действующие резервации текущей/будущих фаз и незавершённый маршрут. Автоматическая внутренняя работа может завершиться в фазе выпуска; внешний участник начинает движение только со следующей. Возврат не создаёт новый план: включение в состав следующего локального хода определяется CaptureParticipants. Бригада, уже включённая в текущий план, может снова получить допустимую работу по существующим правилам фактического размещения.
++
++Координатор проверяет внешние связи по реальным Brigade владельцев, включая начальное состояние, и не ведёт второй список персонала. Обычное удаление связанного участника через departures отклоняется; движение полностью потерянного состава запрещено. Потери применяются к Brigade, CompleteLoss снимает её внешнюю связь и пространственное представление, но сохраняет запись о погибшей бригаде у владельца до явного удаления. Для Send/Return используются существующие низкоуровневые методы Bastion. Дублирование Id в пространстве проверяется BattleRosterBatch. Отказ preflight не исполняет локальные действия и не публикует новый реестр/время. После локального commit выполняется согласованный переход, затем публикация пространства и продвижение общих часов один раз. Неожиданное изменение доменного состояния, мешающее commit, переводит бой в IsFaulted; глобального rollback нет.
++
++Один переход за фазу — ограничение текущего контракта, а не правило баланса. Координаты выпуска задаются явно в мировом пространстве; пока нет проверки точки выхода, достижимости, расстояния возврата, принадлежности гаражу, вместимости или транспорта. Это сценарная операция, не готовый игровой приказ; не использовать низкоуровневые операции Bastion в обход координатора в активном бою. Следующий подэтап 16.6.5b.2b — пространственные условия выпуска/приёма и пакетная подготовка переходов; внешние миссии и столкновения отдельно.

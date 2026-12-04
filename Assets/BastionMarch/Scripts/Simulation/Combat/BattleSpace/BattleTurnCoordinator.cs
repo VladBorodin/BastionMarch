@@ -5,6 +5,7 @@ using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Turns;
 using BastionMarch.Simulation.Turns.Planning;
 using BastionMarch.Simulation.Power;
+using BastionMarch.Simulation.Modules;
 
 namespace BastionMarch.Simulation.Combat
 {
@@ -38,6 +39,8 @@ namespace BastionMarch.Simulation.Combat
                 session.BindToBattle();
                 _localSessions.Add(participant.Id, session);
             }
+
+            CollectExternalBrigades();
         }
 
         // Planning and local result inspection are still handled by BastionTurnSession.
@@ -92,6 +95,13 @@ namespace BastionMarch.Simulation.Combat
         public BattleSpatialPhaseResult TryResolveSpatialPhase(BattleTimeSnapshot expectedTime,
             IEnumerable<BattleMoveRequest> requests, IEnumerable<BattleParticipant> arrivals, IEnumerable<Guid> departures)
         {
+            return TryResolveSpatialPhase(expectedTime, requests, arrivals, departures, null);
+        }
+
+        public BattleSpatialPhaseResult TryResolveSpatialPhase(BattleTimeSnapshot expectedTime,
+            IEnumerable<BattleMoveRequest> requests, IEnumerable<BattleParticipant> arrivals, IEnumerable<Guid> departures,
+            BattleBrigadeTransferRequest brigadeTransfer)
+        {
             ValidateBoundary(expectedTime, TurnStage.ActionResolution);
 
             if (requests == null)
@@ -108,6 +118,9 @@ namespace BastionMarch.Simulation.Combat
             BattleParticipant[] entering = arrivals.ToArray();
             Guid[] leaving = departures.ToArray();
 
+            if (moves.Any(item => item == null))
+                throw new ArgumentException("Movement requests cannot contain null.", nameof(requests));
+
             if (entering.Any(item => item == null))
                 throw new ArgumentException("Arrivals cannot contain null.", nameof(arrivals));
 
@@ -116,6 +129,17 @@ namespace BastionMarch.Simulation.Combat
 
             ValidateBoundary(expectedTime, TurnStage.ActionResolution);
             int phase = expectedTime.CurrentActionPhase.Value;
+            Dictionary<Guid, Brigade> externalBrigades = CollectExternalBrigades();
+
+            foreach (BattleMoveRequest move in moves.OrderBy(item => item.ParticipantId))
+            {
+                if (externalBrigades.TryGetValue(move.ParticipantId, out Brigade externalBrigade) && externalBrigade.IsDisbanded)
+                {
+                    var rejected = BattleMovementResult.Rejected(Space, BattleMovementFailureReason.ExternalBrigadeDisbanded, move.ParticipantId);
+                    return new BattleSpatialPhaseResult(Space, rejected, null);
+                }
+            }
+
             const long factor = BastionTurnSession.DefaultEnergyUnitsPerPowerUnitPerPhase;
             var distributions = new Dictionary<Guid, BastionPowerDistributionResult>();
 
@@ -135,6 +159,28 @@ namespace BastionMarch.Simulation.Combat
 
             if (!movement.IsSuccess)
                 return new BattleSpatialPhaseResult(Space, movement, null);
+
+            foreach (Guid id in leaving.OrderBy(item => item))
+            {
+                if (externalBrigades.ContainsKey(id))
+                {
+                    var rejected = BattleRosterChangeResult.Rejected(movement.Space, BattleRosterFailureReason.ExternalBrigadeTransferRequired, id);
+                    return new BattleSpatialPhaseResult(Space, movement, rejected);
+                }
+            }
+
+            if (brigadeTransfer != null)
+            {
+                var failure = AssessBrigadeTransfer(brigadeTransfer, phase);
+
+                if (failure != BattleBrigadeTransferFailureReason.None)
+                    return new BattleSpatialPhaseResult(Space, movement, null, failure);
+
+                if (brigadeTransfer.Kind == BattleBrigadeTransferKind.Send)
+                    entering = entering.Append(brigadeTransfer.Arrival).ToArray();
+                else
+                    leaving = leaving.Append(brigadeTransfer.ExternalParticipantId).ToArray();
+            }
 
             BattleRosterChangeResult roster = BattleRosterBatch.Prepare(movement.Space, entering, leaving);
 
@@ -156,8 +202,12 @@ namespace BastionMarch.Simulation.Combat
                         throw new InvalidOperationException("Local phase result does not match battle time.");
                 }
 
+                if (brigadeTransfer != null)
+                    CommitBrigadeTransfer(brigadeTransfer);
+
                 _battle.CommitPreparedMovementPhase(expectedTime, BattleMovementResult.Approved(roster.Space));
                 ValidateAlignment();
+                CollectExternalBrigades();
                 return new BattleSpatialPhaseResult(Space, movement, roster);
             }
             catch
@@ -165,6 +215,110 @@ namespace BastionMarch.Simulation.Combat
                 IsFaulted = true;
                 throw;
             }
+        }
+
+        // Spatial identity is distinct from brigade identity. Read actual owner
+        // state rather than maintaining a second personnel registry.
+        private Dictionary<Guid, Brigade> CollectExternalBrigades()
+        {
+            var result = new Dictionary<Guid, Brigade>();
+
+            foreach (var item in _localSessions)
+            {
+                if (!Space.TryGetParticipant(item.Key, out BattleParticipant owner))
+                    throw new InvalidOperationException("Brigade owner is absent from battle space.");
+
+                foreach (Brigade brigade in item.Value.Bastion.Brigades)
+                {
+                    if (!item.Value.Bastion.TryGetBrigadeOperationalState(brigade.Id, out BrigadeOperationalState state))
+                        throw new InvalidOperationException("Brigade has no operational state.");
+
+                    if (!state.IsExternal)
+                        continue;
+
+                    Guid externalId = state.ExternalParticipantId.Value;
+                    if (!Space.TryGetParticipant(externalId, out BattleParticipant external) || external.Bastion != null ||
+                        external.SideId != owner.SideId || result.ContainsKey(externalId))
+                        throw new InvalidOperationException("External brigade binding is inconsistent with battle space.");
+
+                    result.Add(externalId, brigade);
+                }
+            }
+
+            return result;
+        }
+
+        private BattleBrigadeTransferFailureReason AssessBrigadeTransfer(BattleBrigadeTransferRequest request, int phase)
+        {
+            if (!_localSessions.TryGetValue(request.OwnerParticipantId, out BastionTurnSession session) ||
+                !Space.TryGetParticipant(request.OwnerParticipantId, out BattleParticipant owner))
+                return BattleBrigadeTransferFailureReason.OwnerNotFound;
+
+            var bastion = session.Bastion;
+            if (!bastion.TryGetBrigade(request.BrigadeId, out Brigade brigade) ||
+                !bastion.TryGetBrigadeOperationalState(request.BrigadeId, out BrigadeOperationalState state))
+                return BattleBrigadeTransferFailureReason.BrigadeNotFound;
+
+            if (request.Kind == BattleBrigadeTransferKind.Send)
+            {
+                if (state.IsExternal)
+                    return BattleBrigadeTransferFailureReason.BrigadeAlreadyExternal;
+
+                if (request.Arrival.Bastion != null || request.Arrival.SideId != owner.SideId)
+                    return BattleBrigadeTransferFailureReason.InvalidArrival;
+
+                if (state.CurrentModuleId != request.ModuleId)
+                    return BattleBrigadeTransferFailureReason.SourceModuleMismatch;
+
+                // Do not invalidate an already confirmed local order or an
+                // unfinished route. Automatic work may finish the launch phase.
+                if (session.ConfirmedPlan.PhaseReservations.Any(item => item.BrigadeId == brigade.Id && item.ActionPhase >= phase))
+                    return BattleBrigadeTransferFailureReason.BrigadeReserved;
+
+                if (session.TryGetRoutePlan(brigade.Id, out var route) && route.IsActive)
+                    return BattleBrigadeTransferFailureReason.ActiveRoute;
+            }
+            else
+            {
+                if (!state.IsExternal || state.ExternalParticipantId != request.ExternalParticipantId)
+                    return BattleBrigadeTransferFailureReason.ExternalBindingMismatch;
+
+                if (request.Kind == BattleBrigadeTransferKind.CompleteLoss)
+                    return brigade.IsDisbanded ? BattleBrigadeTransferFailureReason.None : BattleBrigadeTransferFailureReason.BrigadeStillAlive;
+            }
+
+            if (brigade.IsDisbanded)
+                return BattleBrigadeTransferFailureReason.BrigadeDisbanded;
+
+            if (!bastion.TryGetModule(request.ModuleId.Value, out ModuleInstance module))
+                return BattleBrigadeTransferFailureReason.ModuleNotFound;
+
+            if (module.TechnicalState == ModuleTechnicalState.Destroyed || module.ControlState != ModuleControlState.Friendly)
+                return BattleBrigadeTransferFailureReason.ModuleUnavailable;
+
+            return BattleBrigadeTransferFailureReason.None;
+        }
+
+        private void CommitBrigadeTransfer(BattleBrigadeTransferRequest request)
+        {
+            var bastion = _localSessions[request.OwnerParticipantId].Bastion;
+            bool success;
+
+            switch (request.Kind)
+            {
+                case BattleBrigadeTransferKind.Send:
+                    success = bastion.TrySendBrigadeOutside(request.BrigadeId, request.ModuleId.Value, request.ExternalParticipantId).IsSuccess;
+                    break;
+                case BattleBrigadeTransferKind.Return:
+                    success = bastion.TryReturnBrigadeFromOutside(request.BrigadeId, request.ExternalParticipantId, request.ModuleId.Value).IsSuccess;
+                    break;
+                default:
+                    success = bastion.TryCompleteExternalBrigadeLoss(request.BrigadeId, request.ExternalParticipantId);
+                    break;
+            }
+
+            if (!success)
+                throw new InvalidOperationException("Prepared brigade transfer could not be committed.");
         }
 
         public void BeginNextTurn(BattleTimeSnapshot expectedTime)

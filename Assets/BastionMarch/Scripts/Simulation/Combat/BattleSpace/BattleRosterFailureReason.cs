@@ -9,6 +9,7 @@ namespace BastionMarch.Simulation.Combat
         ParticipantAlreadyPresent,
         ParticipantNotFound,
         BastionMembershipFixed,
-        EmptyRoster
+        EmptyRoster,
+        ExternalBrigadeTransferRequired
     }
 }
