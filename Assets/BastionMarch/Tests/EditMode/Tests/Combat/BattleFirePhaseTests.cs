@@ -253,6 +253,123 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             AssertUnchanged(time, space);
         }
 
+        [Test]
+        public void WrongFactorOnStationaryShooterRejectsReadinessAndPhaseWithoutFault()
+        {
+            Start(openBudgets: false);
+            _first.Budget = _first.Participant.Bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, 2);
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            var energy = _first.Budget.RemainingEnergyUnits;
+            var order = Order(_first);
+
+            var local = BattleFireReadinessAssessor.Assess(space, time, _first.Local, _first.Mapping,
+                new[] { order }, _first.Budget, InitialBrigadeWorkProfiles.CreateCatalog());
+            Assert.That(local.FailureReason, Is.EqualTo(BattleFireReadinessFailureReason.BudgetMismatch));
+
+            var result = Assess(Source(_first, order));
+            Assert.That(result.FailureReason, Is.EqualTo(BattleFirePhaseFailureReason.PhasePowerRejected));
+            Assert.That(result.FailedSourceId, Is.EqualTo(_first.Participant.Id));
+            Assert.That(result.Orders, Is.Empty);
+            AssertPhasePowerRejected(time, _first.Participant.Id);
+            AssertPhasePowerRejected(time, _first.Participant.Id);
+            Assert.That(_first.Budget.RemainingEnergyUnits, Is.EqualTo(energy));
+            Assert.That(_first.Budget.IsClosed, Is.False);
+            AssertUnchanged(time, space);
+        }
+
+        [Test]
+        public void IncompatibleBudgetOnIdleSecondBastionRejectsEveryPhaseEntryPoint()
+        {
+            Start(openBudgets: false);
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            Assert.That(_battle.TryOpenPhaseGridEnergyBudget(time, _first.Participant.Id, out _first.Budget), Is.True);
+            _second.Budget = _second.Participant.Bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, 2);
+            var firstEnergy = _first.Budget.RemainingEnergyUnits;
+            var secondEnergy = _second.Budget.RemainingEnergyUnits;
+
+            var result = Assess(Source(_first, Order(_first)));
+            Assert.That(result.FailureReason, Is.EqualTo(BattleFirePhaseFailureReason.PhasePowerRejected));
+            Assert.That(result.FailedSourceId, Is.EqualTo(_second.Participant.Id));
+            Assert.That(result.Orders, Is.Empty);
+            Assert.That(Assess().IsReady, Is.False);
+            Assert.That(_battle.TryOpenPhaseGridEnergyBudget(time, _first.Participant.Id, out var refused), Is.False);
+            Assert.That(refused, Is.Null);
+            var spatial = _battle.TryResolveSpatialPhase(time, Array.Empty<BattleMoveRequest>(),
+                Array.Empty<BattleParticipant>(), Array.Empty<Guid>());
+            Assert.That(spatial.IsSuccess, Is.False);
+            Assert.That(spatial.PreparedMovement.FailureReason, Is.EqualTo(BattleMovementFailureReason.PhasePowerBudgetIncompatible));
+            Assert.That(spatial.PreparedMovement.FailedParticipantId, Is.EqualTo(_second.Participant.Id));
+            Assert.That(spatial.RosterChange, Is.Null);
+            Assert.That(_first.Budget.RemainingEnergyUnits, Is.EqualTo(firstEnergy));
+            Assert.That(_second.Budget.RemainingEnergyUnits, Is.EqualTo(secondEnergy));
+            AssertUnchanged(time, space);
+        }
+
+        [Test]
+        public void ClosedCurrentBudgetRejectsWithoutFaultOrRegeneration()
+        {
+            Start();
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            _second.Budget.Close();
+            var result = Assess(Source(_first, Order(_first)));
+            Assert.That(result.FailureReason, Is.EqualTo(BattleFirePhaseFailureReason.PhasePowerRejected));
+            Assert.That(result.FailedSourceId, Is.EqualTo(_second.Participant.Id));
+            AssertPhasePowerRejected(time, _second.Participant.Id);
+            Assert.That(_second.Budget.IsClosed, Is.True);
+            Assert.That(_first.Budget.IsClosed, Is.False);
+            AssertUnchanged(time, space);
+        }
+
+        [Test]
+        public void CoordinatorOpensCanonicalBudgetAndReusesRemainingEnergy()
+        {
+            Start(openBudgets: false);
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            Assert.That(_battle.TryOpenPhaseGridEnergyBudget(time, _first.Participant.Id, out _first.Budget), Is.True);
+            Assert.That(_first.Budget.EnergyUnitsPerPowerUnitPerPhase, Is.EqualTo(BastionTurnSession.DefaultEnergyUnitsPerPowerUnitPerPhase));
+            Assert.That(_first.Budget.TrySpendForDirectGrid(10), Is.True);
+            var energy = _first.Budget.RemainingEnergyUnits;
+            Assert.That(_battle.TryOpenPhaseGridEnergyBudget(time, _first.Participant.Id, out var reused), Is.True);
+            Assert.That(reused, Is.SameAs(_first.Budget));
+            Assert.That(reused.RemainingEnergyUnits, Is.EqualTo(energy));
+            Assert.That(_battle.TryOpenPhaseGridEnergyBudget(time, _target.Id, out var absent), Is.False);
+            Assert.That(absent, Is.Null);
+            Assert.That(Assess(Source(_first, Order(_first))).IsReady, Is.True);
+            AssertUnchanged(time, space);
+            Assert.That(_battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            Assert.That(_first.Budget.IsClosed, Is.True);
+            Assert.That(_battle.IsFaulted, Is.False);
+            Assert.That(_battle.CurrentTime, Is.Not.SameAs(time));
+            Assert.Throws<InvalidOperationException>(() => _battle.TryOpenPhaseGridEnergyBudget(time, _first.Participant.Id, out _));
+            Assert.Throws<InvalidOperationException>(() => _battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()));
+        }
+
+        [Test]
+        public void OpeningBudgetRejectsForeignTokenBeforePowerChanges()
+        {
+            Start(openBudgets: false);
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            var other = new BattleSession(space);
+            Assert.That(other.TryConfirmPlanning(other.CurrentTime).IsSuccess, Is.True);
+            Assert.Throws<InvalidOperationException>(() => _battle.TryOpenPhaseGridEnergyBudget(other.CurrentTime, _first.Participant.Id, out _));
+            AssertUnchanged(time, space);
+            Assert.That(_battle.TryOpenPhaseGridEnergyBudget(time, _first.Participant.Id, out var budget), Is.True);
+            Assert.That(budget.DirectGridSpentEnergyUnits, Is.Zero);
+        }
+
+        private void AssertPhasePowerRejected(BattleTimeSnapshot time, Guid participantId)
+        {
+            var result = _battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>());
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.FailureReason, Is.EqualTo(BattleMovementFailureReason.PhasePowerBudgetIncompatible));
+            Assert.That(result.FailedParticipantId, Is.EqualTo(participantId));
+        }
+
         private void Start(bool openBudgets = true)
         {
             _battle = new BattleTurnCoordinator(new BattleSpace(new[] { _first.Participant, _second.Participant, _target }),
@@ -262,8 +379,8 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.TryConfirmPlanning(_battle.CurrentTime, out _), Is.True);
             if (openBudgets)
             {
-                _first.Budget = _first.Local.GetCurrentPhaseGridEnergyBudget();
-                _second.Budget = _second.Local.GetCurrentPhaseGridEnergyBudget();
+                Assert.That(_battle.TryOpenPhaseGridEnergyBudget(_battle.CurrentTime, _first.Participant.Id, out _first.Budget), Is.True);
+                Assert.That(_battle.TryOpenPhaseGridEnergyBudget(_battle.CurrentTime, _second.Participant.Id, out _second.Budget), Is.True);
             }
         }
 

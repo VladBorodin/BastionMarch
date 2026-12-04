@@ -49,7 +49,8 @@ namespace BastionMarch.Simulation.Combat
                 return Reject(BattleFireReadinessFailureReason.BudgetMissing);
 
             if (!bastion.OwnsPhaseGridEnergyBudget(budget) || budget.TurnNumber != time.TurnNumber ||
-                budget.ActionPhase != time.CurrentActionPhase)
+                budget.ActionPhase != time.CurrentActionPhase ||
+                budget.EnergyUnitsPerPowerUnitPerPhase != BastionTurnSession.DefaultEnergyUnitsPerPowerUnitPerPhase)
                 return Reject(BattleFireReadinessFailureReason.BudgetMismatch);
 
             if (budget.IsClosed)

@@ -50,6 +50,20 @@ namespace BastionMarch.Simulation.Combat
             return _localSessions.TryGetValue(participantId, out session);
         }
 
+        // Explicit opening is a mutation, not part of the read-only fire assessment.
+        // Use the canonical phase factor and refuse to open anything if a local budget conflicts.
+        public bool TryOpenPhaseGridEnergyBudget(BattleTimeSnapshot expectedTime, Guid participantId, out PhaseGridEnergyBudget budget)
+        {
+            ValidateBoundary(expectedTime, TurnStage.ActionResolution);
+            budget = null;
+            if (!_localSessions.TryGetValue(participantId, out BastionTurnSession session) ||
+                !TryPreparePhasePower(expectedTime, out _, out _))
+                return false;
+
+            budget = session.GetCurrentPhaseGridEnergyBudget();
+            return true;
+        }
+
         public bool TryConfirmPlanning(BattleTimeSnapshot expectedTime, out Guid? failedParticipantId)
         {
             ValidateBoundary(expectedTime, TurnStage.Planning);
@@ -120,13 +134,10 @@ namespace BastionMarch.Simulation.Combat
                         BattleMovementFailureReason.ExternalBrigadeDisbanded, move.ParticipantId), BattleFirePhaseFailureReason.MovementRejected);
             }
 
-            const long factor = BastionTurnSession.DefaultEnergyUnitsPerPowerUnitPerPhase;
-            var distributions = new Dictionary<Guid, BastionPowerDistributionResult>();
-            foreach (Guid id in moves.Select(item => item.ParticipantId).Distinct().OrderBy(item => item))
+            if (!TryPreparePhasePower(expectedTime, out var distributions, out Guid? incompatibleParticipantId))
             {
-                if (_localSessions.TryGetValue(id, out BastionTurnSession session))
-                    distributions.Add(id, session.Bastion.PreviewPhasePowerDistribution(expectedTime.TurnNumber,
-                        expectedTime.CurrentActionPhase.Value, factor));
+                var rejected = BattleMovementResult.Rejected(Space, BattleMovementFailureReason.PhasePowerBudgetIncompatible, incompatibleParticipantId);
+                return new BattleFirePhaseResult(rejected, BattleFirePhaseFailureReason.PhasePowerRejected, incompatibleParticipantId);
             }
 
             var movement = BattleMovementBatch.Prepare(Space, moves, _profiles, distributions);
@@ -134,6 +145,32 @@ namespace BastionMarch.Simulation.Combat
                 return new BattleFirePhaseResult(movement, BattleFirePhaseFailureReason.MovementRejected);
 
             return AssessPreparedFirePhase(expectedTime, movement, sources, transfers);
+        }
+
+        // Assessment and execution use the same read-only phase-power boundary for ALL local sessions.
+        // Incompatible current budgets are ordinary rejections; a corrupted resource timeline
+        // still raises an integrity error from PreviewPhasePowerDistribution.
+        private bool TryPreparePhasePower(BattleTimeSnapshot time, out Dictionary<Guid, BastionPowerDistributionResult> distributions,
+            out Guid? incompatibleParticipantId)
+        {
+            const long factor = BastionTurnSession.DefaultEnergyUnitsPerPowerUnitPerPhase;
+            int phase = time.CurrentActionPhase.Value;
+            distributions = new Dictionary<Guid, BastionPowerDistributionResult>();
+            incompatibleParticipantId = null;
+
+            foreach (var item in _localSessions)
+            {
+                if (item.Value.Bastion.HasIncompatibleCurrentPhaseBudget(time.TurnNumber, phase, factor))
+                {
+                    incompatibleParticipantId = item.Key;
+                    return false;
+                }
+            }
+
+            foreach (var item in _localSessions)
+                distributions.Add(item.Key, item.Value.Bastion.PreviewPhasePowerDistribution(time.TurnNumber, phase, factor));
+
+            return true;
         }
 
         // The next execution stage can reuse this preflight with the actual prepared movement.
@@ -282,12 +319,15 @@ namespace BastionMarch.Simulation.Combat
             }
 
             const long factor = BastionTurnSession.DefaultEnergyUnitsPerPowerUnitPerPhase;
-            var distributions = new Dictionary<Guid, BastionPowerDistributionResult>();
+            Dictionary<Guid, BastionPowerDistributionResult> distributions;
 
             try
             {
-                foreach (var item in _localSessions)
-                    distributions.Add(item.Key, item.Value.Bastion.PreviewPhasePowerDistribution(expectedTime.TurnNumber, phase, factor));
+                if (!TryPreparePhasePower(expectedTime, out distributions, out Guid? incompatibleParticipantId))
+                {
+                    var rejected = BattleMovementResult.Rejected(Space, BattleMovementFailureReason.PhasePowerBudgetIncompatible, incompatibleParticipantId);
+                    return new BattleSpatialPhaseResult(Space, rejected, null);
+                }
             }
             catch
             {

@@ -11,6 +11,7 @@ namespace BastionMarch.Simulation.Combat
         CoordinateOverflow,
         PropulsionUnavailable,
         PropulsionLimitExceeded,
-        ExternalBrigadeDisbanded
+        ExternalBrigadeDisbanded,
+        PhasePowerBudgetIncompatible
     }
 }

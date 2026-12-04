@@ -536,6 +536,13 @@ namespace BastionMarch.Simulation.Bastions
                 ReferenceEquals(_phaseGridEnergyBudget, budget);
         }
 
+        // An incompatible budget cannot be regenerated: it may already contain spent energy.
+        internal bool HasIncompatibleCurrentPhaseBudget(int turnNumber, int actionPhase, long factor)
+        {
+            return IsCurrentGridEnergyPhase(turnNumber, actionPhase) &&
+                (_phaseGridEnergyBudget.IsClosed || _phaseGridEnergyBudget.EnergyUnitsPerPowerUnitPerPhase != factor);
+        }
+
         private bool IsCurrentGridEnergyPhase(
             int turnNumber,
             int actionPhase)

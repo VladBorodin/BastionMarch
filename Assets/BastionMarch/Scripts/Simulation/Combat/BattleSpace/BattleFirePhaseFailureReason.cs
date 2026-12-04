@@ -8,6 +8,7 @@ namespace BastionMarch.Simulation.Combat
         DuplicateOrder,
         SourceNotManaged,
         TransferConflict,
-        ReadinessRejected
+        ReadinessRejected,
+        PhasePowerRejected
     }
 }
