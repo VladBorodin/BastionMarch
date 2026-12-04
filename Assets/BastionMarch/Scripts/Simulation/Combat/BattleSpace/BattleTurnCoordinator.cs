@@ -102,6 +102,24 @@ namespace BastionMarch.Simulation.Combat
             IEnumerable<BattleMoveRequest> requests, IEnumerable<BattleParticipant> arrivals, IEnumerable<Guid> departures,
             BattleBrigadeTransferRequest brigadeTransfer)
         {
+            // Legacy scenario entry point. Explicit access, when supplied, is still checked.
+            return ResolveSpatialPhaseCore(expectedTime, requests, arrivals, departures,
+                brigadeTransfer == null ? Array.Empty<BattleBrigadeTransferRequest>() : new[] { brigadeTransfer }, false);
+        }
+
+        // The normal batch entry point requires a geometric access contract for
+        // every live transfer. CompleteLoss only removes an existing binding.
+        public BattleSpatialPhaseResult TryResolveSpatialPhaseWithTransfers(BattleTimeSnapshot expectedTime,
+            IEnumerable<BattleMoveRequest> requests, IEnumerable<BattleParticipant> arrivals, IEnumerable<Guid> departures,
+            IEnumerable<BattleBrigadeTransferRequest> brigadeTransfers)
+        {
+            return ResolveSpatialPhaseCore(expectedTime, requests, arrivals, departures, brigadeTransfers, true);
+        }
+
+        private BattleSpatialPhaseResult ResolveSpatialPhaseCore(BattleTimeSnapshot expectedTime,
+            IEnumerable<BattleMoveRequest> requests, IEnumerable<BattleParticipant> arrivals, IEnumerable<Guid> departures,
+            IEnumerable<BattleBrigadeTransferRequest> brigadeTransfers, bool requireAccess)
+        {
             ValidateBoundary(expectedTime, TurnStage.ActionResolution);
 
             if (requests == null)
@@ -113,10 +131,20 @@ namespace BastionMarch.Simulation.Combat
             if (departures == null)
                 throw new ArgumentNullException(nameof(departures));
 
+            if (brigadeTransfers == null)
+                throw new ArgumentNullException(nameof(brigadeTransfers));
+
             // Materialize external input before taking any power snapshots.
             BattleMoveRequest[] moves = requests.ToArray();
             BattleParticipant[] entering = arrivals.ToArray();
             Guid[] leaving = departures.ToArray();
+            BattleBrigadeTransferRequest[] transfers = brigadeTransfers.ToArray();
+
+            if (transfers.Any(item => item == null))
+                throw new ArgumentException("Brigade transfers cannot contain null.", nameof(brigadeTransfers));
+
+            transfers = transfers.OrderBy(item => item.OwnerParticipantId).ThenBy(item => item.BrigadeId)
+                .ThenBy(item => item.ExternalParticipantId).ThenBy(item => item.Kind).ToArray();
 
             if (moves.Any(item => item == null))
                 throw new ArgumentException("Movement requests cannot contain null.", nameof(requests));
@@ -169,18 +197,29 @@ namespace BastionMarch.Simulation.Combat
                 }
             }
 
-            if (brigadeTransfer != null)
+            var brigadeKeys = new HashSet<(Guid OwnerId, Guid BrigadeId)>();
+            var externalIds = new HashSet<Guid>();
+            foreach (BattleBrigadeTransferRequest transfer in transfers)
             {
-                var failure = AssessBrigadeTransfer(brigadeTransfer, phase);
+                if (!brigadeKeys.Add((transfer.OwnerParticipantId, transfer.BrigadeId)))
+                    return new BattleSpatialPhaseResult(Space, movement, null, BattleBrigadeTransferFailureReason.DuplicateBrigade, transfer);
+
+                if (!externalIds.Add(transfer.ExternalParticipantId))
+                    return new BattleSpatialPhaseResult(Space, movement, null, BattleBrigadeTransferFailureReason.DuplicateExternalParticipant, transfer);
+            }
+
+            foreach (BattleBrigadeTransferRequest transfer in transfers)
+            {
+                var failure = AssessBrigadeTransfer(transfer, phase);
+                if (failure == BattleBrigadeTransferFailureReason.None)
+                    failure = AssessTransferAccess(transfer, movement.Space, requireAccess);
 
                 if (failure != BattleBrigadeTransferFailureReason.None)
-                    return new BattleSpatialPhaseResult(Space, movement, null, failure);
-
-                if (brigadeTransfer.Kind == BattleBrigadeTransferKind.Send)
-                    entering = entering.Append(brigadeTransfer.Arrival).ToArray();
-                else
-                    leaving = leaving.Append(brigadeTransfer.ExternalParticipantId).ToArray();
+                    return new BattleSpatialPhaseResult(Space, movement, null, failure, transfer);
             }
+
+            entering = entering.Concat(transfers.Where(item => item.Kind == BattleBrigadeTransferKind.Send).Select(item => item.Arrival)).ToArray();
+            leaving = leaving.Concat(transfers.Where(item => item.Kind != BattleBrigadeTransferKind.Send).Select(item => item.ExternalParticipantId)).ToArray();
 
             BattleRosterChangeResult roster = BattleRosterBatch.Prepare(movement.Space, entering, leaving);
 
@@ -202,8 +241,8 @@ namespace BastionMarch.Simulation.Combat
                         throw new InvalidOperationException("Local phase result does not match battle time.");
                 }
 
-                if (brigadeTransfer != null)
-                    CommitBrigadeTransfer(brigadeTransfer);
+                foreach (BattleBrigadeTransferRequest transfer in transfers)
+                    CommitBrigadeTransfer(transfer);
 
                 _battle.CommitPreparedMovementPhase(expectedTime, BattleMovementResult.Approved(roster.Space));
                 ValidateAlignment();
@@ -297,6 +336,26 @@ namespace BastionMarch.Simulation.Combat
                 return BattleBrigadeTransferFailureReason.ModuleUnavailable;
 
             return BattleBrigadeTransferFailureReason.None;
+        }
+
+        private static BattleBrigadeTransferFailureReason AssessTransferAccess(BattleBrigadeTransferRequest request,
+            BattleSpace movedSpace, bool requireAccess)
+        {
+            if (request.Kind == BattleBrigadeTransferKind.CompleteLoss)
+                return BattleBrigadeTransferFailureReason.None;
+
+            if (request.Access == null)
+                return requireAccess ? BattleBrigadeTransferFailureReason.AccessRequired : BattleBrigadeTransferFailureReason.None;
+
+            if (!movedSpace.TryGetParticipant(request.OwnerParticipantId, out BattleParticipant owner))
+                return BattleBrigadeTransferFailureReason.OwnerNotFound;
+
+            BattleParticipant external = request.Arrival;
+            if (request.Kind == BattleBrigadeTransferKind.Return &&
+                !movedSpace.TryGetParticipant(request.ExternalParticipantId, out external))
+                return BattleBrigadeTransferFailureReason.ExternalBindingMismatch;
+
+            return request.Access.Assess(owner, external.Position);
         }
 
         private void CommitBrigadeTransfer(BattleBrigadeTransferRequest request)

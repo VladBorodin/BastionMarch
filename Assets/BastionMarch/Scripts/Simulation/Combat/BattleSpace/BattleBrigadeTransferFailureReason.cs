@@ -14,6 +14,13 @@ namespace BastionMarch.Simulation.Combat
         ExternalBindingMismatch,
         BrigadeStillAlive,
         ModuleNotFound,
-        ModuleUnavailable
+        ModuleUnavailable,
+        DuplicateBrigade,
+        DuplicateExternalParticipant,
+        AccessRequired,
+        OwnerGeometryMissing,
+        InvalidAccessPoint,
+        AccessCoordinateOverflow,
+        AccessOutOfRange
     }
 }

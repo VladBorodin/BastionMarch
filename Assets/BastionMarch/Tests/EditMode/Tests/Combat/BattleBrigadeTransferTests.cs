@@ -259,6 +259,274 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(Resolve(ReturnRequest()).IsSuccess, Is.True);
         }
 
+        [Test]
+        public void BatchSendsTwoBrigadesAndAdvancesOnlyOnePhase()
+        {
+            var second = AddSecondBrigade();
+            UseGeometry();
+            var secondUnit = UnitAt(21m);
+            Confirm();
+            var first = SendWithAccess();
+            var other = BattleBrigadeTransferRequest.Send(_owner.Id, second.Id, _source.Id, secondUnit, Access());
+            var result = ResolveBatch(new[] { other, first });
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.FailedTransfer, Is.Null);
+            Assert.That(_battle.Space.ParticipantCount, Is.EqualTo(3));
+            Assert.That(_battle.Space.TryGetParticipant(secondUnit.Id, out _), Is.True);
+            Assert.That(_bastion.IsBrigadeExternal(second.Id), Is.True);
+            Assert.That(State().ExternalParticipantId, Is.EqualTo(_unit.Id));
+            Assert.That(_source.OccupyingBrigadeIds, Is.Empty);
+            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(Local().LastPhaseResult.ActionPhase, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void InvalidTransferRejectsEntireBatchBeforeLocalExecution()
+        {
+            var second = AddSecondBrigade();
+            UseGeometry();
+            Confirm();
+            var invalid = BattleBrigadeTransferRequest.Send(_owner.Id, second.Id, _source.Id, UnitAt(100m), Access());
+            var result = AssertBatchRejected(new[] { SendWithAccess(), invalid }, BattleBrigadeTransferFailureReason.AccessOutOfRange);
+            Assert.That(result.FailedTransfer, Is.SameAs(invalid));
+            Assert.That(_source.OccupyingBrigadeIds.Count, Is.EqualTo(2));
+            Assert.That(_bastion.IsBrigadeExternal(second.Id), Is.False);
+            Assert.That(State().IsExternal, Is.False);
+            Assert.That(ResolveBatch(new[] { SendWithAccess() }).IsSuccess, Is.True);
+        }
+
+        [Test]
+        public void DuplicateBrigadeRejectsBatchEvenWithDifferentExternalIds()
+        {
+            UseGeometry();
+            Confirm();
+            var duplicate = BattleBrigadeTransferRequest.Send(_owner.Id, _brigade.Id, _source.Id, UnitAt(21m), Access());
+            AssertBatchRejected(new[] { SendWithAccess(), duplicate }, BattleBrigadeTransferFailureReason.DuplicateBrigade);
+            Assert.That(State().IsExternal, Is.False);
+        }
+
+        [Test]
+        public void DuplicateExternalIdentityRejectsDifferentBrigades()
+        {
+            var second = AddSecondBrigade();
+            UseGeometry();
+            Confirm();
+            var duplicate = BattleBrigadeTransferRequest.Send(_owner.Id, second.Id, _source.Id, _unit, Access());
+            AssertBatchRejected(new[] { SendWithAccess(), duplicate }, BattleBrigadeTransferFailureReason.DuplicateExternalParticipant);
+            Assert.That(State().IsExternal, Is.False);
+            Assert.That(_bastion.IsBrigadeExternal(second.Id), Is.False);
+        }
+
+        [Test]
+        public void BatchRequiresExplicitAccessForLiveTransfers()
+        {
+            UseGeometry();
+            Confirm();
+            AssertBatchRejected(new[] { SendRequest() }, BattleBrigadeTransferFailureReason.AccessRequired);
+            Assert.That(ResolveBatch(new[] { SendWithAccess() }).IsSuccess, Is.True);
+            AssertBatchRejected(new[] { ReturnRequest() }, BattleBrigadeTransferFailureReason.AccessRequired);
+        }
+
+        [Test]
+        public void AccessRequiresOwnerGeometry()
+        {
+            Confirm();
+            AssertBatchRejected(new[] { SendWithAccess() }, BattleBrigadeTransferFailureReason.OwnerGeometryMissing);
+        }
+
+        [TestCase(20, 5)]
+        [TestCase(41, 0)]
+        [TestCase(-1, 0)]
+        public void AccessMustBeOnLocalEnvelopeBoundary(int x, int y)
+        {
+            UseGeometry();
+            Confirm();
+            var access = new BattleBrigadeTransferAccess(new BattlePosition(x, y), 100m);
+            var request = BattleBrigadeTransferRequest.Send(_owner.Id, _brigade.Id, _source.Id, _unit, access);
+            AssertBatchRejected(new[] { request }, BattleBrigadeTransferFailureReason.InvalidAccessPoint);
+        }
+
+        [Test]
+        public void LegacySingleTransferAlsoChecksSuppliedAccess()
+        {
+            UseGeometry();
+            Confirm();
+            var request = BattleBrigadeTransferRequest.Send(_owner.Id, _brigade.Id, _source.Id, UnitAt(23m), Access());
+            AssertTransferRejected(request, BattleBrigadeTransferFailureReason.AccessOutOfRange);
+        }
+
+        [Test]
+        public void AccessIncludesExactMaximumDistance()
+        {
+            UseGeometry();
+            Confirm();
+            var request = BattleBrigadeTransferRequest.Send(_owner.Id, _brigade.Id, _source.Id, UnitAt(22m), Access());
+            Assert.That(ResolveBatch(new[] { request }).IsSuccess, Is.True);
+        }
+
+        [Test]
+        public void AccessRespectsOwnerFacingAndTranslation()
+        {
+            UseGeometry(BattleFacing.Left, new BattlePosition(100m, 5m));
+            Confirm();
+            var unit = new BattleParticipant(Guid.NewGuid(), _owner.SideId, "Unit", new BattlePosition(80m, 5m));
+            var request = BattleBrigadeTransferRequest.Send(_owner.Id, _brigade.Id, _source.Id, unit, Access(0m));
+            Assert.That(ResolveBatch(new[] { request }).IsSuccess, Is.True);
+        }
+
+        [Test]
+        public void ReturnChecksPositionAfterFinalMovement()
+        {
+            UseGeometry();
+            Confirm();
+            var unit = UnitAt(24m);
+            var launch = BattleBrigadeTransferRequest.Send(_owner.Id, _brigade.Id, _source.Id, unit, Access(4m));
+            Assert.That(ResolveBatch(new[] { launch }).IsSuccess, Is.True);
+            var request = BattleBrigadeTransferRequest.Return(_owner.Id, _brigade.Id, unit.Id, _target.Id, Access());
+            AssertBatchRejected(new[] { request }, BattleBrigadeTransferFailureReason.AccessOutOfRange);
+            _brigade.ApplyCasualties(2);
+            var result = ResolveBatch(new[] { request }, new[] { new BattleMoveRequest(unit.Id, -2m) });
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(_battle.Space.TryGetParticipant(unit.Id, out _), Is.False);
+            Assert.That(State().CurrentModuleId, Is.EqualTo(_target.Id));
+            Assert.That(_brigade.CurrentPersonnel, Is.EqualTo(4));
+        }
+
+        [Test]
+        public void MovementAwayFromAccessRejectsReturnAndMovementTogether()
+        {
+            UseGeometry();
+            Confirm();
+            Assert.That(ResolveBatch(new[] { SendWithAccess() }).IsSuccess, Is.True);
+            var request = ReturnWithAccess();
+            AssertBatchRejected(new[] { request }, BattleBrigadeTransferFailureReason.AccessOutOfRange,
+                new[] { new BattleMoveRequest(_unit.Id, 3m) });
+            Assert.That(_battle.Space.TryGetParticipant(_unit.Id, out var actual), Is.True);
+            Assert.That(actual.Position, Is.EqualTo(_unit.Position));
+            Assert.That(State().IsExternal, Is.True);
+            Assert.That(ResolveBatch(new[] { request }).IsSuccess, Is.True);
+        }
+
+        [Test]
+        public void ReturnAndLossCanCompleteInOnePhase()
+        {
+            var second = AddSecondBrigade();
+            UseGeometry();
+            Confirm();
+            var secondUnit = UnitAt(21m);
+            var send = BattleBrigadeTransferRequest.Send(_owner.Id, second.Id, _source.Id, secondUnit, Access());
+            Assert.That(ResolveBatch(new[] { SendWithAccess(), send }).IsSuccess, Is.True);
+            second.ApplyCasualties(second.CurrentPersonnel);
+            var loss = BattleBrigadeTransferRequest.CompleteLoss(_owner.Id, second.Id, secondUnit.Id);
+            Assert.That(ResolveBatch(new[] { ReturnWithAccess(), loss }).IsSuccess, Is.True);
+            Assert.That(_battle.Space.ParticipantCount, Is.EqualTo(1));
+            Assert.That(State().CurrentModuleId, Is.EqualTo(_target.Id));
+            Assert.That(_bastion.IsBrigadeExternal(second.Id), Is.False);
+            Assert.That(second.IsDisbanded, Is.True);
+            Assert.That(_battle.CurrentTime.Stage, Is.EqualTo(TurnStage.TurnEnd));
+        }
+
+        [Test]
+        public void SendAndReturnCanShareOnePhase()
+        {
+            var second = AddSecondBrigade();
+            UseGeometry();
+            Confirm();
+            Assert.That(ResolveBatch(new[] { SendWithAccess() }).IsSuccess, Is.True);
+            var secondUnit = UnitAt(21m);
+            var send = BattleBrigadeTransferRequest.Send(_owner.Id, second.Id, _source.Id, secondUnit, Access());
+            Assert.That(ResolveBatch(new[] { ReturnWithAccess(), send }).IsSuccess, Is.True);
+            Assert.That(_battle.Space.TryGetParticipant(_unit.Id, out _), Is.False);
+            Assert.That(_battle.Space.TryGetParticipant(secondUnit.Id, out _), Is.True);
+            Assert.That(State().CurrentModuleId, Is.EqualTo(_target.Id));
+            Assert.That(_bastion.IsBrigadeExternal(second.Id), Is.True);
+        }
+
+        [Test]
+        public void RawRosterConflictRejectsBatchBeforePlacementChanges()
+        {
+            UseGeometry();
+            Confirm();
+            var time = _battle.CurrentTime;
+            var result = _battle.TryResolveSpatialPhaseWithTransfers(time, Array.Empty<BattleMoveRequest>(),
+                new[] { _unit }, Array.Empty<Guid>(), new[] { SendWithAccess() });
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.RosterChange.FailureReason, Is.EqualTo(BattleRosterFailureReason.DuplicateArrival));
+            Assert.That(_battle.CurrentTime, Is.SameAs(time));
+            Assert.That(State().CurrentModuleId, Is.EqualTo(_source.Id));
+            Assert.That(Local().LastPhaseResult, Is.Null);
+        }
+
+        [Test]
+        public void MalformedBatchCannotAdvanceBattle()
+        {
+            UseGeometry();
+            Confirm();
+            var time = _battle.CurrentTime;
+            Assert.Throws<ArgumentNullException>(() => ResolveBatch(null));
+            Assert.Throws<ArgumentException>(() => ResolveBatch(new BattleBrigadeTransferRequest[] { null }));
+            Assert.Throws<ArgumentOutOfRangeException>(() => Access(-1m));
+            Assert.That(_battle.CurrentTime, Is.SameAs(time));
+            Assert.That(Local().LastPhaseResult, Is.Null);
+        }
+
+        [Test]
+        public void OverflowInAccessPointIsRejectedWithoutCommitting()
+        {
+            UseGeometry(BattleFacing.Right, new BattlePosition(decimal.MaxValue, 0m));
+            Confirm();
+            AssertBatchRejected(new[] { SendWithAccess() }, BattleBrigadeTransferFailureReason.AccessCoordinateOverflow);
+        }
+
+        private Brigade AddSecondBrigade()
+        {
+            var brigade = new Brigade(2, BrigadeType.Assault, 6, 6);
+            Assert.That(_bastion.TryAddBrigade(brigade), Is.True);
+            Assert.That(_bastion.TryDeployBrigadeToModule(brigade.Id, _source.Id).IsSuccess, Is.True);
+            return brigade;
+        }
+
+        private void UseGeometry(BattleFacing facing = BattleFacing.Right, BattlePosition position = default)
+        {
+            _owner = BattleParticipant.FromBastion(_bastion, _owner.SideId, position, new BattleGeometry(40m, 10m, facing));
+            _battle = CreateBattle(_owner);
+        }
+
+        private BattleParticipant UnitAt(decimal x)
+        {
+            return new BattleParticipant(Guid.NewGuid(), _owner.SideId, "External brigade", new BattlePosition(x, 0m),
+                new BattleGeometry(2m, 2m, BattleFacing.Right)).WithMovementLimits(new BattleMovementLimits(10m, 10m, 0m));
+        }
+
+        private static BattleBrigadeTransferAccess Access(decimal distance = 2m) => new BattleBrigadeTransferAccess(new BattlePosition(40m, 0m), distance);
+
+        private BattleBrigadeTransferRequest SendWithAccess() => BattleBrigadeTransferRequest.Send(_owner.Id, _brigade.Id, _source.Id, _unit, Access());
+        private BattleBrigadeTransferRequest ReturnWithAccess() => BattleBrigadeTransferRequest.Return(_owner.Id, _brigade.Id, _unit.Id, _target.Id, Access());
+
+        private BattleSpatialPhaseResult ResolveBatch(BattleBrigadeTransferRequest[] requests, BattleMoveRequest[] moves = null)
+        {
+            return _battle.TryResolveSpatialPhaseWithTransfers(_battle.CurrentTime, moves ?? Array.Empty<BattleMoveRequest>(),
+                Array.Empty<BattleParticipant>(), Array.Empty<Guid>(), requests);
+        }
+
+        private BattleSpatialPhaseResult AssertBatchRejected(BattleBrigadeTransferRequest[] requests,
+            BattleBrigadeTransferFailureReason reason, BattleMoveRequest[] moves = null)
+        {
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            var last = Local().LastPhaseResult;
+            var result = ResolveBatch(requests, moves);
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.TransferFailureReason, Is.EqualTo(reason));
+            Assert.That(result.FailedTransfer, Is.Not.Null);
+            Assert.That(result.Space, Is.SameAs(space));
+            Assert.That(_battle.Space, Is.SameAs(space));
+            Assert.That(_battle.CurrentTime, Is.SameAs(time));
+            Assert.That(Local().LastPhaseResult, Is.SameAs(last));
+            Assert.That(_battle.IsFaulted, Is.False);
+            return result;
+        }
+
         private static BattleParticipant CreateUnit(Guid sideId)
         {
             return new BattleParticipant(Guid.NewGuid(), sideId, "External brigade", new BattlePosition(20m, 0m),
