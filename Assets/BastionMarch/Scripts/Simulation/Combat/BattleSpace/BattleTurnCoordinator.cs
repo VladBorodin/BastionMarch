@@ -84,13 +84,36 @@ namespace BastionMarch.Simulation.Combat
 
         public BattleMovementResult TryResolvePhase(BattleTimeSnapshot expectedTime, IEnumerable<BattleMoveRequest> requests)
         {
+            return TryResolveSpatialPhase(expectedTime, requests, Array.Empty<BattleParticipant>(), Array.Empty<Guid>()).PreparedMovement;
+        }
+
+        // Arrivals enter after this phase's movement and local actions. Departures
+        // may complete a final movement before leaving. No independent time transition.
+        public BattleSpatialPhaseResult TryResolveSpatialPhase(BattleTimeSnapshot expectedTime,
+            IEnumerable<BattleMoveRequest> requests, IEnumerable<BattleParticipant> arrivals, IEnumerable<Guid> departures)
+        {
             ValidateBoundary(expectedTime, TurnStage.ActionResolution);
 
             if (requests == null)
                 throw new ArgumentNullException(nameof(requests));
 
+            if (arrivals == null)
+                throw new ArgumentNullException(nameof(arrivals));
+
+            if (departures == null)
+                throw new ArgumentNullException(nameof(departures));
+
             // Materialize external input before taking any power snapshots.
             BattleMoveRequest[] moves = requests.ToArray();
+            BattleParticipant[] entering = arrivals.ToArray();
+            Guid[] leaving = departures.ToArray();
+
+            if (entering.Any(item => item == null))
+                throw new ArgumentException("Arrivals cannot contain null.", nameof(arrivals));
+
+            if (leaving.Any(id => id == Guid.Empty))
+                throw new ArgumentException("Departure id cannot be empty.", nameof(departures));
+
             ValidateBoundary(expectedTime, TurnStage.ActionResolution);
             int phase = expectedTime.CurrentActionPhase.Value;
             const long factor = BastionTurnSession.DefaultEnergyUnitsPerPowerUnitPerPhase;
@@ -111,7 +134,12 @@ namespace BastionMarch.Simulation.Combat
             ValidateBoundary(expectedTime, TurnStage.ActionResolution);
 
             if (!movement.IsSuccess)
-                return movement;
+                return new BattleSpatialPhaseResult(Space, movement, null);
+
+            BattleRosterChangeResult roster = BattleRosterBatch.Prepare(movement.Space, entering, leaving);
+
+            if (!roster.IsSuccess)
+                return new BattleSpatialPhaseResult(Space, movement, roster);
 
             try
             {
@@ -128,9 +156,9 @@ namespace BastionMarch.Simulation.Combat
                         throw new InvalidOperationException("Local phase result does not match battle time.");
                 }
 
-                _battle.CommitPreparedMovementPhase(expectedTime, movement);
+                _battle.CommitPreparedMovementPhase(expectedTime, BattleMovementResult.Approved(roster.Space));
                 ValidateAlignment();
-                return movement;
+                return new BattleSpatialPhaseResult(Space, movement, roster);
             }
             catch
             {
