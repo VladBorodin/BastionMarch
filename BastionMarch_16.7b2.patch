@@ -1,0 +1,598 @@
+diff --git a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleFirePhaseFailureReason.cs b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleFirePhaseFailureReason.cs
+new file mode 100644
+index 0000000..8df75b3
+--- /dev/null
++++ b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleFirePhaseFailureReason.cs
+@@ -0,0 +1,13 @@
++namespace BastionMarch.Simulation.Combat
++{
++    public enum BattleFirePhaseFailureReason
++    {
++        None,
++        MovementRejected,
++        DuplicateSource,
++        DuplicateOrder,
++        SourceNotManaged,
++        TransferConflict,
++        ReadinessRejected
++    }
++}
+diff --git a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleFirePhaseFailureReason.cs.meta b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleFirePhaseFailureReason.cs.meta
+new file mode 100644
+index 0000000..81b4b82
+--- /dev/null
++++ b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleFirePhaseFailureReason.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 7786c41ebf8749fcb4b613c6c756f2d9
+diff --git a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleFirePhaseResult.cs b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleFirePhaseResult.cs
+new file mode 100644
+index 0000000..52323d9
+--- /dev/null
++++ b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleFirePhaseResult.cs
+@@ -0,0 +1,30 @@
++using System;
++using System.Collections.Generic;
++
++namespace BastionMarch.Simulation.Combat
++{
++    /// <summary>Shared phase preflight; no movement, reservations or shots are committed.</summary>
++    public sealed class BattleFirePhaseResult
++    {
++        public BattleMovementResult PreparedMovement { get; }
++        public BattleFirePhaseFailureReason FailureReason { get; }
++        public bool IsReady => FailureReason == BattleFirePhaseFailureReason.None;
++        public Guid? FailedSourceId { get; }
++        public Guid? FailedOrderId { get; }
++        public BattleFireReadinessResult ReadinessFailure { get; }
++        public IReadOnlyList<BattleFireOrderAssessment> Orders { get; }
++
++        internal BattleFirePhaseResult(BattleMovementResult movement, BattleFirePhaseFailureReason reason,
++            Guid? failedSourceId = null, Guid? failedOrderId = null, BattleFireReadinessResult readinessFailure = null,
++            BattleFireOrderAssessment[] orders = null)
++        {
++            PreparedMovement = movement;
++            FailureReason = reason;
++            FailedSourceId = failedSourceId;
++            FailedOrderId = failedOrderId ?? readinessFailure?.FailedOrderId;
++            ReadinessFailure = readinessFailure;
++            Orders = Array.AsReadOnly(orders == null ? Array.Empty<BattleFireOrderAssessment>() :
++                (BattleFireOrderAssessment[])orders.Clone());
++        }
++    }
++}
+diff --git a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleFirePhaseResult.cs.meta b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleFirePhaseResult.cs.meta
+new file mode 100644
+index 0000000..979d0fb
+--- /dev/null
++++ b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleFirePhaseResult.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 641f597217294e3cbc07ea63ba2fe93c
+diff --git a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleFireSourceRequest.cs b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleFireSourceRequest.cs
+new file mode 100644
+index 0000000..7ae59dd
+--- /dev/null
++++ b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleFireSourceRequest.cs
+@@ -0,0 +1,31 @@
++using System;
++using System.Collections.Generic;
++using System.Linq;
++using BastionMarch.Simulation.Power;
++
++namespace BastionMarch.Simulation.Combat
++{
++    /// <summary>One source's intended actions and existing phase budget; not an authorization.</summary>
++    public sealed class BattleFireSourceRequest
++    {
++        public Guid SourceParticipantId => Mapping.Participant.Id;
++        public BastionBattleGridMapping Mapping { get; }
++        public PhaseGridEnergyBudget Budget { get; }
++        public IReadOnlyList<BattleFireOrder> Orders { get; }
++
++        public BattleFireSourceRequest(BastionBattleGridMapping mapping, PhaseGridEnergyBudget budget,
++            IEnumerable<BattleFireOrder> orders)
++        {
++            Mapping = mapping ?? throw new ArgumentNullException(nameof(mapping));
++            if (orders == null)
++                throw new ArgumentNullException(nameof(orders));
++
++            var items = orders.ToArray();
++            if (items.Any(item => item == null))
++                throw new ArgumentException("Orders cannot contain null.", nameof(orders));
++
++            Budget = budget;
++            Orders = Array.AsReadOnly(items);
++        }
++    }
++}
+diff --git a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleFireSourceRequest.cs.meta b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleFireSourceRequest.cs.meta
+new file mode 100644
+index 0000000..4e6324c
+--- /dev/null
++++ b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleFireSourceRequest.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: e617fed9e0ac434b9ecb28f763c17852
+diff --git a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleTurnCoordinator.cs b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleTurnCoordinator.cs
+index 57ec008..4bd6dc9 100644
+--- a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleTurnCoordinator.cs
++++ b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleTurnCoordinator.cs
+@@ -90,6 +90,98 @@ namespace BastionMarch.Simulation.Combat
+             return TryResolveSpatialPhase(expectedTime, requests, Array.Empty<BattleParticipant>(), Array.Empty<Guid>()).PreparedMovement;
+         }
+ 
++        // Preview the firing phase after proposed translations, before publishing any movement.
++        // Existing phase budgets are supplied by the caller; this method never opens them.
++        public BattleFirePhaseResult AssessFirePhase(BattleTimeSnapshot expectedTime,
++            IEnumerable<BattleMoveRequest> movementRequests, IEnumerable<BattleFireSourceRequest> fireSources,
++            IEnumerable<BattleBrigadeTransferRequest> brigadeTransfers)
++        {
++            ValidateBoundary(expectedTime, TurnStage.ActionResolution);
++            if (movementRequests == null) throw new ArgumentNullException(nameof(movementRequests));
++            if (fireSources == null) throw new ArgumentNullException(nameof(fireSources));
++            if (brigadeTransfers == null) throw new ArgumentNullException(nameof(brigadeTransfers));
++
++            var moves = movementRequests.ToArray();
++            var sources = fireSources.ToArray();
++            var transfers = brigadeTransfers.ToArray();
++            if (moves.Any(item => item == null))
++                throw new ArgumentException("Movement requests cannot contain null.", nameof(movementRequests));
++            if (sources.Any(item => item == null))
++                throw new ArgumentException("Fire sources cannot contain null.", nameof(fireSources));
++            if (transfers.Any(item => item == null))
++                throw new ArgumentException("Brigade transfers cannot contain null.", nameof(brigadeTransfers));
++
++            ValidateBoundary(expectedTime, TurnStage.ActionResolution);
++            var external = CollectExternalBrigades();
++            foreach (var move in moves.OrderBy(item => item.ParticipantId))
++            {
++                if (external.TryGetValue(move.ParticipantId, out Brigade brigade) && brigade.IsDisbanded)
++                    return new BattleFirePhaseResult(BattleMovementResult.Rejected(Space,
++                        BattleMovementFailureReason.ExternalBrigadeDisbanded, move.ParticipantId), BattleFirePhaseFailureReason.MovementRejected);
++            }
++
++            const long factor = BastionTurnSession.DefaultEnergyUnitsPerPowerUnitPerPhase;
++            var distributions = new Dictionary<Guid, BastionPowerDistributionResult>();
++            foreach (Guid id in moves.Select(item => item.ParticipantId).Distinct().OrderBy(item => item))
++            {
++                if (_localSessions.TryGetValue(id, out BastionTurnSession session))
++                    distributions.Add(id, session.Bastion.PreviewPhasePowerDistribution(expectedTime.TurnNumber,
++                        expectedTime.CurrentActionPhase.Value, factor));
++            }
++
++            var movement = BattleMovementBatch.Prepare(Space, moves, _profiles, distributions);
++            if (!movement.IsSuccess)
++                return new BattleFirePhaseResult(movement, BattleFirePhaseFailureReason.MovementRejected);
++
++            return AssessPreparedFirePhase(expectedTime, movement, sources, transfers);
++        }
++
++        // The next execution stage can reuse this preflight with the actual prepared movement.
++        private BattleFirePhaseResult AssessPreparedFirePhase(BattleTimeSnapshot time, BattleMovementResult movement,
++            BattleFireSourceRequest[] sources, BattleBrigadeTransferRequest[] transfers)
++        {
++            var ordered = sources.OrderBy(item => item.SourceParticipantId).ToArray();
++            var sourceIds = new HashSet<Guid>();
++            var orderIds = new HashSet<Guid>();
++            var transferKeys = new HashSet<(Guid OwnerId, Guid BrigadeId)>(transfers.Select(item => (item.OwnerParticipantId, item.BrigadeId)));
++
++            foreach (var source in ordered)
++            {
++                if (!sourceIds.Add(source.SourceParticipantId))
++                    return new BattleFirePhaseResult(movement, BattleFirePhaseFailureReason.DuplicateSource, source.SourceParticipantId);
++
++                foreach (var order in source.Orders.OrderBy(item => item.OrderId))
++                {
++                    if (!orderIds.Add(order.OrderId))
++                        return new BattleFirePhaseResult(movement, BattleFirePhaseFailureReason.DuplicateOrder, source.SourceParticipantId, order.OrderId);
++                }
++            }
++
++            var approved = new List<BattleFireOrderAssessment>();
++            foreach (var source in ordered)
++            {
++                if (!_localSessions.TryGetValue(source.SourceParticipantId, out BastionTurnSession session))
++                    return new BattleFirePhaseResult(movement, BattleFirePhaseFailureReason.SourceNotManaged, source.SourceParticipantId);
++
++                foreach (var order in source.Orders.OrderBy(item => item.OrderId))
++                {
++                    if (order.Resources.BrigadeId.HasValue &&
++                        transferKeys.Contains((source.SourceParticipantId, order.Resources.BrigadeId.Value)))
++                        return new BattleFirePhaseResult(movement, BattleFirePhaseFailureReason.TransferConflict, source.SourceParticipantId, order.OrderId);
++                }
++
++                var readiness = BattleFireReadinessAssessor.Assess(movement.Space, time, session,
++                    source.Mapping, source.Orders, source.Budget, _profiles);
++                if (!readiness.IsReady)
++                    return new BattleFirePhaseResult(movement, BattleFirePhaseFailureReason.ReadinessRejected,
++                        source.SourceParticipantId, readinessFailure: readiness);
++
++                approved.AddRange(readiness.Orders);
++            }
++
++            return new BattleFirePhaseResult(movement, BattleFirePhaseFailureReason.None, orders: approved.ToArray());
++        }
++
+         // Arrivals enter after this phase's movement and local actions. Departures
+         // may complete a final movement before leaving. No independent time transition.
+         public BattleSpatialPhaseResult TryResolveSpatialPhase(BattleTimeSnapshot expectedTime,
+diff --git a/Assets/BastionMarch/Tests/EditMode/Tests/Combat/BattleFirePhaseTests.cs b/Assets/BastionMarch/Tests/EditMode/Tests/Combat/BattleFirePhaseTests.cs
+new file mode 100644
+index 0000000..9fb4723
+--- /dev/null
++++ b/Assets/BastionMarch/Tests/EditMode/Tests/Combat/BattleFirePhaseTests.cs
+@@ -0,0 +1,330 @@
++using System;
++using System.Linq;
++using BastionMarch.Simulation.Bastions;
++using BastionMarch.Simulation.Combat;
++using BastionMarch.Simulation.Combat.Resources;
++using BastionMarch.Simulation.Crew;
++using BastionMarch.Simulation.Modules;
++using BastionMarch.Simulation.Modules.Catalog;
++using BastionMarch.Simulation.Modules.Features;
++using BastionMarch.Simulation.Power;
++using BastionMarch.Simulation.Turns;
++using NUnit.Framework;
++
++namespace BastionMarch.Simulation.EditModeTests.Combat
++{
++    [TestFixture]
++    public sealed class BattleFirePhaseTests
++    {
++        private BattleTurnCoordinator _battle;
++        private Shooter _first;
++        private Shooter _second;
++        private BattleParticipant _target;
++
++        [SetUp]
++        public void SetUp()
++        {
++            _first = CreateShooter(new Guid("10000000-0000-0000-0000-000000000001"), 100m, BattleFacing.Right);
++            _second = CreateShooter(new Guid("10000000-0000-0000-0000-000000000002"), 300m, BattleFacing.Left);
++            _target = new BattleParticipant(Guid.NewGuid(), Guid.NewGuid(), "Target", new BattlePosition(500m, 0m),
++                new BattleGeometry(20m, 10m, BattleFacing.Right)).WithMovementLimits(new BattleMovementLimits(100m, 50m, 0m));
++        }
++
++        [Test]
++        public void IndependentBastionsApproveInStableSourceOrderWithoutSpending()
++        {
++            Start();
++            var first = Order(_first);
++            var second = Order(_second);
++            var time = _battle.CurrentTime;
++            var space = _battle.Space;
++            var energy1 = _first.Budget.RemainingEnergyUnits;
++            var energy2 = _second.Budget.RemainingEnergyUnits;
++            var result = Assess(Source(_second, second), Source(_first, first));
++            Assert.That(result.IsReady, Is.True);
++            CollectionAssert.AreEqual(new[] { first.OrderId, second.OrderId }, result.Orders.Select(item => item.Order.OrderId));
++            Assert.That(result.Orders[0].LaunchPosition, Is.EqualTo(new BattlePosition(95m, 5m)));
++            Assert.That(result.Orders[1].LaunchPosition, Is.EqualTo(new BattlePosition(305m, 5m)));
++            Assert.That(result.PreparedMovement.Space, Is.SameAs(space));
++            Assert.That(_first.Budget.RemainingEnergyUnits, Is.EqualTo(energy1));
++            Assert.That(_second.Budget.RemainingEnergyUnits, Is.EqualTo(energy2));
++            AssertUnchanged(time, space);
++            Assert.That(Assess(Source(_first, first), Source(_second, second)).IsReady, Is.True);
++        }
++
++        [Test]
++        public void AllSourcesUseTheSameProjectedTargetPosition()
++        {
++            Start();
++            var time = _battle.CurrentTime;
++            var space = _battle.Space;
++            var result = _battle.AssessFirePhase(time, new[] { new BattleMoveRequest(_target.Id, 10m) },
++                new[] { Source(_first, Order(_first)), Source(_second, Order(_second)) }, Array.Empty<BattleBrigadeTransferRequest>());
++            Assert.That(result.IsReady, Is.True);
++            Assert.That(result.Orders[0].ResolvedAim.BattlePoint, Is.EqualTo(new BattlePosition(505m, 5m)));
++            Assert.That(result.Orders[1].ResolvedAim.BattlePoint, Is.EqualTo(new BattlePosition(505m, 5m)));
++            Assert.That(result.PreparedMovement.Space.TryGetParticipant(_target.Id, out var projected), Is.True);
++            Assert.That(projected.Position.X, Is.EqualTo(510m));
++            AssertUnchanged(time, space);
++        }
++
++        [Test]
++        public void WorldPointDoesNotFollowMovingParticipant()
++        {
++            Start();
++            var point = new BattlePosition(495m, 5m);
++            var result = _battle.AssessFirePhase(_battle.CurrentTime, new[] { new BattleMoveRequest(_target.Id, 10m) },
++                new[] { Source(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(point))) }, Array.Empty<BattleBrigadeTransferRequest>());
++            Assert.That(result.IsReady, Is.True);
++            Assert.That(result.Orders[0].ResolvedAim.BattlePoint, Is.EqualTo(point));
++        }
++
++        [Test]
++        public void RejectedMovementDoesNotApproveFireOrAdvanceTime()
++        {
++            Start();
++            var time = _battle.CurrentTime;
++            var space = _battle.Space;
++            var result = _battle.AssessFirePhase(time, new[] { new BattleMoveRequest(_target.Id, 101m) },
++                new[] { Source(_first, Order(_first)) }, Array.Empty<BattleBrigadeTransferRequest>());
++            Assert.That(result.FailureReason, Is.EqualTo(BattleFirePhaseFailureReason.MovementRejected));
++            Assert.That(result.PreparedMovement.FailureReason, Is.EqualTo(BattleMovementFailureReason.MovementLimitExceeded));
++            Assert.That(result.Orders, Is.Empty);
++            AssertUnchanged(time, space);
++        }
++
++        [Test]
++        public void AFailureInSecondBastionDoesNotPublishFirstApproval()
++        {
++            Start();
++            Assert.That(_second.Mount.TryCancelPreparation(), Is.True);
++            var time = _battle.CurrentTime;
++            var space = _battle.Space;
++            var order = Order(_second);
++            var energy1 = _first.Budget.RemainingEnergyUnits;
++            var energy2 = _second.Budget.RemainingEnergyUnits;
++            var result = Assess(Source(_first, Order(_first)), Source(_second, order));
++            Assert.That(result.FailureReason, Is.EqualTo(BattleFirePhaseFailureReason.ReadinessRejected));
++            Assert.That(result.FailedSourceId, Is.EqualTo(_second.Participant.Id));
++            Assert.That(result.FailedOrderId, Is.EqualTo(order.OrderId));
++            Assert.That(result.ReadinessFailure.ResourceFailure.ResourceFailureReason, Is.EqualTo(WeaponResourceReadinessFailureReason.WeaponNotReady));
++            Assert.That(result.Orders, Is.Empty);
++            Assert.That(_first.Budget.RemainingEnergyUnits, Is.EqualTo(energy1));
++            Assert.That(_second.Budget.RemainingEnergyUnits, Is.EqualTo(energy2));
++            AssertUnchanged(time, space);
++        }
++
++        [Test]
++        public void DuplicateSourceIsRejectedRatherThanSplittingItsResources()
++        {
++            Start();
++            var result = Assess(Source(_first, Order(_first)), Source(_first, Order(_first)));
++            Assert.That(result.FailureReason, Is.EqualTo(BattleFirePhaseFailureReason.DuplicateSource));
++            Assert.That(result.FailedSourceId, Is.EqualTo(_first.Participant.Id));
++            Assert.That(result.Orders, Is.Empty);
++        }
++
++        [Test]
++        public void DuplicateOrderIdentityAcrossBastionsIsRejected()
++        {
++            Start();
++            var id = Guid.NewGuid();
++            var result = Assess(Source(_second, Order(_second, id)), Source(_first, Order(_first, id)));
++            Assert.That(result.FailureReason, Is.EqualTo(BattleFirePhaseFailureReason.DuplicateOrder));
++            Assert.That(result.FailedSourceId, Is.EqualTo(_second.Participant.Id));
++            Assert.That(result.FailedOrderId, Is.EqualTo(id));
++            Assert.That(result.Orders, Is.Empty);
++        }
++
++        [Test]
++        public void SourceOutsideThisBattleCannotParticipate()
++        {
++            Start();
++            var stranger = CreateShooter(Guid.NewGuid(), 700m, BattleFacing.Right);
++            var result = Assess(Source(stranger, Order(stranger)));
++            Assert.That(result.FailureReason, Is.EqualTo(BattleFirePhaseFailureReason.SourceNotManaged));
++            Assert.That(result.FailedSourceId, Is.EqualTo(stranger.Participant.Id));
++        }
++
++        [Test]
++        public void MissingBudgetIsReportedWithoutOpeningOne()
++        {
++            Start(openBudgets: false);
++            var result = Assess(Source(_first, Order(_first)));
++            Assert.That(result.FailureReason, Is.EqualTo(BattleFirePhaseFailureReason.ReadinessRejected));
++            Assert.That(result.ReadinessFailure.FailureReason, Is.EqualTo(BattleFireReadinessFailureReason.BudgetMissing));
++            Assert.That(_first.Mount.RecordedShotCount, Is.Zero);
++        }
++
++        [Test]
++        public void EnergyBudgetOfAnotherBastionCannotAuthorizeFire()
++        {
++            Start();
++            var result = Assess(new BattleFireSourceRequest(_first.Mapping, _second.Budget, new[] { Order(_first) }));
++            Assert.That(result.FailureReason, Is.EqualTo(BattleFirePhaseFailureReason.ReadinessRejected));
++            Assert.That(result.ReadinessFailure.FailureReason, Is.EqualTo(BattleFireReadinessFailureReason.BudgetMismatch));
++        }
++
++        [Test]
++        public void EmptySourceBatchIsRejectedButNoFireSourcesIsValid()
++        {
++            Start();
++            var empty = Assess();
++            Assert.That(empty.IsReady, Is.True);
++            Assert.That(empty.Orders, Is.Empty);
++            var result = Assess(Source(_first));
++            Assert.That(result.FailureReason, Is.EqualTo(BattleFirePhaseFailureReason.ReadinessRejected));
++            Assert.That(result.ReadinessFailure.FailureReason, Is.EqualTo(BattleFireReadinessFailureReason.EmptyBatch));
++        }
++
++        [Test]
++        public void ABrigadeCannotFireAndTransferInTheSamePhase()
++        {
++            Start();
++            var order = Order(_first);
++            var external = new BattleParticipant(Guid.NewGuid(), _first.Participant.SideId, "Crew", default);
++            var transfer = BattleBrigadeTransferRequest.Send(_first.Participant.Id, _first.Crew.Id, _first.Gun.Id, external);
++            var time = _battle.CurrentTime;
++            var space = _battle.Space;
++            var result = _battle.AssessFirePhase(time, Array.Empty<BattleMoveRequest>(),
++                new[] { Source(_first, order) }, new[] { transfer });
++            Assert.That(result.FailureReason, Is.EqualTo(BattleFirePhaseFailureReason.TransferConflict));
++            Assert.That(result.FailedOrderId, Is.EqualTo(order.OrderId));
++            Assert.That(_first.Participant.Bastion.IsBrigadeExternal(_first.Crew.Id), Is.False);
++            AssertUnchanged(time, space);
++        }
++
++        [Test]
++        public void UnrelatedTransferDoesNotBlockAnotherBastionsFire()
++        {
++            Start();
++            var external = new BattleParticipant(Guid.NewGuid(), _second.Participant.SideId, "Crew", default);
++            var transfer = BattleBrigadeTransferRequest.Send(_second.Participant.Id, _second.Crew.Id, _second.Gun.Id, external);
++            var result = _battle.AssessFirePhase(_battle.CurrentTime, Array.Empty<BattleMoveRequest>(),
++                new[] { Source(_first, Order(_first)) }, new[] { transfer });
++            Assert.That(result.IsReady, Is.True);
++            Assert.That(result.Orders.Count, Is.EqualTo(1));
++            Assert.That(_second.Participant.Bastion.IsBrigadeExternal(_second.Crew.Id), Is.False);
++        }
++
++        [Test]
++        public void StaleOrForeignTimeCannotAssessCurrentBattle()
++        {
++            Start();
++            var foreign = new BattleSession(_battle.Space);
++            Assert.That(foreign.TryConfirmPlanning(foreign.CurrentTime).IsSuccess, Is.True);
++            Assert.Throws<InvalidOperationException>(() => _battle.AssessFirePhase(foreign.CurrentTime,
++                Array.Empty<BattleMoveRequest>(), Array.Empty<BattleFireSourceRequest>(), Array.Empty<BattleBrigadeTransferRequest>()));
++            var previous = _battle.CurrentTime;
++            Assert.That(_battle.TryResolvePhase(previous, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
++            Assert.Throws<InvalidOperationException>(() => _battle.AssessFirePhase(previous,
++                Array.Empty<BattleMoveRequest>(), Array.Empty<BattleFireSourceRequest>(), Array.Empty<BattleBrigadeTransferRequest>()));
++        }
++
++        [Test]
++        public void SourceRequestCopiesOrdersAndRejectsNullItems()
++        {
++            Start();
++            var original = Order(_first);
++            var array = new[] { original };
++            var source = new BattleFireSourceRequest(_first.Mapping, _first.Budget, array);
++            array[0] = Order(_first);
++            Assert.That(source.Orders[0], Is.SameAs(original));
++            Assert.Throws<ArgumentNullException>(() => new BattleFireSourceRequest(null, _first.Budget, array));
++            Assert.Throws<ArgumentNullException>(() => new BattleFireSourceRequest(_first.Mapping, _first.Budget, null));
++            Assert.Throws<ArgumentException>(() => new BattleFireSourceRequest(_first.Mapping, _first.Budget, new BattleFireOrder[] { null }));
++        }
++
++        [Test]
++        public void AssessmentRejectsMalformedInputsBeforeMutation()
++        {
++            Start();
++            var time = _battle.CurrentTime;
++            var space = _battle.Space;
++            var moves = Array.Empty<BattleMoveRequest>();
++            var sources = Array.Empty<BattleFireSourceRequest>();
++            var transfers = Array.Empty<BattleBrigadeTransferRequest>();
++            Assert.Throws<ArgumentNullException>(() => _battle.AssessFirePhase(time, null, sources, transfers));
++            Assert.Throws<ArgumentNullException>(() => _battle.AssessFirePhase(time, moves, null, transfers));
++            Assert.Throws<ArgumentNullException>(() => _battle.AssessFirePhase(time, moves, sources, null));
++            Assert.Throws<ArgumentException>(() => _battle.AssessFirePhase(time, new BattleMoveRequest[] { null }, sources, transfers));
++            Assert.Throws<ArgumentException>(() => _battle.AssessFirePhase(time, moves, new BattleFireSourceRequest[] { null }, transfers));
++            Assert.Throws<ArgumentException>(() => _battle.AssessFirePhase(time, moves, sources, new BattleBrigadeTransferRequest[] { null }));
++            AssertUnchanged(time, space);
++        }
++
++        private void Start(bool openBudgets = true)
++        {
++            _battle = new BattleTurnCoordinator(new BattleSpace(new[] { _first.Participant, _second.Participant, _target }),
++                InitialBrigadeWorkProfiles.CreateCatalog());
++            Assert.That(_battle.TryGetLocalSession(_first.Participant.Id, out _first.Local), Is.True);
++            Assert.That(_battle.TryGetLocalSession(_second.Participant.Id, out _second.Local), Is.True);
++            Assert.That(_battle.TryConfirmPlanning(_battle.CurrentTime, out _), Is.True);
++            if (openBudgets)
++            {
++                _first.Budget = _first.Local.GetCurrentPhaseGridEnergyBudget();
++                _second.Budget = _second.Local.GetCurrentPhaseGridEnergyBudget();
++            }
++        }
++
++        private BattleFirePhaseResult Assess(params BattleFireSourceRequest[] sources) => _battle.AssessFirePhase(_battle.CurrentTime,
++            Array.Empty<BattleMoveRequest>(), sources, Array.Empty<BattleBrigadeTransferRequest>());
++
++        private BattleFireOrder Order(Shooter source, Guid? id = null, BattleAimTarget aim = null) => new BattleFireOrder(source.Participant.Id,
++            new WeaponActionResourceRequest(id ?? Guid.NewGuid(), source.Gun.Id, "main", brigadeId: source.Crew.Id),
++            aim ?? BattleAimTarget.AtParticipant(_target.Id, new BattlePosition(5m, 5m)), 1, 1, new BattlePosition(15m, 5m));
++
++        private static BattleFireSourceRequest Source(Shooter shooter, params BattleFireOrder[] orders) =>
++            new BattleFireSourceRequest(shooter.Mapping, shooter.Budget, orders);
++
++        private void AssertUnchanged(BattleTimeSnapshot time, BattleSpace space)
++        {
++            Assert.That(_battle.CurrentTime, Is.SameAs(time));
++            Assert.That(_battle.Space, Is.SameAs(space));
++            Assert.That(_battle.IsFaulted, Is.False);
++            Assert.That(_first.Local.LastPhaseResult, Is.Null);
++            Assert.That(_second.Local.LastPhaseResult, Is.Null);
++            Assert.That(_first.Mount.RecordedShotCount, Is.Zero);
++            Assert.That(_second.Mount.RecordedShotCount, Is.Zero);
++        }
++
++        private static Shooter CreateShooter(Guid id, decimal x, BattleFacing facing)
++        {
++            var bastion = new Bastion(id, "Shooter", 4, 1);
++            Install(bastion, 0, new PowerGenerationFeatureDefinition(300, 0));
++            var gun = Install(bastion, 1, new WeaponMountFeatureDefinition("main", "test.weapon", WeaponDeliveryMode.InstantBeam,
++                5, 0, 0, 1, 1, 100, energySupplyMode: WeaponEnergySupplyMode.DirectGrid));
++            var crew = new Brigade(1, BrigadeType.Gunner, 2, 6);
++            Assert.That(bastion.TryAddBrigade(crew), Is.True);
++            Assert.That(bastion.TryDeployBrigadeToModule(crew.Id, gun.Id).IsSuccess, Is.True);
++            Assert.That(gun.TryGetWeaponMount("main", out var mount), Is.True);
++            Assert.That(mount.TryBeginPreparation(), Is.True);
++            var participant = BattleParticipant.FromBastion(bastion, Guid.NewGuid(), new BattlePosition(x, 0m), new BattleGeometry(40m, 10m, facing));
++            return new Shooter { Participant = participant, Gun = gun, Mount = mount, Crew = crew,
++                Mapping = new BastionBattleGridMapping(participant, 10m, 10m, default) };
++        }
++
++        private static ModuleInstance Install(Bastion bastion, int x, params IModuleFeatureDefinition[] features)
++        {
++            var original = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
++            var definition = new ModuleDefinition("test.fire.phase", "test.fire.phase", original.Category, original.Type,
++                new GridSize(1, 1), original.MassKg, original.Cost, original.MaxDurability,
++                original.DamagedDurabilityThreshold, original.CriticalDurabilityThreshold, 10, 10, 0, original.CrewRequirement, features);
++            var placed = bastion.TryInstallModule(definition, new GridPosition(x, 0));
++            Assert.That(placed.IsSuccess, Is.True);
++            placed.Module.SetPowerMode(ModulePowerMode.Active);
++            return placed.Module;
++        }
++
++        private sealed class Shooter
++        {
++            public BattleParticipant Participant;
++            public ModuleInstance Gun;
++            public WeaponMountState Mount;
++            public Brigade Crew;
++            public BastionBattleGridMapping Mapping;
++            public BastionTurnSession Local;
++            public PhaseGridEnergyBudget Budget;
++        }
++    }
++}
+diff --git a/Assets/BastionMarch/Tests/EditMode/Tests/Combat/BattleFirePhaseTests.cs.meta b/Assets/BastionMarch/Tests/EditMode/Tests/Combat/BattleFirePhaseTests.cs.meta
+new file mode 100644
+index 0000000..f8b0f6d
+--- /dev/null
++++ b/Assets/BastionMarch/Tests/EditMode/Tests/Combat/BattleFirePhaseTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 63d1893ea1474ec0b69a8344330fc804
+diff --git a/Docs/00_DevelopmentRoadmap.md b/Docs/00_DevelopmentRoadmap.md
+--- a/Docs/00_DevelopmentRoadmap.md
++++ b/Docs/00_DevelopmentRoadmap.md
+@@ -1279,8 +1279,9 @@
+ 
+ - [x] 16.7a. Неизменяемое намерение огня (BattleFireOrder), пространственный preflight оружейной установки, фазы и цели; единый Id приказа и ресурсного запроса. Контрольная точка перед этапом: 1336 успешных EditMode-тестов (`ca80748`).
+ - [x] 16.7b.1. Read-only пакетная проверка огневых намерений одного Bastion с подтверждённым локальным планом и существующим фазовым бюджетом: геометрия, экипаж, конфликты и агрегированные ресурсы. Контрольная точка перед этапом: 1359 успешных EditMode-тестов (`dfefa8c`).
+-- [ ] 16.7b.2. Интеграция подготовки огня с координатором, тактические условия, резервирование бригад и согласование с другими действиями; отсутствие скрытой инициативы.
+-- [ ] 16.7c. Согласование исполнения с общей фазой, регистрация события атаки независимо от попадания и визуализации; фактическое списание ресурсов только при исполнении.
++- [x] 16.7b.2. Общебоевая read-only подготовка огневых пакетов нескольких Bastion после предполагаемого движения; проверка токена, глобальных Id, конфликтов с переходами размещения и локальной готовности. Контрольная точка перед этапом: 1378 успешных EditMode-тестов (`adaa6c9`).
++- [ ] 16.7b (расширение). Тактические условия (разрешение на атаку, дальность, обзор, режимы целей); правила прогнозирования по разведданным (TDD-20).
++- [ ] 16.7c. Согласование исполнения с общей фазой, регистрация события атаки независимо от попадания и визуализации; фактическое списание ресурсов только при исполнении; исключение одновременной автоматической работы расчёта, повторная валидация и согласование с фазовым питанием.
+ 
+ ---
+ 
+diff --git a/Docs/20_BattleSpaceAndTargeting.md b/Docs/20_BattleSpaceAndTargeting.md
+index 1e0a9ff..6daa326 100644
+--- a/Docs/20_BattleSpaceAndTargeting.md
++++ b/Docs/20_BattleSpaceAndTargeting.md
+@@ -347,3 +347,15 @@ Planning: оружие, расчёт, цель, точка, фаза
+ `BattleFireOrderAssessor` выполняет read-only spatial preflight: соответствие фазы, существование Bastion-источника, геометрии, сетки, модуля и установки; принадлежность mapping исходному объекту и стороне. Mapping перепривязывается к переданному BattleSpace, чтобы координаты запуска и цели вычислялись из одного пространственного снимка. Пока точка запуска задаётся явно в локальной области модуля (включая границу), не является реальным дульным срезом; конструкция внешних установок и якорей оружия остаётся расширением. Не выводить физическую траекторию из области модуля. При успехе сохраняются мировые координаты запуска, разрешённая цель, тип и способ доставки оружия. При отказе цели сохраняется её отдельная причина. Эти координаты — зафиксированный результат оценки, а не гарантия попадания.
+ 
+ Не проверяются готовность, техническая пригодность, разрешение на атаку стороны, дальность, обзор, препятствия, совместимость оружия с режимом цели, наличие экипажа, резервации, боеприпасы или энергетический бюджет. Оценка не исполняет и не изменяет мир, не продвигает часы. Проверка токена общей сессии, выбор снимка фазы запуска, повторная валидация, согласование конкурирующих приказов и ресурсного batch остаются следующим подэтапом. Не использовать авторитетный результат пространственной оценки для раскрытия скрытой информации игроку; прогноз по-прежнему должен опираться на разведданные.
++
++## 33. Stage 16.7b.1: оценка готовности огневого пакета
++
++`BattleFireReadinessAssessor` проверяет пакет намерений одного Bastion на текущую общую фазу при наличии совпадающего подтверждённого локального плана и уже открытого принадлежащего Bastion бюджета. Оценка не открывает бюджет, не изменяет питание и не расходует ресурсы. Проверяются уникальность приказа, установки и расчёта, конфликты с локальными приказами/резервациями текущей фазы (включая подготовку и перезарядку этой установки другим расчётом), принадлежность расчёта снимку хода, повторное исполнение в бюджете, пространственная корректность и готовность экипажа через существующий WeaponActionCrewAssessor. Недокомплект сам по себе не блокирует огонь. Агрегированная проверка боеприпасов и импульсной энергии делегируется WeaponActionResourceBatch.Prepare; сохраняются причины отказов без передачи наружу исполняемого batch.
++
++Успех — только оценка текущего состояния, не резервация, не разрешение на огонь. При отказе нет частичного списка одобренных действий. Внешняя интеграция должна повторно проверить состояние при исполнении, согласовать общий токен времени, фазовое питание, подавление автоматической работы расчёта и конфликты с другими общебоевыми действиями. Дальность, разрешение на атаку стороны, совместимость режимов цели, траектория и препятствия остаются расширениями. Не открывать бюджет только ради UI-прогноза; авторитетная проверка не заменяет прогноз по разведданным.
++
++## 34. Stage 16.7b.2: общебоевая подготовка огня
++
++`BattleTurnCoordinator.AssessFirePhase` принимает текущий токен общей Action Phase, предполагаемые перемещения, пакеты `BattleFireSourceRequest` и предполагаемые переходы бригад. Пакет источника содержит mapping, существующий бюджет и копию списка намерений. Координатор проверяет общие часы, подготавливает движение через BattleMovementBatch с read-only снимками питания движущихся Bastion, затем проверяет все огневые намерения на одном подготовленном пространственном снимке. Приказы группируются по источнику; один пакет на Bastion, OrderId уникален во всём огневом пакете. Конфликт с переходом размещения того же расчёта отклоняется. Для каждого источника переиспользуется BattleFireReadinessAssessor, включая принадлежащий ему уже открытый бюджет и подтверждённый локальный план. Перемещения цели учитываются до оценки; будущие прибытия не становятся целями ранее появления. Отказ любой проверки не возвращает частичного списка одобренных приказов; сохраняется причина движения или локальной готовности. Порядок источников детерминирован по Id.
++
++Это только read-only preflight, а не исполнение или регистрация локальных приказов. Оценка не открывает бюджет, не меняет питание, не резервирует расчёты, не публикует движение и не продвигает часы. Переданные переходы размещения используются только для обнаружения конфликта с огнём, не для самостоятельной проверки их допустимости. Пустой список источников допустим и не создаёт огонь автоматически. Фактическое согласование со всем пакетом фазы, повторная проверка непосредственно перед выстрелом, подавление автоматической работы расчёта и фиксация события атаки — Stage 16.7c. Пока не добавлять неутверждённые запреты дружеского огня и числовые правила дальности/точности. Геометрическая готовность не равна видимости и не раскрывается игроку вместо intel-прогноза.

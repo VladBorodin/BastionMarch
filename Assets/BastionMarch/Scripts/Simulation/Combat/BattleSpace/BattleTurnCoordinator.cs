@@ -90,6 +90,98 @@ namespace BastionMarch.Simulation.Combat
             return TryResolveSpatialPhase(expectedTime, requests, Array.Empty<BattleParticipant>(), Array.Empty<Guid>()).PreparedMovement;
         }
 
+        // Preview the firing phase after proposed translations, before publishing any movement.
+        // Existing phase budgets are supplied by the caller; this method never opens them.
+        public BattleFirePhaseResult AssessFirePhase(BattleTimeSnapshot expectedTime,
+            IEnumerable<BattleMoveRequest> movementRequests, IEnumerable<BattleFireSourceRequest> fireSources,
+            IEnumerable<BattleBrigadeTransferRequest> brigadeTransfers)
+        {
+            ValidateBoundary(expectedTime, TurnStage.ActionResolution);
+            if (movementRequests == null) throw new ArgumentNullException(nameof(movementRequests));
+            if (fireSources == null) throw new ArgumentNullException(nameof(fireSources));
+            if (brigadeTransfers == null) throw new ArgumentNullException(nameof(brigadeTransfers));
+
+            var moves = movementRequests.ToArray();
+            var sources = fireSources.ToArray();
+            var transfers = brigadeTransfers.ToArray();
+            if (moves.Any(item => item == null))
+                throw new ArgumentException("Movement requests cannot contain null.", nameof(movementRequests));
+            if (sources.Any(item => item == null))
+                throw new ArgumentException("Fire sources cannot contain null.", nameof(fireSources));
+            if (transfers.Any(item => item == null))
+                throw new ArgumentException("Brigade transfers cannot contain null.", nameof(brigadeTransfers));
+
+            ValidateBoundary(expectedTime, TurnStage.ActionResolution);
+            var external = CollectExternalBrigades();
+            foreach (var move in moves.OrderBy(item => item.ParticipantId))
+            {
+                if (external.TryGetValue(move.ParticipantId, out Brigade brigade) && brigade.IsDisbanded)
+                    return new BattleFirePhaseResult(BattleMovementResult.Rejected(Space,
+                        BattleMovementFailureReason.ExternalBrigadeDisbanded, move.ParticipantId), BattleFirePhaseFailureReason.MovementRejected);
+            }
+
+            const long factor = BastionTurnSession.DefaultEnergyUnitsPerPowerUnitPerPhase;
+            var distributions = new Dictionary<Guid, BastionPowerDistributionResult>();
+            foreach (Guid id in moves.Select(item => item.ParticipantId).Distinct().OrderBy(item => item))
+            {
+                if (_localSessions.TryGetValue(id, out BastionTurnSession session))
+                    distributions.Add(id, session.Bastion.PreviewPhasePowerDistribution(expectedTime.TurnNumber,
+                        expectedTime.CurrentActionPhase.Value, factor));
+            }
+
+            var movement = BattleMovementBatch.Prepare(Space, moves, _profiles, distributions);
+            if (!movement.IsSuccess)
+                return new BattleFirePhaseResult(movement, BattleFirePhaseFailureReason.MovementRejected);
+
+            return AssessPreparedFirePhase(expectedTime, movement, sources, transfers);
+        }
+
+        // The next execution stage can reuse this preflight with the actual prepared movement.
+        private BattleFirePhaseResult AssessPreparedFirePhase(BattleTimeSnapshot time, BattleMovementResult movement,
+            BattleFireSourceRequest[] sources, BattleBrigadeTransferRequest[] transfers)
+        {
+            var ordered = sources.OrderBy(item => item.SourceParticipantId).ToArray();
+            var sourceIds = new HashSet<Guid>();
+            var orderIds = new HashSet<Guid>();
+            var transferKeys = new HashSet<(Guid OwnerId, Guid BrigadeId)>(transfers.Select(item => (item.OwnerParticipantId, item.BrigadeId)));
+
+            foreach (var source in ordered)
+            {
+                if (!sourceIds.Add(source.SourceParticipantId))
+                    return new BattleFirePhaseResult(movement, BattleFirePhaseFailureReason.DuplicateSource, source.SourceParticipantId);
+
+                foreach (var order in source.Orders.OrderBy(item => item.OrderId))
+                {
+                    if (!orderIds.Add(order.OrderId))
+                        return new BattleFirePhaseResult(movement, BattleFirePhaseFailureReason.DuplicateOrder, source.SourceParticipantId, order.OrderId);
+                }
+            }
+
+            var approved = new List<BattleFireOrderAssessment>();
+            foreach (var source in ordered)
+            {
+                if (!_localSessions.TryGetValue(source.SourceParticipantId, out BastionTurnSession session))
+                    return new BattleFirePhaseResult(movement, BattleFirePhaseFailureReason.SourceNotManaged, source.SourceParticipantId);
+
+                foreach (var order in source.Orders.OrderBy(item => item.OrderId))
+                {
+                    if (order.Resources.BrigadeId.HasValue &&
+                        transferKeys.Contains((source.SourceParticipantId, order.Resources.BrigadeId.Value)))
+                        return new BattleFirePhaseResult(movement, BattleFirePhaseFailureReason.TransferConflict, source.SourceParticipantId, order.OrderId);
+                }
+
+                var readiness = BattleFireReadinessAssessor.Assess(movement.Space, time, session,
+                    source.Mapping, source.Orders, source.Budget, _profiles);
+                if (!readiness.IsReady)
+                    return new BattleFirePhaseResult(movement, BattleFirePhaseFailureReason.ReadinessRejected,
+                        source.SourceParticipantId, readinessFailure: readiness);
+
+                approved.AddRange(readiness.Orders);
+            }
+
+            return new BattleFirePhaseResult(movement, BattleFirePhaseFailureReason.None, orders: approved.ToArray());
+        }
+
         // Arrivals enter after this phase's movement and local actions. Departures
         // may complete a final movement before leaving. No independent time transition.
         public BattleSpatialPhaseResult TryResolveSpatialPhase(BattleTimeSnapshot expectedTime,
