@@ -9,6 +9,7 @@ namespace BastionMarch.Simulation.Combat
         SourceNotManaged,
         TransferConflict,
         ReadinessRejected,
-        PhasePowerRejected
+        PhasePowerRejected,
+        ConfirmedPlanMismatch
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Combat;
 using BastionMarch.Simulation.Combat.Resources;
@@ -573,6 +574,259 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
         }
 
+        [Test]
+        public void ConfirmedFirePlanCopiesInputWithoutOpeningBudgetsOrFiring()
+        {
+            StartPlanning();
+            var first = Entry(_first);
+            var second = Entry(_second);
+            var draft = new[] { second, first };
+            ConfirmFire(draft);
+            draft[0] = Entry(_first);
+            CollectionAssert.AreEqual(new[] { first, second }, _battle.ConfirmedFirePlan);
+            Assert.That(_battle.FireJournal, Is.Empty);
+            Assert.That(_first.Mount.RecordedShotCount, Is.Zero);
+            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(1));
+            var sources = _battle.CreateConfirmedFireSources(_battle.CurrentTime, new Dictionary<Guid, PhaseGridEnergyBudget>());
+            Assert.That(sources.Count, Is.EqualTo(2));
+            Assert.That(sources[0].Budget, Is.Null);
+            Assert.That(Assess(sources.ToArray()).ReadinessFailure.FailureReason, Is.EqualTo(BattleFireReadinessFailureReason.BudgetMissing));
+        }
+
+        [Test]
+        public void PlanningDoesNotRequireMountAlreadyReadyForFuturePhase()
+        {
+            StartPlanning();
+            Assert.That(_first.Mount.TryCancelPreparation(), Is.True);
+            var preparation = new PrepareWeaponMountOrder(Guid.NewGuid(), _first.Crew.Id, _first.Gun.Id, "main");
+            Assert.That(_first.Local.Draft.TryAddOrderWithReservation(preparation, new PhaseReservation(preparation.OrderId, 1, _first.Crew.Id)), Is.True);
+            ConfirmFire(Entry(_first, Order(_first, phase: 2)));
+            Assert.That(_battle.ConfirmedFirePlan.Single().Order.ActionPhase, Is.EqualTo(2));
+            Assert.That(ConfirmedSources(), Is.Empty);
+        }
+
+        [TestCase(2, 1)]
+        [TestCase(1, 3)]
+        public void PlanRejectsOrderOutsideCurrentTurn(int turn, int phase)
+        {
+            StartPlanning();
+            RejectPlan(BattleFirePlanningFailureReason.WrongTurnOrPhase, Entry(_first, Order(_first, turn: turn, phase: phase)));
+        }
+
+        [Test]
+        public void PlanRejectsDuplicateOrderAcrossBastions()
+        {
+            StartPlanning();
+            Guid id = Guid.NewGuid();
+            RejectPlan(BattleFirePlanningFailureReason.DuplicateOrder, Entry(_first, Order(_first, id)), Entry(_second, Order(_second, id)));
+        }
+
+        [Test]
+        public void PlanRejectsDuplicateMountInSamePhase()
+        {
+            StartPlanning();
+            RejectPlan(BattleFirePlanningFailureReason.DuplicateMount, Entry(_first), Entry(_first));
+        }
+
+        [Test]
+        public void PlanAllowsSameMountAndCrewInDifferentPhases()
+        {
+            StartPlanning();
+            ConfirmFire(Entry(_first), Entry(_first, Order(_first, phase: 2)));
+            Assert.That(_battle.ConfirmedFirePlan.Count, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void PlanRejectsWrongSourceMapping()
+        {
+            StartPlanning();
+            RejectPlan(BattleFirePlanningFailureReason.SourceMismatch, new BattleFirePlanEntry(_second.Mapping, Order(_first)));
+        }
+
+        [Test]
+        public void PlanRejectsInconsistentMappingsForSameSource()
+        {
+            StartPlanning();
+            var other = new BastionBattleGridMapping(_first.Participant, 10m, 10m, default);
+            RejectPlan(BattleFirePlanningFailureReason.SourceMappingConflict, Entry(_first),
+                new BattleFirePlanEntry(other, Order(_first, phase: 2)));
+        }
+
+        [Test]
+        public void PlanRejectsMissingRequiredCrew()
+        {
+            StartPlanning();
+            var original = Order(_first);
+            var resources = new WeaponActionResourceRequest(original.OrderId, _first.Gun.Id, "main");
+            var order = new BattleFireOrder(original.SourceParticipantId, resources, original.Target, 1, 1, original.LocalLaunchPoint);
+            RejectPlan(BattleFirePlanningFailureReason.CrewAssignmentMismatch, Entry(_first, order));
+        }
+
+        [Test]
+        public void PlanRejectsCrewWithReservedLocalActionBeforeEitherClockAdvances()
+        {
+            StartPlanning();
+            var preparation = new PrepareWeaponMountOrder(Guid.NewGuid(), _first.Crew.Id, _first.Gun.Id, "main");
+            Assert.That(_first.Local.Draft.TryAddOrderWithReservation(preparation, new PhaseReservation(preparation.OrderId, 1, _first.Crew.Id)), Is.True);
+            RejectPlan(BattleFirePlanningFailureReason.BrigadeReserved, Entry(_first));
+            ConfirmFire(Entry(_second));
+        }
+
+        [Test]
+        public void PlanRejectsOrderIdCollisionWithLocalPlan()
+        {
+            StartPlanning();
+            var order = Order(_first);
+            var preparation = new PrepareWeaponMountOrder(order.OrderId, _first.Crew.Id, _first.Gun.Id, "main");
+            Assert.That(_first.Local.Draft.TryAddOrderWithReservation(preparation, new PhaseReservation(preparation.OrderId, 2, _first.Crew.Id)), Is.True);
+            RejectPlan(BattleFirePlanningFailureReason.LocalOrderConflict, Entry(_first, order));
+        }
+
+        [Test]
+        public void PlannedFireCannotBeOmittedThroughMovementOnlyApi()
+        {
+            StartPlanning();
+            var entry = Entry(_first);
+            ConfirmFire(entry);
+            OpenBudgets();
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            var movement = _battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>());
+            Assert.That(movement.IsSuccess, Is.False);
+            Assert.That(movement.FailureReason, Is.EqualTo(BattleMovementFailureReason.ConfirmedFirePlanRequired));
+            Assert.That(movement.FailedParticipantId, Is.EqualTo(_first.Participant.Id));
+            Assert.That(ResolveFire().FireAssessment.FailureReason, Is.EqualTo(BattleFirePhaseFailureReason.ConfirmedPlanMismatch));
+            Assert.That(_battle.FireJournal, Is.Empty);
+            AssertUnchanged(time, space);
+        }
+
+        [Test]
+        public void ConfirmedOrderCannotBeReplacedWithSameIdAndDifferentTarget()
+        {
+            StartPlanning();
+            var entry = Entry(_first);
+            ConfirmFire(entry);
+            OpenBudgets();
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            var changed = Order(_first, entry.Order.OrderId, BattleAimTarget.AtWorldPoint(default));
+            var result = ResolveFire(Source(_first, changed));
+            Assert.That(result.FireAssessment.FailureReason, Is.EqualTo(BattleFirePhaseFailureReason.ConfirmedPlanMismatch));
+            Assert.That(result.FireAssessment.FailedOrderId, Is.EqualTo(entry.Order.OrderId));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+            AssertUnchanged(time, space);
+            Assert.That(ResolveFire(ConfirmedSources()).IsSuccess, Is.True);
+        }
+
+        [Test]
+        public void ConfirmedOrderCannotUseSubstitutedMapping()
+        {
+            StartPlanning();
+            var entry = Entry(_first);
+            ConfirmFire(entry);
+            OpenBudgets();
+            var other = new BastionBattleGridMapping(_first.Participant, 10m, 10m, default);
+            var result = Assess(new BattleFireSourceRequest(other, _first.Budget, new[] { entry.Order }));
+            Assert.That(result.FailureReason, Is.EqualTo(BattleFirePhaseFailureReason.ConfirmedPlanMismatch));
+        }
+
+        [Test]
+        public void EmptyConfirmedPlanRejectsUnplannedFire()
+        {
+            StartPlanning();
+            ConfirmFire();
+            OpenBudgets();
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            Assert.That(ResolveFire(Source(_first, Order(_first))).FireAssessment.FailureReason, Is.EqualTo(BattleFirePhaseFailureReason.ConfirmedPlanMismatch));
+            AssertUnchanged(time, space);
+            Assert.That(ResolveFire().IsSuccess, Is.True);
+            Assert.That(_battle.FireJournal, Is.Empty);
+        }
+
+        [Test]
+        public void ConfirmedSourcesExecuteOnlyCurrentPhaseAndPublishStableJournalSnapshots()
+        {
+            StartPlanning();
+            var first = Entry(_first);
+            var second = Entry(_second, Order(_second, phase: 2));
+            ConfirmFire(second, first);
+            OpenBudgets();
+            var empty = _battle.FireJournal;
+            var phaseOne = ResolveFire(ConfirmedSources());
+            Assert.That(phaseOne.IsSuccess, Is.True);
+            Assert.That(empty, Is.Empty);
+            var history = _battle.FireJournal;
+            Assert.That(history.Single(), Is.SameAs(phaseOne.FireExecutions.Single()));
+            Assert.That(history.Single().OrderId, Is.EqualTo(first.Order.OrderId));
+            OpenBudgets();
+            var phaseTwo = ResolveFire(ConfirmedSources());
+            Assert.That(phaseTwo.IsSuccess, Is.True);
+            Assert.That(history.Count, Is.EqualTo(1));
+            CollectionAssert.AreEqual(new[] { first.Order.OrderId, second.Order.OrderId }, _battle.FireJournal.Select(item => item.OrderId));
+            Assert.That(_battle.FireJournal[1], Is.SameAs(phaseTwo.FireExecutions.Single()));
+            _battle.BeginNextTurn(_battle.CurrentTime);
+            Assert.That(_battle.ConfirmedFirePlan, Is.Null);
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void RejectedPlannedFireDoesNotPublishJournalOrSpendFirstSource()
+        {
+            StartPlanning();
+            ConfirmFire(Entry(_first), Entry(_second));
+            OpenBudgets();
+            Assert.That(_second.Mount.TryCancelPreparation(), Is.True);
+            var history = _battle.FireJournal;
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            var sources = ConfirmedSources();
+            var rejected = ResolveFire(sources);
+            Assert.That(rejected.FireAssessment.FailureReason, Is.EqualTo(BattleFirePhaseFailureReason.ReadinessRejected));
+            Assert.That(_battle.FireJournal, Is.SameAs(history));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+            AssertUnchanged(time, space);
+            Assert.That(_second.Mount.TryBeginPreparation(), Is.True);
+            Assert.That(ResolveFire(sources).IsSuccess, Is.True);
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(2));
+            Assert.Throws<InvalidOperationException>(() => ResolveFireAt(time, Array.Empty<BattleMoveRequest>(), sources));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void OrdinaryConfirmationCannotDowngradePlannedBattleOnNextTurn()
+        {
+            StartPlanning();
+            ConfirmFire();
+            Assert.That(ResolveFire().IsSuccess, Is.True);
+            Assert.That(ResolveFire().IsSuccess, Is.True);
+            _battle.BeginNextTurn(_battle.CurrentTime);
+            Assert.That(_battle.TryConfirmPlanning(_battle.CurrentTime, out _), Is.True);
+            Assert.That(_battle.ConfirmedFirePlan, Is.Empty);
+            OpenBudgets();
+            Assert.That(ResolveFire(Source(_first, Order(_first, turn: 2))).FireAssessment.FailureReason, Is.EqualTo(BattleFirePhaseFailureReason.ConfirmedPlanMismatch));
+            Assert.That(_battle.FireJournal, Is.Empty);
+        }
+
+        [Test]
+        public void PlannedOrderIdCannotReuseAnAlreadyJournaledIdInLaterTurn()
+        {
+            StartPlanning();
+            var entry = Entry(_first);
+            ConfirmFire(entry);
+            OpenBudgets();
+            Assert.That(ResolveFire(ConfirmedSources()).IsSuccess, Is.True);
+            Assert.That(ResolveFire().IsSuccess, Is.True);
+            _battle.BeginNextTurn(_battle.CurrentTime);
+            var time = _battle.CurrentTime;
+            Assert.That(_battle.TryConfirmPlanningWithFire(time, new[] { Entry(_first, Order(_first, entry.Order.OrderId, turn: 2)) },
+                out var failure, out var failedId), Is.False);
+            Assert.That(failure, Is.EqualTo(BattleFirePlanningFailureReason.DuplicateOrder));
+            Assert.That(failedId, Is.EqualTo(entry.Order.OrderId));
+            Assert.That(_battle.CurrentTime, Is.SameAs(time));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+        }
+
         private BattleSpatialPhaseResult ResolveFire(params BattleFireSourceRequest[] sources) =>
             ResolveFireAt(_battle.CurrentTime, Array.Empty<BattleMoveRequest>(), sources);
 
@@ -591,25 +845,59 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
 
         private void Start(bool openBudgets = true, Action<BastionTurnSession> plan = null)
         {
+            StartPlanning();
+            plan?.Invoke(_first.Local);
+            Assert.That(_battle.TryConfirmPlanning(_battle.CurrentTime, out _), Is.True);
+            if (openBudgets)
+                OpenBudgets();
+        }
+
+        private void StartPlanning()
+        {
             _battle = new BattleTurnCoordinator(new BattleSpace(new[] { _first.Participant, _second.Participant, _target }),
                 InitialBrigadeWorkProfiles.CreateCatalog());
             Assert.That(_battle.TryGetLocalSession(_first.Participant.Id, out _first.Local), Is.True);
             Assert.That(_battle.TryGetLocalSession(_second.Participant.Id, out _second.Local), Is.True);
-            plan?.Invoke(_first.Local);
-            Assert.That(_battle.TryConfirmPlanning(_battle.CurrentTime, out _), Is.True);
-            if (openBudgets)
-            {
-                Assert.That(_battle.TryOpenPhaseGridEnergyBudget(_battle.CurrentTime, _first.Participant.Id, out _first.Budget), Is.True);
-                Assert.That(_battle.TryOpenPhaseGridEnergyBudget(_battle.CurrentTime, _second.Participant.Id, out _second.Budget), Is.True);
-            }
         }
+
+        private void OpenBudgets()
+        {
+            Assert.That(_battle.TryOpenPhaseGridEnergyBudget(_battle.CurrentTime, _first.Participant.Id, out _first.Budget), Is.True);
+            Assert.That(_battle.TryOpenPhaseGridEnergyBudget(_battle.CurrentTime, _second.Participant.Id, out _second.Budget), Is.True);
+        }
+
+        private BattleFirePlanEntry Entry(Shooter shooter, BattleFireOrder order = null) =>
+            new BattleFirePlanEntry(shooter.Mapping, order ?? Order(shooter));
+
+        private void ConfirmFire(params BattleFirePlanEntry[] entries)
+        {
+            Assert.That(_battle.TryConfirmPlanningWithFire(_battle.CurrentTime, entries, out var failure, out var failedId), Is.True);
+            Assert.That(failure, Is.EqualTo(BattleFirePlanningFailureReason.None));
+            Assert.That(failedId, Is.Null);
+        }
+
+        private void RejectPlan(BattleFirePlanningFailureReason expected, params BattleFirePlanEntry[] entries)
+        {
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            Assert.That(_battle.TryConfirmPlanningWithFire(time, entries, out var failure, out var failedId), Is.False);
+            Assert.That(failure, Is.EqualTo(expected));
+            Assert.That(failedId.HasValue, Is.True);
+            Assert.That(_battle.ConfirmedFirePlan, Is.Null);
+            Assert.That(_first.Local.ConfirmedPlan, Is.Null);
+            Assert.That(_second.Local.ConfirmedPlan, Is.Null);
+            AssertUnchanged(time, space);
+        }
+
+        private BattleFireSourceRequest[] ConfirmedSources() => _battle.CreateConfirmedFireSources(_battle.CurrentTime,
+            new Dictionary<Guid, PhaseGridEnergyBudget> { { _first.Participant.Id, _first.Budget }, { _second.Participant.Id, _second.Budget } }).ToArray();
 
         private BattleFirePhaseResult Assess(params BattleFireSourceRequest[] sources) => _battle.AssessFirePhase(_battle.CurrentTime,
             Array.Empty<BattleMoveRequest>(), sources, Array.Empty<BattleBrigadeTransferRequest>());
 
-        private BattleFireOrder Order(Shooter source, Guid? id = null, BattleAimTarget aim = null) => new BattleFireOrder(source.Participant.Id,
+        private BattleFireOrder Order(Shooter source, Guid? id = null, BattleAimTarget aim = null, int turn = 1, int phase = 1) => new BattleFireOrder(source.Participant.Id,
             new WeaponActionResourceRequest(id ?? Guid.NewGuid(), source.Gun.Id, "main", brigadeId: source.Crew.Id),
-            aim ?? BattleAimTarget.AtParticipant(_target.Id, new BattlePosition(5m, 5m)), 1, 1, new BattlePosition(15m, 5m));
+            aim ?? BattleAimTarget.AtParticipant(_target.Id, new BattlePosition(5m, 5m)), turn, phase, new BattlePosition(15m, 5m));
 
         private static BattleFireSourceRequest Source(Shooter shooter, params BattleFireOrder[] orders) =>
             new BattleFireSourceRequest(shooter.Mapping, shooter.Budget, orders);

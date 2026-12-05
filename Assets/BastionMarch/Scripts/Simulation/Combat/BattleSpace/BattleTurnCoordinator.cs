@@ -24,6 +24,9 @@ namespace BastionMarch.Simulation.Combat
         public BattleSpace Space => _battle.Space;
         public BattleTimeSnapshot CurrentTime => _battle.CurrentTime;
         public bool IsFaulted { get; private set; }
+        private bool _requiresConfirmedFirePlan;
+        public IReadOnlyList<BattleFirePlanEntry> ConfirmedFirePlan { get; private set; }
+        public IReadOnlyList<BattleFireExecutionRecord> FireJournal { get; private set; } = Array.Empty<BattleFireExecutionRecord>();
 
         public BattleTurnCoordinator(BattleSpace space, BrigadeWorkProfileCatalog profiles,
             int actionPhaseCount = TurnCycle.DefaultActionPhaseCount)
@@ -67,6 +70,98 @@ namespace BastionMarch.Simulation.Combat
 
         public bool TryConfirmPlanning(BattleTimeSnapshot expectedTime, out Guid? failedParticipantId)
         {
+            if (!TryConfirmLocalPlanning(expectedTime, out failedParticipantId))
+                return false;
+
+            // Once the battle uses explicit fire planning, the ordinary confirmation
+            // is an empty fire plan, never a return to the unrestricted scenario API.
+            if (_requiresConfirmedFirePlan)
+                ConfirmedFirePlan = Array.AsReadOnly(Array.Empty<BattleFirePlanEntry>());
+            return true;
+        }
+
+        public bool TryConfirmPlanningWithFire(BattleTimeSnapshot expectedTime, IEnumerable<BattleFirePlanEntry> firePlan,
+            out BattleFirePlanningFailureReason failureReason, out Guid? failedId)
+        {
+            ValidateBoundary(expectedTime, TurnStage.Planning);
+            if (firePlan == null) throw new ArgumentNullException(nameof(firePlan));
+            var entries = firePlan.ToArray();
+            if (entries.Any(item => item == null))
+                throw new ArgumentException("Fire plan cannot contain null.", nameof(firePlan));
+
+            ValidateBoundary(expectedTime, TurnStage.Planning);
+            entries = entries.OrderBy(item => item.Order.ActionPhase).ThenBy(item => item.Order.SourceParticipantId)
+                .ThenBy(item => item.Order.OrderId).ToArray();
+            failureReason = AssessFirePlan(expectedTime, entries, out failedId);
+            if (failureReason != BattleFirePlanningFailureReason.None)
+                return false;
+
+            var snapshot = Array.AsReadOnly(entries);
+            if (!TryConfirmLocalPlanning(expectedTime, out failedId))
+            {
+                failureReason = BattleFirePlanningFailureReason.LocalPlanRejected;
+                return false;
+            }
+
+            _requiresConfirmedFirePlan = true;
+            ConfirmedFirePlan = snapshot;
+            return true;
+        }
+
+        private BattleFirePlanningFailureReason AssessFirePlan(BattleTimeSnapshot time, BattleFirePlanEntry[] entries, out Guid? failedId)
+        {
+            var ids = new HashSet<Guid>(FireJournal.Select(item => item.OrderId));
+            var mappings = new Dictionary<Guid, BastionBattleGridMapping>();
+            var mounts = new HashSet<(Guid SourceId, int Phase, Guid ModuleId, string MountKey)>();
+            var brigades = new HashSet<(Guid SourceId, int Phase, Guid BrigadeId)>();
+            foreach (var entry in entries)
+            {
+                var order = entry.Order;
+                var request = order.Resources;
+                failedId = order.OrderId;
+                if (order.TurnNumber != time.TurnNumber || order.ActionPhase > time.ActionPhaseCount)
+                    return BattleFirePlanningFailureReason.WrongTurnOrPhase;
+                if (!_localSessions.TryGetValue(order.SourceParticipantId, out var session) ||
+                    !Space.TryGetParticipant(order.SourceParticipantId, out var source) ||
+                    entry.Mapping.Participant.Id != source.Id || !ReferenceEquals(entry.Mapping.Participant.Bastion, source.Bastion) ||
+                    entry.Mapping.Participant.SideId != source.SideId)
+                    return BattleFirePlanningFailureReason.SourceMismatch;
+                if (mappings.TryGetValue(source.Id, out var mapping) && !ReferenceEquals(mapping, entry.Mapping))
+                    return BattleFirePlanningFailureReason.SourceMappingConflict;
+                mappings[source.Id] = entry.Mapping;
+                if (!ids.Add(order.OrderId))
+                    return BattleFirePlanningFailureReason.DuplicateOrder;
+                if (!mounts.Add((source.Id, order.ActionPhase, request.WeaponModuleId, request.MountKey)))
+                    return BattleFirePlanningFailureReason.DuplicateMount;
+                if (request.BrigadeId.HasValue && !brigades.Add((source.Id, order.ActionPhase, request.BrigadeId.Value)))
+                    return BattleFirePlanningFailureReason.DuplicateBrigade;
+                if (!session.Bastion.TryGetModule(request.WeaponModuleId, out var module) ||
+                    !module.TryGetWeaponMount(request.MountKey, out var mount))
+                    return BattleFirePlanningFailureReason.MountNotFound;
+                if ((mount.Definition.RequiredGunners > 0) != request.BrigadeId.HasValue)
+                    return BattleFirePlanningFailureReason.CrewAssignmentMismatch;
+                if (!entry.Mapping.TryGetModuleLocalBounds(module.Id, out var bounds) || !bounds.Contains(order.LocalLaunchPoint))
+                    return BattleFirePlanningFailureReason.LaunchPointOutsideModule;
+
+                var draft = session.Draft;
+                if (draft.Orders.Any(item => item.OrderId == order.OrderId))
+                    return BattleFirePlanningFailureReason.LocalOrderConflict;
+                if (request.BrigadeId.HasValue && !draft.Participants.Any(item => item.BrigadeId == request.BrigadeId.Value))
+                    return BattleFirePlanningFailureReason.BrigadeNotInPlan;
+                var reservations = draft.PhaseReservations.Where(item => item.ActionPhase == order.ActionPhase).ToArray();
+                if (request.BrigadeId.HasValue && reservations.Any(item => item.BrigadeId == request.BrigadeId.Value))
+                    return BattleFirePlanningFailureReason.BrigadeReserved;
+                var reservedIds = new HashSet<Guid>(reservations.Select(item => item.OrderId));
+                if (draft.Orders.Any(item => reservedIds.Contains(item.OrderId) && BattleFireReadinessAssessor.ReservesMount(item, request)))
+                    return BattleFirePlanningFailureReason.MountReserved;
+            }
+
+            failedId = null;
+            return BattleFirePlanningFailureReason.None;
+        }
+
+        private bool TryConfirmLocalPlanning(BattleTimeSnapshot expectedTime, out Guid? failedParticipantId)
+        {
             ValidateBoundary(expectedTime, TurnStage.Planning);
             failedParticipantId = null;
 
@@ -102,7 +197,29 @@ namespace BastionMarch.Simulation.Combat
 
         public BattleMovementResult TryResolvePhase(BattleTimeSnapshot expectedTime, IEnumerable<BattleMoveRequest> requests)
         {
-            return TryResolveSpatialPhase(expectedTime, requests, Array.Empty<BattleParticipant>(), Array.Empty<Guid>()).PreparedMovement;
+            var result = TryResolveSpatialPhase(expectedTime, requests, Array.Empty<BattleParticipant>(), Array.Empty<Guid>());
+            if (result.FireAssessment?.FailureReason == BattleFirePhaseFailureReason.ConfirmedPlanMismatch)
+                return BattleMovementResult.Rejected(Space, BattleMovementFailureReason.ConfirmedFirePlanRequired, result.FireAssessment.FailedSourceId);
+            return result.PreparedMovement;
+        }
+
+        // The caller supplies existing budgets, not new orders. Missing or foreign
+        // budgets are still rejected by the normal readiness preflight.
+        public IReadOnlyList<BattleFireSourceRequest> CreateConfirmedFireSources(BattleTimeSnapshot expectedTime,
+            IReadOnlyDictionary<Guid, PhaseGridEnergyBudget> budgets)
+        {
+            ValidateBoundary(expectedTime, TurnStage.ActionResolution);
+            if (budgets == null) throw new ArgumentNullException(nameof(budgets));
+            if (ConfirmedFirePlan == null)
+                throw new InvalidOperationException("This turn has no confirmed fire plan.");
+
+            var sources = ConfirmedFirePlan.Where(item => item.Order.ActionPhase == expectedTime.CurrentActionPhase)
+                .GroupBy(item => item.Order.SourceParticipantId).OrderBy(group => group.Key)
+                .Select(group => new BattleFireSourceRequest(group.First().Mapping,
+                    budgets.TryGetValue(group.Key, out var budget) ? budget : null, group.Select(item => item.Order)))
+                .ToArray();
+            ValidateBoundary(expectedTime, TurnStage.ActionResolution);
+            return Array.AsReadOnly(sources);
         }
 
         // Preview the firing phase after proposed translations, before publishing any movement.
@@ -178,6 +295,27 @@ namespace BastionMarch.Simulation.Combat
         private BattleFirePhaseResult AssessPreparedFirePhase(BattleTimeSnapshot time, BattleMovementResult movement,
             BattleFireSourceRequest[] sources, BattleBrigadeTransferRequest[] transfers)
         {
+            if (ConfirmedFirePlan != null)
+            {
+                var expected = ConfirmedFirePlan.Where(item => item.Order.ActionPhase == time.CurrentActionPhase)
+                    .ToDictionary(item => item.Order.OrderId);
+                foreach (var source in sources.OrderBy(item => item.SourceParticipantId))
+                {
+                    foreach (var order in source.Orders.OrderBy(item => item.OrderId))
+                    {
+                        if (!expected.TryGetValue(order.OrderId, out var entry) || !ReferenceEquals(entry.Order, order) ||
+                            !ReferenceEquals(entry.Mapping, source.Mapping))
+                            return new BattleFirePhaseResult(movement, BattleFirePhaseFailureReason.ConfirmedPlanMismatch, source.SourceParticipantId, order.OrderId);
+                        expected.Remove(order.OrderId);
+                    }
+                }
+                if (expected.Count != 0)
+                {
+                    var missing = expected.Values.OrderBy(item => item.Order.SourceParticipantId).ThenBy(item => item.Order.OrderId).First().Order;
+                    return new BattleFirePhaseResult(movement, BattleFirePhaseFailureReason.ConfirmedPlanMismatch, missing.SourceParticipantId, missing.OrderId);
+                }
+            }
+
             var ordered = sources.OrderBy(item => item.SourceParticipantId).ToArray();
             var sourceIds = new HashSet<Guid>();
             var orderIds = new HashSet<Guid>();
@@ -474,11 +612,14 @@ namespace BastionMarch.Simulation.Combat
                 foreach (BattleBrigadeTransferRequest transfer in transfers)
                     CommitBrigadeTransfer(transfer);
 
+                var nextJournal = executions.Count == 0 ? FireJournal : Array.AsReadOnly(FireJournal.Concat(executions).ToArray());
                 _battle.CommitPreparedMovementPhase(expectedTime, BattleMovementResult.Approved(roster.Space));
                 ValidateAlignment();
                 CollectExternalBrigades();
-                return new BattleSpatialPhaseResult(Space, movement, roster, externalEncounters: encounterResults.ToArray(),
+                var result = new BattleSpatialPhaseResult(Space, movement, roster, externalEncounters: encounterResults.ToArray(),
                     fireAssessment: fire, fireExecutions: executions.ToArray());
+                FireJournal = nextJournal;
+                return result;
             }
             catch
             {
@@ -661,6 +802,7 @@ namespace BastionMarch.Simulation.Combat
                     throw new InvalidOperationException("Battle could not begin the next turn.");
 
                 ValidateAlignment();
+                ConfirmedFirePlan = null;
             }
             catch
             {

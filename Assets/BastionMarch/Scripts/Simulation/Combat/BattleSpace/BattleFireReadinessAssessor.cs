@@ -124,7 +124,7 @@ namespace BastionMarch.Simulation.Combat
             return new BattleFireReadinessResult(BattleFireReadinessFailureReason.None, orders: spatial.ToArray());
         }
 
-        private static bool ReservesMount(ITurnOrder order, WeaponActionResourceRequest request)
+        internal static bool ReservesMount(ITurnOrder order, WeaponActionResourceRequest request)
         {
             if (order is PrepareWeaponMountOrder preparation)
                 return preparation.ModuleId == request.WeaponModuleId && preparation.MountKey == request.MountKey;
