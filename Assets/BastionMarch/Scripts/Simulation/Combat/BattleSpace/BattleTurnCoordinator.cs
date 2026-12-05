@@ -592,9 +592,9 @@ namespace BastionMarch.Simulation.Combat
                 foreach (var item in _localSessions)
                 {
                     var actions = fireBatches.TryGetValue(item.Key, out var batch) ? batch.ExecutedActions : Array.Empty<WeaponActionExecutionRecord>();
-                    var result = item.Value.ResolveCurrentPhaseForBattle(actions);
+                    var localResult = item.Value.ResolveCurrentPhaseForBattle(actions);
 
-                    if (result.TurnNumber != expectedTime.TurnNumber || result.ActionPhase != expectedTime.CurrentActionPhase)
+                    if (localResult.TurnNumber != expectedTime.TurnNumber || localResult.ActionPhase != expectedTime.CurrentActionPhase)
                         throw new InvalidOperationException("Local phase result does not match battle time.");
                 }
 
