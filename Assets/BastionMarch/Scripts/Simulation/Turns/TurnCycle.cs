@@ -20,6 +20,24 @@ namespace BastionMarch.Simulation.Turns
 
         public const int MinimumActionPhaseCount = 1;
 
+        private object _transitionOwner;
+
+        internal void BindTransitionOwner(object owner)
+        {
+            if (owner == null)
+                throw new ArgumentNullException(nameof(owner));
+            if (_transitionOwner != null)
+                throw new InvalidOperationException("Turn cycle already has a transition owner.");
+
+            _transitionOwner = owner;
+        }
+
+        internal void RequireTransitionAuthority(object authority)
+        {
+            if (_transitionOwner != null && !ReferenceEquals(_transitionOwner, authority))
+                throw new InvalidOperationException("Use the owning session to advance this turn cycle.");
+        }
+
         public int TurnNumber
         {
             get;
@@ -140,6 +158,13 @@ namespace BastionMarch.Simulation.Turns
         public TurnTransitionResult
             TryConfirmPlanning()
         {
+            return TryConfirmPlanning(null);
+        }
+
+        internal TurnTransitionResult TryConfirmPlanning(object authority)
+        {
+            RequireTransitionAuthority(authority);
+
             if (Stage !=
                 TurnStage.Planning)
             {
@@ -192,6 +217,13 @@ namespace BastionMarch.Simulation.Turns
         public TurnTransitionResult
             TryAdvanceActionPhase()
         {
+            return TryAdvanceActionPhase(null);
+        }
+
+        internal TurnTransitionResult TryAdvanceActionPhase(object authority)
+        {
+            RequireTransitionAuthority(authority);
+
             if (Stage !=
                     TurnStage.ActionResolution ||
                 !CurrentActionPhase.HasValue)
@@ -255,6 +287,13 @@ namespace BastionMarch.Simulation.Turns
                     TurnBrigadeParticipant>
                         activeBrigades)
         {
+            return TryBeginNextTurn(activeBrigades, null);
+        }
+
+        internal TurnTransitionResult TryBeginNextTurn(IEnumerable<TurnBrigadeParticipant> activeBrigades, object authority)
+        {
+            RequireTransitionAuthority(authority);
+
             IReadOnlyList<
                 TurnBrigadeParticipant>
                     nextParticipants =

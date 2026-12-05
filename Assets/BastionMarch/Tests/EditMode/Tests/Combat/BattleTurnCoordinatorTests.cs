@@ -9,6 +9,8 @@ using System.Linq;
 using BastionMarch.Simulation.Power;
 using BastionMarch.Simulation.Turns;
 using BastionMarch.Simulation.Turns.Orders;
+using BastionMarch.Simulation.Turns.Planning;
+using BastionMarch.Simulation.Turns.Resolution;
 using NUnit.Framework;
 
 namespace BastionMarch.Simulation.EditModeTests.Combat
@@ -152,16 +154,109 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         [Test]
-        public void IndependentCycleMutationIsDetectedBeforeOtherSessionsAdvance()
+        public void IndependentCycleMutationIsRejectedBeforeOtherSessionsAdvance()
         {
             var first = CreateBastion(FirstId);
             var second = CreateBastion(SecondId);
             var battle = Create(first, second);
             var time = battle.CurrentTime;
-            Assert.That(Local(battle, second).Cycle.TryConfirmPlanning().IsSuccess, Is.True);
-            Assert.Throws<InvalidOperationException>(() => battle.TryConfirmPlanning(time, out _));
+            Assert.Throws<InvalidOperationException>(() => Local(battle, second).Cycle.TryConfirmPlanning());
             Assert.That(battle.CurrentTime, Is.SameAs(time));
-            Assert.That(Local(battle, first).Cycle.Stage, Is.EqualTo(TurnStage.Planning));
+            AssertAligned(battle, first, second);
+            Assert.That(battle.IsFaulted, Is.False);
+            Confirm(battle);
+            AssertAligned(battle, first, second);
+        }
+
+        [Test]
+        public void ManagedCycleCannotAdvanceAnActionPhaseIndependently()
+        {
+            var first = CreateBastion(FirstId);
+            var second = CreateBastion(SecondId);
+            var battle = Create(first, second);
+            Confirm(battle);
+            var time = battle.CurrentTime;
+            var local = Local(battle, second);
+
+            Assert.Throws<InvalidOperationException>(() => local.Cycle.TryAdvanceActionPhase());
+            Assert.That(local.LastPhaseResult, Is.Null);
+            Assert.That(battle.CurrentTime, Is.SameAs(time));
+            AssertAligned(battle, first, second);
+            Assert.That(battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            AssertAligned(battle, first, second);
+        }
+
+        [Test]
+        public void ManagedCycleCannotBeginNextTurnIndependently()
+        {
+            var first = CreateBastion(FirstId);
+            var battle = Create(first);
+            Confirm(battle);
+            battle.TryResolvePhase(battle.CurrentTime, Array.Empty<BattleMoveRequest>());
+            battle.TryResolvePhase(battle.CurrentTime, Array.Empty<BattleMoveRequest>());
+            var local = Local(battle, first);
+            var time = battle.CurrentTime;
+            var draft = local.Draft;
+
+            Assert.Throws<InvalidOperationException>(() => local.Cycle.TryBeginNextTurn(Array.Empty<TurnBrigadeParticipant>()));
+            Assert.That(local.Draft, Is.SameAs(draft));
+            Assert.That(battle.CurrentTime, Is.SameAs(time));
+            AssertAligned(battle, first);
+
+            battle.BeginNextTurn(time);
+            Assert.That(local.Cycle.TurnNumber, Is.EqualTo(2));
+            Assert.Throws<InvalidOperationException>(() => local.Cycle.TryConfirmPlanning());
+            Confirm(battle);
+            AssertAligned(battle, first);
+        }
+
+        [Test]
+        public void ExternalPlanningCoordinatorCannotConfirmManagedCycle()
+        {
+            var first = CreateBastion(FirstId);
+            var battle = Create(first);
+            var local = Local(battle, first);
+            var time = battle.CurrentTime;
+            var planner = new TurnPlanningCoordinator();
+
+            Assert.Throws<InvalidOperationException>(() => planner.TryConfirmPlan(local.Cycle, local.Draft));
+            Assert.That(local.ConfirmedPlan, Is.Null);
+            Assert.That(battle.CurrentTime, Is.SameAs(time));
+            AssertAligned(battle, first);
+            Confirm(battle);
+        }
+
+        [Test]
+        public void ExternalResolverCannotMutateManagedPhaseOrInvokeActivityCallback()
+        {
+            var first = CreateBastion(FirstId);
+            InstallEngine(first.Bastion);
+            var battle = Create(first);
+            Confirm(battle);
+            var local = Local(battle, first);
+            var time = battle.CurrentTime;
+            int callbackCount = 0;
+            var resolver = new TurnPhaseResolver(local.Cycle, local.ConfirmedPlan, local.ExecutionRegistry,
+                _ => { callbackCount++; return null; }, first.Bastion, Profiles());
+
+            Assert.Throws<InvalidOperationException>(() => resolver.ResolvePhase(1));
+            Assert.That(callbackCount, Is.Zero);
+            Assert.That(local.LastPhaseResult, Is.Null);
+            Assert.That(battle.CurrentTime, Is.SameAs(time));
+            AssertAligned(battle, first);
+            Assert.That(battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            AssertAligned(battle, first);
+        }
+
+        [Test]
+        public void IndependentTurnCycleRetainsPublicTransitions()
+        {
+            var cycle = new TurnCycle(1, 1);
+            Assert.That(cycle.TryConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(cycle.TryAdvanceActionPhase().IsSuccess, Is.True);
+            Assert.That(cycle.TryBeginNextTurn(Array.Empty<TurnBrigadeParticipant>()).IsSuccess, Is.True);
+            Assert.That(cycle.TurnNumber, Is.EqualTo(2));
+            Assert.That(cycle.Stage, Is.EqualTo(TurnStage.Planning));
         }
 
         [Test]

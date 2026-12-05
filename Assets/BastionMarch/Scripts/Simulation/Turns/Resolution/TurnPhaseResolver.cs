@@ -73,8 +73,9 @@ namespace BastionMarch.Simulation.Turns.Resolution
             return ResolvePhase(expectedActionPhase, null);
         }
 
-        internal PhaseResolutionResult ResolvePhase(int expectedActionPhase, IReadOnlyCollection<WeaponActionExecutionRecord> fireActions)
+        internal PhaseResolutionResult ResolvePhase(int expectedActionPhase, IReadOnlyCollection<WeaponActionExecutionRecord> fireActions, object authority = null)
         {
+            _cycle.RequireTransitionAuthority(authority);
             ValidateCycleAndPlan();
 
             if (_cycle.CurrentActionPhase != expectedActionPhase)
@@ -531,7 +532,7 @@ namespace BastionMarch.Simulation.Turns.Resolution
                 mount.TryAdvancePassiveCooldownPhase();
             }
 
-            TurnTransitionResult actualTransition = _cycle.TryAdvanceActionPhase();
+            TurnTransitionResult actualTransition = _cycle.TryAdvanceActionPhase(authority);
 
             if (!actualTransition.IsSuccess)
             {

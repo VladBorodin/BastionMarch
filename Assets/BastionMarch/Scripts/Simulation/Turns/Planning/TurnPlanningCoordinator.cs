@@ -20,6 +20,11 @@ namespace BastionMarch.Simulation.Turns.Planning
                 TurnCycle cycle,
                 TurnPlanDraft draft)
         {
+            return TryConfirmPlan(cycle, draft, null);
+        }
+
+        internal TurnPlanningConfirmationResult TryConfirmPlan(TurnCycle cycle, TurnPlanDraft draft, object authority)
+        {
             if (cycle == null)
             {
                 throw new ArgumentNullException(
@@ -31,6 +36,8 @@ namespace BastionMarch.Simulation.Turns.Planning
                 throw new ArgumentNullException(
                     nameof(draft));
             }
+
+            cycle.RequireTransitionAuthority(authority);
 
             TurnPlanAssessment assessment =
                 TurnPlanValidator.Assess(
@@ -50,7 +57,7 @@ namespace BastionMarch.Simulation.Turns.Planning
                     draft);
 
             TurnTransitionResult transitionResult =
-                cycle.TryConfirmPlanning();
+                cycle.TryConfirmPlanning(authority);
 
             if (!transitionResult.IsSuccess)
             {

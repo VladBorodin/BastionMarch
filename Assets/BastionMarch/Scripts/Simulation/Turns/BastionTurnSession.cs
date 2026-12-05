@@ -49,12 +49,14 @@ namespace BastionMarch.Simulation.Turns
 
         private TurnPhaseResolver _resolver;
         private bool _managedByBattle;
+        private readonly object _clockAuthority = new object();
 
         internal void BindToBattle()
         {
             if (_managedByBattle)
                 throw new InvalidOperationException("Local session is already managed by a battle.");
 
+            Cycle.BindTransitionOwner(_clockAuthority);
             _managedByBattle = true;
         }
 
@@ -564,7 +566,7 @@ namespace BastionMarch.Simulation.Turns
         private TurnPlanningConfirmationResult ConfirmPlanningCore()
         {
             TurnPlanningConfirmationResult result =
-                _planningCoordinator.TryConfirmPlan(Cycle, Draft);
+                _planningCoordinator.TryConfirmPlan(Cycle, Draft, _clockAuthority);
 
             if (!result.IsSuccess)
             {
@@ -632,7 +634,7 @@ namespace BastionMarch.Simulation.Turns
             int resolvedActionPhase = Cycle.CurrentActionPhase.Value;
 
             PhaseResolutionResult result =
-                _resolver.ResolvePhase(resolvedActionPhase, fireActions);
+                _resolver.ResolvePhase(resolvedActionPhase, fireActions, _clockAuthority);
 
             foreach (OrderPhaseJournalEntry entry in result.OrderEntries)
             {
@@ -715,7 +717,7 @@ namespace BastionMarch.Simulation.Turns
         private TurnTransitionResult BeginNextTurnCore()
         {
             TurnTransitionResult transition =
-                Cycle.TryBeginNextTurn(CaptureParticipants());
+                Cycle.TryBeginNextTurn(CaptureParticipants(), _clockAuthority);
 
             if (!transition.IsSuccess)
             {
