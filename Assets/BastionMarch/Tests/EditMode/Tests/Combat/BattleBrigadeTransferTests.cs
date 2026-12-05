@@ -33,7 +33,8 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_bastion.TryDeployBrigadeToModule(_brigade.Id, _source.Id).IsSuccess, Is.True);
             _owner = BattleParticipant.FromBastion(_bastion, Guid.NewGuid(), default);
             _unit = CreateUnit(_owner.SideId);
-            _battle = CreateBattle(_owner);
+            // Configure the scenario before claiming its single turn session.
+            _battle = null;
         }
 
         [Test]
@@ -252,7 +253,8 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         public void ExistingExternalBindingRequiresSpatialParticipant()
         {
             Assert.That(_bastion.TrySendBrigadeOutside(_brigade.Id, _source.Id, _unit.Id).IsSuccess, Is.True);
-            Assert.Throws<InvalidOperationException>(() => CreateBattle(_owner));
+            var error = Assert.Throws<InvalidOperationException>(() => CreateBattle(_owner));
+            Assert.That(error.Message, Is.EqualTo("External brigade binding is inconsistent with battle space."));
             _battle = CreateBattle(_owner, _unit);
             Assert.That(Local().Draft.ParticipantCount, Is.Zero);
             Confirm();
@@ -751,8 +753,8 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
 
         private void UseGeometry(BattleFacing facing = BattleFacing.Right, BattlePosition position = default)
         {
+            Assert.That(_battle, Is.Null, "Configure geometry before creating the battle.");
             _owner = BattleParticipant.FromBastion(_bastion, _owner.SideId, position, new BattleGeometry(40m, 10m, facing));
-            _battle = CreateBattle(_owner);
         }
 
         private BattleParticipant UnitAt(decimal x)
@@ -803,6 +805,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
 
         private BastionTurnSession Local()
         {
+            _battle ??= CreateBattle(_owner);
             Assert.That(_battle.TryGetLocalSession(_owner.Id, out var session), Is.True);
             return session;
         }
@@ -815,6 +818,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
 
         private void Confirm()
         {
+            _battle ??= CreateBattle(_owner);
             Assert.That(_battle.TryConfirmPlanning(_battle.CurrentTime, out _), Is.True);
         }
 

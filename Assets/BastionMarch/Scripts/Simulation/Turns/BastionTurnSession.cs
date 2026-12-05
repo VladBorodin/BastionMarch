@@ -112,6 +112,7 @@ namespace BastionMarch.Simulation.Turns
         {
             Bastion = bastion ??
                 throw new ArgumentNullException(nameof(bastion));
+            Bastion.EnsureTurnSessionAvailable();
 
             _ammoDeliveryManager = new AmmoFeedDeliveryManager(Bastion.ResourceSupplyGrid);
 
@@ -126,6 +127,9 @@ namespace BastionMarch.Simulation.Turns
             ExecutionRegistry = new OrderExecutionRegistry();
 
             Draft = CreateDraft();
+
+            // Claim only after all constructor validation has succeeded.
+            Bastion.ClaimTurnSession(this);
         }
 
         /// <summary>

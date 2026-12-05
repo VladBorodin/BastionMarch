@@ -35,17 +35,33 @@ namespace BastionMarch.Simulation.Combat
             _profiles = profiles ?? throw new ArgumentNullException(nameof(profiles));
             _battle = new BattleSession(space, actionPhaseCount, profiles);
 
+            // Reject already-owned aggregates before acquiring any new owners.
+            // Simulation construction, like phase execution, is single-threaded.
             foreach (BattleParticipant participant in space.Participants)
+                participant.Bastion?.EnsureTurnSessionAvailable();
+
+            try
             {
-                if (participant.Bastion == null)
-                    continue;
+                foreach (BattleParticipant participant in space.Participants)
+                {
+                    if (participant.Bastion == null)
+                        continue;
 
-                var session = new BastionTurnSession(participant.Bastion, profiles, actionPhaseCount);
-                session.BindToBattle();
-                _localSessions.Add(participant.Id, session);
+                    var session = new BastionTurnSession(participant.Bastion, profiles, actionPhaseCount);
+                    _localSessions.Add(participant.Id, session);
+                    session.BindToBattle();
+                }
+
+                CollectExternalBrigades();
             }
-
-            CollectExternalBrigades();
+            catch
+            {
+                // No coordinator was published. Do not strand aggregates if
+                // another participant or its external binding was invalid.
+                foreach (var session in _localSessions.Values)
+                    session.Bastion.ReleaseTurnSessionAfterFailedConstruction(session);
+                throw;
+            }
         }
 
         // Planning and local result inspection are still handled by BastionTurnSession.

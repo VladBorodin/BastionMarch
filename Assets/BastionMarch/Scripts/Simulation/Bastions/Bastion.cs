@@ -25,6 +25,33 @@ namespace BastionMarch.Simulation.Bastions
         // Do not expose mutable grid state to Presentation or outside Simulation.
         internal BastionGrid ResourceSupplyGrid => _grid;
 
+        // The live aggregate has exactly one phase-session owner. This is
+        // instance identity, not a global reservation of the Bastion ID.
+        private object _turnSessionOwner;
+
+        internal void EnsureTurnSessionAvailable()
+        {
+            if (_turnSessionOwner != null)
+                throw new InvalidOperationException("Bastion already has a turn session.");
+        }
+
+        internal void ClaimTurnSession(object owner)
+        {
+            if (owner == null)
+                throw new ArgumentNullException(nameof(owner));
+            EnsureTurnSessionAvailable();
+            _turnSessionOwner = owner;
+        }
+
+        // Only used when a battle constructor fails before publishing its
+        // coordinator. Releasing a live session would lose its resource timeline.
+        internal void ReleaseTurnSessionAfterFailedConstruction(object owner)
+        {
+            if (owner == null || !ReferenceEquals(_turnSessionOwner, owner))
+                throw new InvalidOperationException("Turn session ownership mismatch.");
+            _turnSessionOwner = null;
+        }
+
         public Guid Id { get; }
 
         public string Name { get; }

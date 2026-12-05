@@ -1675,6 +1675,92 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.IsFaulted, Is.False);
         }
 
+        [Test]
+        public void ManagedBastionRejectsAnotherSessionWithoutAdvancingCooldown()
+        {
+            StartPlanning();
+            ConfirmFire(Entry(_first));
+            OpenBudgets();
+            Assert.That(ResolveFire(ConfirmedSources()).IsSuccess, Is.True);
+            var time = _battle.CurrentTime;
+            var profiles = InitialBrigadeWorkProfiles.CreateCatalog();
+            var bastion = _first.Participant.Bastion;
+            Assert.That(_first.Mount.RemainingCooldownPhases, Is.EqualTo(1));
+
+            Assert.Throws<InvalidOperationException>(() => new BastionTurnSession(bastion, profiles));
+            Assert.Throws<InvalidOperationException>(() => new BattleTurnCoordinator(_battle.Space, profiles));
+
+            Assert.That(_battle.CurrentTime, Is.SameAs(time));
+            Assert.That(_first.Local.Cycle.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(_first.Mount.RemainingCooldownPhases, Is.EqualTo(1));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+            Assert.That(ResolveFire(ConfirmedSources()).IsSuccess, Is.True);
+            Assert.That(_first.Mount.RemainingCooldownPhases, Is.Zero);
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
+            Assert.That(_battle.CurrentTime.Stage, Is.EqualTo(TurnStage.TurnEnd));
+            Assert.That(_first.Local.Cycle.Stage, Is.EqualTo(TurnStage.TurnEnd));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
+        [Test]
+        public void StandaloneBastionCannotBeClaimedBySecondSessionOrBattle()
+        {
+            var profiles = InitialBrigadeWorkProfiles.CreateCatalog();
+            var bastion = _second.Participant.Bastion;
+            var standalone = new BastionTurnSession(bastion, profiles);
+            Assert.Throws<InvalidOperationException>(() => new BastionTurnSession(bastion, profiles));
+            Assert.Throws<InvalidOperationException>(() => StartPlanning());
+
+            // The first participant was free before the rejected battle.
+            var first = new BastionTurnSession(_first.Participant.Bastion, profiles);
+            Assert.That(first.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(first.ResolveCurrentPhase().ActionPhase, Is.EqualTo(1));
+            Assert.That(standalone.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(standalone.ResolveCurrentPhase().ActionPhase, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void FailedBattleConstructionReleasesUnpublishedSessionOwners()
+        {
+            var external = new BattleParticipant(Guid.NewGuid(), _first.Participant.SideId, "Crew", default);
+            Assert.That(_first.Participant.Bastion.TrySendBrigadeOutside(_first.Crew.Id, _first.Gun.Id, external.Id).IsSuccess, Is.True);
+
+            // A missing external participant invalidates the battle after its
+            // local sessions were created. Retry with the correct spatial roster.
+            Assert.Throws<InvalidOperationException>(() => StartPlanning());
+            StartPlanning(additionalParticipant: external);
+            ConfirmFire(Entry(_second));
+            OpenBudgets();
+            Assert.That(ResolveFire(ConfirmedSources()).IsSuccess, Is.True);
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
+        [Test]
+        public void InvalidSessionConstructorDoesNotClaimBastion()
+        {
+            var bastion = _first.Participant.Bastion;
+            var profiles = InitialBrigadeWorkProfiles.CreateCatalog();
+            Assert.Throws<ArgumentNullException>(() => new BastionTurnSession(bastion, null));
+            var valid = new BastionTurnSession(bastion, profiles);
+            Assert.That(valid.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(valid.ResolveCurrentPhase().ActionPhase, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void SeparateBastionInstancesWithSameIdHaveIndependentOwners()
+        {
+            var profiles = InitialBrigadeWorkProfiles.CreateCatalog();
+            var id = Guid.NewGuid();
+            var first = new BastionTurnSession(new Bastion(id, "First", 1, 1), profiles);
+            var second = new BastionTurnSession(new Bastion(id, "Second", 1, 1), profiles);
+            Assert.That(first.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(first.ResolveCurrentPhase().ActionPhase, Is.EqualTo(1));
+            Assert.That(second.Cycle.Stage, Is.EqualTo(TurnStage.Planning));
+            Assert.That(second.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(second.ResolveCurrentPhase().ActionPhase, Is.EqualTo(1));
+        }
+
         private BattleSpatialPhaseResult ResolveFire(params BattleFireSourceRequest[] sources) =>
             ResolveFireAt(_battle.CurrentTime, Array.Empty<BattleMoveRequest>(), sources);
 
