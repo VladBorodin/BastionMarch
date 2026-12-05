@@ -383,6 +383,24 @@ namespace BastionMarch.Simulation.Combat
                         break;
                     }
 
+                    // A collective shortage has no failed order ID. All individual
+                    // requests have passed preflight, so choose an affordable subset.
+                    if (ConfirmedFirePlan != null && !readiness.FailedOrderId.HasValue &&
+                        IsCollectiveFireEnergyShortage(readiness.ResourceBatchFailureReason,
+                            readiness.ResourceSpendFailureReason, readiness.DirectGridFailureReason))
+                    {
+                        var affordable = SelectAffordableFireOrders(session, source, pending, failed);
+                        if (affordable.Length != 0)
+                        {
+                            var remaining = BattleFireReadinessAssessor.Assess(movement.Space, time,
+                                session, source.Mapping, affordable, source.Budget, _profiles);
+                            if (!remaining.IsReady)
+                                throw new InvalidOperationException("Affordable fire orders failed readiness preflight.");
+                            approved.AddRange(remaining.Orders);
+                        }
+                        break;
+                    }
+
                     bool canSkip = ConfirmedFirePlan != null &&
                         readiness.FailedOrderId.HasValue &&
                         IsUnavailableConfirmedFireOrder(readiness);
@@ -419,9 +437,52 @@ namespace BastionMarch.Simulation.Combat
                 failedOrders: failed.ToArray());
         }
 
+        // Greedy pulse allocation uses module power priority, then physical
+        // grid position and mount key. These are stable across scenario rebuilds.
+        // Candidate batches are read-only and always include the accepted prefix,
+        // so shared energy cannot be promised twice. No actual spend occurs here.
+        private static BattleFireOrder[] SelectAffordableFireOrders(BastionTurnSession session,
+            BattleFireSourceRequest source, IEnumerable<BattleFireOrder> pending,
+            List<BattleFireReadinessResult> failed)
+        {
+            var bastion = session.Bastion;
+            var modules = bastion.Modules.ToDictionary(module => module.Id);
+            var ordered = pending.OrderBy(order => modules[order.Resources.WeaponModuleId].PowerPriority)
+                .ThenBy(order => modules[order.Resources.WeaponModuleId].Position.Deck)
+                .ThenBy(order => modules[order.Resources.WeaponModuleId].Position.X)
+                .ThenBy(order => order.Resources.MountKey, StringComparer.Ordinal);
+            var accepted = new List<BattleFireOrder>();
+            foreach (var order in ordered)
+            {
+                var batch = WeaponActionResourceBatch.Prepare(bastion,
+                    accepted.Select(item => item.Resources).Concat(new[] { order.Resources }), source.Budget);
+                if (batch.IsApproved)
+                {
+                    accepted.Add(order);
+                    continue;
+                }
+
+                if (!IsCollectiveFireEnergyShortage(batch.FailureReason,
+                    batch.ResourceBatchFailureReason, batch.DirectGridFailureReason))
+                    throw new InvalidOperationException("Unexpected failure during fire energy allocation: " + batch.FailureReason);
+
+                failed.Add(new BattleFireReadinessResult(BattleFireReadinessFailureReason.ResourcesNotReady,
+                    order.OrderId, resources: batch));
+            }
+            return accepted.ToArray();
+        }
+
+        private static bool IsCollectiveFireEnergyShortage(WeaponActionResourceBatchFailureReason reason,
+            CombatResourceBatchFailureReason spendReason, WeaponDirectGridAllocationFailureReason gridReason)
+        {
+            return (reason == WeaponActionResourceBatchFailureReason.ResourceBatchRejected &&
+                    spendReason == CombatResourceBatchFailureReason.InsufficientEnergy) ||
+                (reason == WeaponActionResourceBatchFailureReason.DirectGridBatchRejected &&
+                    gridReason == WeaponDirectGridAllocationFailureReason.InsufficientEnergy);
+        }
+
         // Only ordinary changes in the world may invalidate a confirmed shot.
-        // Invalid input, broken configuration and shared resource conflicts
-        // remain phase-level failures until their own contracts are resolved.
+        // Invalid input and broken configuration remain phase-level failures.
         private static bool IsUnavailableConfirmedFireOrder(BattleFireReadinessResult readiness)
         {
             switch (readiness.FailureReason)
@@ -452,7 +513,15 @@ namespace BastionMarch.Simulation.Combat
                             resource.ResourceFailureReason == WeaponResourceReadinessFailureReason.WeaponModuleUnavailable ||
                             resource.ResourceFailureReason == WeaponResourceReadinessFailureReason.WeaponModuleCriticalDamage ||
                             resource.ResourceFailureReason == WeaponResourceReadinessFailureReason.WeaponModuleMissing ||
-                            resource.ResourceFailureReason == WeaponResourceReadinessFailureReason.MountMissing);
+                            resource.ResourceFailureReason == WeaponResourceReadinessFailureReason.MountMissing ||
+                            resource.ResourceFailureReason == WeaponResourceReadinessFailureReason.MagazineNotLoaded ||
+                            resource.ResourceFailureReason == WeaponResourceReadinessFailureReason.InsufficientRounds ||
+                            resource.DirectGridFailureReason == WeaponDirectGridAllocationFailureReason.GridNotActive ||
+                            resource.DirectGridFailureReason == WeaponDirectGridAllocationFailureReason.InsufficientEnergy ||
+                            resource.CapacitorFailureReason == WeaponCapacitorAllocationFailureReason.InsufficientEnergy ||
+                            resource.CapacitorFailureReason == WeaponCapacitorAllocationFailureReason.SharedConnectionBroken ||
+                            resource.CapacitorFailureReason == WeaponCapacitorAllocationFailureReason.SourceModuleMissing ||
+                            resource.CapacitorFailureReason == WeaponCapacitorAllocationFailureReason.SourceModuleUnavailable);
 
                 default:
                     return false;

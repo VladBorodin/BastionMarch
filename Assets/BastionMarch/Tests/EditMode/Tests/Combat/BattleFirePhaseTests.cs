@@ -813,6 +813,148 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         [Test]
+        public void ConfirmedFireWithoutEnoughRoundsDoesNotBlockOtherSource()
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right, magazine: true);
+            StartPlanning();
+            var dry = Entry(_first);
+            var independent = Entry(_second);
+            ConfirmFire(dry, independent);
+            Assert.That(_first.Mount.Magazine.TryConsumeRounds(1950), Is.True);
+            OpenBudgets();
+
+            var result = ResolveFire(ConfirmedSources());
+
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.FireExecutions.Single().OrderId, Is.EqualTo(independent.Order.OrderId));
+            var failure = result.FireAssessment.FailedOrders.Single();
+            Assert.That(failure.FailedOrderId, Is.EqualTo(dry.Order.OrderId));
+            Assert.That(failure.ResourceFailure.ResourceFailureReason, Is.EqualTo(WeaponResourceReadinessFailureReason.InsufficientRounds));
+            Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(50));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+            Assert.That(_first.Mount.RecordedShotCount, Is.Zero);
+            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void IndividuallyUnaffordableConfirmedFireDoesNotBlockPhase()
+        {
+            StartPlanning();
+            var entry = Entry(_first);
+            ConfirmFire(entry);
+            OpenBudgets();
+            long previousSpend = _first.Budget.RemainingEnergyUnits - 50;
+            Assert.That(_first.Budget.TrySpendForDirectGrid(previousSpend), Is.True);
+
+            var result = ResolveFire(ConfirmedSources());
+
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.FireExecutions, Is.Empty);
+            var failure = result.FireAssessment.FailedOrders.Single();
+            Assert.That(failure.FailedOrderId, Is.EqualTo(entry.Order.OrderId));
+            Assert.That(failure.ResourceFailure.DirectGridFailureReason, Is.EqualTo(WeaponDirectGridAllocationFailureReason.InsufficientEnergy));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(previousSpend));
+            Assert.That(_first.Mount.RecordedShotCount, Is.Zero);
+            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void CollectiveGridShortageUsesPriorityThenGridPosition(bool otherHasPriority)
+        {
+            var bastion = _first.Participant.Bastion;
+            var otherGun = Install(bastion, 2, new WeaponMountFeatureDefinition("other", "test.other",
+                WeaponDeliveryMode.InstantBeam, 5, 0, 0, 2, 2, 100,
+                energySupplyMode: WeaponEnergySupplyMode.DirectGrid));
+            var crew = new Brigade(1, BrigadeType.Gunner, 2, 6);
+            Assert.That(bastion.TryAddBrigade(crew), Is.True);
+            Assert.That(bastion.TryDeployBrigadeToModule(crew.Id, otherGun.Id).IsSuccess, Is.True);
+            Assert.That(otherGun.TryGetWeaponMount("other", out var otherMount), Is.True);
+            Assert.That(otherMount.TryBeginPreparation(), Is.True);
+            _first.Gun.SetPowerPriority(PowerPriority.Normal);
+            otherGun.SetPowerPriority(otherHasPriority ? PowerPriority.High : PowerPriority.Normal);
+
+            StartPlanning();
+            var first = Entry(_first);
+            var other = new BattleFireOrder(_first.Participant.Id,
+                new WeaponActionResourceRequest(Guid.NewGuid(), otherGun.Id, "other", brigadeId: crew.Id),
+                first.Order.Target, 1, 1, new BattlePosition(25m, 5m));
+            ConfirmFire(Entry(_first, other), first);
+            OpenBudgets();
+            long previousSpend = _first.Budget.RemainingEnergyUnits - 150;
+            Assert.That(_first.Budget.TrySpendForDirectGrid(previousSpend), Is.True);
+            var sources = ConfirmedSources();
+            var expected = otherHasPriority ? other.OrderId : first.Order.OrderId;
+            var rejected = otherHasPriority ? first.Order.OrderId : other.OrderId;
+
+            var preview = Assess(sources);
+            Assert.That(preview.IsReady, Is.True);
+            Assert.That(preview.Orders.Single().Order.OrderId, Is.EqualTo(expected));
+            Assert.That(preview.FailedOrders.Single().FailedOrderId, Is.EqualTo(rejected));
+            Assert.That(_first.Budget.RemainingEnergyUnits, Is.EqualTo(150));
+            Assert.That(_battle.FireJournal, Is.Empty);
+
+            var time = _battle.CurrentTime;
+            var result = ResolveFire(sources);
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.FireExecutions.Single().OrderId, Is.EqualTo(expected));
+            var failure = result.FireAssessment.FailedOrders.Single();
+            Assert.That(failure.FailedOrderId, Is.EqualTo(rejected));
+            Assert.That(failure.ResourceBatchFailureReason, Is.EqualTo(WeaponActionResourceBatchFailureReason.DirectGridBatchRejected));
+            Assert.That(failure.DirectGridFailureReason, Is.EqualTo(WeaponDirectGridAllocationFailureReason.InsufficientEnergy));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(previousSpend + 100));
+            Assert.That(_first.Budget.RemainingEnergyUnits, Is.EqualTo(50));
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(otherHasPriority ? 0 : 1));
+            Assert.That(otherMount.RecordedShotCount, Is.EqualTo(otherHasPriority ? 1 : 0));
+            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
+            Assert.Throws<InvalidOperationException>(() => ResolveFireAt(time, Array.Empty<BattleMoveRequest>(), sources));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void CollectiveAccumulatorShortageDoesNotBlockIndependentGridFire()
+        {
+            var bastion = _first.Participant.Bastion;
+            var gun = Install(bastion, 2,
+                new EnergyAccumulatorFeatureDefinition("pulse", 150, 150, 100),
+                new WeaponMountFeatureDefinition("a", "test.a", WeaponDeliveryMode.InstantBeam,
+                    0, 0, 0, 1, 1, 100, energySupplyMode: WeaponEnergySupplyMode.LocalAccumulator, energyAccumulatorKey: "pulse"),
+                new WeaponMountFeatureDefinition("b", "test.b", WeaponDeliveryMode.InstantBeam,
+                    0, 0, 0, 1, 1, 100, energySupplyMode: WeaponEnergySupplyMode.LocalAccumulator, energyAccumulatorKey: "pulse"));
+            Assert.That(gun.TryGetEnergyAccumulator("pulse", out var accumulator), Is.True);
+            Assert.That(accumulator.TryChargeForPhase(1, 1, 150), Is.True);
+            Assert.That(gun.TryGetWeaponMount("a", out var a), Is.True);
+            Assert.That(gun.TryGetWeaponMount("b", out var b), Is.True);
+            Assert.That(a.TryBeginPreparation(), Is.True);
+            Assert.That(b.TryBeginPreparation(), Is.True);
+            StartPlanning();
+            var independent = Entry(_first);
+            BattleFireOrder MakeOrder(string key) => new BattleFireOrder(_first.Participant.Id,
+                new WeaponActionResourceRequest(Guid.NewGuid(), gun.Id, key), independent.Order.Target,
+                1, 1, new BattlePosition(25m, 5m));
+            var first = MakeOrder("a");
+            var second = MakeOrder("b");
+            ConfirmFire(Entry(_first, second), independent, Entry(_first, first));
+            OpenBudgets();
+
+            var result = ResolveFire(ConfirmedSources());
+
+            Assert.That(result.IsSuccess, Is.True);
+            CollectionAssert.AreEquivalent(new[] { independent.Order.OrderId, first.OrderId }, result.FireExecutions.Select(item => item.OrderId));
+            var failure = result.FireAssessment.FailedOrders.Single();
+            Assert.That(failure.FailedOrderId, Is.EqualTo(second.OrderId));
+            Assert.That(failure.ResourceBatchFailureReason, Is.EqualTo(WeaponActionResourceBatchFailureReason.ResourceBatchRejected));
+            Assert.That(failure.ResourceSpendFailureReason, Is.EqualTo(CombatResourceBatchFailureReason.InsufficientEnergy));
+            Assert.That(accumulator.StoredEnergyUnits, Is.EqualTo(50));
+            Assert.That(a.RecordedShotCount, Is.EqualTo(1));
+            Assert.That(b.RecordedShotCount, Is.Zero);
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(100));
+            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
+        [Test]
         public void MissingBudgetStillRejectsUnavailableConfirmedWeapon()
         {
             StartPlanning();
