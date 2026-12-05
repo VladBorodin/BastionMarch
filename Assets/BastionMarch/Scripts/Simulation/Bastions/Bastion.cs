@@ -1202,6 +1202,29 @@ namespace BastionMarch.Simulation.Bastions
             IEnumerable<BrigadeMoveAssessment> assessments,
             IEnumerable<BrigadeWorkStartRequest> workStarts)
         {
+            var (validatedMoves, requestedStarts) = PrepareBrigadePhaseActions(assessments, workStarts);
+            var results = new List<BrigadeMoveResult>(validatedMoves.Length);
+
+            foreach (BrigadeMoveAssessment assessment in validatedMoves.OrderBy(item => item.BrigadeId))
+            {
+                ApplyAssessedBrigadeMove(assessment);
+                results.Add(new BrigadeMoveResult(assessment));
+            }
+
+            foreach (BrigadeWorkStartRequest request in requestedStarts.OrderBy(item => item.BrigadeId))
+            {
+                BrigadeOperationalResult result = TryStartBrigadeWork(request.BrigadeId);
+                if (!result.IsSuccess)
+                    throw new InvalidOperationException("Prepared work start could not be committed.");
+            }
+
+            return results.AsReadOnly();
+        }
+
+        // Read-only validation shared by battle preflight and the final domain commit.
+        internal (BrigadeMoveAssessment[] Moves, BrigadeWorkStartRequest[] Starts) PrepareBrigadePhaseActions(
+            IEnumerable<BrigadeMoveAssessment> assessments, IEnumerable<BrigadeWorkStartRequest> workStarts)
+        {
             if (assessments == null)
             {
                 throw new ArgumentNullException(nameof(assessments));
@@ -1301,29 +1324,7 @@ namespace BastionMarch.Simulation.Bastions
                 }
             }
 
-            var results = new List<BrigadeMoveResult>(validatedMoves.Length);
-
-            foreach (BrigadeMoveAssessment assessment in
-                    validatedMoves.OrderBy(item => item.BrigadeId))
-            {
-                ApplyAssessedBrigadeMove(assessment);
-                results.Add(new BrigadeMoveResult(assessment));
-            }
-
-            foreach (BrigadeWorkStartRequest request in
-                    requestedStarts.OrderBy(item => item.BrigadeId))
-            {
-                BrigadeOperationalResult result =
-                    TryStartBrigadeWork(request.BrigadeId);
-
-                if (!result.IsSuccess)
-                {
-                    throw new InvalidOperationException(
-                        "Prepared work start could not be committed.");
-                }
-            }
-
-            return results.AsReadOnly();
+            return (validatedMoves, requestedStarts);
         }
 
         private void ApplyAssessedBrigadeMove(BrigadeMoveAssessment assessment)

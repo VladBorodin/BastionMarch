@@ -893,6 +893,112 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(withFire ? 1 : 0));
         }
 
+        [Test]
+        public void InvalidWorkStartOnSecondParticipantIsDetectedBeforeAnyFireCommit()
+        {
+            var mechanic = new Brigade(2, BrigadeType.Mechanic, 3, 6);
+            Assert.That(_second.Participant.Bastion.TryAddBrigade(mechanic), Is.True);
+            Assert.That(_second.Participant.Bastion.TryDeployBrigadeToModule(mechanic.Id, _second.Gun.Id).IsSuccess, Is.True);
+            Start();
+
+            // Deliberately corrupt one side of the occupancy relation. The current
+            // read-only interface exposes the underlying set; do not do this in gameplay.
+            var occupancy = (ICollection<Guid>)_second.Gun.OccupyingBrigadeIds;
+            Assert.That(occupancy.Remove(mechanic.Id), Is.True);
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            var journal = _battle.FireJournal;
+            var energy = _first.Budget.RemainingEnergyUnits;
+            var source = Source(_first, Order(_first));
+
+            var error = Assert.Throws<InvalidOperationException>(() => ResolveFire(source));
+            Assert.That(error.Message, Does.Contain(_second.Participant.Id.ToString()));
+            Assert.That(error.InnerException.Message, Does.Contain("Work-start occupancy or working state is invalid"));
+            AssertUnchanged(time, space);
+            Assert.That(_battle.FireJournal, Is.SameAs(journal));
+            Assert.That(_first.Budget.RemainingEnergyUnits, Is.EqualTo(energy));
+            Assert.That(_first.Budget.IsClosed || _second.Budget.IsClosed, Is.False);
+            Assert.That(_first.Local.ExecutionRegistry.Count, Is.Zero);
+            Assert.That(_second.Local.ExecutionRegistry.Count, Is.Zero);
+
+            occupancy.Add(mechanic.Id);
+            Assert.That(ResolveFire(source).IsSuccess, Is.True);
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+            CollectionAssert.Contains(_second.Gun.WorkingBrigadeIds, mechanic.Id);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void FireAndIndependentWeaponWorkAdvanceTogetherWithinOneBastion(bool reloading)
+        {
+            var bastion = _first.Participant.Bastion;
+            // Zero nominal gunners gives exactly one work unit for this fixture.
+            // The second mount deliberately has different timing from the first.
+            var slowGun = Install(bastion, 2, new WeaponMountFeatureDefinition("slow", "test.slow", WeaponDeliveryMode.InstantBeam,
+                0, 2, 2, 3, 2, 0));
+            var crew = new Brigade(2, BrigadeType.Gunner, 3, 6);
+            Assert.That(bastion.TryAddBrigade(crew), Is.True);
+            Assert.That(bastion.TryDeployBrigadeToModule(crew.Id, slowGun.Id).IsSuccess, Is.True);
+            Assert.That(slowGun.TryGetWeaponMount("slow", out var slow), Is.True);
+
+            if (reloading)
+            {
+                Assert.That(slow.TryBeginPreparation(), Is.True);
+                for (int i = 0; i < 4; i++)
+                    Assert.That(slow.TryAdvanceActionPhase(), Is.True);
+                Assert.That(slow.TryRecordShot(), Is.True);
+            }
+
+            Start(plan: session =>
+            {
+                for (int phase = 1; phase <= 2; phase++)
+                {
+                    ITurnOrder order = reloading
+                        ? (ITurnOrder)new ReloadWeaponMountOrder(Guid.NewGuid(), crew.Id, slowGun.Id, "slow")
+                        : new PrepareWeaponMountOrder(Guid.NewGuid(), crew.Id, slowGun.Id, "slow");
+                    Assert.That(session.Draft.TryAddOrderWithReservation(order,
+                        new PhaseReservation(order.OrderId, phase, crew.Id)), Is.True);
+                }
+            });
+
+            var firstPhase = ResolveFire(Source(_first, Order(_first)));
+            Assert.That(firstPhase.IsSuccess, Is.True);
+            Assert.That(firstPhase.FireExecutions.Count, Is.EqualTo(1));
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
+            Assert.That(_first.Mount.RemainingCooldownPhases, Is.EqualTo(1));
+            Assert.That(_first.Local.LastPhaseResult.CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(slow.IsReadyToFire, Is.False);
+            if (reloading)
+            {
+                Assert.That(slow.RemainingReloadPhases, Is.EqualTo(2));
+                Assert.That(slow.RemainingCooldownPhases, Is.EqualTo(1));
+            }
+            else
+            {
+                Assert.That(slow.Stage, Is.EqualTo(WeaponMountStage.Preparing));
+                Assert.That(slow.PreparationProgress, Is.EqualTo(1));
+            }
+
+            Assert.That(_battle.TryResolvePhase(_battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            Assert.That(_battle.CurrentTime.Stage, Is.EqualTo(TurnStage.TurnEnd));
+            Assert.That(_first.Mount.RemainingCooldownPhases, Is.Zero);
+            Assert.That(_first.Local.LastPhaseResult.CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(slow.IsReadyToFire, Is.False);
+            if (reloading)
+            {
+                Assert.That(slow.RemainingReloadPhases, Is.EqualTo(1));
+                Assert.That(slow.RemainingCooldownPhases, Is.Zero);
+            }
+            else
+            {
+                Assert.That(slow.Stage, Is.EqualTo(WeaponMountStage.Aiming));
+                Assert.That(slow.PreparationProgress, Is.EqualTo(2));
+                Assert.That(slow.AimingProgress, Is.Zero);
+            }
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+        }
+
         private BattleSpatialPhaseResult ResolveFire(params BattleFireSourceRequest[] sources) =>
             ResolveFireAt(_battle.CurrentTime, Array.Empty<BattleMoveRequest>(), sources);
 

@@ -491,6 +491,11 @@ namespace BastionMarch.Simulation.Turns.Resolution
                         reload.BrigadeId, reload.ModuleId, reload.MountKey, weaponProfiles));
             }
 
+            // Validate all brigade phase actions before the battle begins its commit.
+            // CommitBrigadePhaseActions repeats this same validation at execution.
+            if (movesToCommit.Count > 0 || workStarts.Count > 0)
+                _bastion.PrepareBrigadePhaseActions(movesToCommit, workStarts);
+
             return new PreparedPhase(Commit);
 
             PhaseResolutionResult Commit()
