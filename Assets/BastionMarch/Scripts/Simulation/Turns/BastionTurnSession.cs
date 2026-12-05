@@ -610,16 +610,16 @@ namespace BastionMarch.Simulation.Turns
         public PhaseResolutionResult ResolveCurrentPhase()
         {
             RequireStandalone();
-            return ResolveCurrentPhaseCore();
+            return PrepareCurrentPhaseCore().Invoke();
         }
 
-        internal PhaseResolutionResult ResolveCurrentPhaseForBattle(IReadOnlyCollection<WeaponActionExecutionRecord> fireActions = null)
+        internal Func<PhaseResolutionResult> PrepareCurrentPhaseForBattle(IReadOnlyCollection<WeaponActionResourceRequest> fireRequests)
         {
             RequireBattleOwnership();
-            return ResolveCurrentPhaseCore(fireActions);
+            return PrepareCurrentPhaseCore(fireRequests);
         }
 
-        private PhaseResolutionResult ResolveCurrentPhaseCore(IReadOnlyCollection<WeaponActionExecutionRecord> fireActions = null)
+        private Func<PhaseResolutionResult> PrepareCurrentPhaseCore(IReadOnlyCollection<WeaponActionResourceRequest> fireRequests = null)
         {
             if (_resolver == null ||
                 Cycle.Stage != TurnStage.ActionResolution ||
@@ -633,9 +633,12 @@ namespace BastionMarch.Simulation.Turns
             int resolvedTurn = Cycle.TurnNumber;
             int resolvedActionPhase = Cycle.CurrentActionPhase.Value;
 
-            PhaseResolutionResult result =
-                _resolver.ResolvePhase(resolvedActionPhase, fireActions, _clockAuthority);
+            var prepared = _resolver.PreparePhase(resolvedActionPhase, fireRequests, _clockAuthority);
+            return () => CompletePreparedPhase(prepared.Commit(), resolvedTurn, resolvedActionPhase);
+        }
 
+        private PhaseResolutionResult CompletePreparedPhase(PhaseResolutionResult result, int resolvedTurn, int resolvedActionPhase)
+        {
             foreach (OrderPhaseJournalEntry entry in result.OrderEntries)
             {
                 if (!_scheduledRouteMoves.TryGetValue(

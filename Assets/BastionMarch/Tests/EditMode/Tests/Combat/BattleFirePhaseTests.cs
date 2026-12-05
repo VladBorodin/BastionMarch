@@ -827,6 +827,72 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void SecondLocalPreparationFailureDoesNotCommitFirstParticipant(bool withFire)
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right, magazine: true);
+            var missingProfile = new Brigade(2, BrigadeType.Mechanic, 3, 6);
+            Assert.That(_second.Participant.Bastion.TryAddBrigade(missingProfile), Is.True);
+            Assert.That(_second.Participant.Bastion.TryDeployBrigadeToModule(missingProfile.Id, _second.Gun.Id).IsSuccess, Is.True);
+
+            // Without a generator the second gun would be shed on power commit.
+            _second.Participant.Bastion.Modules.Single(module => module.Position.X == 0).SetPowerMode(ModulePowerMode.Offline);
+            var profiles = new BrigadeWorkProfileCatalog(InitialBrigadeWorkProfiles.CreateCatalog().All
+                .Where(profile => profile.BrigadeType != BrigadeType.Mechanic));
+            StartPlanning(profiles);
+
+            PrepareWeaponMountOrder preparation = null;
+            if (!withFire)
+            {
+                Assert.That(_first.Mount.TryCancelPreparation(), Is.True);
+                preparation = new PrepareWeaponMountOrder(Guid.NewGuid(), _first.Crew.Id, _first.Gun.Id, "main");
+                Assert.That(_first.Local.Draft.TryAddOrderWithReservation(preparation,
+                    new PhaseReservation(preparation.OrderId, 1, _first.Crew.Id)), Is.True);
+            }
+
+            Assert.That(_battle.TryConfirmPlanning(_battle.CurrentTime, out _), Is.True);
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            Assert.That(_battle.TryOpenPhaseGridEnergyBudget(time, _first.Participant.Id, out _first.Budget), Is.True);
+            var energy = _first.Budget.RemainingEnergyUnits;
+            var journal = _battle.FireJournal;
+            var moves = new[] { new BattleMoveRequest(_target.Id, 10m) };
+            var sources = withFire ? new[] { Source(_first, Order(_first)) } : Array.Empty<BattleFireSourceRequest>();
+
+            var failure = Assert.Throws<InvalidOperationException>(() => ResolveFireAt(time, moves, sources));
+            Assert.That(failure.InnerException, Is.TypeOf<KeyNotFoundException>());
+            Assert.That(failure.Message, Does.Contain(_second.Participant.Id.ToString()));
+            AssertUnchanged(time, space);
+            Assert.That(_battle.FireJournal, Is.SameAs(journal));
+            Assert.That(_first.Local.Cycle.CurrentActionPhase, Is.EqualTo(1));
+            Assert.That(_second.Local.Cycle.CurrentActionPhase, Is.EqualTo(1));
+            Assert.That(_first.Local.ExecutionRegistry.Count, Is.Zero);
+            Assert.That(_second.Local.ExecutionRegistry.Count, Is.Zero);
+            Assert.That(_first.Mount.Stage, Is.EqualTo(withFire ? WeaponMountStage.ReadyToFire : WeaponMountStage.Idle));
+            Assert.That(_first.Budget.RemainingEnergyUnits, Is.EqualTo(energy));
+            Assert.That(_first.Budget.IsClosed, Is.False);
+            Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(2000));
+            Assert.That(_second.Gun.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Active));
+
+            // Correct the scenario and retry the exact same time token and intentions.
+            Assert.That(_second.Participant.Bastion.TryUndeployBrigade(missingProfile.Id).IsSuccess, Is.True);
+            var result = ResolveFireAt(time, moves, sources);
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(_second.Gun.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Offline));
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(withFire ? 1 : 0));
+            Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(withFire ? 1900 : 2000));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(withFire ? 1 : 0));
+            if (!withFire)
+                Assert.That(_first.Local.ExecutionRegistry.TryGet(preparation.OrderId, out var state) && state.IsCompleted, Is.True);
+
+            var last = _first.Local.LastPhaseResult;
+            Assert.Throws<InvalidOperationException>(() => ResolveFireAt(time, moves, sources));
+            Assert.That(_first.Local.LastPhaseResult, Is.SameAs(last));
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(withFire ? 1 : 0));
+        }
+
         private BattleSpatialPhaseResult ResolveFire(params BattleFireSourceRequest[] sources) =>
             ResolveFireAt(_battle.CurrentTime, Array.Empty<BattleMoveRequest>(), sources);
 
@@ -852,10 +918,10 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 OpenBudgets();
         }
 
-        private void StartPlanning()
+        private void StartPlanning(BrigadeWorkProfileCatalog profiles = null)
         {
             _battle = new BattleTurnCoordinator(new BattleSpace(new[] { _first.Participant, _second.Participant, _target }),
-                InitialBrigadeWorkProfiles.CreateCatalog());
+                profiles ?? InitialBrigadeWorkProfiles.CreateCatalog());
             Assert.That(_battle.TryGetLocalSession(_first.Participant.Id, out _first.Local), Is.True);
             Assert.That(_battle.TryGetLocalSession(_second.Participant.Id, out _second.Local), Is.True);
         }

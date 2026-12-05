@@ -70,10 +70,12 @@ namespace BastionMarch.Simulation.Turns.Resolution
 
         public PhaseResolutionResult ResolvePhase(int expectedActionPhase)
         {
-            return ResolvePhase(expectedActionPhase, null);
+            return PreparePhase(expectedActionPhase, null, null).Commit();
         }
 
-        internal PhaseResolutionResult ResolvePhase(int expectedActionPhase, IReadOnlyCollection<WeaponActionExecutionRecord> fireActions, object authority = null)
+        // All local assessments and journal construction precede the first world mutation.
+        // Fire requests are already approved by battle preflight; they reserve activity here.
+        internal PreparedPhase PreparePhase(int expectedActionPhase, IReadOnlyCollection<WeaponActionResourceRequest> fireRequests, object authority)
         {
             _cycle.RequireTransitionAuthority(authority);
             ValidateCycleAndPlan();
@@ -88,13 +90,12 @@ namespace BastionMarch.Simulation.Turns.Resolution
 
             var firedMounts = new HashSet<(Guid ModuleId, string MountKey)>();
             var firingBrigades = new HashSet<Guid>();
-            foreach (var action in fireActions ?? Array.Empty<WeaponActionExecutionRecord>())
+            foreach (var request in fireRequests ?? Array.Empty<WeaponActionResourceRequest>())
             {
-                if (action.TurnNumber != _cycle.TurnNumber || action.ActionPhase != phase)
-                    throw new InvalidOperationException("Fire action belongs to a different phase.");
-                firedMounts.Add((action.WeaponModuleId, action.MountKey));
-                if (action.BrigadeId.HasValue)
-                    firingBrigades.Add(action.BrigadeId.Value);
+                if (request == null || !firedMounts.Add((request.WeaponModuleId, request.MountKey)))
+                    throw new InvalidOperationException("Invalid or duplicate prepared fire request.");
+                if (request.BrigadeId.HasValue && !firingBrigades.Add(request.BrigadeId.Value))
+                    throw new InvalidOperationException("Duplicate prepared firing brigade.");
             }
 
             // Only previously cooling mounts receive a passive cooldown tick.
@@ -490,61 +491,89 @@ namespace BastionMarch.Simulation.Turns.Resolution
                         reload.BrigadeId, reload.ModuleId, reload.MountKey, weaponProfiles));
             }
 
-            if (movesToCommit.Count > 0 || workStarts.Count > 0)
-            {
-                _bastion.CommitBrigadePhaseActions(
-                    movesToCommit, workStarts);
-            }
+            return new PreparedPhase(Commit);
 
-            // Исполнение разрешённых приказов подготовки оружия.
-            foreach (PrepareWeaponMountOrder weapon in weaponsToCommit)
+            PhaseResolutionResult Commit()
             {
-                if (!_bastion.TryGetModule(
-                        weapon.ModuleId, out ModuleInstance module) ||
-                    !module.TryGetWeaponMount(
-                        weapon.MountKey, out WeaponMountState mount) ||
-                    !mount.TryApplyPreparationPhase(weaponWorkUnits[weapon.OrderId]))
+                _cycle.RequireTransitionAuthority(authority);
+                ValidateCycleAndPlan();
+                if (_cycle.TurnNumber != context.TurnNumber || _cycle.CurrentActionPhase != phase)
+                    throw new InvalidOperationException("Prepared local phase is no longer active.");
+
+                if (movesToCommit.Count > 0 || workStarts.Count > 0)
+                {
+                    _bastion.CommitBrigadePhaseActions(
+                        movesToCommit, workStarts);
+                }
+
+                // Исполнение разрешённых приказов подготовки оружия.
+                foreach (PrepareWeaponMountOrder weapon in weaponsToCommit)
+                {
+                    if (!_bastion.TryGetModule(
+                            weapon.ModuleId, out ModuleInstance module) ||
+                        !module.TryGetWeaponMount(
+                            weapon.MountKey, out WeaponMountState mount) ||
+                        !mount.TryApplyPreparationPhase(weaponWorkUnits[weapon.OrderId]))
+                    {
+                        throw new InvalidOperationException(
+                            "Prepared weapon action could not be committed.");
+                    }
+                }
+
+                // Исполнение разрешённых приказов перезарядки.
+                foreach (ReloadWeaponMountOrder reload in reloadsToCommit)
+                {
+                    if (!_bastion.TryGetModule(
+                            reload.ModuleId, out ModuleInstance module) ||
+                        !module.TryGetWeaponMount(
+                            reload.MountKey, out WeaponMountState mount) ||
+                        !mount.TryApplyReloadPhase(weaponWorkUnits[reload.OrderId]))
+                    {
+                        throw new InvalidOperationException(
+                            "Prepared weapon reload could not be committed.");
+                    }
+                }
+
+                // Пассивное охлаждение всех установок,
+                // которые уже охлаждались в начале фазы.
+                // Не зависит от наличия приказов.
+                foreach (WeaponMountState mount in coolingMounts)
+                {
+                    mount.TryAdvancePassiveCooldownPhase();
+                }
+
+                TurnTransitionResult actualTransition = _cycle.TryAdvanceActionPhase(authority);
+
+                if (!actualTransition.IsSuccess)
                 {
                     throw new InvalidOperationException(
-                        "Prepared weapon action could not be committed.");
+                        "Could not advance action phase.");
                 }
-            }
 
-            // Исполнение разрешённых приказов перезарядки.
-            foreach (ReloadWeaponMountOrder reload in reloadsToCommit)
+                // Publish prepared execution progress only
+                // after the phase transition succeeds.
+                _registry.ReplaceFrom(preparedRegistry);
+
+                return result;
+            }
+        }
+
+        // Internal, single-use commit handle. Never expose a staged mutation to Presentation.
+        internal sealed class PreparedPhase
+        {
+            private Func<PhaseResolutionResult> _commit;
+
+            internal PreparedPhase(Func<PhaseResolutionResult> commit)
             {
-                if (!_bastion.TryGetModule(
-                        reload.ModuleId, out ModuleInstance module) ||
-                    !module.TryGetWeaponMount(
-                        reload.MountKey, out WeaponMountState mount) ||
-                    !mount.TryApplyReloadPhase(weaponWorkUnits[reload.OrderId]))
-                {
-                    throw new InvalidOperationException(
-                        "Prepared weapon reload could not be committed.");
-                }
+                _commit = commit ?? throw new ArgumentNullException(nameof(commit));
             }
 
-            // Пассивное охлаждение всех установок,
-            // которые уже охлаждались в начале фазы.
-            // Не зависит от наличия приказов.
-            foreach (WeaponMountState mount in coolingMounts)
+            internal PhaseResolutionResult Commit()
             {
-                mount.TryAdvancePassiveCooldownPhase();
+                var commit = _commit ?? throw new InvalidOperationException("Prepared local phase was already used.");
+                _commit = null;
+                return commit();
             }
-
-            TurnTransitionResult actualTransition = _cycle.TryAdvanceActionPhase(authority);
-
-            if (!actualTransition.IsSuccess)
-            {
-                throw new InvalidOperationException(
-                    "Could not advance action phase.");
-            }
-
-            // Publish prepared execution progress only
-            // after the phase transition succeeds.
-            _registry.ReplaceFrom(preparedRegistry);
-
-            return result;
         }
 
         private decimal CalculateWeaponWorkUnits(

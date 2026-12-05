@@ -5,6 +5,7 @@ using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Combat.Resources;
 using BastionMarch.Simulation.Turns;
 using BastionMarch.Simulation.Turns.Planning;
+using BastionMarch.Simulation.Turns.Resolution;
 using BastionMarch.Simulation.Power;
 using BastionMarch.Simulation.Modules;
 
@@ -567,6 +568,24 @@ namespace BastionMarch.Simulation.Combat
                 fireBatches.Add(source.SourceParticipantId, batch);
             }
 
+            // Prepare every local journal and action before committing power, fire or any local phase.
+            // Preparation errors are not commit failures: no participant has been advanced.
+            var requestsBySource = sources.ToDictionary(item => item.SourceParticipantId,
+                item => item.Orders.Select(order => order.Resources).ToArray());
+            var preparedLocalPhases = new SortedDictionary<Guid, Func<PhaseResolutionResult>>();
+            foreach (var item in _localSessions)
+            {
+                var fireRequests = requestsBySource.TryGetValue(item.Key, out var intended) ? intended : Array.Empty<WeaponActionResourceRequest>();
+                try
+                {
+                    preparedLocalPhases.Add(item.Key, item.Value.PrepareCurrentPhaseForBattle(fireRequests));
+                }
+                catch (Exception exception)
+                {
+                    throw new InvalidOperationException($"Local phase preparation failed for participant {item.Key}.", exception);
+                }
+            }
+
             var executions = new List<BattleFireExecutionRecord>();
             var spatialById = fire.Orders.ToDictionary(item => item.Order.OrderId);
             try
@@ -589,10 +608,9 @@ namespace BastionMarch.Simulation.Combat
                         executions.Add(new BattleFireExecutionRecord(spatialById[action.RequestId], action));
                 }
 
-                foreach (var item in _localSessions)
+                foreach (var item in preparedLocalPhases)
                 {
-                    var actions = fireBatches.TryGetValue(item.Key, out var batch) ? batch.ExecutedActions : Array.Empty<WeaponActionExecutionRecord>();
-                    var localResult = item.Value.ResolveCurrentPhaseForBattle(actions);
+                    var localResult = item.Value();
 
                     if (localResult.TurnNumber != expectedTime.TurnNumber || localResult.ActionPhase != expectedTime.CurrentActionPhase)
                         throw new InvalidOperationException("Local phase result does not match battle time.");
