@@ -18,14 +18,17 @@ namespace BastionMarch.Simulation.Combat
         public BattleExternalEncounterFailureReason EncounterFailureReason { get; }
         public BattleExternalEncounterRequest FailedEncounter { get; }
         public IReadOnlyList<BattleExternalEncounterResult> ExternalEncounters { get; }
-        public bool IsSuccess => PreparedMovement.IsSuccess && RosterChange != null && RosterChange.IsSuccess &&
+        public BattleFirePhaseResult FireAssessment { get; }
+        public IReadOnlyList<BattleFireExecutionRecord> FireExecutions { get; }
+        public bool IsSuccess => (FireAssessment == null || FireAssessment.IsReady) && PreparedMovement.IsSuccess && RosterChange != null && RosterChange.IsSuccess &&
             TransferFailureReason == BattleBrigadeTransferFailureReason.None && EncounterFailureReason == BattleExternalEncounterFailureReason.None;
 
         internal BattleSpatialPhaseResult(BattleSpace space, BattleMovementResult preparedMovement,
             BattleRosterChangeResult rosterChange, BattleBrigadeTransferFailureReason transferFailureReason = BattleBrigadeTransferFailureReason.None,
             BattleBrigadeTransferRequest failedTransfer = null,
             BattleExternalEncounterFailureReason encounterFailureReason = BattleExternalEncounterFailureReason.None,
-            BattleExternalEncounterRequest failedEncounter = null, BattleExternalEncounterResult[] externalEncounters = null)
+            BattleExternalEncounterRequest failedEncounter = null, BattleExternalEncounterResult[] externalEncounters = null,
+            BattleFirePhaseResult fireAssessment = null, BattleFireExecutionRecord[] fireExecutions = null)
         {
             Space = space;
             PreparedMovement = preparedMovement;
@@ -34,6 +37,9 @@ namespace BastionMarch.Simulation.Combat
             FailedTransfer = failedTransfer;
             EncounterFailureReason = encounterFailureReason;
             FailedEncounter = failedEncounter;
+            FireAssessment = fireAssessment;
+            FireExecutions = Array.AsReadOnly(fireExecutions == null ? Array.Empty<BattleFireExecutionRecord>() :
+                (BattleFireExecutionRecord[])fireExecutions.Clone());
             ExternalEncounters = Array.AsReadOnly(externalEncounters == null ? Array.Empty<BattleExternalEncounterResult>() :
                 (BattleExternalEncounterResult[])externalEncounters.Clone());
         }

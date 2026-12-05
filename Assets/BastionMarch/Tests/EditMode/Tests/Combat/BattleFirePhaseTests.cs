@@ -9,6 +9,8 @@ using BastionMarch.Simulation.Modules.Catalog;
 using BastionMarch.Simulation.Modules.Features;
 using BastionMarch.Simulation.Power;
 using BastionMarch.Simulation.Turns;
+using BastionMarch.Simulation.Turns.Orders;
+using BastionMarch.Simulation.Turns.Planning;
 using NUnit.Framework;
 
 namespace BastionMarch.Simulation.EditModeTests.Combat
@@ -362,6 +364,223 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(budget.DirectGridSpentEnergyUnits, Is.Zero);
         }
 
+        [Test]
+        public void FirePhaseExecutesBothSourcesAndRecordsActualResources()
+        {
+            Start();
+            var time = _battle.CurrentTime;
+            var first = Order(_first);
+            var second = Order(_second);
+            var energy1 = _first.Budget.RemainingEnergyUnits;
+            var energy2 = _second.Budget.RemainingEnergyUnits;
+            var result = ResolveFire(Source(_second, second), Source(_first, first));
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.FireAssessment.IsReady, Is.True);
+            CollectionAssert.AreEqual(new[] { first.OrderId, second.OrderId }, result.FireExecutions.Select(item => item.OrderId));
+            var record = result.FireExecutions[0];
+            Assert.That(record.SourceParticipantId, Is.EqualTo(_first.Participant.Id));
+            Assert.That(record.Spatial.Order, Is.SameAs(first));
+            Assert.That(record.Action.BrigadeId, Is.EqualTo(_first.Crew.Id));
+            Assert.That(record.Action.TurnNumber, Is.EqualTo(1));
+            Assert.That(record.Action.ActionPhase, Is.EqualTo(1));
+            Assert.That(record.Action.ShotNumber, Is.EqualTo(1));
+            Assert.That(record.Action.EnergySpent, Is.EqualTo(100));
+            Assert.That(record.Action.RoundsSpent, Is.Zero);
+            Assert.That(record.Action.CrewPerformanceRatio.HasValue, Is.True);
+            Assert.That(_first.Budget.RemainingEnergyUnits, Is.EqualTo(energy1 - 100));
+            Assert.That(_second.Budget.RemainingEnergyUnits, Is.EqualTo(energy2 - 100));
+            Assert.That(_first.Budget.IsClosed && _second.Budget.IsClosed, Is.True);
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
+            Assert.That(_second.Mount.RecordedShotCount, Is.EqualTo(1));
+            Assert.That(_battle.CurrentTime, Is.Not.SameAs(time));
+            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(_first.Local.LastPhaseResult.ActionPhase, Is.EqualTo(1));
+            Assert.That(_second.Local.LastPhaseResult.ActionPhase, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void FirePhaseSpendsAmmunitionAndEnergyExactlyOnce()
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right, magazine: true);
+            Start();
+            var result = ResolveFire(Source(_first, Order(_first)));
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.FireExecutions.Single().Action.RoundsSpent, Is.EqualTo(100));
+            Assert.That(result.FireExecutions.Single().Action.EnergySpent, Is.EqualTo(100));
+            Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(1900));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(100));
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void FailedSecondShooterLeavesAllSourcesAndMovementUntouched()
+        {
+            Start();
+            Assert.That(_second.Mount.TryCancelPreparation(), Is.True);
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            var result = ResolveFireAt(time, new[] { new BattleMoveRequest(_target.Id, 10m) },
+                new[] { Source(_first, Order(_first)), Source(_second, Order(_second)) });
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.FireAssessment.FailureReason, Is.EqualTo(BattleFirePhaseFailureReason.ReadinessRejected));
+            Assert.That(result.FireAssessment.FailedSourceId, Is.EqualTo(_second.Participant.Id));
+            Assert.That(result.FireExecutions, Is.Empty);
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+            Assert.That(_second.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+            Assert.That(_first.Budget.IsClosed || _second.Budget.IsClosed, Is.False);
+            AssertUnchanged(time, space);
+            Assert.That(_second.Mount.TryBeginPreparation(), Is.True);
+            Assert.That(ResolveFire(Source(_first, Order(_first)), Source(_second, Order(_second))).IsSuccess, Is.True);
+        }
+
+        [Test]
+        public void ExecutionFreezesAimAfterMovementAndBeforeLaterPhases()
+        {
+            Start();
+            var result = ResolveFireAt(_battle.CurrentTime, new[] { new BattleMoveRequest(_target.Id, 10m) },
+                new[] { Source(_first, Order(_first)) });
+            Assert.That(result.IsSuccess, Is.True);
+            var shot = result.FireExecutions.Single();
+            Assert.That(shot.Spatial.ResolvedAim.BattlePoint, Is.EqualTo(new BattlePosition(505m, 5m)));
+            Assert.That(_battle.Space.TryGetParticipant(_target.Id, out var moved), Is.True);
+            Assert.That(moved.Position.X, Is.EqualTo(510m));
+            Assert.That(_battle.TryResolvePhase(_battle.CurrentTime, new[] { new BattleMoveRequest(_target.Id, 20m) }).IsSuccess, Is.True);
+            Assert.That(shot.Spatial.ResolvedAim.BattlePoint, Is.EqualTo(new BattlePosition(505m, 5m)));
+        }
+
+        [Test]
+        public void FiringSuppressesOnlyTheFiringBrigadesAutomaticWork()
+        {
+            Assert.That(_first.Participant.Bastion.TryStartBrigadeWork(_first.Crew.Id).IsSuccess, Is.True);
+            Assert.That(_second.Participant.Bastion.TryStartBrigadeWork(_second.Crew.Id).IsSuccess, Is.True);
+            Start();
+            Assert.That(ResolveFire(Source(_first, Order(_first))).IsSuccess, Is.True);
+            CollectionAssert.DoesNotContain(_first.Local.LastPhaseResult.SelectedActivityBrigadeIds, _first.Crew.Id);
+            CollectionAssert.Contains(_second.Local.LastPhaseResult.SelectedActivityBrigadeIds, _second.Crew.Id);
+            CollectionAssert.Contains(_first.Gun.WorkingBrigadeIds, _first.Crew.Id);
+            Assert.That(_battle.TryResolvePhase(_battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            CollectionAssert.Contains(_first.Local.LastPhaseResult.SelectedActivityBrigadeIds, _first.Crew.Id);
+        }
+
+        [Test]
+        public void NewShotDoesNotConsumeItsOwnCooldownPhase()
+        {
+            // A separate mount is already cooling at the beginning of the phase.
+            Assert.That(_second.Mount.TryRecordShot(), Is.True);
+            Start();
+            Assert.That(ResolveFire(Source(_first, Order(_first))).IsSuccess, Is.True);
+            Assert.That(_first.Mount.RemainingCooldownPhases, Is.EqualTo(1));
+            Assert.That(_first.Mount.RemainingReloadPhases, Is.EqualTo(1));
+            Assert.That(_second.Mount.RemainingCooldownPhases, Is.Zero);
+            Assert.That(_battle.TryResolvePhase(_battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            Assert.That(_first.Mount.RemainingCooldownPhases, Is.Zero);
+        }
+
+        [Test]
+        public void ReservedBrigadeRejectsExecutionBeforeAnySpending()
+        {
+            Start(plan: session =>
+            {
+                var order = new PrepareWeaponMountOrder(Guid.NewGuid(), _first.Crew.Id, _first.Gun.Id, "main");
+                Assert.That(session.Draft.TryAddOrderWithReservation(order, new PhaseReservation(order.OrderId, 1, _first.Crew.Id)), Is.True);
+            });
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            var result = ResolveFire(Source(_first, Order(_first)));
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.FireAssessment.ReadinessFailure.FailureReason, Is.EqualTo(BattleFireReadinessFailureReason.BrigadeReserved));
+            Assert.That(result.FireExecutions, Is.Empty);
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+            AssertUnchanged(time, space);
+        }
+
+        [Test]
+        public void ValidTransferStillConflictsWithFireByTheSameBrigade()
+        {
+            Start();
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            var localPoint = new BattlePosition(0m, 0m);
+            var external = new BattleParticipant(Guid.NewGuid(), _first.Participant.SideId, "Crew", _first.Participant.ToBattlePosition(localPoint));
+            var transfer = BattleBrigadeTransferRequest.Send(_first.Participant.Id, _first.Crew.Id, _first.Gun.Id, external,
+                new BattleBrigadeTransferAccess(localPoint, 0m));
+            var result = ResolveFireAt(time, Array.Empty<BattleMoveRequest>(), new[] { Source(_first, Order(_first)) }, new[] { transfer });
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.FireAssessment.FailureReason, Is.EqualTo(BattleFirePhaseFailureReason.TransferConflict));
+            Assert.That(result.FireExecutions, Is.Empty);
+            Assert.That(_first.Participant.Bastion.IsBrigadeExternal(_first.Crew.Id), Is.False);
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+            AssertUnchanged(time, space);
+        }
+
+        [Test]
+        public void RejectedRosterDoesNotExecuteApprovedFire()
+        {
+            Start();
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            var result = _battle.TryResolveSpatialPhaseWithFire(time, Array.Empty<BattleMoveRequest>(), new[] { _target },
+                Array.Empty<Guid>(), Array.Empty<BattleBrigadeTransferRequest>(), Array.Empty<BattleExternalEncounterRequest>(),
+                new[] { Source(_first, Order(_first)) });
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.RosterChange.IsSuccess, Is.False);
+            Assert.That(result.FireExecutions, Is.Empty);
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+            AssertUnchanged(time, space);
+        }
+
+        [Test]
+        public void IncompatibleIdleBudgetRejectsFireExecutionBeforeSpending()
+        {
+            Start(openBudgets: false);
+            Assert.That(_battle.TryOpenPhaseGridEnergyBudget(_battle.CurrentTime, _first.Participant.Id, out _first.Budget), Is.True);
+            _second.Budget = _second.Participant.Bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, 2);
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            var result = ResolveFire(Source(_first, Order(_first)));
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.PreparedMovement.FailureReason, Is.EqualTo(BattleMovementFailureReason.PhasePowerBudgetIncompatible));
+            Assert.That(result.FireExecutions, Is.Empty);
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+            AssertUnchanged(time, space);
+        }
+
+        [Test]
+        public void SuccessfulFireCannotReplayTheSamePhaseToken()
+        {
+            Start();
+            var time = _battle.CurrentTime;
+            var sources = new[] { Source(_first, Order(_first)) };
+            Assert.That(ResolveFireAt(time, Array.Empty<BattleMoveRequest>(), sources).IsSuccess, Is.True);
+            var published = _battle.CurrentTime;
+            Assert.Throws<InvalidOperationException>(() => ResolveFireAt(time, Array.Empty<BattleMoveRequest>(), sources));
+            Assert.That(_battle.CurrentTime, Is.SameAs(published));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(100));
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
+        [Test]
+        public void EmptyFirePackageDoesNotCreateShots()
+        {
+            Start();
+            var result = ResolveFire();
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.FireExecutions, Is.Empty);
+            Assert.That(_first.Mount.RecordedShotCount, Is.Zero);
+            Assert.That(_second.Mount.RecordedShotCount, Is.Zero);
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
+        }
+
+        private BattleSpatialPhaseResult ResolveFire(params BattleFireSourceRequest[] sources) =>
+            ResolveFireAt(_battle.CurrentTime, Array.Empty<BattleMoveRequest>(), sources);
+
+        private BattleSpatialPhaseResult ResolveFireAt(BattleTimeSnapshot time, BattleMoveRequest[] moves,
+            BattleFireSourceRequest[] sources, BattleBrigadeTransferRequest[] transfers = null) =>
+            _battle.TryResolveSpatialPhaseWithFire(time, moves, Array.Empty<BattleParticipant>(), Array.Empty<Guid>(),
+                transfers ?? Array.Empty<BattleBrigadeTransferRequest>(), Array.Empty<BattleExternalEncounterRequest>(), sources);
+
         private void AssertPhasePowerRejected(BattleTimeSnapshot time, Guid participantId)
         {
             var result = _battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>());
@@ -370,12 +589,13 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(result.FailedParticipantId, Is.EqualTo(participantId));
         }
 
-        private void Start(bool openBudgets = true)
+        private void Start(bool openBudgets = true, Action<BastionTurnSession> plan = null)
         {
             _battle = new BattleTurnCoordinator(new BattleSpace(new[] { _first.Participant, _second.Participant, _target }),
                 InitialBrigadeWorkProfiles.CreateCatalog());
             Assert.That(_battle.TryGetLocalSession(_first.Participant.Id, out _first.Local), Is.True);
             Assert.That(_battle.TryGetLocalSession(_second.Participant.Id, out _second.Local), Is.True);
+            plan?.Invoke(_first.Local);
             Assert.That(_battle.TryConfirmPlanning(_battle.CurrentTime, out _), Is.True);
             if (openBudgets)
             {
@@ -405,16 +625,25 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_second.Mount.RecordedShotCount, Is.Zero);
         }
 
-        private static Shooter CreateShooter(Guid id, decimal x, BattleFacing facing)
+        private static Shooter CreateShooter(Guid id, decimal x, BattleFacing facing, bool magazine = false)
         {
             var bastion = new Bastion(id, "Shooter", 4, 1);
             Install(bastion, 0, new PowerGenerationFeatureDefinition(300, 0));
             var gun = Install(bastion, 1, new WeaponMountFeatureDefinition("main", "test.weapon", WeaponDeliveryMode.InstantBeam,
-                5, 0, 0, 1, 1, 100, energySupplyMode: WeaponEnergySupplyMode.DirectGrid));
+                5, 0, 0, 1, 1, 100,
+                magazine: magazine ? new WeaponMagazineDefinition("caliber.test", "test-box", 2000, 100) : null,
+                energySupplyMode: WeaponEnergySupplyMode.DirectGrid));
             var crew = new Brigade(1, BrigadeType.Gunner, 2, 6);
             Assert.That(bastion.TryAddBrigade(crew), Is.True);
             Assert.That(bastion.TryDeployBrigadeToModule(crew.Id, gun.Id).IsSuccess, Is.True);
             Assert.That(gun.TryGetWeaponMount("main", out var mount), Is.True);
+            if (magazine)
+            {
+                var ammo = new AmmunitionDefinition("ammo.test", "caliber.test", 0.003m, 12, 1);
+                var package = new AmmoPackageDefinition("package.test", ammo, 2000, 8,
+                    fullPackageMassGrams: 28000, fullPackageCost: 2200, feedFormatId: "test-box");
+                Assert.That(mount.Magazine.TryInstallFullPackage(package), Is.True);
+            }
             Assert.That(mount.TryBeginPreparation(), Is.True);
             var participant = BattleParticipant.FromBastion(bastion, Guid.NewGuid(), new BattlePosition(x, 0m), new BattleGeometry(40m, 10m, facing));
             return new Shooter { Participant = participant, Gun = gun, Mount = mount, Crew = crew,

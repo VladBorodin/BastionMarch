@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Combat;
+using BastionMarch.Simulation.Combat.Resources;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Turns;
 using BastionMarch.Simulation.Turns.Activities;
@@ -69,6 +70,11 @@ namespace BastionMarch.Simulation.Turns.Resolution
 
         public PhaseResolutionResult ResolvePhase(int expectedActionPhase)
         {
+            return ResolvePhase(expectedActionPhase, null);
+        }
+
+        internal PhaseResolutionResult ResolvePhase(int expectedActionPhase, IReadOnlyCollection<WeaponActionExecutionRecord> fireActions)
+        {
             ValidateCycleAndPlan();
 
             if (_cycle.CurrentActionPhase != expectedActionPhase)
@@ -79,17 +85,24 @@ namespace BastionMarch.Simulation.Turns.Resolution
 
             int phase = expectedActionPhase;
 
-            // Запоминаем установки, которые уже охлаждались
-            // на момент начала текущей фазы.
-            //
-            // Это исключит преждевременное охлаждение установки,
-            // если позже в игру добавится выстрел в той же фазе.
+            var firedMounts = new HashSet<(Guid ModuleId, string MountKey)>();
+            var firingBrigades = new HashSet<Guid>();
+            foreach (var action in fireActions ?? Array.Empty<WeaponActionExecutionRecord>())
+            {
+                if (action.TurnNumber != _cycle.TurnNumber || action.ActionPhase != phase)
+                    throw new InvalidOperationException("Fire action belongs to a different phase.");
+                firedMounts.Add((action.WeaponModuleId, action.MountKey));
+                if (action.BrigadeId.HasValue)
+                    firingBrigades.Add(action.BrigadeId.Value);
+            }
+
+            // Only previously cooling mounts receive a passive cooldown tick.
             List<WeaponMountState> coolingMounts =
                 _bastion == null
                     ? new List<WeaponMountState>()
                     : _bastion.Modules
-                        .SelectMany(module => module.WeaponMounts)
-                        .Where(mount => mount.IsCoolingDown)
+                        .SelectMany(module => module.WeaponMounts.Where(mount => mount.IsCoolingDown &&
+                            !firedMounts.Contains((module.Id, mount.MountKey))))
                         .ToList();
 
             var context = new PersistentWorldPhaseContext(_cycle.TurnNumber, phase, _cycle.ActionPhaseCount);
@@ -123,6 +136,9 @@ namespace BastionMarch.Simulation.Turns.Resolution
             IReadOnlyList<BrigadeActivityPhaseIntent> activityIntents =
                 BrigadeActivityPhaseIntentFactory.CreateForPhase(_plan, phase, brigadeId =>
                     {
+                        if (firingBrigades.Contains(brigadeId))
+                            return null;
+
                         IBrigadeActivity activity = _activityResolver(brigadeId);
 
                         if (activity != null || _defaultWorkProfiles == null)

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using BastionMarch.Simulation.Crew;
+using BastionMarch.Simulation.Combat.Resources;
 using BastionMarch.Simulation.Turns;
 using BastionMarch.Simulation.Turns.Planning;
 using BastionMarch.Simulation.Power;
@@ -256,9 +257,20 @@ namespace BastionMarch.Simulation.Combat
             return ResolveSpatialPhaseCore(expectedTime, requests, arrivals, departures, brigadeTransfers, true, externalEncounters);
         }
 
+        // Fire uses the same prepared movement, power and roster as the rest of the phase.
+        public BattleSpatialPhaseResult TryResolveSpatialPhaseWithFire(BattleTimeSnapshot expectedTime,
+            IEnumerable<BattleMoveRequest> requests, IEnumerable<BattleParticipant> arrivals, IEnumerable<Guid> departures,
+            IEnumerable<BattleBrigadeTransferRequest> brigadeTransfers, IEnumerable<BattleExternalEncounterRequest> externalEncounters,
+            IEnumerable<BattleFireSourceRequest> fireSources)
+        {
+            if (fireSources == null) throw new ArgumentNullException(nameof(fireSources));
+            return ResolveSpatialPhaseCore(expectedTime, requests, arrivals, departures, brigadeTransfers, true, externalEncounters, fireSources);
+        }
+
         private BattleSpatialPhaseResult ResolveSpatialPhaseCore(BattleTimeSnapshot expectedTime,
             IEnumerable<BattleMoveRequest> requests, IEnumerable<BattleParticipant> arrivals, IEnumerable<Guid> departures,
-            IEnumerable<BattleBrigadeTransferRequest> brigadeTransfers, bool requireAccess, IEnumerable<BattleExternalEncounterRequest> externalEncounters)
+            IEnumerable<BattleBrigadeTransferRequest> brigadeTransfers, bool requireAccess, IEnumerable<BattleExternalEncounterRequest> externalEncounters,
+            IEnumerable<BattleFireSourceRequest> fireSources = null)
         {
             ValidateBoundary(expectedTime, TurnStage.ActionResolution);
 
@@ -283,6 +295,9 @@ namespace BastionMarch.Simulation.Combat
             Guid[] leaving = departures.ToArray();
             BattleBrigadeTransferRequest[] transfers = brigadeTransfers.ToArray();
             BattleExternalEncounterRequest[] encounters = externalEncounters.ToArray();
+            BattleFireSourceRequest[] sources = fireSources?.ToArray() ?? Array.Empty<BattleFireSourceRequest>();
+            if (sources.Any(item => item == null))
+                throw new ArgumentException("Fire sources cannot contain null.", nameof(fireSources));
 
             if (encounters.Any(item => item == null))
                 throw new ArgumentException("External encounters cannot contain null.", nameof(externalEncounters));
@@ -400,6 +415,22 @@ namespace BastionMarch.Simulation.Combat
             if (!roster.IsSuccess)
                 return new BattleSpatialPhaseResult(Space, movement, roster);
 
+            var fire = AssessPreparedFirePhase(expectedTime, movement, sources, transfers);
+            if (!fire.IsReady)
+                return new BattleSpatialPhaseResult(Space, movement, roster, fireAssessment: fire);
+
+            var fireBatches = new SortedDictionary<Guid, WeaponActionResourceBatch>();
+            foreach (BattleFireSourceRequest source in sources)
+            {
+                var batch = WeaponActionResourceBatch.Prepare(_localSessions[source.SourceParticipantId].Bastion,
+                    source.Orders.Select(item => item.Resources), source.Budget);
+                if (!batch.IsApproved)
+                    throw new InvalidOperationException("Approved fire batch could not be prepared.");
+                fireBatches.Add(source.SourceParticipantId, batch);
+            }
+
+            var executions = new List<BattleFireExecutionRecord>();
+            var spatialById = fire.Orders.ToDictionary(item => item.Order.OrderId);
             try
             {
                 // Publish every approved power snapshot before any local phase.
@@ -407,9 +438,23 @@ namespace BastionMarch.Simulation.Combat
                 foreach (var item in _localSessions)
                     item.Value.Bastion.CommitPreparedPhasePower(expectedTime.TurnNumber, phase, factor, distributions[item.Key]);
 
-                foreach (BastionTurnSession session in _localSessions.Values)
+                // Recheck the whole fire package after applying the approved power snapshot.
+                // No local phase has advanced and no shot has been recorded yet.
+                if (!AssessPreparedFirePhase(expectedTime, movement, sources, transfers).IsReady)
+                    throw new InvalidOperationException("Prepared fire readiness changed after power commit.");
+
+                foreach (var item in fireBatches)
                 {
-                    var result = session.ResolveCurrentPhaseForBattle();
+                    if (!item.Value.TryExecute(out var failure, _profiles))
+                        throw new InvalidOperationException($"Prepared fire batch could not execute: {failure}.");
+                    foreach (var action in item.Value.ExecutedActions)
+                        executions.Add(new BattleFireExecutionRecord(spatialById[action.RequestId], action));
+                }
+
+                foreach (var item in _localSessions)
+                {
+                    var actions = fireBatches.TryGetValue(item.Key, out var batch) ? batch.ExecutedActions : Array.Empty<WeaponActionExecutionRecord>();
+                    var result = item.Value.ResolveCurrentPhaseForBattle(actions);
 
                     if (result.TurnNumber != expectedTime.TurnNumber || result.ActionPhase != expectedTime.CurrentActionPhase)
                         throw new InvalidOperationException("Local phase result does not match battle time.");
@@ -432,7 +477,8 @@ namespace BastionMarch.Simulation.Combat
                 _battle.CommitPreparedMovementPhase(expectedTime, BattleMovementResult.Approved(roster.Space));
                 ValidateAlignment();
                 CollectExternalBrigades();
-                return new BattleSpatialPhaseResult(Space, movement, roster, externalEncounters: encounterResults.ToArray());
+                return new BattleSpatialPhaseResult(Space, movement, roster, externalEncounters: encounterResults.ToArray(),
+                    fireAssessment: fire, fireExecutions: executions.ToArray());
             }
             catch
             {

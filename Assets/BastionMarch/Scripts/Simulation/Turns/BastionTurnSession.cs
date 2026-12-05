@@ -611,13 +611,13 @@ namespace BastionMarch.Simulation.Turns
             return ResolveCurrentPhaseCore();
         }
 
-        internal PhaseResolutionResult ResolveCurrentPhaseForBattle()
+        internal PhaseResolutionResult ResolveCurrentPhaseForBattle(IReadOnlyCollection<WeaponActionExecutionRecord> fireActions = null)
         {
             RequireBattleOwnership();
-            return ResolveCurrentPhaseCore();
+            return ResolveCurrentPhaseCore(fireActions);
         }
 
-        private PhaseResolutionResult ResolveCurrentPhaseCore()
+        private PhaseResolutionResult ResolveCurrentPhaseCore(IReadOnlyCollection<WeaponActionExecutionRecord> fireActions = null)
         {
             if (_resolver == null ||
                 Cycle.Stage != TurnStage.ActionResolution ||
@@ -632,7 +632,7 @@ namespace BastionMarch.Simulation.Turns
             int resolvedActionPhase = Cycle.CurrentActionPhase.Value;
 
             PhaseResolutionResult result =
-                _resolver.ResolvePhase(resolvedActionPhase);
+                _resolver.ResolvePhase(resolvedActionPhase, fireActions);
 
             foreach (OrderPhaseJournalEntry entry in result.OrderEntries)
             {
