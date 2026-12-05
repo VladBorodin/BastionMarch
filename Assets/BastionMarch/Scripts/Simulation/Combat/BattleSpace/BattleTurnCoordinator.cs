@@ -335,28 +335,128 @@ namespace BastionMarch.Simulation.Combat
             }
 
             var approved = new List<BattleFireOrderAssessment>();
+            var failed = new List<BattleFireReadinessResult>();
+
             foreach (var source in ordered)
             {
-                if (!_localSessions.TryGetValue(source.SourceParticipantId, out BastionTurnSession session))
-                    return new BattleFirePhaseResult(movement, BattleFirePhaseFailureReason.SourceNotManaged, source.SourceParticipantId);
+                if (!_localSessions.TryGetValue(
+                    source.SourceParticipantId,
+                    out BastionTurnSession session))
+                {
+                    return new BattleFirePhaseResult(
+                        movement,
+                        BattleFirePhaseFailureReason.SourceNotManaged,
+                        source.SourceParticipantId);
+                }
 
                 foreach (var order in source.Orders.OrderBy(item => item.OrderId))
                 {
                     if (order.Resources.BrigadeId.HasValue &&
-                        transferKeys.Contains((source.SourceParticipantId, order.Resources.BrigadeId.Value)))
-                        return new BattleFirePhaseResult(movement, BattleFirePhaseFailureReason.TransferConflict, source.SourceParticipantId, order.OrderId);
+                        transferKeys.Contains((
+                            source.SourceParticipantId,
+                            order.Resources.BrigadeId.Value)))
+                    {
+                        return new BattleFirePhaseResult(
+                            movement,
+                            BattleFirePhaseFailureReason.TransferConflict,
+                            source.SourceParticipantId,
+                            order.OrderId);
+                    }
                 }
 
-                var readiness = BattleFireReadinessAssessor.Assess(movement.Space, time, session,
-                    source.Mapping, source.Orders, source.Budget, _profiles);
-                if (!readiness.IsReady)
-                    return new BattleFirePhaseResult(movement, BattleFirePhaseFailureReason.ReadinessRejected,
-                        source.SourceParticipantId, readinessFailure: readiness);
+                var pending = source.Orders.ToList();
 
-                approved.AddRange(readiness.Orders);
+                while (true)
+                {
+                    var readiness = BattleFireReadinessAssessor.Assess(
+                        movement.Space,
+                        time,
+                        session,
+                        source.Mapping,
+                        pending,
+                        source.Budget,
+                        _profiles);
+
+                    if (readiness.IsReady)
+                    {
+                        approved.AddRange(readiness.Orders);
+                        break;
+                    }
+
+                    bool canSkip = ConfirmedFirePlan != null &&
+                        readiness.FailedOrderId.HasValue &&
+                        IsUnavailableConfirmedFireOrder(readiness);
+
+                    if (!canSkip)
+                    {
+                        return new BattleFirePhaseResult(
+                            movement,
+                            BattleFirePhaseFailureReason.ReadinessRejected,
+                            source.SourceParticipantId,
+                            readinessFailure: readiness);
+                    }
+
+                    int removed = pending.RemoveAll(
+                        item => item.OrderId == readiness.FailedOrderId.Value);
+
+                    if (removed != 1)
+                    {
+                        throw new InvalidOperationException(
+                            "Failed fire order could not be uniquely identified.");
+                    }
+
+                    failed.Add(readiness);
+
+                    if (pending.Count == 0)
+                        break;
+                }
             }
 
-            return new BattleFirePhaseResult(movement, BattleFirePhaseFailureReason.None, orders: approved.ToArray());
+            return new BattleFirePhaseResult(
+                movement,
+                BattleFirePhaseFailureReason.None,
+                orders: approved.ToArray(),
+                failedOrders: failed.ToArray());
+        }
+
+        // Only ordinary changes in the world may invalidate a confirmed shot.
+        // Invalid input, broken configuration and shared resource conflicts
+        // remain phase-level failures until their own contracts are resolved.
+        private static bool IsUnavailableConfirmedFireOrder(BattleFireReadinessResult readiness)
+        {
+            switch (readiness.FailureReason)
+            {
+                case BattleFireReadinessFailureReason.SpatialRejected:
+                    var spatial = readiness.SpatialFailure;
+                    if (spatial == null)
+                        return false;
+
+                    return spatial.FailureReason == BattleFireOrderFailureReason.SourceModuleNotFound ||
+                        spatial.FailureReason == BattleFireOrderFailureReason.MountNotFound ||
+                        (spatial.FailureReason == BattleFireOrderFailureReason.TargetUnresolved &&
+                            spatial.ResolvedAim?.FailureReason == BattleAimFailureReason.ParticipantNotFound);
+
+                case BattleFireReadinessFailureReason.CrewNotReady:
+                    return readiness.CrewFailureReason == WeaponActionCrewFailureReason.BrigadeNotFound ||
+                        readiness.CrewFailureReason == WeaponActionCrewFailureReason.BrigadeDisbanded ||
+                        readiness.CrewFailureReason == WeaponActionCrewFailureReason.BrigadeNotDeployed ||
+                        readiness.CrewFailureReason == WeaponActionCrewFailureReason.BrigadeInOtherModule;
+
+                case BattleFireReadinessFailureReason.ResourcesNotReady:
+                    if (readiness.ResourceBatchFailureReason != WeaponActionResourceBatchFailureReason.ActionNotReady)
+                        return false;
+
+                    var resource = readiness.ResourceFailure;
+                    return resource != null &&
+                        (resource.ResourceFailureReason == WeaponResourceReadinessFailureReason.WeaponNotReady ||
+                            resource.ResourceFailureReason == WeaponResourceReadinessFailureReason.WeaponModuleUnavailable ||
+                            resource.ResourceFailureReason == WeaponResourceReadinessFailureReason.WeaponModuleCriticalDamage ||
+                            resource.ResourceFailureReason == WeaponResourceReadinessFailureReason.WeaponModuleMissing ||
+                            resource.ResourceFailureReason == WeaponResourceReadinessFailureReason.MountMissing);
+
+                default:
+                    return false;
+            }
         }
 
         // Arrivals enter after this phase's movement and local actions. Departures
@@ -559,19 +659,38 @@ namespace BastionMarch.Simulation.Combat
                 return new BattleSpatialPhaseResult(Space, movement, roster, fireAssessment: fire);
 
             var fireBatches = new SortedDictionary<Guid, WeaponActionResourceBatch>();
+
+            var requestsBySource = fire.Orders
+                .GroupBy(item => item.Order.SourceParticipantId)
+                .ToDictionary(
+                    group => group.Key,
+                    group => group.Select(item => item.Order.Resources).ToArray());
+
             foreach (BattleFireSourceRequest source in sources)
             {
-                var batch = WeaponActionResourceBatch.Prepare(_localSessions[source.SourceParticipantId].Bastion,
-                    source.Orders.Select(item => item.Resources), source.Budget);
+                if (!requestsBySource.TryGetValue(
+                    source.SourceParticipantId,
+                    out var approvedRequests))
+                {
+                    continue;
+                }
+
+                var batch = WeaponActionResourceBatch.Prepare(
+                    _localSessions[source.SourceParticipantId].Bastion,
+                    approvedRequests,
+                    source.Budget);
+
                 if (!batch.IsApproved)
-                    throw new InvalidOperationException("Approved fire batch could not be prepared.");
+                {
+                    throw new InvalidOperationException(
+                        "Approved fire batch could not be prepared.");
+                }
+
                 fireBatches.Add(source.SourceParticipantId, batch);
             }
 
             // Prepare every local journal and action before committing power, fire or any local phase.
             // Preparation errors are not commit failures: no participant has been advanced.
-            var requestsBySource = sources.ToDictionary(item => item.SourceParticipantId,
-                item => item.Orders.Select(order => order.Resources).ToArray());
             var preparedLocalPhases = new SortedDictionary<Guid, Func<PhaseResolutionResult>>();
             foreach (var item in _localSessions)
             {
@@ -595,10 +714,25 @@ namespace BastionMarch.Simulation.Combat
                 foreach (var item in _localSessions)
                     item.Value.Bastion.CommitPreparedPhasePower(expectedTime.TurnNumber, phase, factor, distributions[item.Key]);
 
-                // Recheck the whole fire package after applying the approved power snapshot.
-                // No local phase has advanced and no shot has been recorded yet.
-                if (!AssessPreparedFirePhase(expectedTime, movement, sources, transfers).IsReady)
-                    throw new InvalidOperationException("Prepared fire readiness changed after power commit.");
+                var recheckedFire = AssessPreparedFirePhase(
+                    expectedTime,
+                    movement,
+                    sources,
+                    transfers);
+
+                if (!recheckedFire.IsReady ||
+                    !fire.Orders
+                        .Select(item => item.Order.OrderId)
+                        .SequenceEqual(recheckedFire.Orders
+                            .Select(item => item.Order.OrderId)) ||
+                    !fire.FailedOrders
+                        .Select(item => item.FailedOrderId)
+                        .SequenceEqual(recheckedFire.FailedOrders
+                            .Select(item => item.FailedOrderId)))
+                {
+                    throw new InvalidOperationException(
+                        "Prepared fire readiness changed after power commit.");
+                }
 
                 foreach (var item in fireBatches)
                 {

@@ -637,6 +637,204 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         [Test]
+        public void ConfirmedFireDuringCooldownDoesNotBlockBattlePhase()
+        {
+            StartPlanning();
+
+            var firstShot = Entry(_first);
+            var secondShot = Entry(_first, Order(_first, phase: 2));
+
+            ConfirmFire(firstShot, secondShot);
+
+            OpenBudgets();
+
+            var phaseOne = ResolveFire(ConfirmedSources());
+
+            Assert.That(phaseOne.IsSuccess, Is.True);
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
+            Assert.That(_first.Mount.RemainingCooldownPhases, Is.EqualTo(1));
+
+            OpenBudgets();
+
+            var phaseTwo = ResolveFire(ConfirmedSources());
+
+            Assert.That(phaseTwo.IsSuccess, Is.True,
+                "An unavailable weapon must not block battle phase progression.");
+
+            Assert.That(_battle.CurrentTime.Stage, Is.EqualTo(TurnStage.TurnEnd));
+            Assert.That(_first.Mount.RemainingCooldownPhases, Is.Zero);
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+            Assert.That(phaseTwo.FireExecutions, Is.Empty);
+            Assert.That(_battle.IsFaulted, Is.False);
+            Assert.That(phaseTwo.FireAssessment.FailedOrders.Count,
+                Is.EqualTo(1));
+
+            var failed = phaseTwo.FireAssessment.FailedOrders.Single();
+
+            Assert.That(failed.FailedOrderId,
+                Is.EqualTo(secondShot.Order.OrderId));
+
+            Assert.That(failed.ResourceFailure.ResourceFailureReason,
+                Is.EqualTo(WeaponResourceReadinessFailureReason.WeaponNotReady));
+
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+        }
+
+        [Test]
+        public void DepartedTargetDoesNotBlockOtherConfirmedFire()
+        {
+            StartPlanning();
+            var lostTarget = Entry(_first, Order(_first, phase: 2));
+            var independent = Entry(_second, Order(_second,
+                aim: BattleAimTarget.AtWorldPoint(new BattlePosition(500m, 5m)), phase: 2));
+            ConfirmFire(lostTarget, independent);
+
+            var departure = _battle.TryResolveSpatialPhase(_battle.CurrentTime,
+                Array.Empty<BattleMoveRequest>(), Array.Empty<BattleParticipant>(), new[] { _target.Id });
+            Assert.That(departure.IsSuccess, Is.True);
+            Assert.That(_battle.Space.TryGetParticipant(_target.Id, out _), Is.False);
+            OpenBudgets();
+
+            var result = ResolveFire(ConfirmedSources());
+
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.FireExecutions.Single().OrderId, Is.EqualTo(independent.Order.OrderId));
+            var failed = result.FireAssessment.FailedOrders.Single();
+            Assert.That(failed.FailedOrderId, Is.EqualTo(lostTarget.Order.OrderId));
+            Assert.That(failed.FailureReason, Is.EqualTo(BattleFireReadinessFailureReason.SpatialRejected));
+            Assert.That(failed.SpatialFailure.FailureReason, Is.EqualTo(BattleFireOrderFailureReason.TargetUnresolved));
+            Assert.That(failed.SpatialFailure.ResolvedAim.FailureReason, Is.EqualTo(BattleAimFailureReason.ParticipantNotFound));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+            Assert.That(_first.Mount.RecordedShotCount, Is.Zero);
+            Assert.That(_second.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(100));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+            Assert.That(_battle.CurrentTime.Stage, Is.EqualTo(TurnStage.TurnEnd));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
+        [Test]
+        public void DestroyedWeaponDoesNotBlockConfirmedFirePhase()
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right, magazine: true);
+            StartPlanning();
+            var destroyed = Entry(_first);
+            var independent = Entry(_second);
+            ConfirmFire(destroyed, independent);
+            _first.Gun.ApplyDamage(_first.Gun.CurrentDurability);
+            Assert.That(_first.Gun.TechnicalState, Is.EqualTo(ModuleTechnicalState.Destroyed));
+            OpenBudgets();
+
+            var result = ResolveFire(ConfirmedSources());
+
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.FireExecutions.Single().OrderId, Is.EqualTo(independent.Order.OrderId));
+            var failed = result.FireAssessment.FailedOrders.Single();
+            Assert.That(failed.FailedOrderId, Is.EqualTo(destroyed.Order.OrderId));
+            Assert.That(failed.ResourceFailure.ResourceFailureReason,
+                Is.EqualTo(WeaponResourceReadinessFailureReason.WeaponModuleUnavailable));
+            Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(2000));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+            Assert.That(_first.Mount.RecordedShotCount, Is.Zero);
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void UnavailableCrewDoesNotBlockConfirmedFirePhase(bool disbanded)
+        {
+            StartPlanning();
+            var unavailable = Entry(_first);
+            var independent = Entry(_second);
+            ConfirmFire(unavailable, independent);
+            if (disbanded)
+                _first.Crew.ApplyCasualties(_first.Crew.CurrentPersonnel);
+            else
+                Assert.That(_first.Participant.Bastion.TryUndeployBrigade(_first.Crew.Id).IsSuccess, Is.True);
+            OpenBudgets();
+
+            var result = ResolveFire(ConfirmedSources());
+
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.FireExecutions.Single().OrderId, Is.EqualTo(independent.Order.OrderId));
+            var failed = result.FireAssessment.FailedOrders.Single();
+            Assert.That(failed.FailedOrderId, Is.EqualTo(unavailable.Order.OrderId));
+            Assert.That(failed.FailureReason, Is.EqualTo(BattleFireReadinessFailureReason.CrewNotReady));
+            Assert.That(failed.CrewFailureReason, Is.EqualTo(disbanded
+                ? WeaponActionCrewFailureReason.BrigadeDisbanded
+                : WeaponActionCrewFailureReason.BrigadeNotDeployed));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+            Assert.That(_first.Mount.RecordedShotCount, Is.Zero);
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
+        [Test]
+        public void FailedMountDoesNotBlockReadyMountInSameBastion()
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right, magazine: true);
+            var bastion = _first.Participant.Bastion;
+            var otherGun = Install(bastion, 2, new WeaponMountFeatureDefinition("other", "test.other",
+                WeaponDeliveryMode.InstantBeam, 5, 0, 0, 2, 2, 100,
+                energySupplyMode: WeaponEnergySupplyMode.DirectGrid));
+            var otherCrew = new Brigade(1, BrigadeType.Gunner, 2, 6);
+            Assert.That(bastion.TryAddBrigade(otherCrew), Is.True);
+            Assert.That(bastion.TryDeployBrigadeToModule(otherCrew.Id, otherGun.Id).IsSuccess, Is.True);
+            Assert.That(otherGun.TryGetWeaponMount("other", out var otherMount), Is.True);
+            Assert.That(otherMount.TryBeginPreparation(), Is.True);
+
+            StartPlanning();
+            var unavailable = Entry(_first);
+            var readyOrder = new BattleFireOrder(_first.Participant.Id,
+                new WeaponActionResourceRequest(Guid.NewGuid(), otherGun.Id, "other", brigadeId: otherCrew.Id),
+                unavailable.Order.Target, 1, 1, new BattlePosition(25m, 5m));
+            ConfirmFire(unavailable, Entry(_first, readyOrder));
+            Assert.That(_first.Mount.TryCancelPreparation(), Is.True);
+            OpenBudgets();
+
+            var result = ResolveFire(ConfirmedSources());
+
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.FireExecutions.Single().OrderId, Is.EqualTo(readyOrder.OrderId));
+            Assert.That(result.FireAssessment.FailedOrders.Single().FailedOrderId, Is.EqualTo(unavailable.Order.OrderId));
+            Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(2000));
+            Assert.That(_first.Mount.RecordedShotCount, Is.Zero);
+            Assert.That(otherMount.RecordedShotCount, Is.EqualTo(1));
+            Assert.That(otherMount.RemainingCooldownPhases, Is.EqualTo(2));
+            Assert.That(otherMount.RemainingReloadPhases, Is.EqualTo(2));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(100));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
+        [Test]
+        public void MissingBudgetStillRejectsUnavailableConfirmedWeapon()
+        {
+            StartPlanning();
+            var order = Entry(_first);
+            ConfirmFire(order);
+            Assert.That(_first.Mount.TryCancelPreparation(), Is.True);
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            var sources = _battle.CreateConfirmedFireSources(time,
+                new Dictionary<Guid, PhaseGridEnergyBudget>()).ToArray();
+
+            var result = ResolveFire(sources);
+
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.FireAssessment.FailureReason, Is.EqualTo(BattleFirePhaseFailureReason.ReadinessRejected));
+            Assert.That(result.FireAssessment.ReadinessFailure.FailureReason, Is.EqualTo(BattleFireReadinessFailureReason.BudgetMissing));
+            Assert.That(result.FireAssessment.FailedOrders, Is.Empty);
+            Assert.That(_battle.FireJournal, Is.Empty);
+            AssertUnchanged(time, space);
+        }
+
+        [Test]
         public void PlanRejectsWrongSourceMapping()
         {
             StartPlanning();
@@ -771,26 +969,63 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         [Test]
-        public void RejectedPlannedFireDoesNotPublishJournalOrSpendFirstSource()
+        public void FailedPlannedFireDoesNotBlockIndependentSource()
         {
             StartPlanning();
-            ConfirmFire(Entry(_first), Entry(_second));
+
+            var first = Entry(_first);
+            var second = Entry(_second);
+
+            ConfirmFire(first, second);
             OpenBudgets();
+
             Assert.That(_second.Mount.TryCancelPreparation(), Is.True);
+
             var history = _battle.FireJournal;
             var time = _battle.CurrentTime;
-            var space = _battle.Space;
             var sources = ConfirmedSources();
-            var rejected = ResolveFire(sources);
-            Assert.That(rejected.FireAssessment.FailureReason, Is.EqualTo(BattleFirePhaseFailureReason.ReadinessRejected));
-            Assert.That(_battle.FireJournal, Is.SameAs(history));
-            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.Zero);
-            AssertUnchanged(time, space);
-            Assert.That(_second.Mount.TryBeginPreparation(), Is.True);
-            Assert.That(ResolveFire(sources).IsSuccess, Is.True);
-            Assert.That(_battle.FireJournal.Count, Is.EqualTo(2));
-            Assert.Throws<InvalidOperationException>(() => ResolveFireAt(time, Array.Empty<BattleMoveRequest>(), sources));
-            Assert.That(_battle.FireJournal.Count, Is.EqualTo(2));
+
+            var result = ResolveFire(sources);
+
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.FireExecutions.Count, Is.EqualTo(1));
+            Assert.That(result.FireExecutions.Single().OrderId,
+                Is.EqualTo(first.Order.OrderId));
+
+            Assert.That(result.FireAssessment.FailedOrders.Count,
+                Is.EqualTo(1));
+
+            var failed = result.FireAssessment.FailedOrders.Single();
+
+            Assert.That(failed.FailedOrderId,
+                Is.EqualTo(second.Order.OrderId));
+
+            Assert.That(failed.ResourceFailure.ResourceFailureReason,
+                Is.EqualTo(WeaponResourceReadinessFailureReason.WeaponNotReady));
+
+            Assert.That(history, Is.Empty);
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits,
+                Is.EqualTo(100));
+
+            Assert.That(_second.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
+            Assert.That(_second.Mount.RecordedShotCount, Is.Zero);
+
+            Assert.That(_battle.CurrentTime.CurrentActionPhase,
+                Is.EqualTo(2));
+
+            Assert.That(_battle.IsFaulted, Is.False);
+
+            Assert.Throws<InvalidOperationException>(() =>
+                ResolveFireAt(
+                    time,
+                    Array.Empty<BattleMoveRequest>(),
+                    sources));
+
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
         }
 
         [Test]

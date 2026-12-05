@@ -13,18 +13,32 @@ namespace BastionMarch.Simulation.Combat
         public Guid? FailedOrderId { get; }
         public BattleFireReadinessResult ReadinessFailure { get; }
         public IReadOnlyList<BattleFireOrderAssessment> Orders { get; }
+        public IReadOnlyList<BattleFireReadinessResult> FailedOrders { get; }
 
-        internal BattleFirePhaseResult(BattleMovementResult movement, BattleFirePhaseFailureReason reason,
-            Guid? failedSourceId = null, Guid? failedOrderId = null, BattleFireReadinessResult readinessFailure = null,
-            BattleFireOrderAssessment[] orders = null)
+        internal BattleFirePhaseResult(
+            BattleMovementResult movement,
+            BattleFirePhaseFailureReason reason,
+            Guid? failedSourceId = null,
+            Guid? failedOrderId = null,
+            BattleFireReadinessResult readinessFailure = null,
+            BattleFireOrderAssessment[] orders = null,
+            BattleFireReadinessResult[] failedOrders = null)
         {
             PreparedMovement = movement;
             FailureReason = reason;
             FailedSourceId = failedSourceId;
             FailedOrderId = failedOrderId ?? readinessFailure?.FailedOrderId;
             ReadinessFailure = readinessFailure;
-            Orders = Array.AsReadOnly(orders == null ? Array.Empty<BattleFireOrderAssessment>() :
-                (BattleFireOrderAssessment[])orders.Clone());
+
+            Orders = Array.AsReadOnly(
+                orders == null
+                    ? Array.Empty<BattleFireOrderAssessment>()
+                    : (BattleFireOrderAssessment[])orders.Clone());
+
+            FailedOrders = Array.AsReadOnly(
+                failedOrders == null
+                    ? Array.Empty<BattleFireReadinessResult>()
+                    : (BattleFireReadinessResult[])failedOrders.Clone());
         }
     }
 }
