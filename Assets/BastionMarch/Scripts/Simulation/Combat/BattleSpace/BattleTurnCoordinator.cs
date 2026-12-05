@@ -320,7 +320,6 @@ namespace BastionMarch.Simulation.Combat
             var ordered = sources.OrderBy(item => item.SourceParticipantId).ToArray();
             var sourceIds = new HashSet<Guid>();
             var orderIds = new HashSet<Guid>();
-            var transferKeys = new HashSet<(Guid OwnerId, Guid BrigadeId)>(transfers.Select(item => (item.OwnerParticipantId, item.BrigadeId)));
 
             foreach (var source in ordered)
             {
@@ -332,6 +331,24 @@ namespace BastionMarch.Simulation.Combat
                     if (!orderIds.Add(order.OrderId))
                         return new BattleFirePhaseResult(movement, BattleFirePhaseFailureReason.DuplicateOrder, source.SourceParticipantId, order.OrderId);
                 }
+            }
+
+            var transferKeys = new HashSet<(Guid OwnerId, Guid BrigadeId)>();
+            foreach (var transfer in transfers.OrderBy(item => item.OwnerParticipantId)
+                .ThenBy(item => item.BrigadeId).ThenBy(item => item.ExternalParticipantId).ThenBy(item => item.Kind))
+            {
+                var reservedFire = FindFireReservationForSend(transfer, time.CurrentActionPhase.Value);
+                if (reservedFire != null)
+                    return new BattleFirePhaseResult(movement, BattleFirePhaseFailureReason.TransferConflict,
+                        transfer.OwnerParticipantId, reservedFire.OrderId);
+
+                // A valid return or loss completes after firing. In a confirmed
+                // plan the absent/disbanded crew must fail its shot normally,
+                // not prevent its own return or removal. Keep scenario requests
+                // and invalid transfers subject to the original conflict check.
+                if (ConfirmedFirePlan == null || transfer.Kind == BattleBrigadeTransferKind.Send ||
+                    AssessBrigadeTransfer(transfer, time.CurrentActionPhase.Value) != BattleBrigadeTransferFailureReason.None)
+                    transferKeys.Add((transfer.OwnerParticipantId, transfer.BrigadeId));
             }
 
             var approved = new List<BattleFireOrderAssessment>();
@@ -911,6 +928,20 @@ namespace BastionMarch.Simulation.Combat
             return result;
         }
 
+        // Voluntary departures must respect all still-pending confirmed fire
+        // assignments, just like local phase reservations. Past phases do not
+        // reserve the brigade, regardless of whether the shot succeeded.
+        private BattleFireOrder FindFireReservationForSend(BattleBrigadeTransferRequest request, int phase)
+        {
+            if (request.Kind != BattleBrigadeTransferKind.Send)
+                return null;
+
+            return ConfirmedFirePlan?.FirstOrDefault(item =>
+                item.Order.SourceParticipantId == request.OwnerParticipantId &&
+                item.Order.Resources.BrigadeId == request.BrigadeId &&
+                item.Order.ActionPhase >= phase)?.Order;
+        }
+
         private BattleBrigadeTransferFailureReason AssessBrigadeTransfer(BattleBrigadeTransferRequest request, int phase)
         {
             if (!_localSessions.TryGetValue(request.OwnerParticipantId, out BastionTurnSession session) ||
@@ -933,9 +964,10 @@ namespace BastionMarch.Simulation.Combat
                 if (state.CurrentModuleId != request.ModuleId)
                     return BattleBrigadeTransferFailureReason.SourceModuleMismatch;
 
-                // Do not invalidate an already confirmed local order or an
+                // Do not invalidate confirmed local or fire orders, or an
                 // unfinished route. Automatic work may finish the launch phase.
-                if (session.ConfirmedPlan.PhaseReservations.Any(item => item.BrigadeId == brigade.Id && item.ActionPhase >= phase))
+                if (session.ConfirmedPlan.PhaseReservations.Any(item => item.BrigadeId == brigade.Id && item.ActionPhase >= phase) ||
+                    FindFireReservationForSend(request, phase) != null)
                     return BattleBrigadeTransferFailureReason.BrigadeReserved;
 
                 if (session.TryGetRoutePlan(brigade.Id, out var route) && route.IsActive)

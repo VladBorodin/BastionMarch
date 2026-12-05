@@ -976,6 +976,140 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             AssertUnchanged(time, space);
         }
 
+        [TestCase(1)]
+        [TestCase(2)]
+        public void SendCannotInvalidateCurrentOrFutureConfirmedFire(int firePhase)
+        {
+            StartPlanning();
+            var entry = Entry(_first, Order(_first, phase: firePhase));
+            ConfirmFire(entry);
+            OpenBudgets();
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            var sources = ConfirmedSources();
+            var localPoint = new BattlePosition(0m, 0m);
+            var external = new BattleParticipant(Guid.NewGuid(), _first.Participant.SideId, "Crew",
+                _first.Participant.ToBattlePosition(localPoint));
+            var send = BattleBrigadeTransferRequest.Send(_first.Participant.Id, _first.Crew.Id, _first.Gun.Id,
+                external, new BattleBrigadeTransferAccess(localPoint, 0m));
+
+            var preview = _battle.AssessFirePhase(time, Array.Empty<BattleMoveRequest>(), sources, new[] { send });
+            Assert.That(preview.FailureReason, Is.EqualTo(BattleFirePhaseFailureReason.TransferConflict));
+            Assert.That(preview.FailedOrderId, Is.EqualTo(entry.Order.OrderId));
+            var rejected = ResolveFireAt(time, Array.Empty<BattleMoveRequest>(), sources, new[] { send });
+            Assert.That(rejected.IsSuccess, Is.False);
+            Assert.That(rejected.TransferFailureReason, Is.EqualTo(BattleBrigadeTransferFailureReason.BrigadeReserved));
+            Assert.That(rejected.FailedTransfer, Is.SameAs(send));
+            Assert.That(_first.Participant.Bastion.IsBrigadeExternal(_first.Crew.Id), Is.False);
+            Assert.That(_battle.Space.TryGetParticipant(external.Id, out _), Is.False);
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+            Assert.That(_battle.FireJournal, Is.Empty);
+            AssertUnchanged(time, space);
+
+            var result = ResolveFire(sources);
+            Assert.That(result.IsSuccess, Is.True);
+            if (firePhase == 2)
+            {
+                Assert.That(result.FireExecutions, Is.Empty);
+                OpenBudgets();
+                result = ResolveFire(ConfirmedSources());
+            }
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.FireExecutions.Single().OrderId, Is.EqualTo(entry.Order.OrderId));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
+        [Test]
+        public void SendAfterLastConfirmedFirePhaseIsAllowed()
+        {
+            StartPlanning();
+            ConfirmFire(Entry(_first));
+            OpenBudgets();
+            Assert.That(ResolveFire(ConfirmedSources()).IsSuccess, Is.True);
+            var time = _battle.CurrentTime;
+            var localPoint = new BattlePosition(0m, 0m);
+            var external = new BattleParticipant(Guid.NewGuid(), _first.Participant.SideId, "Crew",
+                _first.Participant.ToBattlePosition(localPoint));
+            var send = BattleBrigadeTransferRequest.Send(_first.Participant.Id, _first.Crew.Id, _first.Gun.Id,
+                external, new BattleBrigadeTransferAccess(localPoint, 0m));
+            var sources = ConfirmedSources();
+
+            Assert.That(_battle.AssessFirePhase(time, Array.Empty<BattleMoveRequest>(), sources, new[] { send }).IsReady, Is.True);
+            var result = ResolveFireAt(time, Array.Empty<BattleMoveRequest>(), sources, new[] { send });
+
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.FireExecutions, Is.Empty);
+            Assert.That(_first.Participant.Bastion.IsBrigadeExternal(_first.Crew.Id), Is.True);
+            Assert.That(_battle.Space.TryGetParticipant(external.Id, out _), Is.True);
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+            Assert.That(_first.Mount.RemainingCooldownPhases, Is.Zero);
+            Assert.That(_battle.CurrentTime.Stage, Is.EqualTo(TurnStage.TurnEnd));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ExternalCrewReturnOrLossDoesNotBlockConfirmedFirePhase(bool completeLoss)
+        {
+            var localPoint = new BattlePosition(0m, 0m);
+            var external = new BattleParticipant(Guid.NewGuid(), _first.Participant.SideId, "Crew",
+                _first.Participant.ToBattlePosition(localPoint));
+            StartPlanning(additionalParticipant: external);
+            var unavailable = Entry(_first);
+            var independent = Entry(_second);
+            var later = Entry(_first, Order(_first, phase: 2));
+            if (completeLoss)
+                ConfirmFire(unavailable, independent);
+            else
+                ConfirmFire(unavailable, independent, later);
+
+            // Simulate a forced world-state change after planning. Voluntary
+            // departure through the coordinator is forbidden by the test above.
+            var bastion = _first.Participant.Bastion;
+            Assert.That(bastion.TrySendBrigadeOutside(_first.Crew.Id, _first.Gun.Id, external.Id).IsSuccess, Is.True);
+            if (completeLoss)
+                _first.Crew.ApplyCasualties(_first.Crew.CurrentPersonnel);
+            var transfer = completeLoss
+                ? BattleBrigadeTransferRequest.CompleteLoss(_first.Participant.Id, _first.Crew.Id, external.Id)
+                : BattleBrigadeTransferRequest.Return(_first.Participant.Id, _first.Crew.Id, external.Id, _first.Gun.Id,
+                    new BattleBrigadeTransferAccess(localPoint, 0m));
+            OpenBudgets();
+            var time = _battle.CurrentTime;
+            var sources = ConfirmedSources();
+
+            var preview = _battle.AssessFirePhase(time, Array.Empty<BattleMoveRequest>(), sources, new[] { transfer });
+            Assert.That(preview.IsReady, Is.True);
+            Assert.That(preview.FailedOrders.Single().FailedOrderId, Is.EqualTo(unavailable.Order.OrderId));
+            Assert.That(bastion.IsBrigadeExternal(_first.Crew.Id), Is.True);
+            var result = ResolveFireAt(time, Array.Empty<BattleMoveRequest>(), sources, new[] { transfer });
+
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.FireExecutions.Single().OrderId, Is.EqualTo(independent.Order.OrderId));
+            var failure = result.FireAssessment.FailedOrders.Single();
+            Assert.That(failure.FailedOrderId, Is.EqualTo(unavailable.Order.OrderId));
+            Assert.That(failure.FailureReason, Is.EqualTo(BattleFireReadinessFailureReason.CrewNotReady));
+            Assert.That(failure.CrewFailureReason, Is.EqualTo(completeLoss
+                ? WeaponActionCrewFailureReason.BrigadeDisbanded : WeaponActionCrewFailureReason.BrigadeNotDeployed));
+            Assert.That(_first.Mount.RecordedShotCount, Is.Zero);
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+            Assert.That(_battle.Space.TryGetParticipant(external.Id, out _), Is.False);
+            Assert.That(bastion.IsBrigadeExternal(_first.Crew.Id), Is.False);
+            Assert.That(_first.Crew.IsDisbanded, Is.EqualTo(completeLoss));
+            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
+
+            OpenBudgets();
+            var next = ResolveFire(ConfirmedSources());
+            Assert.That(next.IsSuccess, Is.True);
+            if (completeLoss)
+                Assert.That(next.FireExecutions, Is.Empty);
+            else
+                Assert.That(next.FireExecutions.Single().OrderId, Is.EqualTo(later.Order.OrderId));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(completeLoss ? 1 : 2));
+            Assert.That(_battle.CurrentTime.Stage, Is.EqualTo(TurnStage.TurnEnd));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
         [Test]
         public void PlanRejectsWrongSourceMapping()
         {
@@ -1401,9 +1535,12 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 OpenBudgets();
         }
 
-        private void StartPlanning(BrigadeWorkProfileCatalog profiles = null)
+        private void StartPlanning(BrigadeWorkProfileCatalog profiles = null, BattleParticipant additionalParticipant = null)
         {
-            _battle = new BattleTurnCoordinator(new BattleSpace(new[] { _first.Participant, _second.Participant, _target }),
+            var participants = new[] { _first.Participant, _second.Participant, _target };
+            if (additionalParticipant != null)
+                participants = participants.Concat(new[] { additionalParticipant }).ToArray();
+            _battle = new BattleTurnCoordinator(new BattleSpace(participants),
                 profiles ?? InitialBrigadeWorkProfiles.CreateCatalog());
             Assert.That(_battle.TryGetLocalSession(_first.Participant.Id, out _first.Local), Is.True);
             Assert.That(_battle.TryGetLocalSession(_second.Participant.Id, out _second.Local), Is.True);
