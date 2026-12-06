@@ -363,7 +363,7 @@ namespace BastionMarch.Simulation.EditModeTests.Turns
         }
 
         [Test]
-        public void CompletedPhaseWithoutBudgetCannotBeReopened()
+        public void CompletedPhaseWithoutPreopenedBudgetIsClosedAndCannotBeRegenerated()
         {
             InstallGenerator();
 
@@ -375,9 +375,80 @@ namespace BastionMarch.Simulation.EditModeTests.Turns
 
             session.ResolveCurrentPhase();
 
+            var budget = _bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, 1);
+            Assert.That(budget.IsClosed, Is.True);
+            Assert.That(budget.InitialEnergyUnits, Is.EqualTo(80));
+            Assert.That(budget.TotalSpentEnergyUnits, Is.Zero);
+            Assert.That(_bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, 1), Is.SameAs(budget));
+            Assert.That(budget.TrySpendForDirectGrid(1), Is.False);
             Assert.Throws<InvalidOperationException>(() =>
-                _bastion.GetOrCreatePhaseGridEnergyBudget(
-                    1, 1, 1));
+                _bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, 2));
+        }
+
+        [Test]
+        public void StandalonePowerDistributionWithoutAccumulatorsIsAppliedEveryPhase()
+        {
+            var generator = InstallGenerator();
+            var weapon = InstallDirectGridWeapon(2);
+            var session = CreateSession();
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+
+            Assert.That(session.ResolveCurrentPhase().ActionPhase, Is.EqualTo(1));
+            var first = _bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, 1);
+            Assert.That(first.IsClosed, Is.True);
+            Assert.That(first.InitialEnergyUnits, Is.EqualTo(70));
+            Assert.That(weapon.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Active));
+
+            generator.SetPowerMode(ModulePowerMode.Offline);
+            Assert.That(weapon.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Active));
+
+            Assert.That(session.ResolveCurrentPhase().ActionPhase, Is.EqualTo(2));
+            var second = _bastion.GetOrCreatePhaseGridEnergyBudget(1, 2, 1);
+            Assert.That(second, Is.Not.SameAs(first));
+            Assert.That(second.IsClosed, Is.True);
+            Assert.That(second.InitialEnergyUnits, Is.Zero);
+            Assert.That(weapon.RequestedPowerMode, Is.EqualTo(ModulePowerMode.Active));
+            Assert.That(weapon.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Offline));
+            Assert.That(session.LastChargedEnergyUnits, Is.Zero);
+            Assert.That(session.Cycle.Stage, Is.EqualTo(TurnStage.TurnEnd));
+        }
+
+        [Test]
+        public void StandaloneRejectsFutureAccumulatorBeforeLocalPhaseCommit()
+        {
+            var accumulator = GetAccumulator(InstallAccumulator(2));
+            Assert.That(accumulator.TryChargeForPhase(1, 2, 10), Is.True);
+            var session = CreateSession();
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+
+            var error = Assert.Throws<InvalidOperationException>(() => session.ResolveCurrentPhase());
+            Assert.That(error.Message, Does.Contain("Cannot charge in an earlier Action Phase"));
+            Assert.That(session.Cycle.CurrentActionPhase, Is.EqualTo(1));
+            Assert.That(session.LastPhaseResult, Is.Null);
+            Assert.That(session.ExecutionRegistry.Count, Is.Zero);
+            Assert.That(session.LastChargedEnergyUnits, Is.Zero);
+            Assert.That(accumulator.StoredEnergyUnits, Is.EqualTo(10));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void IncompatibleBudgetDoesNotAdvanceStandalonePhase(bool closed)
+        {
+            InstallGenerator();
+            var budget = _bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, closed ? 1 : 2);
+            if (closed)
+                budget.Close();
+            var energy = budget.RemainingEnergyUnits;
+
+            var session = CreateSession();
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.Throws<InvalidOperationException>(() => session.ResolveCurrentPhase());
+
+            Assert.That(session.Cycle.CurrentActionPhase, Is.EqualTo(1));
+            Assert.That(session.LastPhaseResult, Is.Null);
+            Assert.That(session.ExecutionRegistry.Count, Is.Zero);
+            Assert.That(budget.IsClosed, Is.EqualTo(closed));
+            Assert.That(budget.RemainingEnergyUnits, Is.EqualTo(energy));
         }
 
         [Test]

@@ -644,8 +644,21 @@ namespace BastionMarch.Simulation.Turns
             int resolvedTurn = Cycle.TurnNumber;
             int resolvedActionPhase = Cycle.CurrentActionPhase.Value;
 
+            // The battle coordinator prepares and commits power for all participants.
+            // Standalone sessions must use the same boundary, including phases
+            // without accumulators or a pre-opened grid budget.
+            var distribution = _managedByBattle ? null : Bastion.PreviewPhasePowerDistribution(
+                resolvedTurn, resolvedActionPhase, DefaultEnergyUnitsPerPowerUnitPerPhase);
+
             var prepared = _resolver.PreparePhase(resolvedActionPhase, fireRequests, _clockAuthority);
-            return () => CompletePreparedPhase(prepared.Commit(), resolvedTurn, resolvedActionPhase);
+            return () =>
+            {
+                if (distribution != null)
+                    Bastion.CommitPreparedPhasePower(resolvedTurn, resolvedActionPhase,
+                        DefaultEnergyUnitsPerPowerUnitPerPhase, distribution);
+
+                return CompletePreparedPhase(prepared.Commit(), resolvedTurn, resolvedActionPhase);
+            };
         }
 
         private PhaseResolutionResult CompletePreparedPhase(PhaseResolutionResult result, int resolvedTurn, int resolvedActionPhase)
