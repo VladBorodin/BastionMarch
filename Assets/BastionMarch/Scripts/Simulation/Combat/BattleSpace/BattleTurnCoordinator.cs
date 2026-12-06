@@ -59,7 +59,7 @@ namespace BastionMarch.Simulation.Combat
                 // No coordinator was published. Do not strand aggregates if
                 // another participant or its external binding was invalid.
                 foreach (var session in _localSessions.Values)
-                    session.Bastion.ReleaseTurnSessionAfterFailedConstruction(session);
+                    session.ReleaseOwnershipAfterFailedConstruction();
                 throw;
             }
         }

@@ -56,7 +56,6 @@ namespace BastionMarch.Simulation.Turns
             if (_managedByBattle)
                 throw new InvalidOperationException("Local session is already managed by a battle.");
 
-            Cycle.BindTransitionOwner(_clockAuthority);
             _managedByBattle = true;
         }
 
@@ -129,7 +128,13 @@ namespace BastionMarch.Simulation.Turns
             Draft = CreateDraft();
 
             // Claim only after all constructor validation has succeeded.
-            Bastion.ClaimTurnSession(this);
+            Cycle.BindTransitionOwner(_clockAuthority);
+            Bastion.ClaimTurnSession(_clockAuthority);
+        }
+
+        internal void ReleaseOwnershipAfterFailedConstruction()
+        {
+            Bastion.ReleaseTurnSessionAfterFailedConstruction(_clockAuthority);
         }
 
         /// <summary>

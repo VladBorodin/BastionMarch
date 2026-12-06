@@ -248,6 +248,61 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             AssertAligned(battle, first);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void IndependentResolverCannotAdvanceOwnedBastion(bool managedByBattle)
+        {
+            var first = CreateBastion(FirstId);
+            InstallEngine(first.Bastion);
+            BattleTurnCoordinator battle = managedByBattle ? Create(first) : null;
+            var local = managedByBattle ? Local(battle, first) : new BastionTurnSession(first.Bastion, Profiles());
+            if (managedByBattle)
+                Confirm(battle);
+            else
+                Assert.That(local.ConfirmPlanning().IsSuccess, Is.True);
+
+            var independentCycle = new TurnCycle(local.Cycle.TurnNumber,
+                local.Cycle.ActionPhaseCount, local.Cycle.ActiveBrigades);
+            Assert.That(independentCycle.TryConfirmPlanning().IsSuccess, Is.True);
+            var registry = new OrderExecutionRegistry();
+            int callbacks = 0;
+            var resolver = new TurnPhaseResolver(independentCycle, local.ConfirmedPlan, registry,
+                _ => { callbacks++; return null; }, first.Bastion, Profiles());
+            var time = battle?.CurrentTime;
+
+            Assert.Throws<InvalidOperationException>(() => resolver.ResolvePhase(1));
+            Assert.That(callbacks, Is.Zero);
+            Assert.That(registry.Count, Is.Zero);
+            Assert.That(independentCycle.CurrentActionPhase, Is.EqualTo(1));
+            Assert.That(local.Cycle.CurrentActionPhase, Is.EqualTo(1));
+            Assert.That(local.LastPhaseResult, Is.Null);
+
+            if (managedByBattle)
+            {
+                Assert.That(battle.CurrentTime, Is.SameAs(time));
+                Assert.That(battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+                AssertAligned(battle, first);
+            }
+            else
+                Assert.That(local.ResolveCurrentPhase().ActionPhase, Is.EqualTo(1));
+            Assert.That(local.Cycle.CurrentActionPhase, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void StandaloneSessionOwnsItsCycleTransitions()
+        {
+            var local = new BastionTurnSession(new Bastion("Standalone", 4, 1), Profiles());
+            Assert.Throws<InvalidOperationException>(() => local.Cycle.TryConfirmPlanning());
+            Assert.That(local.Cycle.Stage, Is.EqualTo(TurnStage.Planning));
+            Assert.That(local.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.Throws<InvalidOperationException>(() => local.Cycle.TryAdvanceActionPhase());
+            Assert.That(local.ResolveCurrentPhase().ActionPhase, Is.EqualTo(1));
+            Assert.That(local.ResolveCurrentPhase().ActionPhase, Is.EqualTo(2));
+            Assert.Throws<InvalidOperationException>(() => local.Cycle.TryBeginNextTurn(Array.Empty<TurnBrigadeParticipant>()));
+            Assert.That(local.BeginNextTurn().IsSuccess, Is.True);
+            Assert.That(local.Cycle.TurnNumber, Is.EqualTo(2));
+        }
+
         [Test]
         public void IndependentTurnCycleRetainsPublicTransitions()
         {

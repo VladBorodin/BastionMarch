@@ -77,6 +77,7 @@ namespace BastionMarch.Simulation.Turns.Resolution
         // Fire requests are already approved by battle preflight; they reserve activity here.
         internal PreparedPhase PreparePhase(int expectedActionPhase, IReadOnlyCollection<WeaponActionResourceRequest> fireRequests, object authority)
         {
+            _bastion?.RequireTurnSessionAuthority(authority);
             _cycle.RequireTransitionAuthority(authority);
             ValidateCycleAndPlan();
 
@@ -500,6 +501,7 @@ namespace BastionMarch.Simulation.Turns.Resolution
 
             PhaseResolutionResult Commit()
             {
+                _bastion?.RequireTurnSessionAuthority(authority);
                 _cycle.RequireTransitionAuthority(authority);
                 ValidateCycleAndPlan();
                 if (_cycle.TurnNumber != context.TurnNumber || _cycle.CurrentActionPhase != phase)

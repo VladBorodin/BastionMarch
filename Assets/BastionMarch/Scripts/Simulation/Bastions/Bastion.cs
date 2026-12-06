@@ -35,6 +35,13 @@ namespace BastionMarch.Simulation.Bastions
                 throw new InvalidOperationException("Bastion already has a turn session.");
         }
 
+        // A resolver with independent clocks must not mutate an owned aggregate.
+        internal void RequireTurnSessionAuthority(object authority)
+        {
+            if (_turnSessionOwner != null && !ReferenceEquals(_turnSessionOwner, authority))
+                throw new InvalidOperationException("Use the owning session to resolve this Bastion phase.");
+        }
+
         internal void ClaimTurnSession(object owner)
         {
             if (owner == null)
