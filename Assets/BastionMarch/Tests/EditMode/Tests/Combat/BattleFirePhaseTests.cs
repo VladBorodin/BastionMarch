@@ -326,6 +326,56 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             AssertUnchanged(time, space);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void FutureAccumulatorTimelineIsDetectedBeforeAnyPhaseCommit(bool withFire)
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right, magazine: true);
+            var bank = Install(_second.Participant.Bastion, 2,
+                new EnergyAccumulatorFeatureDefinition("bank", 500, 100, 100));
+            Assert.That(bank.TryGetEnergyAccumulator("bank", out var accumulator), Is.True);
+            StartPlanning();
+            if (withFire)
+                ConfirmFire(Entry(_first));
+            else
+                ConfirmFire();
+            OpenBudgets();
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            var journal = _battle.FireJournal;
+            var sources = ConfirmedSources();
+            long firstEnergy = _first.Budget.RemainingEnergyUnits;
+            long secondEnergy = _second.Budget.RemainingEnergyUnits;
+
+            // Inject a corrupt low-level charging timeline after budgets have
+            // been opened. The aggregate's own phase marker is still valid.
+            Assert.That(accumulator.TryChargeForPhase(1, 2, 10), Is.True);
+            var previewError = Assert.Throws<InvalidOperationException>(() => Assess(sources));
+            Assert.That(previewError.Message, Does.Contain("Cannot charge in an earlier Action Phase"));
+            AssertUnchanged(time, space);
+
+            var error = Assert.Throws<InvalidOperationException>(() => ResolveFire(sources));
+            Assert.That(error.Message, Does.Contain("Cannot charge in an earlier Action Phase"));
+            Assert.That(_battle.IsFaulted, Is.True);
+            Assert.That(_battle.CurrentTime, Is.SameAs(time));
+            Assert.That(_battle.Space, Is.SameAs(space));
+            Assert.That(_battle.FireJournal, Is.SameAs(journal));
+            Assert.That(_first.Local.Cycle.CurrentActionPhase, Is.EqualTo(1));
+            Assert.That(_second.Local.Cycle.CurrentActionPhase, Is.EqualTo(1));
+            Assert.That(_first.Local.LastPhaseResult, Is.Null);
+            Assert.That(_second.Local.LastPhaseResult, Is.Null);
+            Assert.That(_first.Local.ExecutionRegistry.Count, Is.Zero);
+            Assert.That(_second.Local.ExecutionRegistry.Count, Is.Zero);
+            Assert.That(_first.Mount.RecordedShotCount, Is.Zero);
+            Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(2000));
+            Assert.That(_first.Budget.RemainingEnergyUnits, Is.EqualTo(firstEnergy));
+            Assert.That(_second.Budget.RemainingEnergyUnits, Is.EqualTo(secondEnergy));
+            Assert.That(_first.Budget.IsClosed || _second.Budget.IsClosed, Is.False);
+            Assert.That(accumulator.StoredEnergyUnits, Is.EqualTo(10));
+            Assert.Throws<InvalidOperationException>(() => ResolveFireAt(time, Array.Empty<BattleMoveRequest>(), sources));
+            Assert.That(_battle.FireJournal, Is.SameAs(journal));
+        }
+
         [Test]
         public void CoordinatorOpensCanonicalBudgetAndReusesRemainingEnergy()
         {

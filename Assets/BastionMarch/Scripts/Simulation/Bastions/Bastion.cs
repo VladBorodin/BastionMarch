@@ -524,6 +524,14 @@ namespace BastionMarch.Simulation.Bastions
         {
             ValidateGridEnergyPhase(turnNumber, actionPhase, factor);
 
+            // Validate every installed accumulator before any participant commits
+            // power, fire or a local phase. Even an offline accumulator must not
+            // carry a timeline from the future of this battle.
+            // This read-only check intentionally does not reserve charging energy:
+            // approved shots may discharge accumulators before final charging.
+            foreach (var accumulator in Modules.SelectMany(module => module.EnergyAccumulators))
+                accumulator.GetRemainingChargeCapacityForPhase(turnNumber, actionPhase);
+
             if (IsCurrentGridEnergyPhase(turnNumber, actionPhase))
             {
                 if (_phaseGridEnergyBudget.IsClosed || _phaseGridEnergyBudget.EnergyUnitsPerPowerUnitPerPhase != factor)
