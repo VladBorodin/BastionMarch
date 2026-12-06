@@ -15,6 +15,13 @@ namespace BastionMarch.Simulation.Turns.Resolution
     /// </summary>
     public sealed class OrderExecutionState
     {
+        private bool _isReadOnly;
+
+        internal void MakeReadOnly()
+        {
+            _isReadOnly = true;
+        }
+
         public Guid OrderId
         {
             get;
@@ -178,6 +185,8 @@ namespace BastionMarch.Simulation.Turns.Resolution
 
         private void EnsureActive()
         {
+            if (_isReadOnly)
+                throw new InvalidOperationException("Published order execution state is read-only.");
             if (!IsActive)
             {
                 throw new InvalidOperationException(

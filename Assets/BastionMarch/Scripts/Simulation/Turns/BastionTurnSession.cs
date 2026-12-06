@@ -123,7 +123,7 @@ namespace BastionMarch.Simulation.Turns
                 actionPhaseCount,
                 CaptureParticipants());
 
-            ExecutionRegistry = new OrderExecutionRegistry();
+            ExecutionRegistry = new OrderExecutionRegistry(_clockAuthority);
 
             Draft = CreateDraft();
 
@@ -555,6 +555,7 @@ namespace BastionMarch.Simulation.Turns
             }
 
             // Публикуем маршрут только после регистрации приказов.
+            routePlan.BindOwner(_clockAuthority);
             _routePlans[brigadeId] = routePlan;
 
             return RoutePlanningResult.Success(routePlan);
@@ -664,7 +665,7 @@ namespace BastionMarch.Simulation.Turns
                 if (!entry.WasCommitted ||
                     entry.OutcomeKind != OrderExecutionOutcomeKind.Completed)
                 {
-                    routePlan.TryMarkBlocked();
+                    routePlan.TryMarkBlocked(_clockAuthority);
                     continue;
                 }
 
@@ -680,7 +681,8 @@ namespace BastionMarch.Simulation.Turns
                 if (!routePlan.TryAdvance(
                         move.PassageId,
                         move.SourceModuleId,
-                        move.TargetModuleId))
+                        move.TargetModuleId,
+                        _clockAuthority))
                 {
                     throw new InvalidOperationException(
                         "Completed move does not match route progress.");
@@ -757,7 +759,7 @@ namespace BastionMarch.Simulation.Turns
                 {
                     // Например, бригада исчезла, сменила положение
                     // или её следующий переход перестал быть доступным.
-                    routePlan.TryMarkBlocked();
+                    routePlan.TryMarkBlocked(_clockAuthority);
                 }
             }
 

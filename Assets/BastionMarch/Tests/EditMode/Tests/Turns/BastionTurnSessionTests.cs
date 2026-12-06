@@ -262,6 +262,66 @@ namespace BastionMarch.Simulation.EditModeTests.Turns
         }
         
         [Test]
+        public void OwnedRegistryRejectsExternalInsertion()
+        {
+            var session = CreateSession();
+            var state = OrderExecutionState.Start(CreateMove());
+            Assert.Throws<InvalidOperationException>(() => session.ExecutionRegistry.Add(state));
+            Assert.That(session.ExecutionRegistry.Count, Is.Zero);
+            Assert.That(session.Cycle.Stage, Is.EqualTo(TurnStage.Planning));
+        }
+
+        [Test]
+        public void IndependentResolverCannotPublishIntoOwnedRegistry()
+        {
+            var session = CreateSession();
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            var cycle = new TurnCycle(1, session.Cycle.ActionPhaseCount, session.Cycle.ActiveBrigades);
+            Assert.That(cycle.TryConfirmPlanning().IsSuccess, Is.True);
+            int callbacks = 0;
+            var resolver = new TurnPhaseResolver(cycle, session.ConfirmedPlan, session.ExecutionRegistry,
+                _ => { callbacks++; return null; });
+
+            Assert.Throws<InvalidOperationException>(() => resolver.ResolvePhase(1));
+            Assert.That(callbacks, Is.Zero);
+            Assert.That(session.ExecutionRegistry.Count, Is.Zero);
+            Assert.That(cycle.CurrentActionPhase, Is.EqualTo(1));
+            Assert.That(session.Cycle.CurrentActionPhase, Is.EqualTo(1));
+            Assert.That(session.ResolveCurrentPhase().ActionPhase, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void PublishedRouteAndExecutionStateCannotBeChangedExternally()
+        {
+            var session = CreateSession();
+            var planned = session.TryPlanRoute(_brigade.Id, _target.Id, 1);
+            Assert.That(planned.IsSuccess, Is.True);
+            var route = planned.RoutePlan;
+            Assert.That(session.TryGetRoutePlan(_brigade.Id, out var fromSession), Is.True);
+            Assert.That(fromSession, Is.SameAs(route));
+            Assert.That(session.RoutePlans.Single(), Is.SameAs(route));
+            var step = route.NextStep;
+            Assert.Throws<InvalidOperationException>(() => route.TryAdvance(step.PassageId, step.FromModuleId, step.ToModuleId));
+            Assert.Throws<InvalidOperationException>(() => route.TryMarkBlocked());
+            Assert.That(route.CompletedStepCount, Is.Zero);
+            Assert.That(route.IsBlocked, Is.False);
+            AssertLocation(_source);
+
+            var orderId = session.Draft.Orders.Single().OrderId;
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(route.IsCompleted, Is.True);
+            AssertLocation(_target);
+            Assert.That(session.ExecutionRegistry.TryGet(orderId, out var state), Is.True);
+            Assert.That(state.IsCompleted, Is.True);
+            Assert.That(Assert.Throws<InvalidOperationException>(() => state.ApplyProgressTick()).Message,
+                Is.EqualTo("Published order execution state is read-only."));
+            Assert.That(Assert.Throws<InvalidOperationException>(() => state.Fail()).Message,
+                Is.EqualTo("Published order execution state is read-only."));
+            Assert.That(state.CompletedPhases, Is.EqualTo(1));
+        }
+
+        [Test]
         public void PlanMoveAddsOrderAndReservationWithoutWorldMutation()
         {
             BastionTurnSession session = CreateSession();

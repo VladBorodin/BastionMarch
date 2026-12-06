@@ -16,6 +16,13 @@ namespace BastionMarch.Simulation.Turns.Resolution
     {
         private Dictionary<Guid, OrderExecutionState>
                 _statesByOrderId;
+        private readonly object _mutationAuthority;
+
+        internal void RequireMutationAuthority(object authority)
+        {
+            if (_mutationAuthority != null && !ReferenceEquals(_mutationAuthority, authority))
+                throw new InvalidOperationException("Use the owning session to change its execution registry.");
+        }
 
         public int Count =>
             _statesByOrderId.Count;
@@ -26,6 +33,11 @@ namespace BastionMarch.Simulation.Turns.Resolution
                 new Dictionary<
                     Guid,
                     OrderExecutionState>();
+        }
+
+        internal OrderExecutionRegistry(object mutationAuthority) : this()
+        {
+            _mutationAuthority = mutationAuthority ?? throw new ArgumentNullException(nameof(mutationAuthority));
         }
 
         public bool TryGet(
@@ -47,6 +59,7 @@ namespace BastionMarch.Simulation.Turns.Resolution
         public void Add(
             OrderExecutionState state)
         {
+            RequireMutationAuthority(null);
             if (state == null)
             {
                 throw new ArgumentNullException(
@@ -81,8 +94,9 @@ namespace BastionMarch.Simulation.Turns.Resolution
             return copy;
         }
 
-        internal void ReplaceFrom(OrderExecutionRegistry prepared)
+        internal void ReplaceFrom(OrderExecutionRegistry prepared, object authority = null)
         {
+            RequireMutationAuthority(authority);
             if (prepared == null)
             {
                 throw new ArgumentNullException(nameof(prepared));
@@ -94,6 +108,11 @@ namespace BastionMarch.Simulation.Turns.Resolution
                     "Cannot replace registry with itself.",
                     nameof(prepared));
             }
+
+            // Only detached working copies are mutable during phase preparation.
+            if (_mutationAuthority != null)
+                foreach (var state in prepared._statesByOrderId.Values)
+                    state.MakeReadOnly();
 
             _statesByOrderId = prepared._statesByOrderId;
         }

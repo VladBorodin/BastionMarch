@@ -79,6 +79,7 @@ namespace BastionMarch.Simulation.Turns.Resolution
         {
             _bastion?.RequireTurnSessionAuthority(authority);
             _cycle.RequireTransitionAuthority(authority);
+            _registry.RequireMutationAuthority(authority);
             ValidateCycleAndPlan();
 
             if (_cycle.CurrentActionPhase != expectedActionPhase)
@@ -503,6 +504,7 @@ namespace BastionMarch.Simulation.Turns.Resolution
             {
                 _bastion?.RequireTurnSessionAuthority(authority);
                 _cycle.RequireTransitionAuthority(authority);
+                _registry.RequireMutationAuthority(authority);
                 ValidateCycleAndPlan();
                 if (_cycle.TurnNumber != context.TurnNumber || _cycle.CurrentActionPhase != phase)
                     throw new InvalidOperationException("Prepared local phase is no longer active.");
@@ -559,7 +561,7 @@ namespace BastionMarch.Simulation.Turns.Resolution
 
                 // Publish prepared execution progress only
                 // after the phase transition succeeds.
-                _registry.ReplaceFrom(preparedRegistry);
+                _registry.ReplaceFrom(preparedRegistry, authority);
 
                 return result;
             }

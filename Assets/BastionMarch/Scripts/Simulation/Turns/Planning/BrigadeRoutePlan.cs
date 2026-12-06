@@ -14,6 +14,23 @@ namespace BastionMarch.Simulation.Turns.Planning
     /// </summary>
     public sealed class BrigadeRoutePlan
     {
+        private object _mutationAuthority;
+
+        internal void BindOwner(object authority)
+        {
+            if (authority == null)
+                throw new ArgumentNullException(nameof(authority));
+            if (_mutationAuthority != null)
+                throw new InvalidOperationException("Route already has an owner.");
+            _mutationAuthority = authority;
+        }
+
+        private void RequireMutationAuthority(object authority)
+        {
+            if (_mutationAuthority != null && !ReferenceEquals(_mutationAuthority, authority))
+                throw new InvalidOperationException("Use the owning session to change route progress.");
+        }
+
         public Guid BrigadeId { get; }
 
         public ModuleRoute Route { get; }
@@ -80,6 +97,12 @@ namespace BastionMarch.Simulation.Turns.Planning
             Guid fromModuleId,
             Guid toModuleId)
         {
+            return TryAdvance(passageId, fromModuleId, toModuleId, null);
+        }
+
+        internal bool TryAdvance(Guid passageId, Guid fromModuleId, Guid toModuleId, object authority)
+        {
+            RequireMutationAuthority(authority);
             if (!IsActive)
             {
                 return false;
@@ -108,6 +131,12 @@ namespace BastionMarch.Simulation.Turns.Planning
         /// </summary>
         public bool TryMarkBlocked()
         {
+            return TryMarkBlocked(null);
+        }
+
+        internal bool TryMarkBlocked(object authority)
+        {
+            RequireMutationAuthority(authority);
             if (!IsActive)
             {
                 return false;
