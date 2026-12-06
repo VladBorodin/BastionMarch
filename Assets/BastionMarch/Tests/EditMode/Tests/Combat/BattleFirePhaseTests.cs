@@ -1112,6 +1112,83 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(budget.ChargingSpentEnergyUnits, Is.EqualTo(expectedCharge));
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void RedistributingOpenPhasePowerDoesNotChangeConfirmedFireReadiness(bool shutDownWeapon)
+        {
+            StartPlanning();
+            var first = Entry(_first);
+            var second = Entry(_second);
+            ConfirmFire(first, second);
+            OpenBudgets();
+            var bastion = _first.Participant.Bastion;
+            var generator = bastion.Modules.Single(module => module.Position.X == 0);
+            var budget = _first.Budget;
+            var snapshot = budget.PowerDistribution;
+            var energy = budget.RemainingEnergyUnits;
+
+            (shutDownWeapon ? _first.Gun : generator).SetPowerMode(ModulePowerMode.Offline);
+            Assert.That(bastion.ResolvePowerDistribution(), Is.SameAs(snapshot));
+            Assert.That(budget.RemainingEnergyUnits, Is.EqualTo(energy));
+            Assert.That(_first.Gun.EffectivePowerMode, Is.EqualTo(shutDownWeapon
+                ? ModulePowerMode.Offline : ModulePowerMode.Active));
+            var sources = ConfirmedSources();
+            var preview = Assess(sources);
+            Assert.That(preview.IsReady, Is.True);
+            Assert.That(preview.Orders.Count, Is.EqualTo(shutDownWeapon ? 1 : 2));
+            Assert.That(preview.FailedOrders.Count, Is.EqualTo(shutDownWeapon ? 1 : 0));
+            if (shutDownWeapon)
+            {
+                Assert.That(preview.FailedOrders.Single().FailedOrderId, Is.EqualTo(first.Order.OrderId));
+                Assert.That(preview.FailedOrders.Single().ResourceFailure.DirectGridFailureReason,
+                    Is.EqualTo(WeaponDirectGridAllocationFailureReason.GridNotActive));
+            }
+            var result = ResolveFire(sources);
+            Assert.That(result.IsSuccess, Is.True);
+            CollectionAssert.AreEqual(preview.Orders.Select(item => item.Order.OrderId),
+                result.FireExecutions.Select(item => item.OrderId));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(shutDownWeapon ? 1 : 2));
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(shutDownWeapon ? 0 : 1));
+            Assert.That(_second.Mount.RecordedShotCount, Is.EqualTo(1));
+            Assert.That(budget.DirectGridSpentEnergyUnits, Is.EqualTo(shutDownWeapon ? 0 : 100));
+            Assert.That(budget.IsClosed, Is.True);
+            Assert.That(_battle.IsFaulted, Is.False);
+            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
+
+            OpenBudgets();
+            Assert.That(_first.Budget, Is.Not.SameAs(budget));
+            Assert.That(_first.Gun.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Offline));
+            if (!shutDownWeapon)
+                Assert.That(_first.Budget.InitialEnergyUnits, Is.Zero);
+            Assert.That(ResolveFire(ConfirmedSources()).IsSuccess, Is.True);
+            Assert.That(_battle.CurrentTime.Stage, Is.EqualTo(TurnStage.TurnEnd));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
+        [Test]
+        public void RecoveredWeaponUsesProjectedModeRatherThanStaleEffectiveMode()
+        {
+            StartPlanning();
+            var entry = Entry(_first);
+            ConfirmFire(entry);
+            OpenBudgets();
+            var bastion = _first.Participant.Bastion;
+            _first.Gun.SetControlState(ModuleControlState.Occupied);
+            Assert.That(bastion.ResolvePowerDistribution(), Is.SameAs(_first.Budget.PowerDistribution));
+            Assert.That(_first.Gun.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Offline));
+            _first.Gun.SetControlState(ModuleControlState.Friendly);
+            Assert.That(_first.Gun.RequestedPowerMode, Is.EqualTo(ModulePowerMode.Active));
+            var sources = ConfirmedSources();
+            Assert.That(Assess(sources).Orders.Single().Order.OrderId, Is.EqualTo(entry.Order.OrderId));
+            var result = ResolveFire(sources);
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.FireExecutions.Single().OrderId, Is.EqualTo(entry.Order.OrderId));
+            Assert.That(_first.Gun.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Active));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(100));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
         [Test]
         public void MissingBudgetStillRejectsUnavailableConfirmedWeapon()
         {

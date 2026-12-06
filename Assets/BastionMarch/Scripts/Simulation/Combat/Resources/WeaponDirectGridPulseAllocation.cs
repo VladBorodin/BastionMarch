@@ -256,7 +256,10 @@ namespace BastionMarch.Simulation.Combat.Resources
                         .UnsupportedEnergyMode;
                 }
 
-                if (module.EffectivePowerMode !=
+                // Match Bastion.ResolveProjectedPowerMode: the frozen active grant
+                // and current requested mode are authoritative, not a cached
+                // effective mode from an earlier application of the allocation.
+                if (module.RequestedPowerMode !=
                         ModulePowerMode.Active ||
                     !budget.WasGrantedActivePower(module.Id))
                 {

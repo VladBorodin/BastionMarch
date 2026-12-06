@@ -449,7 +449,13 @@ namespace BastionMarch.Simulation.Bastions
 
         public BastionPowerDistributionResult ResolvePowerDistribution()
         {
-            BastionPowerDistributionResult distribution = PreviewPowerDistribution();
+            // An open managed budget is the phase's only allocation. Reapplying
+            // it may respect a manual shutdown or loss of control, but must not
+            // replace it with a new live distribution before phase completion.
+            BastionPowerDistributionResult distribution =
+                _turnSessionOwner != null && _phaseGridEnergyBudget != null && !_phaseGridEnergyBudget.IsClosed
+                    ? _phaseGridEnergyBudget.PowerDistribution
+                    : PreviewPowerDistribution();
             ApplyPowerDistribution(distribution);
             return distribution;
         }
