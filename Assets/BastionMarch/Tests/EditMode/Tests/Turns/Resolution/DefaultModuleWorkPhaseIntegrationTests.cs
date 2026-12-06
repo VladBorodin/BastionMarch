@@ -89,6 +89,65 @@ namespace BastionMarch.Simulation.EditModeTests.Turns.Resolution
             Assert.That(_cycle.CurrentActionPhase, Is.EqualTo(2));
         }
 
+        [TestCase(ModuleControlState.Friendly, true)]
+        [TestCase(ModuleControlState.Contested, false)]
+        [TestCase(ModuleControlState.Occupied, false)]
+        public void UnavailableModuleCannotStartRoutineWork(ModuleControlState control, bool destroyed)
+        {
+            _source.SetControlState(control);
+            if (destroyed)
+                _source.ApplyDamage(_source.CurrentDurability);
+
+            Assert.That(_bastion.TryStartBrigadeWork(_brigade.Id).FailureReason,
+                Is.EqualTo(BrigadeOperationalFailureReason.ModuleUnavailable));
+            Assert.That(ModuleWorkDefaultPolicy.Assess(_bastion, _brigade.Id, _profiles).FailureReason,
+                Is.EqualTo(ModuleWorkDefaultFailureReason.ModuleUnavailable));
+
+            var session = new BastionTurnSession(_bastion, _profiles);
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            var first = session.ResolveCurrentPhase();
+            Assert.That(first.ModuleWorkTickCount, Is.Zero);
+            Assert.That(first.SelectedActivityCount, Is.Zero);
+            AssertWorking(_brigade, _source, false);
+            Assert.That(_brigade.CurrentPersonnel, Is.EqualTo(6));
+
+            _source.SetControlState(ModuleControlState.Friendly);
+            if (destroyed)
+                _source.RestoreDurability(_source.Definition.MaxDurability);
+            var second = session.ResolveCurrentPhase();
+            Assert.That(second.ModuleWorkTickCount, Is.EqualTo(1));
+            AssertWorking(_brigade, _source, true);
+            Assert.That(session.Cycle.Stage, Is.EqualTo(TurnStage.TurnEnd));
+        }
+
+        [TestCase(ModuleControlState.Friendly, true)]
+        [TestCase(ModuleControlState.Contested, false)]
+        [TestCase(ModuleControlState.Occupied, false)]
+        public void UnavailableModuleSuspendsExistingWorkWithoutRemovingCrew(ModuleControlState control, bool destroyed)
+        {
+            Assert.That(_bastion.TryStartBrigadeWork(_brigade.Id).IsSuccess, Is.True);
+            var session = new BastionTurnSession(_bastion, _profiles);
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            _source.SetControlState(control);
+            if (destroyed)
+                _source.ApplyDamage(_source.CurrentDurability);
+
+            Assert.That(ModuleWorkActivityResolver.Resolve(_bastion, _brigade.Id), Is.Null);
+            var first = session.ResolveCurrentPhase();
+            Assert.That(first.ModuleWorkTickCount, Is.Zero);
+            Assert.That(first.SelectedActivityCount, Is.Zero);
+            AssertWorking(_brigade, _source, true);
+            Assert.That(_brigade.CurrentPersonnel, Is.EqualTo(6));
+
+            _source.SetControlState(ModuleControlState.Friendly);
+            if (destroyed)
+                _source.RestoreDurability(_source.Definition.MaxDurability);
+            var second = session.ResolveCurrentPhase();
+            Assert.That(second.ModuleWorkTickCount, Is.EqualTo(1));
+            AssertWorking(_brigade, _source, true);
+            Assert.That(session.Cycle.Stage, Is.EqualTo(TurnStage.TurnEnd));
+        }
+
         [Test]
         public void MoveThenDefaultWorkCompletesTurn()
         {

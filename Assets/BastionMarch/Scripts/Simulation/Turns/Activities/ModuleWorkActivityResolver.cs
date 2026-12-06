@@ -57,6 +57,10 @@ namespace BastionMarch.Simulation.Turns.Activities
                     "Brigade work state is inconsistent.");
             }
 
+            // Keep the assignment and occupancy; suspend only the routine tick.
+            if (!module.CanHostRoutineWork)
+                return null;
+
             return new ModuleWorkActivity(brigadeId, module.Id);
         }
     }

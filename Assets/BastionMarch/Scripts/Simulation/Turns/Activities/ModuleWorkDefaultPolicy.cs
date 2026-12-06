@@ -62,6 +62,9 @@ namespace BastionMarch.Simulation.Turns.Activities
                 return Reject(ModuleWorkDefaultFailureReason.ModuleNotFound);
             }
 
+            if (!module.CanHostRoutineWork)
+                return Reject(ModuleWorkDefaultFailureReason.ModuleUnavailable);
+
             BrigadeWorkProfile profile = profiles.GetRequired(brigade.Type);
 
             ModuleWorkRequirement[] matches =

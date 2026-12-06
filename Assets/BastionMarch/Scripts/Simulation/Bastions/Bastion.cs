@@ -996,6 +996,12 @@ namespace BastionMarch.Simulation.Bastions
                         .BrigadeAlreadyWorking);
             }
 
+            if (!module.CanHostRoutineWork)
+            {
+                return BrigadeOperationalResult.Failure(
+                    BrigadeOperationalFailureReason.ModuleUnavailable);
+            }
+
             if (!module.StartBrigadeWork(
                     brigadeId))
             {
@@ -1388,6 +1394,9 @@ namespace BastionMarch.Simulation.Bastions
                     throw new InvalidOperationException(
                         "Work-start occupancy or working state is invalid.");
                 }
+
+                if (!module.CanHostRoutineWork)
+                    throw new InvalidOperationException("Work-start module is unavailable.");
             }
 
             return (validatedMoves, requestedStarts);

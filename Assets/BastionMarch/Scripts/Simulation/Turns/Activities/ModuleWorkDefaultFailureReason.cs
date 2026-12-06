@@ -10,6 +10,7 @@ namespace BastionMarch.Simulation.Turns.Activities
         BrigadeAlreadyWorking,
         ModuleNotFound,
         NoMatchingWork,
-        AmbiguousWork
+        AmbiguousWork,
+        ModuleUnavailable
     }
 }

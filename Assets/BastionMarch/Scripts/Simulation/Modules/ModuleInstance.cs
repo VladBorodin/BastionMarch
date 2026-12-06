@@ -25,6 +25,11 @@ namespace BastionMarch.Simulation.Modules
 
         public ModuleControlState ControlState { get; private set; }
 
+        // Physical presence and work assignment are independent of eligibility
+        // to perform routine work in this compartment.
+        internal bool CanHostRoutineWork => TechnicalState != ModuleTechnicalState.Destroyed &&
+            ControlState == ModuleControlState.Friendly;
+
         public ModulePowerMode RequestedPowerMode { get; private set; }
 
         public ModulePowerMode EffectivePowerMode { get; private set; }
