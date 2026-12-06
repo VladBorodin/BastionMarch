@@ -688,6 +688,73 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(ConfirmedSources(), Is.Empty);
         }
 
+        [TestCase(0)]
+        [TestCase(1)]
+        [TestCase(2)]
+        public void PlanRejectsUnresolvedParticipantTarget(int scenario)
+        {
+            if (scenario == 2)
+                _target = new BattleParticipant(_target.Id, _target.SideId, _target.Name, _target.Position);
+            StartPlanning();
+            var targetId = scenario == 0 ? Guid.NewGuid() : _target.Id;
+            var point = scenario == 1 ? new BattlePosition(21m, 5m) : new BattlePosition(5m, 5m);
+            var invalid = Order(_first, aim: BattleAimTarget.AtParticipant(targetId, point), phase: 2);
+            var valid = Order(_second, aim: BattleAimTarget.AtWorldPoint(_target.Position));
+            RejectPlan(BattleFirePlanningFailureReason.TargetUnresolved, Entry(_first, invalid), Entry(_second, valid));
+            // A world point needs no participant geometry and remains a valid intention.
+            ConfirmFire(Entry(_second, valid));
+        }
+
+        [TestCase(false, 1)]
+        [TestCase(true, 2001)]
+        public void PlanRejectsImpossibleAmmunitionDemand(bool magazine, int rounds)
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right, magazine: magazine);
+            StartPlanning();
+            var original = Order(_first, phase: 2);
+            var resources = new WeaponActionResourceRequest(original.OrderId, _first.Gun.Id, "main",
+                requestedRounds: rounds, brigadeId: _first.Crew.Id);
+            var invalid = new BattleFireOrder(original.SourceParticipantId, resources, original.Target,
+                1, 2, original.LocalLaunchPoint);
+            RejectPlan(BattleFirePlanningFailureReason.InvalidResourceConfiguration, Entry(_first, invalid));
+            ConfirmFire(Entry(_first, original));
+        }
+
+        [Test]
+        public void PlanRejectsUnexpectedCapacitorLinkForGridWeapon()
+        {
+            StartPlanning();
+            var original = Order(_first, phase: 2);
+            var link = new WeaponCapacitorLink(Guid.NewGuid(), "bank", _first.Gun.Id, "main");
+            var resources = new WeaponActionResourceRequest(original.OrderId, _first.Gun.Id, "main",
+                capacitorLink: link, brigadeId: _first.Crew.Id);
+            var invalid = new BattleFireOrder(original.SourceParticipantId, resources, original.Target,
+                1, 2, original.LocalLaunchPoint);
+            RejectPlan(BattleFirePlanningFailureReason.InvalidResourceConfiguration, Entry(_first, invalid));
+            ConfirmFire(Entry(_first, original));
+        }
+
+        [TestCase(0)]
+        [TestCase(1)]
+        [TestCase(2)]
+        public void PlanRequiresCompatibleSharedLinkButNotCurrentChargeOrConnection(int scenario)
+        {
+            var bastion = _first.Participant.Bastion;
+            var bank = Install(bastion, 2, new EnergyAccumulatorFeatureDefinition("bank", 150, 150, 100));
+            var gun = Install(bastion, 3,
+                new WeaponMountFeatureDefinition("pulse", "test.pulse", WeaponDeliveryMode.InstantBeam,
+                    0, 0, 0, 1, 1, 100, energySupplyMode: WeaponEnergySupplyMode.SharedAccumulator, energyAccumulatorKey: "bank"));
+            StartPlanning();
+            BattleFireOrder MakeOrder(WeaponCapacitorLink link) => new BattleFireOrder(_first.Participant.Id,
+                new WeaponActionResourceRequest(Guid.NewGuid(), gun.Id, "pulse", capacitorLink: link),
+                Order(_first).Target, 1, 2, new BattlePosition(35m, 5m));
+            var invalidLink = scenario == 0 ? null : new WeaponCapacitorLink(bank.Id,
+                scenario == 1 ? "wrong" : "bank", gun.Id, scenario == 2 ? "wrong" : "pulse");
+            RejectPlan(BattleFirePlanningFailureReason.InvalidResourceConfiguration, Entry(_first, MakeOrder(invalidLink)));
+            var disconnectedLink = new WeaponCapacitorLink(bank.Id, "bank", gun.Id, "pulse", isConnected: false);
+            ConfirmFire(Entry(_first, MakeOrder(disconnectedLink)));
+        }
+
         [TestCase(2, 1)]
         [TestCase(1, 3)]
         public void PlanRejectsOrderOutsideCurrentTurn(int turn, int phase)

@@ -16,6 +16,8 @@ namespace BastionMarch.Simulation.Combat
         MountReserved,
         LocalPlanRejected,
         SourceMappingConflict,
-        CrewAssignmentMismatch
+        CrewAssignmentMismatch,
+        TargetUnresolved,
+        InvalidResourceConfiguration
     }
 }

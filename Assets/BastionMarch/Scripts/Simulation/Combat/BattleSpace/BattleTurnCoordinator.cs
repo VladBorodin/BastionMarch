@@ -160,6 +160,13 @@ namespace BastionMarch.Simulation.Combat
                 if (!entry.Mapping.TryGetModuleLocalBounds(module.Id, out var bounds) || !bounds.Contains(order.LocalLaunchPoint))
                     return BattleFirePlanningFailureReason.LaunchPointOutsideModule;
 
+                // Validate the intention, not the current readiness of a future shot.
+                // Resource amounts and the mount's stage may change before execution.
+                if (!order.Target.Resolve(Space).IsSuccess)
+                    return BattleFirePlanningFailureReason.TargetUnresolved;
+                if (!HasCompatibleFireResources(mount, request))
+                    return BattleFirePlanningFailureReason.InvalidResourceConfiguration;
+
                 var draft = session.Draft;
                 if (draft.Orders.Any(item => item.OrderId == order.OrderId))
                     return BattleFirePlanningFailureReason.LocalOrderConflict;
@@ -175,6 +182,26 @@ namespace BastionMarch.Simulation.Combat
 
             failedId = null;
             return BattleFirePlanningFailureReason.None;
+        }
+
+        private static bool HasCompatibleFireResources(WeaponMountState mount, WeaponActionResourceRequest request)
+        {
+            var magazine = mount.Magazine;
+            if (magazine == null && (request.RequestedRounds.HasValue || mount.Definition.EnergyPerShot == 0))
+                return false;
+            if (magazine != null && request.RequestedRounds.HasValue &&
+                request.RequestedRounds.Value > magazine.Definition.CapacityRounds)
+                return false;
+
+            var link = request.CapacitorLink;
+            if (mount.Definition.EnergySupplyMode != WeaponEnergySupplyMode.SharedAccumulator)
+                return link == null;
+
+            // A disconnected link may be repaired before the shot. Its binding,
+            // unlike its operational state, must already match the weapon.
+            return link != null && link.WeaponModuleId == request.WeaponModuleId &&
+                string.Equals(link.MountKey, request.MountKey, StringComparison.Ordinal) &&
+                string.Equals(link.AccumulatorKey, mount.Definition.EnergyAccumulatorKey, StringComparison.Ordinal);
         }
 
         private bool TryConfirmLocalPlanning(BattleTimeSnapshot expectedTime, out Guid? failedParticipantId)
