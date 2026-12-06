@@ -51,12 +51,27 @@ namespace BastionMarch.Simulation.Power
 
         public bool IsClosed { get; private set; }
 
+        // The aggregate supplies a live authority check, including budgets created
+        // before a session claimed the Bastion. Standalone budgets remain usable.
+        private readonly Action<object> _requireCloseAuthority;
+
         public PhaseGridEnergyBudget(
             BastionPowerDistributionResult powerDistribution,
             int turnNumber,
             int actionPhase,
             long energyUnitsPerPowerUnitPerPhase)
+            : this(powerDistribution, turnNumber, actionPhase, energyUnitsPerPowerUnitPerPhase, null)
         {
+        }
+
+        internal PhaseGridEnergyBudget(
+            BastionPowerDistributionResult powerDistribution,
+            int turnNumber,
+            int actionPhase,
+            long energyUnitsPerPowerUnitPerPhase,
+            Action<object> requireCloseAuthority)
+        {
+            _requireCloseAuthority = requireCloseAuthority;
             if (powerDistribution == null)
                 throw new ArgumentNullException(
                     nameof(powerDistribution));
@@ -202,6 +217,12 @@ namespace BastionMarch.Simulation.Power
 
         public void Close()
         {
+            Close(null);
+        }
+
+        internal void Close(object authority)
+        {
+            _requireCloseAuthority?.Invoke(authority);
             IsClosed = true;
         }
 

@@ -339,10 +339,10 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         {
             var first = CreateBastion(FirstId);
             var second = CreateBastion(SecondId);
+            // Inject an invalid imported timeline before acquiring ownership.
+            second.Bastion.ResolveAccumulatorCharging(2, 1, 1);
             var battle = Create(first, second);
             Confirm(battle);
-            // Deliberately corrupt the second local resource timeline.
-            second.Bastion.ResolveAccumulatorCharging(2, 1, 1);
             var time = battle.CurrentTime;
             Assert.Throws<InvalidOperationException>(() => battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()));
             Assert.That(battle.IsFaulted, Is.True);

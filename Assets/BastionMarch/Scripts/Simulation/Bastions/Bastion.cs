@@ -484,6 +484,13 @@ namespace BastionMarch.Simulation.Bastions
             int actionPhase,
             long energyUnitsPerPowerUnitPerPhase)
         {
+            return GetOrCreatePhaseGridEnergyBudget(turnNumber, actionPhase,
+                energyUnitsPerPowerUnitPerPhase, null);
+        }
+
+        internal PhaseGridEnergyBudget GetOrCreatePhaseGridEnergyBudget(
+            int turnNumber, int actionPhase, long energyUnitsPerPowerUnitPerPhase, object authority)
+        {
             ValidateGridEnergyPhase(
                 turnNumber,
                 actionPhase,
@@ -509,11 +516,14 @@ namespace BastionMarch.Simulation.Bastions
                     "Cannot open a budget for a completed Action Phase.");
             }
 
+            // Reading an existing budget is permitted; creating a new one is a phase mutation.
+            RequireTurnSessionAuthority(authority);
             _phaseGridEnergyBudget = new PhaseGridEnergyBudget(
                 ResolvePowerDistribution(),
                 turnNumber,
                 actionPhase,
-                energyUnitsPerPowerUnitPerPhase);
+                energyUnitsPerPowerUnitPerPhase,
+                RequireTurnSessionAuthority);
 
             return _phaseGridEnergyBudget;
         }
@@ -566,7 +576,8 @@ namespace BastionMarch.Simulation.Bastions
             if (turnNumber == _lastAccumulatorChargeTurnNumber && actionPhase == _lastAccumulatorChargeActionPhase)
                 throw new InvalidOperationException("Cannot open power for a completed Action Phase.");
 
-            var budget = new PhaseGridEnergyBudget(distribution, turnNumber, actionPhase, factor);
+            var budget = new PhaseGridEnergyBudget(distribution, turnNumber, actionPhase, factor,
+                RequireTurnSessionAuthority);
             ApplyPowerDistribution(distribution);
             _phaseGridEnergyBudget = budget;
         }
@@ -655,6 +666,14 @@ namespace BastionMarch.Simulation.Bastions
             int actionPhase,
             long energyUnitsPerPowerUnitPerPhase)
         {
+            return ResolveAccumulatorCharging(turnNumber, actionPhase,
+                energyUnitsPerPowerUnitPerPhase, null);
+        }
+
+        internal long ResolveAccumulatorCharging(
+            int turnNumber, int actionPhase, long energyUnitsPerPowerUnitPerPhase, object authority)
+        {
+            RequireTurnSessionAuthority(authority);
             ValidateGridEnergyPhase(
                 turnNumber,
                 actionPhase,
@@ -680,7 +699,8 @@ namespace BastionMarch.Simulation.Bastions
                     GetOrCreatePhaseGridEnergyBudget(
                         turnNumber,
                         actionPhase,
-                        energyUnitsPerPowerUnitPerPhase);
+                        energyUnitsPerPowerUnitPerPhase,
+                        authority);
 
                 if (!budget.IsClosed)
                 {
@@ -734,7 +754,7 @@ namespace BastionMarch.Simulation.Bastions
                         }
                     }
 
-                    budget.Close();
+                    budget.Close(authority);
                 }
             }
 

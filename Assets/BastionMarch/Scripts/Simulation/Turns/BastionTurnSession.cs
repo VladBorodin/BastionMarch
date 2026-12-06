@@ -614,7 +614,8 @@ namespace BastionMarch.Simulation.Turns
             return Bastion.GetOrCreatePhaseGridEnergyBudget(
                 Cycle.TurnNumber,
                 Cycle.CurrentActionPhase.Value,
-                DefaultEnergyUnitsPerPowerUnitPerPhase);
+                DefaultEnergyUnitsPerPowerUnitPerPhase,
+                _clockAuthority);
         }
 
         public PhaseResolutionResult ResolveCurrentPhase()
@@ -709,7 +710,8 @@ namespace BastionMarch.Simulation.Turns
                 Bastion.ResolveAccumulatorCharging(
                     resolvedTurn,
                     resolvedActionPhase,
-                    DefaultEnergyUnitsPerPowerUnitPerPhase);
+                    DefaultEnergyUnitsPerPowerUnitPerPhase,
+                    _clockAuthority);
 
             LastPhaseResult = result;
 

@@ -259,8 +259,8 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         [Test]
         public void WrongFactorOnStationaryShooterRejectsReadinessAndPhaseWithoutFault()
         {
-            Start(openBudgets: false);
             _first.Budget = _first.Participant.Bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, 2);
+            Start(openBudgets: false);
             var time = _battle.CurrentTime;
             var space = _battle.Space;
             var energy = _first.Budget.RemainingEnergyUnits;
@@ -284,11 +284,11 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         [Test]
         public void IncompatibleBudgetOnIdleSecondBastionRejectsEveryPhaseEntryPoint()
         {
+            _first.Budget = _first.Participant.Bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, 1);
+            _second.Budget = _second.Participant.Bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, 2);
             Start(openBudgets: false);
             var time = _battle.CurrentTime;
             var space = _battle.Space;
-            Assert.That(_battle.TryOpenPhaseGridEnergyBudget(time, _first.Participant.Id, out _first.Budget), Is.True);
-            _second.Budget = _second.Participant.Bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, 2);
             var firstEnergy = _first.Budget.RemainingEnergyUnits;
             var secondEnergy = _second.Budget.RemainingEnergyUnits;
 
@@ -313,10 +313,12 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         [Test]
         public void ClosedCurrentBudgetRejectsWithoutFaultOrRegeneration()
         {
-            Start();
+            _first.Budget = _first.Participant.Bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, 1);
+            _second.Budget = _second.Participant.Bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, 1);
+            _second.Budget.Close();
+            Start(openBudgets: false);
             var time = _battle.CurrentTime;
             var space = _battle.Space;
-            _second.Budget.Close();
             var result = Assess(Source(_first, Order(_first)));
             Assert.That(result.FailureReason, Is.EqualTo(BattleFirePhaseFailureReason.PhasePowerRejected));
             Assert.That(result.FailedSourceId, Is.EqualTo(_second.Participant.Id));
@@ -324,6 +326,37 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_second.Budget.IsClosed, Is.True);
             Assert.That(_first.Budget.IsClosed, Is.False);
             AssertUnchanged(time, space);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void OwnedBudgetCannotBeOpenedOrClosedOutsideSession(bool preexistingBudget)
+        {
+            var bastion = _first.Participant.Bastion;
+            if (preexistingBudget)
+                _first.Budget = bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, 1);
+            Start(openBudgets: false);
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            if (!preexistingBudget)
+                Assert.Throws<InvalidOperationException>(() => bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, 1));
+            OpenBudgets();
+            var energy = _first.Budget.RemainingEnergyUnits;
+            Assert.That(bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, 1), Is.SameAs(_first.Budget));
+            Assert.Throws<InvalidOperationException>(() => _first.Budget.Close());
+            Assert.Throws<InvalidOperationException>(() => bastion.ResolveAccumulatorCharging(1, 1, 1));
+            Assert.Throws<InvalidOperationException>(() => bastion.ResolveAccumulatorCharging(1, 2, 1));
+            Assert.That(_first.Budget.IsClosed, Is.False);
+            Assert.That(_first.Budget.RemainingEnergyUnits, Is.EqualTo(energy));
+            AssertUnchanged(time, space);
+            Assert.That(ResolveFire(Source(_first, Order(_first))).IsSuccess, Is.True);
+            Assert.That(_first.Budget.IsClosed, Is.True);
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+            Assert.Throws<InvalidOperationException>(() => bastion.GetOrCreatePhaseGridEnergyBudget(1, 2, 1));
+            OpenBudgets();
+            Assert.That(ResolveFire().IsSuccess, Is.True);
+            Assert.That(_battle.CurrentTime.Stage, Is.EqualTo(TurnStage.TurnEnd));
         }
 
         [TestCase(false)]
@@ -583,9 +616,9 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         [Test]
         public void IncompatibleIdleBudgetRejectsFireExecutionBeforeSpending()
         {
-            Start(openBudgets: false);
-            Assert.That(_battle.TryOpenPhaseGridEnergyBudget(_battle.CurrentTime, _first.Participant.Id, out _first.Budget), Is.True);
+            _first.Budget = _first.Participant.Bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, 1);
             _second.Budget = _second.Participant.Bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, 2);
+            Start(openBudgets: false);
             var time = _battle.CurrentTime;
             var space = _battle.Space;
             var result = ResolveFire(Source(_first, Order(_first)));

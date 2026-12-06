@@ -195,7 +195,7 @@ namespace BastionMarch.Simulation.EditModeTests.Turns
         }
 
         [Test]
-        public void AlreadyResolvedChargingCannotBeRepeatedBySession()
+        public void OwnedChargingCannotBeResolvedOutsideSession()
         {
             InstallGenerator();
 
@@ -204,21 +204,18 @@ namespace BastionMarch.Simulation.EditModeTests.Turns
 
             var session = CreateSession();
 
-            Assert.That(
-                session.ConfirmPlanning().IsSuccess,
-                Is.True);
-
-            Assert.That(
-                _bastion.ResolveAccumulatorCharging(1, 1, 1),
-                Is.EqualTo(70));
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.Throws<InvalidOperationException>(() =>
+                _bastion.ResolveAccumulatorCharging(1, 1, 1));
+            Assert.Throws<InvalidOperationException>(() =>
+                _bastion.ResolveAccumulatorCharging(1, 2, 1));
+            Assert.That(accumulator.StoredEnergyUnits, Is.Zero);
+            Assert.That(session.Cycle.CurrentActionPhase, Is.EqualTo(1));
 
             session.ResolveCurrentPhase();
 
-            Assert.That(session.LastChargedEnergyUnits,
-                Is.Zero);
-
-            Assert.That(accumulator.StoredEnergyUnits,
-                Is.EqualTo(70));
+            Assert.That(session.LastChargedEnergyUnits, Is.EqualTo(70));
+            Assert.That(accumulator.StoredEnergyUnits, Is.EqualTo(70));
         }
 
         [Test]

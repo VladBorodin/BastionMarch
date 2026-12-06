@@ -120,8 +120,13 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         [Test]
         public void ClosedBudgetIsRejected()
         {
-            Start();
-            _budget.Close();
+            // Inject an already closed owned budget before the session claims the Bastion.
+            var closedBudget = _bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, 1);
+            closedBudget.Close();
+            Start(openBudget: false);
+            _budget = closedBudget;
+            Assert.That(_bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, 1), Is.SameAs(_budget));
+            Assert.That(_budget.IsClosed, Is.True);
             Reject(BattleFireReadinessFailureReason.BudgetClosed, Order());
         }
 
