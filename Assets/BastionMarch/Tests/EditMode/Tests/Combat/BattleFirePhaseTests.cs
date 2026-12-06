@@ -470,6 +470,9 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(record.Action.ShotNumber, Is.EqualTo(1));
             Assert.That(record.Action.EnergySpent, Is.EqualTo(100));
             Assert.That(record.Action.RoundsSpent, Is.Zero);
+            Assert.That(record.Action.ConsumedAmmoPackage, Is.Null);
+            Assert.That(record.Action.Ammunition, Is.Null);
+            Assert.That(record.Action.AmmunitionId, Is.Null);
             Assert.That(record.Action.CrewPerformanceRatio.HasValue, Is.True);
             Assert.That(_first.Budget.RemainingEnergyUnits, Is.EqualTo(energy1 - 100));
             Assert.That(_second.Budget.RemainingEnergyUnits, Is.EqualTo(energy2 - 100));
@@ -494,6 +497,55 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(1900));
             Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(100));
             Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
+        }
+
+        [TestCase(25)]
+        [TestCase(100)]
+        public void FireJournalRetainsActualAmmunitionAfterMagazineReplacement(int rounds)
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right, magazine: true);
+            var magazine = _first.Mount.Magazine;
+            var originalPackage = magazine.InstalledPackage;
+            var originalAmmo = originalPackage.Ammunition;
+            Assert.That(magazine.TryConsumeRounds(magazine.RemainingRounds - rounds), Is.True);
+
+            StartPlanning();
+            var intention = Order(_first);
+            var resources = new WeaponActionResourceRequest(intention.OrderId, _first.Gun.Id, "main",
+                requestedRounds: rounds, brigadeId: _first.Crew.Id);
+            var order = new BattleFireOrder(intention.SourceParticipantId, resources, intention.Target,
+                1, 1, intention.LocalLaunchPoint);
+            ConfirmFire(Entry(_first, order));
+            OpenBudgets();
+            Assert.That(_battle.FireJournal, Is.Empty);
+            var result = ResolveFire(ConfirmedSources());
+            Assert.That(result.IsSuccess, Is.True);
+            var shot = result.FireExecutions.Single();
+            Assert.That(_battle.FireJournal.Single(), Is.SameAs(shot));
+            Assert.That(shot.Action.RoundsSpent, Is.EqualTo(rounds));
+            Assert.That(shot.Action.ConsumedAmmoPackage, Is.SameAs(originalPackage));
+            Assert.That(shot.Action.Ammunition, Is.SameAs(originalAmmo));
+            Assert.That(shot.Action.AmmunitionId, Is.EqualTo(originalAmmo.Id));
+            Assert.That(magazine.RemainingRounds, Is.Zero);
+
+            // A different compatible ammunition type replaces the empty box.
+            var replacementAmmo = new AmmunitionDefinition("ammo.test.alternative",
+                originalAmmo.CompatibilityKey, 0.003m, 13, 2);
+            var replacement = new AmmoPackageDefinition("package.test.alternative", replacementAmmo,
+                2000, 8, 28000, 4400, originalPackage.FeedFormatId);
+            Assert.That(magazine.TryInstallFullPackage(replacement), Is.True);
+            Assert.That(magazine.InstalledPackage.Ammunition, Is.SameAs(replacementAmmo));
+
+            OpenBudgets();
+            Assert.That(ResolveFire(ConfirmedSources()).IsSuccess, Is.True);
+            Assert.That(_battle.FireJournal.Single(), Is.SameAs(shot));
+            Assert.That(shot.Action.ConsumedAmmoPackage, Is.SameAs(originalPackage));
+            Assert.That(shot.Action.Ammunition, Is.SameAs(originalAmmo));
+            Assert.That(shot.Action.AmmunitionId, Is.EqualTo(originalAmmo.Id));
+            Assert.That(shot.Action.Ammunition.MassPerRoundGrams, Is.EqualTo(12));
+            Assert.That(shot.Action.RoundsSpent, Is.EqualTo(rounds));
+            Assert.That(magazine.RemainingRounds, Is.EqualTo(2000));
+            Assert.That(_battle.CurrentTime.Stage, Is.EqualTo(TurnStage.TurnEnd));
         }
 
         [Test]

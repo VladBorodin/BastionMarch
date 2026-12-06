@@ -23,6 +23,16 @@ namespace BastionMarch.Simulation.Combat.Resources
 
         public int RoundsSpent { get; }
 
+        /// <summary>
+        /// Immutable definition of the package used at launch, not its mutable
+        /// magazine state. Null for actions that spend no ammunition.
+        /// </summary>
+        public AmmoPackageDefinition ConsumedAmmoPackage { get; }
+
+        public AmmunitionDefinition Ammunition => ConsumedAmmoPackage?.Ammunition;
+
+        public string AmmunitionId => Ammunition?.Id;
+
         public long EnergySpent { get; }
 
         public Guid? BrigadeId { get; }
@@ -50,7 +60,8 @@ namespace BastionMarch.Simulation.Combat.Resources
             WeaponEnergySupplyMode energySupplyMode,
             Guid? brigadeId = null,
             int? gunneryEfficiencyPercent = null,
-            double? crewPerformanceRatio = null)
+            double? crewPerformanceRatio = null,
+            AmmoPackageDefinition consumedAmmoPackage = null)
         {
             RequestId = requestId;
             WeaponModuleId = weaponModuleId;
@@ -59,6 +70,7 @@ namespace BastionMarch.Simulation.Combat.Resources
             ActionPhase = actionPhase;
             ShotNumber = shotNumber;
             RoundsSpent = roundsSpent;
+            ConsumedAmmoPackage = consumedAmmoPackage;
             EnergySpent = energySpent;
             EnergySupplyMode = energySupplyMode;
             BrigadeId = brigadeId;

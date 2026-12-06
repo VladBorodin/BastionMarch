@@ -525,7 +525,8 @@ namespace BastionMarch.Simulation.Combat.Resources
                         mount.Definition.EnergySupplyMode,
                         request.BrigadeId,
                         gunneryEfficiency,
-                        crewPerformanceRatio));
+                        crewPerformanceRatio,
+                        rounds > 0 ? mount.Magazine.InstalledPackage : null));
             }
 
             // Existing atomic resource operation.
