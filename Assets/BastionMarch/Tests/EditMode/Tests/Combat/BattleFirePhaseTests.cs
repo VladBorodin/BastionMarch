@@ -1475,6 +1475,47 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.IsFaulted, Is.False);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ManagedFireBatchRequiresCoordinatorAuthority(bool confirmedShot)
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right, magazine: true);
+            StartPlanning();
+            var entry = Entry(_first);
+            if (confirmedShot)
+                ConfirmFire(entry);
+            else
+                ConfirmFire();
+            OpenBudgets();
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            var energy = _first.Budget.RemainingEnergyUnits;
+            var batch = WeaponActionResourceBatch.Prepare(_first.Participant.Bastion,
+                new[] { entry.Order.Resources }, _first.Budget);
+            Assert.That(batch.IsApproved, Is.True);
+            Assert.That(batch.TryCommit(out var commitFailure), Is.False);
+            Assert.That(commitFailure, Is.EqualTo(WeaponActionResourceBatchFailureReason.BattleAuthorityRequired));
+            Assert.That(batch.TryExecute(out var executeFailure, InitialBrigadeWorkProfiles.CreateCatalog()), Is.False);
+            Assert.That(executeFailure, Is.EqualTo(WeaponActionResourceBatchFailureReason.BattleAuthorityRequired));
+            Assert.That(batch.IsCommitted, Is.False);
+            Assert.That(batch.ExecutedActions, Is.Empty);
+            Assert.That(_first.Mount.IsReadyToFire, Is.True);
+            Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(2000));
+            Assert.That(_first.Budget.RemainingEnergyUnits, Is.EqualTo(energy));
+            Assert.That(_battle.FireJournal, Is.Empty);
+            AssertUnchanged(time, space);
+
+            var result = ResolveFire(ConfirmedSources());
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.FireExecutions.Count, Is.EqualTo(confirmedShot ? 1 : 0));
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(confirmedShot ? 1 : 0));
+            Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(confirmedShot ? 1900 : 2000));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(confirmedShot ? 100 : 0));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(confirmedShot ? 1 : 0));
+            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
         [Test]
         public void PlanRejectsWrongSourceMapping()
         {

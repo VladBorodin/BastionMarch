@@ -275,6 +275,17 @@ namespace BastionMarch.Simulation.Combat.Resources
         public bool TryCommit(
             out WeaponActionResourceBatchFailureReason failureReason)
         {
+            return TryCommit(out failureReason, null);
+        }
+
+        private bool TryCommit(out WeaponActionResourceBatchFailureReason failureReason, object authority)
+        {
+            if (!_bastion.HasWeaponActionAuthority(authority))
+            {
+                failureReason = WeaponActionResourceBatchFailureReason.BattleAuthorityRequired;
+                return false;
+            }
+
             if (!IsApproved)
             {
                 failureReason = FailureReason;
@@ -365,6 +376,18 @@ namespace BastionMarch.Simulation.Combat.Resources
         /// </summary>
         public bool TryExecute(out WeaponActionResourceBatchFailureReason failureReason, BrigadeWorkProfileCatalog profiles = null)
         {
+            return TryExecute(out failureReason, profiles, null);
+        }
+
+        internal bool TryExecute(out WeaponActionResourceBatchFailureReason failureReason,
+            BrigadeWorkProfileCatalog profiles, object authority)
+        {
+            if (!_bastion.HasWeaponActionAuthority(authority))
+            {
+                failureReason = WeaponActionResourceBatchFailureReason.BattleAuthorityRequired;
+                return false;
+            }
+
             LastCrewFailureReason = WeaponActionCrewFailureReason.None;
             LastFailedCrewRequestId = null;
             if (!IsApproved)
@@ -507,7 +530,7 @@ namespace BastionMarch.Simulation.Combat.Resources
 
             // Existing atomic resource operation.
             // On rejection no weapon action is recorded.
-            if (!TryCommit(out failureReason))
+            if (!TryCommit(out failureReason, authority))
                 return false;
 
             // Resources are committed. Every mount was validated

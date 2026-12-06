@@ -28,6 +28,18 @@ namespace BastionMarch.Simulation.Bastions
         // The live aggregate has exactly one phase-session owner. This is
         // instance identity, not a global reservation of the Bastion ID.
         private object _turnSessionOwner;
+        private bool _battleOwnsWeaponActions;
+
+        internal void BindBattleWeaponAuthority(object authority)
+        {
+            RequireTurnSessionAuthority(authority);
+            if (_turnSessionOwner == null || _battleOwnsWeaponActions)
+                throw new InvalidOperationException("Invalid battle weapon authority binding.");
+            _battleOwnsWeaponActions = true;
+        }
+
+        internal bool HasWeaponActionAuthority(object authority) =>
+            !_battleOwnsWeaponActions || ReferenceEquals(_turnSessionOwner, authority);
 
         internal void EnsureTurnSessionAvailable()
         {
@@ -56,6 +68,7 @@ namespace BastionMarch.Simulation.Bastions
         {
             if (owner == null || !ReferenceEquals(_turnSessionOwner, owner))
                 throw new InvalidOperationException("Turn session ownership mismatch.");
+            _battleOwnsWeaponActions = false;
             _turnSessionOwner = null;
         }
 

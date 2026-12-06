@@ -224,10 +224,13 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         {
             Start();
             var order = Order();
-            var resources = WeaponActionResourceBatch.Prepare(_bastion, new[] { order.Resources }, _budget);
-            Assert.That(resources.TryExecute(out _, _profiles), Is.True);
-            var result = Reject(BattleFireReadinessFailureReason.ActionAlreadyExecuted, Order());
-            Assert.That(Mount(_gun).RecordedShotCount, Is.EqualTo(1));
+            // Inject only an already-executed ledger marker for this defensive
+            // readiness test. Public battle execution must never bypass the coordinator.
+            var record = typeof(PhaseGridEnergyBudget).GetMethod("RecordExecutedWeaponAction",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.That(record, Is.Not.Null);
+            record.Invoke(_budget, new object[] { order.OrderId, _gun.Id, "main", _crew.Id });
+            Reject(BattleFireReadinessFailureReason.ActionAlreadyExecuted, Order());
         }
 
         private void Start(bool openBudget = true, Action<BastionTurnSession> plan = null)

@@ -16,6 +16,7 @@ namespace BastionMarch.Simulation.Combat.Resources
         PhaseBudgetNotOwnedByBastion,
         WeaponActionAlreadyExecuted,
         ShotCountLimitReached,
-        CrewNotReady
+        CrewNotReady,
+        BattleAuthorityRequired
     }
 }

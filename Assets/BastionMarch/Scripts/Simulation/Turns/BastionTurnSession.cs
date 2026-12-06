@@ -56,7 +56,15 @@ namespace BastionMarch.Simulation.Turns
             if (_managedByBattle)
                 throw new InvalidOperationException("Local session is already managed by a battle.");
 
+            Bastion.BindBattleWeaponAuthority(_clockAuthority);
             _managedByBattle = true;
+        }
+
+        internal bool TryExecuteBattleFire(WeaponActionResourceBatch batch,
+            out WeaponActionResourceBatchFailureReason failure)
+        {
+            RequireBattleOwnership();
+            return batch.TryExecute(out failure, _profiles, _clockAuthority);
         }
 
         private void RequireStandalone()
