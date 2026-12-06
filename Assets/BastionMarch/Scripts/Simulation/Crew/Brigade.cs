@@ -19,6 +19,29 @@ namespace BastionMarch.Simulation.Crew
 
         public const int VeteranExperienceThreshold = 80;
 
+        // Roster ownership is independent of internal or external placement.
+        // Instance identity allows independent simulations to reuse saved IDs.
+        private object _rosterOwner;
+
+        internal bool TryClaimRoster(object owner)
+        {
+            if (owner == null)
+                throw new ArgumentNullException(nameof(owner));
+            if (_rosterOwner != null)
+                return false;
+
+            _rosterOwner = owner;
+            return true;
+        }
+
+        internal void ReleaseRoster(object owner)
+        {
+            if (owner == null || !ReferenceEquals(_rosterOwner, owner))
+                throw new InvalidOperationException("Brigade roster ownership mismatch.");
+
+            _rosterOwner = null;
+        }
+
         public Guid Id { get; }
 
         public int Number { get; }

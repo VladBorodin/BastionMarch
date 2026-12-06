@@ -797,6 +797,9 @@ namespace BastionMarch.Simulation.Bastions
                 return false;
             }
 
+            if (!brigade.TryClaimRoster(this))
+                return false;
+
             _brigadesById.Add(
                 brigade.Id,
                 brigade);
@@ -851,6 +854,7 @@ namespace BastionMarch.Simulation.Bastions
 
             _brigadesById.Remove(
                 brigadeId);
+            removedBrigade.ReleaseRoster(this);
 
             return true;
         }

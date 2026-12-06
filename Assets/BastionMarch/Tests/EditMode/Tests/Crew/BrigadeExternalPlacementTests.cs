@@ -69,6 +69,67 @@ namespace BastionMarch.Simulation.EditModeTests.Crew
         }
 
         [Test]
+        public void SameBrigadeInstanceCannotBelongToTwoBastions()
+        {
+            var other = new Bastion("Other", 4, 1);
+            Assert.That(other.TryAddBrigade(_brigade), Is.False);
+            Assert.That(other.BrigadeCount, Is.Zero);
+            Assert.That(other.TryGetBrigade(_brigade.Id, out _), Is.False);
+            Assert.That(_bastion.TryGetBrigade(_brigade.Id, out var original), Is.True);
+            Assert.That(original, Is.SameAs(_brigade));
+            Assert.That(_source.OccupyingBrigadeIds, Does.Contain(_brigade.Id));
+            Assert.That(State().CurrentModuleId, Is.EqualTo(_source.Id));
+        }
+
+        [Test]
+        public void RemovedBrigadeCanJoinAnotherBastionWithoutOldPlacement()
+        {
+            var other = new Bastion("Other", 4, 1);
+            var definition = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            var module = other.TryInstallModule(definition, new GridPosition(0, 0)).Module;
+            Assert.That(_bastion.TryStartBrigadeWork(_brigade.Id).IsSuccess, Is.True);
+            _brigade.ApplyCasualties(2);
+
+            Assert.That(_bastion.TryRemoveBrigade(_brigade.Id, out var removed), Is.True);
+            Assert.That(removed, Is.SameAs(_brigade));
+            Assert.That(_bastion.TryGetBrigade(_brigade.Id, out _), Is.False);
+            Assert.That(_source.OccupyingBrigadeIds, Is.Empty);
+            Assert.That(_source.WorkingBrigadeIds, Is.Empty);
+            Assert.That(other.TryAddBrigade(removed), Is.True);
+            Assert.That(other.TryDeployBrigadeToModule(removed.Id, module.Id).IsSuccess, Is.True);
+            Assert.That(module.OccupyingBrigadeIds, Does.Contain(removed.Id));
+            Assert.That(removed.CurrentPersonnel, Is.EqualTo(4));
+            Assert.That(removed.Experience, Is.EqualTo(85));
+            Assert.That(_bastion.TryAddBrigade(removed), Is.False);
+        }
+
+        [Test]
+        public void DuplicateIdRejectionDoesNotClaimIndependentBrigadeInstance()
+        {
+            var other = new Bastion("Other", 4, 1);
+            var independent = new Brigade(_brigade.Id, 1, BrigadeType.Assault, 6, 6);
+            Assert.That(_bastion.TryAddBrigade(independent), Is.False);
+            Assert.That(other.TryAddBrigade(independent), Is.True);
+            independent.ApplyCasualties(2);
+            Assert.That(_brigade.CurrentPersonnel, Is.EqualTo(6));
+            Assert.That(independent.CurrentPersonnel, Is.EqualTo(4));
+        }
+
+        [Test]
+        public void ExternalPlacementAndReturnPreserveRosterOwnership()
+        {
+            var other = new Bastion("Other", 4, 1);
+            Send();
+            Assert.That(_bastion.TryRemoveBrigade(_brigade.Id, out _), Is.False);
+            Assert.That(other.TryAddBrigade(_brigade), Is.False);
+            Assert.That(State().ExternalParticipantId, Is.EqualTo(_externalId));
+            Assert.That(_bastion.TryReturnBrigadeFromOutside(_brigade.Id, _externalId, _target.Id).IsSuccess, Is.True);
+            Assert.That(other.TryAddBrigade(_brigade), Is.False);
+            Assert.That(State().CurrentModuleId, Is.EqualTo(_target.Id));
+            Assert.That(other.BrigadeCount, Is.Zero);
+        }
+
+        [Test]
         public void RepeatDepartureIsRejected()
         {
             Send();
