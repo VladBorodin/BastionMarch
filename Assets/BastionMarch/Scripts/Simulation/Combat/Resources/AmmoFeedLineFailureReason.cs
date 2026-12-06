@@ -14,6 +14,9 @@ namespace BastionMarch.Simulation.Combat.Resources
         LineDamaged,
         PackageUnavailable,
         PackageDefinitionMismatch,
-        DestinationCannotAcceptPackage
+        DestinationCannotAcceptPackage,
+        SourceModuleUnavailable,
+        DestinationModuleUnavailable,
+        RouteCrossesUnavailableModule
     }
 }

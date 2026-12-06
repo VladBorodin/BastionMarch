@@ -316,6 +316,70 @@ namespace BastionMarch.Simulation.EditModeTests.Combat.Resources
             Assert.That(t.Store.AmmoStorage.GetFullPackageCount(t.Package.Id), Is.EqualTo(1));
         }
 
+        [TestCase(0, ModuleControlState.Friendly, AmmoFeedLineFailureReason.SourceModuleUnavailable)]
+        [TestCase(0, ModuleControlState.Contested, AmmoFeedLineFailureReason.SourceModuleUnavailable)]
+        [TestCase(0, ModuleControlState.Occupied, AmmoFeedLineFailureReason.SourceModuleUnavailable)]
+        [TestCase(1, ModuleControlState.Friendly, AmmoFeedLineFailureReason.RouteCrossesUnavailableModule)]
+        [TestCase(1, ModuleControlState.Contested, AmmoFeedLineFailureReason.RouteCrossesUnavailableModule)]
+        [TestCase(1, ModuleControlState.Occupied, AmmoFeedLineFailureReason.RouteCrossesUnavailableModule)]
+        [TestCase(2, ModuleControlState.Friendly, AmmoFeedLineFailureReason.DestinationModuleUnavailable)]
+        [TestCase(2, ModuleControlState.Contested, AmmoFeedLineFailureReason.DestinationModuleUnavailable)]
+        [TestCase(2, ModuleControlState.Occupied, AmmoFeedLineFailureReason.DestinationModuleUnavailable)]
+        public void UnavailableCompartmentBlocksStartAndPausesDeliveryUntilRestored(
+            int compartment, ModuleControlState control, AmmoFeedLineFailureReason expected)
+        {
+            var t = Setup();
+            var module = compartment == 0 ? t.Store : compartment == 1 ? t.Middle : t.Target;
+
+            // Friendly with zero durability represents destruction. The other
+            // cases represent a structurally intact but non-friendly compartment.
+            void Disable()
+            {
+                if (control == ModuleControlState.Friendly)
+                    module.ApplyDamage(module.CurrentDurability);
+                else
+                    module.SetControlState(control);
+            }
+
+            void Restore()
+            {
+                if (control == ModuleControlState.Friendly)
+                    module.RestoreDurability(module.Definition.MaxDurability);
+                else
+                    module.SetControlState(ModuleControlState.Friendly);
+            }
+
+            Disable();
+            Assert.That(AmmoFeedLineAssessor.Assess(t.Grid, t.Line, t.Package).FailureReason,
+                Is.EqualTo(expected));
+            Assert.That(t.Manager.TryStart(t.Line, t.Package, out var rejected),
+                Is.EqualTo(AmmoFeedDeliveryStartFailureReason.InvalidLine));
+            Assert.That(rejected, Is.Null);
+            Assert.That(t.Manager.ActiveJobCount, Is.Zero);
+            Assert.That(t.Store.AmmoStorage.GetFullPackageCount(t.Package.Id), Is.EqualTo(1));
+            Assert.That(Magazine(t.Target).IsLoaded, Is.False);
+
+            Restore();
+            var job = Start(t);
+            AssertStatus(t.Manager.Advance(job.JobId, 1, 1), AmmoFeedDeliveryStatus.Progressed);
+            Disable();
+            var blocked = t.Manager.Advance(job.JobId, 1, 2);
+            AssertStatus(blocked, AmmoFeedDeliveryStatus.Blocked);
+            Assert.That(blocked.LineFailure, Is.EqualTo(expected));
+            Assert.That(job.IsActive, Is.True);
+            Assert.That(job.CompletedPhases, Is.EqualTo(1));
+            Assert.That(t.Store.AmmoStorage.GetFullPackageCount(t.Package.Id), Is.EqualTo(1));
+            Assert.That(Magazine(t.Target).IsLoaded, Is.False);
+
+            Restore();
+            AssertStatus(t.Manager.Advance(job.JobId, 1, 2), AmmoFeedDeliveryStatus.PhaseAlreadyProcessed);
+            AssertStatus(t.Manager.Advance(job.JobId, 2, 1), AmmoFeedDeliveryStatus.Delivered);
+            Assert.That(job.IsDelivered, Is.True);
+            Assert.That(job.CompletedPhases, Is.EqualTo(2));
+            Assert.That(t.Store.AmmoStorage.GetFullPackageCount(t.Package.Id), Is.Zero);
+            Assert.That(Magazine(t.Target).RemainingRounds, Is.EqualTo(2000));
+        }
+
         [Test]
         public void WarehouseThroughputIsEnforcedAtFinalDelivery()
         {

@@ -30,6 +30,10 @@ namespace BastionMarch.Simulation.Combat.Resources
                 return Reject(AmmoFeedLineFailureReason.SourceModuleMissing);
             if (!grid.TryGetModule(definition.DestinationModuleId, out ModuleInstance target))
                 return Reject(AmmoFeedLineFailureReason.DestinationModuleMissing);
+            if (!IsAvailable(source))
+                return Reject(AmmoFeedLineFailureReason.SourceModuleUnavailable);
+            if (!IsAvailable(target))
+                return Reject(AmmoFeedLineFailureReason.DestinationModuleUnavailable);
             if (source.AmmoStorage == null)
                 return Reject(AmmoFeedLineFailureReason.SourceHasNoAmmoStorage);
             if (!target.TryGetWeaponMount(definition.DestinationMountKey, out WeaponMountState mount))
@@ -47,8 +51,10 @@ namespace BastionMarch.Simulation.Combat.Resources
 
             for (int i = 1; i < last; i++)
             {
-                if (!grid.TryGetModuleAt(definition.RouteCells[i], out _))
+                if (!grid.TryGetModuleAt(definition.RouteCells[i], out ModuleInstance intermediate))
                     return Reject(AmmoFeedLineFailureReason.RouteCrossesMissingModule);
+                if (!IsAvailable(intermediate))
+                    return Reject(AmmoFeedLineFailureReason.RouteCrossesUnavailableModule);
             }
 
             if (!line.IsOperational)
@@ -63,6 +69,13 @@ namespace BastionMarch.Simulation.Combat.Resources
             return new AmmoFeedLineAssessment(
                 AmmoFeedLineFailureReason.None, definition.DeliveryPhases);
         }
+
+        // The feed line has its own damage state. Damaged or critical modules
+        // remain traversable for a working line, but destroyed or non-friendly
+        // compartments cannot support an automatic ammunition transfer.
+        private static bool IsAvailable(ModuleInstance module) =>
+            module.TechnicalState != ModuleTechnicalState.Destroyed &&
+            module.ControlState == ModuleControlState.Friendly;
 
         private static AmmoFeedLineAssessment Reject(AmmoFeedLineFailureReason reason) =>
             new AmmoFeedLineAssessment(reason, 0);

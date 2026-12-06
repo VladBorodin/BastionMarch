@@ -152,6 +152,36 @@ namespace BastionMarch.Simulation.EditModeTests.Combat.Resources
         }
 
         [Test]
+        public void DestroyedDestinationPausesDeliveryWithoutBlockingTurn()
+        {
+            var t = Setup();
+            var job = Plan(t);
+            Confirm(t.Session);
+            t.Session.ResolveCurrentPhase();
+            Assert.That(job.CompletedPhases, Is.EqualTo(1));
+            t.Target.ApplyDamage(t.Target.CurrentDurability);
+
+            t.Session.ResolveCurrentPhase();
+            Assert.That(t.Session.Cycle.Stage, Is.EqualTo(TurnStage.TurnEnd));
+            Assert.That(Sole(t.Session).Result.Status, Is.EqualTo(AmmoFeedDeliveryStatus.Blocked));
+            Assert.That(Sole(t.Session).Result.LineFailure,
+                Is.EqualTo(AmmoFeedLineFailureReason.DestinationModuleUnavailable));
+            Assert.That(job.CompletedPhases, Is.EqualTo(1));
+            Assert.That(t.Store.AmmoStorage.GetFullPackageCount(t.Package.Id), Is.EqualTo(1));
+            Assert.That(Magazine(t.Target).IsLoaded, Is.False);
+
+            t.Target.RestoreDurability(t.Target.Definition.MaxDurability);
+            Assert.That(t.Session.BeginNextTurn().IsSuccess, Is.True);
+            Confirm(t.Session);
+            t.Session.ResolveCurrentPhase();
+            Assert.That(t.Session.Cycle.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(Sole(t.Session).Result.Status, Is.EqualTo(AmmoFeedDeliveryStatus.Delivered));
+            Assert.That(job.IsDelivered, Is.True);
+            Assert.That(t.Store.AmmoStorage.GetFullPackageCount(t.Package.Id), Is.Zero);
+            Assert.That(Magazine(t.Target).RemainingRounds, Is.EqualTo(2000));
+        }
+
+        [Test]
         public void DamagedLinePausesWithoutConsumingAmmunition()
         {
             var t = Setup();
