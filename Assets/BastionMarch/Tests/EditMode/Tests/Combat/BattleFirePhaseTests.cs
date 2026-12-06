@@ -1037,6 +1037,81 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.IsFaulted, Is.False);
         }
 
+        [TestCase(0, 100, 150)]
+        [TestCase(120, 50, 100)]
+        public void GridAndAccumulatorFireSharePhaseWithFinalCharging(
+            long previousGridSpend, long expectedCharge, long expectedStoredEnergy)
+        {
+            var bastion = _first.Participant.Bastion;
+            var gun = Install(bastion, 2,
+                new EnergyAccumulatorFeatureDefinition("pulse", 150, 150, 100),
+                new WeaponMountFeatureDefinition("pulse", "test.pulse", WeaponDeliveryMode.InstantBeam,
+                    0, 0, 0, 1, 1, 100, energySupplyMode: WeaponEnergySupplyMode.LocalAccumulator, energyAccumulatorKey: "pulse"));
+            Assert.That(gun.TryGetEnergyAccumulator("pulse", out var accumulator), Is.True);
+            Assert.That(gun.TryGetWeaponMount("pulse", out var mount), Is.True);
+            Assert.That(mount.TryBeginPreparation(), Is.True);
+
+            StartPlanning();
+            var gridOrder = Order(_first, phase: 2);
+            var pulseOrder = new BattleFireOrder(_first.Participant.Id,
+                new WeaponActionResourceRequest(Guid.NewGuid(), gun.Id, "pulse"),
+                gridOrder.Target, 1, 2, new BattlePosition(25m, 5m));
+            ConfirmFire(Entry(_first, gridOrder), Entry(_first, pulseOrder));
+
+            // The first phase fills the accumulator without executing future fire.
+            OpenBudgets();
+            var firstBudget = _first.Budget;
+            Assert.That(firstBudget.InitialEnergyUnits, Is.EqualTo(270));
+            var firstPhase = ResolveFire(ConfirmedSources());
+            Assert.That(firstPhase.IsSuccess, Is.True);
+            Assert.That(firstPhase.FireExecutions, Is.Empty);
+            Assert.That(firstBudget.ChargingSpentEnergyUnits, Is.EqualTo(150));
+            Assert.That(firstBudget.IsClosed, Is.True);
+            Assert.That(accumulator.StoredEnergyUnits, Is.EqualTo(150));
+            Assert.That(_battle.FireJournal, Is.Empty);
+            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
+
+            OpenBudgets();
+            var budget = _first.Budget;
+            Assert.That(budget, Is.Not.SameAs(firstBudget));
+            Assert.That(budget.InitialEnergyUnits, Is.EqualTo(270));
+            if (previousGridSpend > 0)
+                Assert.That(budget.TrySpendForDirectGrid(previousGridSpend), Is.True);
+
+            var time = _battle.CurrentTime;
+            var sources = ConfirmedSources();
+            var preview = Assess(sources);
+            Assert.That(preview.IsReady, Is.True);
+            Assert.That(preview.Orders.Count, Is.EqualTo(2));
+            Assert.That(accumulator.StoredEnergyUnits, Is.EqualTo(150));
+            Assert.That(budget.DirectGridSpentEnergyUnits, Is.EqualTo(previousGridSpend));
+            Assert.That(budget.ChargingSpentEnergyUnits, Is.Zero);
+
+            var result = ResolveFire(sources);
+            Assert.That(result.IsSuccess, Is.True);
+            CollectionAssert.AreEquivalent(new[] { gridOrder.OrderId, pulseOrder.OrderId },
+                result.FireExecutions.Select(item => item.OrderId));
+            Assert.That(result.FireAssessment.FailedOrders, Is.Empty);
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
+            Assert.That(mount.RecordedShotCount, Is.EqualTo(1));
+            Assert.That(accumulator.StoredEnergyUnits, Is.EqualTo(expectedStoredEnergy));
+            Assert.That(budget.DirectGridSpentEnergyUnits, Is.EqualTo(previousGridSpend + 100));
+            Assert.That(budget.ChargingSpentEnergyUnits, Is.EqualTo(expectedCharge));
+            Assert.That(budget.RemainingEnergyUnits, Is.EqualTo(270 - previousGridSpend - 100 - expectedCharge));
+            Assert.That(_first.Local.LastChargedEnergyUnits, Is.EqualTo(expectedCharge));
+            Assert.That(budget.IsClosed && _second.Budget.IsClosed, Is.True);
+            Assert.That(_first.Local.Cycle.Stage, Is.EqualTo(TurnStage.TurnEnd));
+            Assert.That(_second.Local.Cycle.Stage, Is.EqualTo(TurnStage.TurnEnd));
+            Assert.That(_battle.CurrentTime.Stage, Is.EqualTo(TurnStage.TurnEnd));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(2));
+            Assert.That(_battle.IsFaulted, Is.False);
+
+            Assert.Throws<InvalidOperationException>(() => ResolveFireAt(time, Array.Empty<BattleMoveRequest>(), sources));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(2));
+            Assert.That(accumulator.StoredEnergyUnits, Is.EqualTo(expectedStoredEnergy));
+            Assert.That(budget.ChargingSpentEnergyUnits, Is.EqualTo(expectedCharge));
+        }
+
         [Test]
         public void MissingBudgetStillRejectsUnavailableConfirmedWeapon()
         {
