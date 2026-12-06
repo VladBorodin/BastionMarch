@@ -67,6 +67,30 @@ namespace BastionMarch.Simulation.EditModeTests.Combat.Resources
         }
 
         [Test]
+        public void ExhaustedMagazineReceivesExactlyOnePackageFromStorage()
+        {
+            var store = Store();
+            var box = Box();
+            var mag = Magazine();
+            Assert.That(mag.TryInstallFullPackage(Box()), Is.True);
+            var original = mag.InstalledPackage;
+            Assert.That(mag.TryConsumeRounds(2000), Is.True);
+            Assert.That(store.TryStoreFullPackages(box, 2), Is.True);
+            var batch = Prepare(new[] { Supply(store, mag, box) });
+            Assert.That(batch.IsApproved, Is.True);
+            Assert.That(mag.InstalledPackage, Is.SameAs(original));
+            Assert.That(mag.RemainingRounds, Is.Zero);
+            Assert.That(store.GetFullPackageCount(box.Id), Is.EqualTo(2));
+            AssertCommit(batch);
+            Assert.That(mag.InstalledPackage, Is.SameAs(box));
+            Assert.That(mag.RemainingRounds, Is.EqualTo(2000));
+            Assert.That(store.GetFullPackageCount(box.Id), Is.EqualTo(1));
+            AssertRejected(Prepare(new[] { Supply(store, mag, box) }),
+                CombatResourceBatchFailureReason.PackageNotCompatible);
+            Assert.That(store.GetFullPackageCount(box.Id), Is.EqualTo(1));
+        }
+
+        [Test]
         public void CompetingTransfersForLastBoxRejectEntireBatch()
         {
             var store = Store();

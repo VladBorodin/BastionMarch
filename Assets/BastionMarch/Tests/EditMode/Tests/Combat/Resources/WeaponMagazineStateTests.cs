@@ -77,6 +77,36 @@ namespace BastionMarch.Simulation.EditModeTests.Combat.Resources
         }
 
         [Test]
+        public void ExhaustedPackageCanBeReplacedWithoutManualEjection()
+        {
+            var magazine = LoadedMagazine();
+            var original = magazine.InstalledPackage;
+            var replacement = BeltBox();
+            Assert.That(magazine.TryConsumeRounds(2000), Is.True);
+            Assert.That(magazine.IsLoaded, Is.True);
+            Assert.That(magazine.IsEmpty, Is.True);
+            Assert.That(magazine.CanInstallFullPackage(replacement), Is.True);
+            Assert.That(magazine.InstalledPackage, Is.SameAs(original));
+            Assert.That(magazine.TryInstallFullPackage(replacement), Is.True);
+            Assert.That(magazine.InstalledPackage, Is.SameAs(replacement));
+            Assert.That(magazine.RemainingRounds, Is.EqualTo(2000));
+        }
+
+        [Test]
+        public void IncompatibleReplacementPreservesExhaustedPackage()
+        {
+            var magazine = LoadedMagazine();
+            var original = magazine.InstalledPackage;
+            Assert.That(magazine.TryConsumeRounds(2000), Is.True);
+            var incompatible = new AmmoPackageDefinition("package.drum", original.Ammunition,
+                2000, 8, 28000, 2200, "drum");
+            Assert.That(magazine.CanInstallFullPackage(incompatible), Is.False);
+            Assert.That(magazine.TryInstallFullPackage(incompatible), Is.False);
+            Assert.That(magazine.InstalledPackage, Is.SameAs(original));
+            Assert.That(magazine.RemainingRounds, Is.Zero);
+        }
+
+        [Test]
         public void NoSecondPackageWhileFirstInstalled()
         {
             var magazine = LoadedMagazine();

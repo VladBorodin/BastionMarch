@@ -33,7 +33,9 @@ namespace BastionMarch.Simulation.Combat.Resources
             if (package == null)
                 throw new ArgumentNullException(nameof(package));
 
-            return !IsLoaded &&
+            // An exhausted container is replaced only when a compatible full
+            // package is actually installed. Never discard remaining rounds.
+            return IsEmpty &&
                 string.Equals(
                     package.Ammunition.CompatibilityKey,
                     Definition.CompatibilityKey,

@@ -104,6 +104,32 @@ namespace BastionMarch.Simulation.EditModeTests.Combat.Resources
         }
 
         [Test]
+        public void ExhaustedMagazineCanReceiveAnotherDeliveryOnNextTurn()
+        {
+            var t = Setup(stock: 2);
+            var first = Plan(t);
+            FinishTurn(t.Session);
+            Assert.That(first.IsDelivered, Is.True);
+            var magazine = Magazine(t.Target);
+            Assert.That(magazine.TryConsumeRounds(2000), Is.True);
+            Assert.That(magazine.IsLoaded && magazine.IsEmpty, Is.True);
+            Assert.That(t.Session.BeginNextTurn().IsSuccess, Is.True);
+            var second = Plan(t);
+            Confirm(t.Session);
+            t.Session.ResolveCurrentPhase();
+            Assert.That(second.CompletedPhases, Is.EqualTo(1));
+            Assert.That(magazine.RemainingRounds, Is.Zero);
+            Assert.That(magazine.InstalledPackage, Is.SameAs(t.Package));
+            Assert.That(t.Store.AmmoStorage.GetFullPackageCount(t.Package.Id), Is.EqualTo(1));
+            t.Session.ResolveCurrentPhase();
+            Assert.That(second.IsDelivered, Is.True);
+            Assert.That(Sole(t.Session).Result.Status, Is.EqualTo(AmmoFeedDeliveryStatus.Delivered));
+            Assert.That(magazine.RemainingRounds, Is.EqualTo(2000));
+            Assert.That(t.Store.AmmoStorage.GetFullPackageCount(t.Package.Id), Is.Zero);
+            Assert.That(t.Session.ActiveAmmoFeedDeliveryJobs, Is.Empty);
+        }
+
+        [Test]
         public void ThreePhaseDeliveryContinuesAcrossTurnBoundary()
         {
             var t = Setup(longRoute: true);
