@@ -1487,6 +1487,81 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(withFire ? 1 : 0));
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void InvalidRouteProgressIsDetectedBeforeAnyBattlePhaseCommit(bool withFire)
+        {
+            var bastion = _second.Participant.Bastion;
+            var middle = Install(bastion, 2);
+            var end = Install(bastion, 3);
+            void Connect(ModuleInstance from, ModuleInstance to)
+            {
+                Assert.That(bastion.TryGetModuleAdjacency(from.Id, to.Id, out ModuleAdjacency adjacency), Is.True);
+                Assert.That(bastion.TryInstallPassage(from.Id, to.Id, adjacency.SharedBoundaries[0],
+                    ModulePassageType.Door, ModulePassageTraversalMode.Bidirectional).IsSuccess, Is.True);
+            }
+            Connect(_second.Gun, middle);
+            Connect(middle, end);
+            StartPlanning();
+            var planning = _second.Local.TryPlanRoute(_second.Crew.Id, end.Id, 1);
+            Assert.That(planning.IsSuccess, Is.True);
+            var route = planning.RoutePlan;
+            Assert.That(route.TotalStepCount, Is.EqualTo(2));
+            if (withFire)
+                ConfirmFire(Entry(_first));
+            else
+                ConfirmFire();
+            OpenBudgets();
+
+            // Simulate inconsistent persisted bookkeeping without introducing
+            // a new public mutation API. The actual brigade is still at step 0.
+            var progress = typeof(BrigadeRoutePlan).GetProperty(nameof(BrigadeRoutePlan.CompletedStepCount));
+            Assert.That(progress, Is.Not.Null);
+            progress.SetValue(route, 1);
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            var journal = _battle.FireJournal;
+            long firstEnergy = _first.Budget.RemainingEnergyUnits;
+            long secondEnergy = _second.Budget.RemainingEnergyUnits;
+            var sources = ConfirmedSources();
+            var moves = new[] { new BattleMoveRequest(_target.Id, 10m) };
+
+            var error = Assert.Throws<InvalidOperationException>(() => ResolveFireAt(time, moves, sources));
+            Assert.That(error.Message, Does.Contain(_second.Participant.Id.ToString()));
+            Assert.That(error.InnerException.Message, Does.Contain("Prepared move does not match route progress"));
+            AssertUnchanged(time, space);
+            Assert.That(_battle.FireJournal, Is.SameAs(journal));
+            Assert.That(_first.Local.Cycle.CurrentActionPhase, Is.EqualTo(1));
+            Assert.That(_second.Local.Cycle.CurrentActionPhase, Is.EqualTo(1));
+            Assert.That(_first.Local.ExecutionRegistry.Count, Is.Zero);
+            Assert.That(_second.Local.ExecutionRegistry.Count, Is.Zero);
+            Assert.That(_first.Budget.RemainingEnergyUnits, Is.EqualTo(firstEnergy));
+            Assert.That(_second.Budget.RemainingEnergyUnits, Is.EqualTo(secondEnergy));
+            Assert.That(_first.Budget.IsClosed || _second.Budget.IsClosed, Is.False);
+            Assert.That(bastion.TryGetBrigadeLocation(_second.Crew.Id, out var before), Is.True);
+            Assert.That(before, Is.SameAs(_second.Gun));
+            Assert.That(route.CompletedStepCount, Is.EqualTo(1));
+
+            // Restore the corrupt bookkeeping and retry the unchanged phase.
+            progress.SetValue(route, 0);
+            Assert.That(ResolveFireAt(time, moves, sources).IsSuccess, Is.True);
+            Assert.That(route.CompletedStepCount, Is.EqualTo(1));
+            Assert.That(bastion.TryGetBrigadeLocation(_second.Crew.Id, out var actual), Is.True);
+            Assert.That(actual, Is.SameAs(middle));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(withFire ? 1 : 0));
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(withFire ? 1 : 0));
+            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(_first.Budget.IsClosed && _second.Budget.IsClosed, Is.True);
+
+            OpenBudgets();
+            Assert.That(ResolveFire(ConfirmedSources()).IsSuccess, Is.True);
+            Assert.That(route.IsCompleted, Is.True);
+            Assert.That(bastion.TryGetBrigadeLocation(_second.Crew.Id, out var final), Is.True);
+            Assert.That(final, Is.SameAs(end));
+            Assert.That(_battle.CurrentTime.Stage, Is.EqualTo(TurnStage.TurnEnd));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
         [Test]
         public void InvalidWorkStartOnSecondParticipantIsDetectedBeforeAnyFireCommit()
         {

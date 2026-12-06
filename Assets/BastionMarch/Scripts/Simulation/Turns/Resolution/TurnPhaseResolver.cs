@@ -498,7 +498,7 @@ namespace BastionMarch.Simulation.Turns.Resolution
             if (movesToCommit.Count > 0 || workStarts.Count > 0)
                 _bastion.PrepareBrigadePhaseActions(movesToCommit, workStarts);
 
-            return new PreparedPhase(Commit);
+            return new PreparedPhase(result, Commit);
 
             PhaseResolutionResult Commit()
             {
@@ -572,8 +572,12 @@ namespace BastionMarch.Simulation.Turns.Resolution
         {
             private Func<PhaseResolutionResult> _commit;
 
-            internal PreparedPhase(Func<PhaseResolutionResult> commit)
+            // Immutable preview of the journal, not a published phase result.
+            internal PhaseResolutionResult Result { get; }
+
+            internal PreparedPhase(PhaseResolutionResult result, Func<PhaseResolutionResult> commit)
             {
+                Result = result ?? throw new ArgumentNullException(nameof(result));
                 _commit = commit ?? throw new ArgumentNullException(nameof(commit));
             }
 

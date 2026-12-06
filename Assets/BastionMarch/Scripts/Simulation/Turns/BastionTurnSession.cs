@@ -651,6 +651,7 @@ namespace BastionMarch.Simulation.Turns
                 resolvedTurn, resolvedActionPhase, DefaultEnergyUnitsPerPowerUnitPerPhase);
 
             var prepared = _resolver.PreparePhase(resolvedActionPhase, fireRequests, _clockAuthority);
+            ValidatePreparedRouteProgress(prepared.Result);
             return () =>
             {
                 if (distribution != null)
@@ -659,6 +660,34 @@ namespace BastionMarch.Simulation.Turns
 
                 return CompletePreparedPhase(prepared.Commit(), resolvedTurn, resolvedActionPhase);
             };
+        }
+
+        // Route bookkeeping must agree with the already prepared movement journal
+        // before any power, weapons or world actions are committed.
+        private void ValidatePreparedRouteProgress(PhaseResolutionResult result)
+        {
+            foreach (OrderPhaseJournalEntry entry in result.OrderEntries)
+            {
+                if (!_scheduledRouteMoves.TryGetValue(entry.OrderId, out MoveBrigadeOrder move))
+                    continue;
+
+                if (move == null || move.OrderId != entry.OrderId ||
+                    !ConfirmedPlan.Orders.Any(order => ReferenceEquals(order, move)) ||
+                    !_routePlans.TryGetValue(move.BrigadeId, out BrigadeRoutePlan routePlan))
+                    throw new InvalidOperationException("Scheduled move does not match its confirmed route order.");
+
+                // A failed transition is a normal gameplay outcome. The existing
+                // completion logic marks the route blocked, without advancing it.
+                if (!routePlan.IsActive || !entry.WasCommitted ||
+                    entry.OutcomeKind != OrderExecutionOutcomeKind.Completed)
+                    continue;
+
+                ModuleRouteStep step = routePlan.NextStep;
+                if (step.PassageId != move.PassageId ||
+                    step.FromModuleId != move.SourceModuleId ||
+                    step.ToModuleId != move.TargetModuleId)
+                    throw new InvalidOperationException("Prepared move does not match route progress.");
+            }
         }
 
         private PhaseResolutionResult CompletePreparedPhase(PhaseResolutionResult result, int resolvedTurn, int resolvedActionPhase)
