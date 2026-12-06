@@ -864,6 +864,69 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.IsFaulted, Is.False);
         }
 
+        [TestCase(true, BattleAimFailureReason.GeometryNotConfigured)]
+        [TestCase(false, BattleAimFailureReason.PointOutsideEnvelope)]
+        public void ChangedTargetGeometryDoesNotBlockOtherConfirmedFire(bool missingGeometry, BattleAimFailureReason expectedFailure)
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right, magazine: true);
+            StartPlanning(actionPhaseCount: 3);
+            var lostTarget = Entry(_first, Order(_first, phase: 3));
+            var independent = Entry(_second, Order(_second,
+                aim: BattleAimTarget.AtWorldPoint(new BattlePosition(500m, 5m)), phase: 3));
+            ConfirmFire(lostTarget, independent);
+
+            // Depart and arrive in separate phases, as required by the roster API.
+            var departure = _battle.TryResolveSpatialPhase(_battle.CurrentTime,
+                Array.Empty<BattleMoveRequest>(), Array.Empty<BattleParticipant>(), new[] { _target.Id });
+            Assert.That(departure.IsSuccess, Is.True);
+            Assert.That(_battle.Space.TryGetParticipant(_target.Id, out _), Is.False);
+            var replacement = missingGeometry
+                ? new BattleParticipant(_target.Id, _target.SideId, _target.Name, _target.Position)
+                : new BattleParticipant(_target.Id, _target.SideId, _target.Name, _target.Position,
+                    new BattleGeometry(4m, 10m, BattleFacing.Right));
+            var arrival = _battle.TryResolveSpatialPhase(_battle.CurrentTime,
+                Array.Empty<BattleMoveRequest>(), new[] { replacement }, Array.Empty<Guid>());
+            Assert.That(arrival.IsSuccess, Is.True);
+            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(3));
+            Assert.That(lostTarget.Order.Target.Resolve(_battle.Space).FailureReason, Is.EqualTo(expectedFailure));
+
+            OpenBudgets();
+            var time = _battle.CurrentTime;
+            var sources = ConfirmedSources();
+            var preview = Assess(sources);
+            Assert.That(preview.IsReady, Is.True);
+            Assert.That(preview.Orders.Single().Order.OrderId, Is.EqualTo(independent.Order.OrderId));
+            Assert.That(preview.FailedOrders.Single().FailedOrderId, Is.EqualTo(lostTarget.Order.OrderId));
+            Assert.That(preview.FailedOrders.Single().SpatialFailure.ResolvedAim.FailureReason, Is.EqualTo(expectedFailure));
+            Assert.That(_battle.CurrentTime, Is.SameAs(time));
+            Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(2000));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+            Assert.That(_second.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+            Assert.That(_battle.FireJournal, Is.Empty);
+
+            var result = ResolveFire(sources);
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.FireExecutions.Single().OrderId, Is.EqualTo(independent.Order.OrderId));
+            var failed = result.FireAssessment.FailedOrders.Single();
+            Assert.That(failed.FailedOrderId, Is.EqualTo(lostTarget.Order.OrderId));
+            Assert.That(failed.FailureReason, Is.EqualTo(BattleFireReadinessFailureReason.SpatialRejected));
+            Assert.That(failed.SpatialFailure.FailureReason, Is.EqualTo(BattleFireOrderFailureReason.TargetUnresolved));
+            Assert.That(failed.SpatialFailure.ResolvedAim.FailureReason, Is.EqualTo(expectedFailure));
+            Assert.That(_first.Mount.RecordedShotCount, Is.Zero);
+            Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(2000));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+            Assert.That(_second.Mount.RecordedShotCount, Is.EqualTo(1));
+            Assert.That(_second.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(100));
+            Assert.That(_first.Budget.IsClosed && _second.Budget.IsClosed, Is.True);
+            Assert.That(_battle.FireJournal.Single().OrderId, Is.EqualTo(independent.Order.OrderId));
+            Assert.That(_first.Local.Cycle.Stage, Is.EqualTo(TurnStage.TurnEnd));
+            Assert.That(_second.Local.Cycle.Stage, Is.EqualTo(TurnStage.TurnEnd));
+            Assert.That(_battle.CurrentTime.Stage, Is.EqualTo(TurnStage.TurnEnd));
+            Assert.That(_battle.IsFaulted, Is.False);
+            Assert.Throws<InvalidOperationException>(() => ResolveFireAt(time, Array.Empty<BattleMoveRequest>(), sources));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+        }
+
         [Test]
         public void DestroyedWeaponDoesNotBlockConfirmedFirePhase()
         {
@@ -2163,13 +2226,14 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 OpenBudgets();
         }
 
-        private void StartPlanning(BrigadeWorkProfileCatalog profiles = null, BattleParticipant additionalParticipant = null)
+        private void StartPlanning(BrigadeWorkProfileCatalog profiles = null, BattleParticipant additionalParticipant = null,
+            int actionPhaseCount = TurnCycle.DefaultActionPhaseCount)
         {
             var participants = new[] { _first.Participant, _second.Participant, _target };
             if (additionalParticipant != null)
                 participants = participants.Concat(new[] { additionalParticipant }).ToArray();
             _battle = new BattleTurnCoordinator(new BattleSpace(participants),
-                profiles ?? InitialBrigadeWorkProfiles.CreateCatalog());
+                profiles ?? InitialBrigadeWorkProfiles.CreateCatalog(), actionPhaseCount);
             Assert.That(_battle.TryGetLocalSession(_first.Participant.Id, out _first.Local), Is.True);
             Assert.That(_battle.TryGetLocalSession(_second.Participant.Id, out _second.Local), Is.True);
         }
