@@ -4,6 +4,7 @@ namespace BastionMarch.Simulation.Bastions
     {
         None,
         OutOfBounds,
-        Occupied
+        Occupied,
+        OutsideHull
     }
 }

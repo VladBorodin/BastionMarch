@@ -86,6 +86,8 @@ namespace BastionMarch.Simulation.Bastions
 
         public int DeckCount => _grid.DeckCount;
 
+        public BastionHullMask HullMask => _grid.HullMask;
+
         public int ModuleCount => _grid.ModuleCount;
 
         public IReadOnlyCollection<ModuleInstance> Modules =>
@@ -113,12 +115,14 @@ namespace BastionMarch.Simulation.Bastions
         public Bastion(
             string name,
             int width,
-            int deckCount)
+            int deckCount,
+            BastionHullMask hullMask = null)
             : this(
                 Guid.NewGuid(),
                 name,
                 width,
-                deckCount)
+                deckCount,
+                hullMask)
         {
         }
 
@@ -126,7 +130,8 @@ namespace BastionMarch.Simulation.Bastions
             Guid id,
             string name,
             int width,
-            int deckCount)
+            int deckCount,
+            BastionHullMask hullMask = null)
         {
             if (id == Guid.Empty)
             {
@@ -144,7 +149,7 @@ namespace BastionMarch.Simulation.Bastions
 
             Id = id;
             Name = name;
-            _grid = new BastionGrid(width, deckCount);
+            _grid = new BastionGrid(width, deckCount, hullMask);
         }
 
         public ModulePlacementResult TryInstallModule(
@@ -222,6 +227,8 @@ namespace BastionMarch.Simulation.Bastions
                 moduleId,
                 out module);
         }
+
+        public bool IsHullCell(GridPosition position) => _grid.IsHullCell(position);
 
         public bool IsInsideGrid(GridPosition position)
         {

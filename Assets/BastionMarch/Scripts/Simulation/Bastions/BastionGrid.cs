@@ -39,12 +39,14 @@ namespace BastionMarch.Simulation.Bastions
 
         public int DeckCount { get; }
 
+        public BastionHullMask HullMask { get; }
+
         public int ModuleCount => _modulesById.Count;
 
         public IReadOnlyCollection<ModuleInstance> Modules =>
             _modulesById.Values.ToArray();
 
-        public BastionGrid(int width, int deckCount)
+        public BastionGrid(int width, int deckCount, BastionHullMask hullMask = null)
         {
             if (width <= 0)
             {
@@ -62,6 +64,9 @@ namespace BastionMarch.Simulation.Bastions
 
             Width = width;
             DeckCount = deckCount;
+            if (hullMask != null && (hullMask.Width != width || hullMask.DeckCount != deckCount))
+                throw new ArgumentException("Hull mask must match grid dimensions.", nameof(hullMask));
+            HullMask = hullMask ?? new BastionHullMask(width, deckCount);
         }
 
         public ModulePlacementResult TryPlaceModule(
@@ -81,6 +86,9 @@ namespace BastionMarch.Simulation.Bastions
 
             IReadOnlyList<GridPosition> occupiedCells =
                 CalculateOccupiedCells(definition, origin);
+
+            if (occupiedCells.Any(cell => !IsHullCell(cell)))
+                return ModulePlacementResult.Failure(ModulePlacementFailureReason.OutsideHull);
 
             bool intersectsAnotherModule =
                 occupiedCells.Any(_modulesByCell.ContainsKey);
@@ -266,6 +274,9 @@ namespace BastionMarch.Simulation.Bastions
             return true;
         }
 
+        public bool IsHullCell(GridPosition position) => HullMask.Contains(position);
+
+        // Rectangular coordinate bounds; not a test of constructive membership.
         public bool IsInsideGrid(GridPosition position)
         {
             return position.X >= 0 &&
@@ -288,14 +299,8 @@ namespace BastionMarch.Simulation.Bastions
                 return false;
             }
 
-            int exclusiveRight =
-                origin.X + definition.Size.Width;
-
-            int exclusiveTopDeck =
-                origin.Deck + definition.Size.Height;
-
-            return exclusiveRight <= Width &&
-                   exclusiveTopDeck <= DeckCount;
+            return definition.Size.Width <= Width - origin.X &&
+                   definition.Size.Height <= DeckCount - origin.Deck;
         }
 
         private void CollectBoundaryContact(
