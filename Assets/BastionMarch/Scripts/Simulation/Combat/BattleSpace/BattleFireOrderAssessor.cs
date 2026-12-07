@@ -82,7 +82,7 @@ namespace BastionMarch.Simulation.Combat
             if (!aim.IsSuccess)
                 return BattleFireOrderAssessment.Rejected(order, BattleFireOrderFailureReason.TargetUnresolved, aim);
 
-            BattlePosition point = ResolveReachabilityPoint(launchPosition, aim);
+            BattlePosition point = BattleAimGeometry.SelectNominalPoint(launchPosition, aim.BattlePoint, aim.BattleArea);
             WeaponDeliveryProfile delivery = ResolveAvailableDelivery(mount, order);
             if (delivery != null && launchPosition.DistanceTo(point) > (double)delivery.MaximumRange)
                 return BattleFireOrderAssessment.Rejected(order, BattleFireOrderFailureReason.TargetOutOfRange, aim);
@@ -112,17 +112,5 @@ namespace BastionMarch.Simulation.Combat
             return profile ?? mount.Definition.DeliveryProfile;
         }
 
-        private static BattlePosition ResolveReachabilityPoint(BattlePosition launch, BattleAimResolution aim)
-        {
-            // Both range and sector use the same nominal point. For an area,
-            // the nearest point is a conservative prototype policy, not coverage.
-            if (aim.BattlePoint.HasValue)
-                return aim.BattlePoint.Value;
-
-            var area = aim.BattleArea.Value;
-            return new BattlePosition(
-                Math.Max(area.Min.X, Math.Min(area.Max.X, launch.X)),
-                Math.Max(area.Min.Y, Math.Min(area.Max.Y, launch.Y)));
-        }
     }
 }
