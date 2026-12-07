@@ -32,6 +32,7 @@ namespace BastionMarch.Simulation.Combat
         public IReadOnlyList<BattleDirectProjectileFlight> ActiveDirectFlights { get; private set; } = Array.Empty<BattleDirectProjectileFlight>();
         public IReadOnlyList<BattleDirectFlightStep> LastDirectFlightSteps { get; private set; } = Array.Empty<BattleDirectFlightStep>();
         public IReadOnlyList<BattleInstantBeamStep> LastInstantBeamSteps { get; private set; } = Array.Empty<BattleInstantBeamStep>();
+        public IReadOnlyList<BattleEnvelopeContactResult> LastEnvelopeContacts { get; private set; } = Array.Empty<BattleEnvelopeContactResult>();
 
         public BattleTurnCoordinator(BattleSpace space, BrigadeWorkProfileCatalog profiles,
             int actionPhaseCount = TurnCycle.DefaultActionPhaseCount, ulong randomSeed = 0UL)
@@ -912,7 +913,7 @@ namespace BastionMarch.Simulation.Combat
                     CommitBrigadeTransfer(transfer);
 
                 // Each existing flight and each committed direct launch gets one step.
-                // No world contact is resolved yet; retain the final segment as well.
+                // Retain every proposed segment, including the final one.
                 var flightSteps = ActiveDirectFlights.Select(item => BattleDirectFlightStep.Advance(item))
                     .Concat(executions.Where(item => item.Spatial.DeliveryMode == WeaponDeliveryMode.DirectProjectile)
                         .Select(BattleDirectFlightStep.Start)).ToArray();
@@ -920,17 +921,24 @@ namespace BastionMarch.Simulation.Combat
                     .Select(item => item.After).ToArray());
                 var beamSteps = executions.Where(item => item.Spatial.DeliveryMode == WeaponDeliveryMode.InstantBeam)
                     .Select(BattleInstantBeamStep.Resolve).ToArray();
+                // Broad phase only: use one post-movement, pre-roster-change geometry snapshot.
+                // Arrivals enter after this phase; departures may complete a final movement.
+                var envelopeContacts = flightSteps.Select(item => item.Segment)
+                    .Concat(beamSteps.Select(item => item.Segment))
+                    .Where(segment => segment != null)
+                    .Select(segment => BattleEnvelopeContactQuery.Assess(movement.Space, segment)).ToArray();
                 var nextJournal = executions.Count == 0 ? FireJournal : Array.AsReadOnly(FireJournal.Concat(executions).ToArray());
                 _battle.CommitPreparedMovementPhase(expectedTime, BattleMovementResult.Approved(roster.Space));
                 ValidateAlignment();
                 CollectExternalBrigades();
                 var result = new BattleSpatialPhaseResult(Space, movement, roster, externalEncounters: encounterResults.ToArray(),
                     fireAssessment: fire, fireExecutions: executions.ToArray(), directFlightSteps: flightSteps,
-                    instantBeamSteps: beamSteps);
+                    instantBeamSteps: beamSteps, envelopeContacts: envelopeContacts);
                 FireJournal = nextJournal;
                 ActiveDirectFlights = nextFlights;
                 LastDirectFlightSteps = result.DirectFlightSteps;
                 LastInstantBeamSteps = result.InstantBeamSteps;
+                LastEnvelopeContacts = result.EnvelopeContacts;
                 return result;
             }
             catch

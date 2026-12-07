@@ -1057,6 +1057,76 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
         }
 
+        [Test]
+        public void PhasePublishesContactsForBeamAndFinalProjectileSegment()
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 400m, 200m),
+                accuracyProfile: new WeaponAccuracyProfile(0m));
+            _second = CreateShooter(_second.Participant.Id, 300m, BattleFacing.Left,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 450m),
+                accuracyProfile: new WeaponAccuracyProfile(0m));
+            var aim = BattleAimTarget.AtWorldPoint(new BattlePosition(495m, 5m));
+            StartPlanning();
+            ConfirmFire(Entry(_first, Order(_first, aim: aim)), Entry(_second, Order(_second, aim: aim)));
+            OpenBudgets();
+            var time = _battle.CurrentTime;
+            var phase = ResolveFireAt(time, new[] { new BattleMoveRequest(_target.Id, 10m) }, ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            Assert.That(phase.EnvelopeContacts.Count, Is.EqualTo(2));
+            var direct = phase.EnvelopeContacts.Single(item => item.Segment == phase.DirectFlightSteps.Single().Segment);
+            var beam = phase.EnvelopeContacts.Single(item => item.Segment == phase.InstantBeamSteps.Single().Segment);
+            CollectionAssert.AreEqual(new[] { _first.Participant.Id, _second.Participant.Id },
+                direct.Contacts.Select(item => item.ParticipantId));
+            Assert.That(direct.Contacts[0].IsSource, Is.True);
+            var targetContact = beam.Contacts.Single(item => item.ParticipantId == _target.Id);
+            Assert.That(targetContact.Bounds.Min.X, Is.EqualTo(500m));
+            Assert.That(_battle.LastEnvelopeContacts, Is.SameAs(phase.EnvelopeContacts));
+            Assert.Throws<InvalidOperationException>(() => _battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()));
+            Assert.That(_battle.LastEnvelopeContacts, Is.SameAs(phase.EnvelopeContacts));
+            var rejected = ResolveFireAt(_battle.CurrentTime,
+                new[] { new BattleMoveRequest(_target.Id, 10000m) }, Array.Empty<BattleFireSourceRequest>());
+            Assert.That(rejected.IsSuccess, Is.False);
+            Assert.That(rejected.EnvelopeContacts, Is.Empty);
+            Assert.That(_battle.LastEnvelopeContacts, Is.SameAs(phase.EnvelopeContacts));
+
+            var next = ResolveFireAt(_battle.CurrentTime,
+                new[] { new BattleMoveRequest(_target.Id, -20m) }, Array.Empty<BattleFireSourceRequest>());
+            Assert.That(next.IsSuccess, Is.True);
+            Assert.That(next.InstantBeamSteps, Is.Empty);
+            Assert.That(_battle.ActiveDirectFlights, Is.Empty);
+            var final = next.EnvelopeContacts.Single();
+            Assert.That(final.Segment, Is.SameAs(next.DirectFlightSteps.Single().Segment));
+            Assert.That(final.Contacts.Single(item => item.ParticipantId == _target.Id).Bounds.Min.X, Is.EqualTo(480m));
+            Assert.That(targetContact.Bounds.Min.X, Is.EqualTo(500m));
+            Assert.That(_battle.LastEnvelopeContacts, Is.SameAs(next.EnvelopeContacts));
+        }
+
+        [Test]
+        public void PhaseContactsUseRosterBeforeArrivalsAndDepartures()
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 450m),
+                accuracyProfile: new WeaponAccuracyProfile(0m));
+            var arrival = new BattleParticipant(Guid.NewGuid(), Guid.NewGuid(), "Arrival",
+                new BattlePosition(400m, 0m), new BattleGeometry(20m, 10m, BattleFacing.Right));
+            var aim = BattleAimTarget.AtWorldPoint(new BattlePosition(495m, 5m));
+            StartPlanning();
+            ConfirmFire(Entry(_first, Order(_first, aim: aim)));
+            OpenBudgets();
+            var phase = _battle.TryResolveSpatialPhaseWithFire(_battle.CurrentTime,
+                Array.Empty<BattleMoveRequest>(), new[] { arrival }, new[] { _target.Id },
+                Array.Empty<BattleBrigadeTransferRequest>(), Array.Empty<BattleExternalEncounterRequest>(), ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            var contacts = phase.EnvelopeContacts.Single().Contacts.Select(item => item.ParticipantId).ToArray();
+            CollectionAssert.Contains(contacts, _target.Id);
+            CollectionAssert.DoesNotContain(contacts, arrival.Id);
+            Assert.That(_battle.Space.TryGetParticipant(arrival.Id, out _), Is.True);
+            Assert.That(_battle.Space.TryGetParticipant(_target.Id, out _), Is.False);
+            Assert.That(ResolveFire().IsSuccess, Is.True);
+            Assert.That(_battle.LastEnvelopeContacts, Is.Empty);
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void InstantBeamCompletesFullRangeInLaunchPhase(bool reverse)
