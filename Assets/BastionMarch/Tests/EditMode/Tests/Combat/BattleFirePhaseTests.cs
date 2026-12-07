@@ -1025,6 +1025,105 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(shot.TargetTravelDistance, Is.EqualTo(targetTravel));
         }
 
+        [Test]
+        public void CoordinatorAdvancesFlightOncePerSuccessfulPhaseAcrossTurns()
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 450m, 200m),
+                accuracyProfile: new WeaponAccuracyProfile(0m));
+            StartPlanning();
+            ConfirmFire(Entry(_first));
+            OpenBudgets();
+            var time = _battle.CurrentTime;
+            var sources = ConfirmedSources();
+            Assert.That(_battle.AssessFirePhase(time, Array.Empty<BattleMoveRequest>(), sources,
+                Array.Empty<BattleBrigadeTransferRequest>()).IsReady, Is.True);
+            Assert.That(_battle.ActiveDirectFlights, Is.Empty);
+            var first = ResolveFire(sources);
+            Assert.That(first.IsSuccess, Is.True);
+            var firstStep = first.DirectFlightSteps.Single();
+            Assert.That(firstStep.CreationStatus, Is.EqualTo(BattleDirectFlightCreationStatus.Created));
+            Assert.That(firstStep.Before.TravelledDistance, Is.Zero);
+            Assert.That(firstStep.After.TravelledDistance, Is.EqualTo(200m));
+            var snapshot = _battle.ActiveDirectFlights;
+            Assert.That(snapshot.Single(), Is.SameAs(firstStep.After));
+            Assert.Throws<InvalidOperationException>(() => _battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()));
+            Assert.That(_battle.ActiveDirectFlights, Is.SameAs(snapshot));
+
+            var rejected = _battle.TryResolvePhase(_battle.CurrentTime,
+                new[] { new BattleMoveRequest(_target.Id, 10000m) });
+            Assert.That(rejected.IsSuccess, Is.False);
+            Assert.That(_battle.ActiveDirectFlights, Is.SameAs(snapshot));
+            Assert.That(_battle.LastDirectFlightSteps.Single(), Is.SameAs(firstStep));
+
+            _first.Gun.ApplyDamage(_first.Gun.CurrentDurability);
+            Assert.That(_battle.TryResolvePhase(_battle.CurrentTime,
+                new[] { new BattleMoveRequest(_target.Id, 20m) }).IsSuccess, Is.True);
+            var second = _battle.ActiveDirectFlights.Single();
+            Assert.That(second.TravelledDistance, Is.EqualTo(400m));
+            Assert.That(second.Position, Is.EqualTo(new BattlePosition(495m, 5m)));
+            Assert.That(second.Launch, Is.SameAs(firstStep.Launch));
+            Assert.That(snapshot.Single().TravelledDistance, Is.EqualTo(200m));
+            _battle.BeginNextTurn(_battle.CurrentTime);
+            Assert.That(_battle.ActiveDirectFlights.Single(), Is.SameAs(second));
+            ConfirmFire();
+            Assert.That(_battle.ActiveDirectFlights.Single(), Is.SameAs(second));
+            var last = ResolveFire();
+            Assert.That(last.IsSuccess, Is.True);
+            var terminal = last.DirectFlightSteps.Single();
+            Assert.That(terminal.CreationStatus, Is.Null);
+            Assert.That(terminal.Before, Is.SameAs(second));
+            Assert.That(terminal.After.TravelledDistance, Is.EqualTo(450m));
+            Assert.That(terminal.After.IsExhausted, Is.True);
+            Assert.That(terminal.IsActive, Is.False);
+            Assert.That(_battle.ActiveDirectFlights, Is.Empty);
+            Assert.That(ResolveFire().DirectFlightSteps, Is.Empty);
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void FastDirectFlightCompletesInLaunchPhaseButRetainsFinalSegment()
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 400m, 800m),
+                accuracyProfile: new WeaponAccuracyProfile(0m));
+            StartPlanning();
+            ConfirmFire(Entry(_first), Entry(_second));
+            OpenBudgets();
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            Assert.That(phase.FireExecutions.Count, Is.EqualTo(2));
+            var step = phase.DirectFlightSteps.Single();
+            Assert.That(step.Before.TravelledDistance, Is.Zero);
+            Assert.That(step.After.TravelledDistance, Is.EqualTo(400m));
+            Assert.That(step.AdvanceStatus, Is.EqualTo(BattleDirectFlightAdvanceStatus.Advanced));
+            Assert.That(step.After.IsExhausted, Is.True);
+            Assert.That(_battle.ActiveDirectFlights, Is.Empty);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void DirectFlightCreationFailureIsReportedWithoutBlockingOtherFire(bool configured)
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryMode: WeaponDeliveryMode.DirectProjectile,
+                deliveryProfile: configured ? new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 450m, 200m) : null);
+            StartPlanning();
+            ConfirmFire(Entry(_first), Entry(_second));
+            OpenBudgets();
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            Assert.That(phase.FireExecutions.Count, Is.EqualTo(2));
+            var step = phase.DirectFlightSteps.Single();
+            Assert.That(step.CreationStatus, Is.EqualTo(configured ? BattleDirectFlightCreationStatus.AimDirectionMissing
+                : BattleDirectFlightCreationStatus.DeliveryProfileMissing));
+            Assert.That(step.AdvanceStatus, Is.Null);
+            Assert.That(step.Before, Is.Null);
+            Assert.That(step.After, Is.Null);
+            Assert.That(step.IsActive, Is.False);
+            Assert.That(_battle.ActiveDirectFlights, Is.Empty);
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void DirectFlightAdvancesIndependentlyOfSourceAndTarget(bool reverse)

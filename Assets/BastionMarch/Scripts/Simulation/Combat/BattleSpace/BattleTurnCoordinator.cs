@@ -29,6 +29,8 @@ namespace BastionMarch.Simulation.Combat
         private bool _requiresConfirmedFirePlan;
         public IReadOnlyList<BattleFirePlanEntry> ConfirmedFirePlan { get; private set; }
         public IReadOnlyList<BattleFireExecutionRecord> FireJournal { get; private set; } = Array.Empty<BattleFireExecutionRecord>();
+        public IReadOnlyList<BattleDirectProjectileFlight> ActiveDirectFlights { get; private set; } = Array.Empty<BattleDirectProjectileFlight>();
+        public IReadOnlyList<BattleDirectFlightStep> LastDirectFlightSteps { get; private set; } = Array.Empty<BattleDirectFlightStep>();
 
         public BattleTurnCoordinator(BattleSpace space, BrigadeWorkProfileCatalog profiles,
             int actionPhaseCount = TurnCycle.DefaultActionPhaseCount, ulong randomSeed = 0UL)
@@ -908,13 +910,22 @@ namespace BastionMarch.Simulation.Combat
                 foreach (BattleBrigadeTransferRequest transfer in transfers)
                     CommitBrigadeTransfer(transfer);
 
+                // Each existing flight and each committed direct launch gets one step.
+                // No world contact is resolved yet; retain the final segment as well.
+                var flightSteps = ActiveDirectFlights.Select(item => BattleDirectFlightStep.Advance(item))
+                    .Concat(executions.Where(item => item.Spatial.DeliveryMode == WeaponDeliveryMode.DirectProjectile)
+                        .Select(BattleDirectFlightStep.Start)).ToArray();
+                var nextFlights = Array.AsReadOnly(flightSteps.Where(item => item.IsActive)
+                    .Select(item => item.After).ToArray());
                 var nextJournal = executions.Count == 0 ? FireJournal : Array.AsReadOnly(FireJournal.Concat(executions).ToArray());
                 _battle.CommitPreparedMovementPhase(expectedTime, BattleMovementResult.Approved(roster.Space));
                 ValidateAlignment();
                 CollectExternalBrigades();
                 var result = new BattleSpatialPhaseResult(Space, movement, roster, externalEncounters: encounterResults.ToArray(),
-                    fireAssessment: fire, fireExecutions: executions.ToArray());
+                    fireAssessment: fire, fireExecutions: executions.ToArray(), directFlightSteps: flightSteps);
                 FireJournal = nextJournal;
+                ActiveDirectFlights = nextFlights;
+                LastDirectFlightSteps = result.DirectFlightSteps;
                 return result;
             }
             catch
