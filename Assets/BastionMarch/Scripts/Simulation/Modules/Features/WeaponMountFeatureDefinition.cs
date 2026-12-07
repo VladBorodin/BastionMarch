@@ -27,6 +27,21 @@ namespace BastionMarch.Simulation.Modules.Features
         public WeaponImpactProfile ImpactProfile { get; }
 
         public WeaponAimSector AimSector { get; }
+        public WeaponAimModes AimModes { get; }
+
+        public bool SupportsAimKind(BattleAimKind kind)
+        {
+            switch (kind)
+            {
+                case BattleAimKind.ParticipantLocalPoint:
+                case BattleAimKind.WorldPoint:
+                    return (AimModes & WeaponAimModes.Point) != 0;
+                case BattleAimKind.WorldArea:
+                    return (AimModes & WeaponAimModes.Area) != 0;
+                default:
+                    return false;
+            }
+        }
 
         public int RequiredGunners { get; }
 
@@ -71,7 +86,8 @@ namespace BastionMarch.Simulation.Modules.Features
             string energyAccumulatorKey = null,
             WeaponDeliveryProfile deliveryProfile = null,
             WeaponImpactProfile impactProfile = null,
-            WeaponAimSector aimSector = null)
+            WeaponAimSector aimSector = null,
+            WeaponAimModes aimModes = WeaponAimModes.PointAndArea)
         {
             if (string.IsNullOrWhiteSpace(mountKey))
                 throw new ArgumentException(
@@ -90,6 +106,9 @@ namespace BastionMarch.Simulation.Modules.Features
 
             if (deliveryProfile != null && deliveryProfile.Mode != deliveryMode)
                 throw new ArgumentException("Delivery profile must match the mount delivery mode.", nameof(deliveryProfile));
+
+            if (aimModes == 0 || (aimModes & ~WeaponAimModes.PointAndArea) != 0)
+                throw new ArgumentOutOfRangeException(nameof(aimModes));
 
             if (requiredGunners < 0)
                 throw new ArgumentOutOfRangeException(
@@ -194,6 +213,7 @@ namespace BastionMarch.Simulation.Modules.Features
             DeliveryProfile = deliveryProfile;
             ImpactProfile = impactProfile;
             AimSector = aimSector;
+            AimModes = aimModes;
             RequiredGunners = requiredGunners;
             PreparationPhases = preparationPhases;
             AimingPhases = aimingPhases;

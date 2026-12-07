@@ -15,6 +15,7 @@ namespace BastionMarch.Simulation.Combat
         CoordinateOverflow,
         TargetUnresolved,
         TargetOutOfRange,
-        TargetOutsideAimSector
+        TargetOutsideAimSector,
+        UnsupportedAimKind
     }
 }

@@ -75,6 +75,9 @@ namespace BastionMarch.Simulation.Combat
                 return Reject(BattleFireOrderFailureReason.SourceMappingInvalid);
             }
 
+            if (!mount.Definition.SupportsAimKind(order.Target.Kind))
+                return Reject(BattleFireOrderFailureReason.UnsupportedAimKind);
+
             BattleAimResolution aim = order.Target.Resolve(space);
             if (!aim.IsSuccess)
                 return BattleFireOrderAssessment.Rejected(order, BattleFireOrderFailureReason.TargetUnresolved, aim);

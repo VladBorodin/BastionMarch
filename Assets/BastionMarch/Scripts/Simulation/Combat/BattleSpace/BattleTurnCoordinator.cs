@@ -160,6 +160,9 @@ namespace BastionMarch.Simulation.Combat
                 if (!entry.Mapping.TryGetModuleLocalBounds(module.Id, out var bounds) || !bounds.Contains(order.LocalLaunchPoint))
                     return BattleFirePlanningFailureReason.LaunchPointOutsideModule;
 
+                if (!mount.Definition.SupportsAimKind(order.Target.Kind))
+                    return BattleFirePlanningFailureReason.UnsupportedAimKind;
+
                 // Validate the intention, not the current readiness of a future shot.
                 // Resource amounts and the mount's stage may change before execution.
                 if (!order.Target.Resolve(Space).IsSuccess)
@@ -556,6 +559,7 @@ namespace BastionMarch.Simulation.Combat
                         spatial.FailureReason == BattleFireOrderFailureReason.MountNotFound ||
                         spatial.FailureReason == BattleFireOrderFailureReason.TargetOutOfRange ||
                         spatial.FailureReason == BattleFireOrderFailureReason.TargetOutsideAimSector ||
+                        spatial.FailureReason == BattleFireOrderFailureReason.UnsupportedAimKind ||
                         (spatial.FailureReason == BattleFireOrderFailureReason.TargetUnresolved &&
                             (spatial.ResolvedAim?.FailureReason == BattleAimFailureReason.ParticipantNotFound ||
                              spatial.ResolvedAim?.FailureReason == BattleAimFailureReason.GeometryNotConfigured ||
