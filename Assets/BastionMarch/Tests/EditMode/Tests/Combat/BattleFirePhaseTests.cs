@@ -1025,6 +1025,38 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(shot.TargetTravelDistance, Is.EqualTo(targetTravel));
         }
 
+        [TestCase(WeaponDeliveryMode.InstantBeam)]
+        [TestCase(WeaponDeliveryMode.DirectProjectile)]
+        public void DeliveryQueryReturnsSourceIntermediateAndTargetInPathOrder(WeaponDeliveryMode mode)
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(mode, 450m,
+                    mode == WeaponDeliveryMode.InstantBeam ? (decimal?)null : 450m),
+                accuracyProfile: new WeaponAccuracyProfile(0m));
+            var unknown = new BattleParticipant(Guid.NewGuid(), Guid.NewGuid(), "Unknown", new BattlePosition(400m, 0m));
+            StartPlanning(additionalParticipant: unknown);
+            ConfirmFire(Entry(_first));
+            OpenBudgets();
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            var segment = mode == WeaponDeliveryMode.InstantBeam
+                ? phase.InstantBeamSteps.Single().Segment : phase.DirectFlightSteps.Single().Segment;
+            var result = BattleEnvelopeContactQuery.Assess(phase.PreparedMovement.Space, segment);
+            Assert.That(result.Segment, Is.SameAs(segment));
+            CollectionAssert.AreEqual(new[] { _first.Participant.Id, _second.Participant.Id, _target.Id },
+                result.Contacts.Select(item => item.ParticipantId));
+            Assert.That(result.Contacts[0].IsSource, Is.True);
+            Assert.That(result.Contacts[0].StartsInside, Is.True);
+            Assert.That(result.Contacts[0].EntryFraction, Is.Zero);
+            Assert.That(result.Contacts[0].ExitFraction, Is.EqualTo(25d / 450d).Within(1e-12));
+            Assert.That(result.Contacts[1].IsSource, Is.False);
+            Assert.That(result.Contacts[1].EntryFraction, Is.EqualTo(185d / 450d).Within(1e-12));
+            Assert.That(result.Contacts[2].EntryFraction, Is.EqualTo(395d / 450d).Within(1e-12));
+            Assert.That(result.Contacts[2].EndsInside, Is.False);
+            CollectionAssert.AreEqual(new[] { unknown.Id }, result.UnresolvedParticipantIds);
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void InstantBeamCompletesFullRangeInLaunchPhase(bool reverse)
