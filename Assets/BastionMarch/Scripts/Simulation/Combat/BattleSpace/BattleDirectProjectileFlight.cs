@@ -64,20 +64,8 @@ namespace BastionMarch.Simulation.Combat
             if (launch.AimDirection == null)
                 return BattleDirectFlightCreationStatus.AimDirectionMissing;
 
-            decimal x;
-            decimal y;
-            double angle = launch.AimDirection.ActualDegrees;
-            // Exact cardinal directions avoid tiny perpendicular drift.
-            if (angle == 0d) { x = 1m; y = 0m; }
-            else if (angle == 90d) { x = 0m; y = 1m; }
-            else if (angle == -90d) { x = 0m; y = -1m; }
-            else if (angle == -180d) { x = -1m; y = 0m; }
-            else
-            {
-                double radians = angle * (Math.PI / 180d);
-                x = (decimal)Math.Cos(radians);
-                y = (decimal)Math.Sin(radians);
-            }
+            BattleDeliverySegment.GetDirectionComponents(launch.AimDirection.ActualDegrees,
+                out var x, out var y);
 
             flight = new BattleDirectProjectileFlight(launch, x, y, 0m,
                 launch.Spatial.LaunchPosition.Value);
@@ -126,8 +114,7 @@ namespace BastionMarch.Simulation.Combat
 
         private BattlePosition PositionAt(decimal distance)
         {
-            return new BattlePosition(Origin.X + _directionX * distance,
-                Origin.Y + _directionY * distance);
+            return BattleDeliverySegment.PositionAt(Origin, _directionX, _directionY, distance);
         }
     }
 }

@@ -1025,6 +1025,105 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(shot.TargetTravelDistance, Is.EqualTo(targetTravel));
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void InstantBeamCompletesFullRangeInLaunchPhase(bool reverse)
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, reverse ? BattleFacing.Left : BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 450m),
+                accuracyProfile: new WeaponAccuracyProfile(0m));
+            var target = BattleAimTarget.AtWorldPoint(new BattlePosition(reverse ? -200m : 300m, 5m));
+            StartPlanning();
+            ConfirmFire(Entry(_first, Order(_first, aim: target)));
+            OpenBudgets();
+            var time = _battle.CurrentTime;
+            var sources = ConfirmedSources();
+            Assert.That(_battle.AssessFirePhase(time, Array.Empty<BattleMoveRequest>(), sources,
+                Array.Empty<BattleBrigadeTransferRequest>()).IsReady, Is.True);
+            Assert.That(_battle.LastInstantBeamSteps, Is.Empty);
+            var phase = ResolveFire(sources);
+            Assert.That(phase.IsSuccess, Is.True);
+            var step = phase.InstantBeamSteps.Single();
+            var origin = phase.FireExecutions.Single().Spatial.LaunchPosition.Value;
+            Assert.That(step.Status, Is.EqualTo(BattleInstantBeamStatus.Resolved));
+            Assert.That(step.Segment.Start, Is.EqualTo(origin));
+            Assert.That(step.Segment.End, Is.EqualTo(new BattlePosition(origin.X + (reverse ? -450m : 450m), origin.Y)));
+            Assert.That(step.Segment.Launch, Is.SameAs(phase.FireExecutions.Single()));
+            Assert.That(_battle.ActiveDirectFlights, Is.Empty);
+            Assert.That(_battle.LastInstantBeamSteps, Is.SameAs(phase.InstantBeamSteps));
+            Assert.Throws<InvalidOperationException>(() => _battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()));
+            Assert.That(_battle.LastInstantBeamSteps, Is.SameAs(phase.InstantBeamSteps));
+            Assert.That(ResolveFire().IsSuccess, Is.True);
+            Assert.That(_battle.LastInstantBeamSteps, Is.Empty);
+            Assert.That(phase.InstantBeamSteps.Single(), Is.SameAs(step));
+        }
+
+        [Test]
+        public void BeamAndProjectileExposeIndependentSegmentsInSamePhase()
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 450m, 200m),
+                accuracyProfile: new WeaponAccuracyProfile(0m));
+            _second = CreateShooter(_second.Participant.Id, 300m, BattleFacing.Left,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 450m),
+                accuracyProfile: new WeaponAccuracyProfile(10m));
+            StartPlanning(randomSeed: 42UL);
+            ConfirmFire(Entry(_first), Entry(_second));
+            OpenBudgets();
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            var direct = phase.DirectFlightSteps.Single();
+            var beam = phase.InstantBeamSteps.Single();
+            Assert.That(direct.Segment.Start, Is.EqualTo(direct.Before.Position));
+            Assert.That(direct.Segment.End, Is.EqualTo(direct.After.Position));
+            Assert.That(direct.Segment.Launch, Is.SameAs(direct.Launch));
+            Assert.That(beam.Status, Is.EqualTo(BattleInstantBeamStatus.Resolved));
+            double angle = beam.Launch.AimDirection.ActualDegrees * Math.PI / 180d;
+            Assert.That((double)(beam.Segment.End.X - beam.Segment.Start.X), Is.EqualTo(450d * Math.Cos(angle)).Within(1e-8));
+            Assert.That((double)(beam.Segment.End.Y - beam.Segment.Start.Y), Is.EqualTo(450d * Math.Sin(angle)).Within(1e-8));
+            Assert.That(_battle.ActiveDirectFlights.Single(), Is.SameAs(direct.After));
+            var next = ResolveFire();
+            Assert.That(next.IsSuccess, Is.True);
+            Assert.That(next.InstantBeamSteps, Is.Empty);
+            Assert.That(next.DirectFlightSteps.Single().Before, Is.SameAs(direct.After));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void UnconfiguredBeamReportsFailureWithoutUndoingCommittedFire(bool configured)
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: configured ? new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 450m) : null);
+            StartPlanning();
+            ConfirmFire(Entry(_first));
+            OpenBudgets();
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            var beam = phase.InstantBeamSteps.Single();
+            Assert.That(beam.Status, Is.EqualTo(configured ? BattleInstantBeamStatus.AimDirectionMissing
+                : BattleInstantBeamStatus.DeliveryProfileMissing));
+            Assert.That(beam.Segment, Is.Null);
+            Assert.That(beam.Launch.Action.EnergySpent, Is.EqualTo(100));
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
+            Assert.That(_battle.ActiveDirectFlights, Is.Empty);
+        }
+
+        [Test]
+        public void BeamCoordinateOverflowReportsFailureWithoutFaultingBattle()
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, decimal.MaxValue),
+                accuracyProfile: new WeaponAccuracyProfile(0m));
+            StartPlanning();
+            ConfirmFire(Entry(_first));
+            OpenBudgets();
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            Assert.That(phase.InstantBeamSteps.Single().Status, Is.EqualTo(BattleInstantBeamStatus.CoordinateOverflow));
+            Assert.That(phase.InstantBeamSteps.Single().Segment, Is.Null);
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
         [Test]
         public void CoordinatorAdvancesFlightOncePerSuccessfulPhaseAcrossTurns()
         {

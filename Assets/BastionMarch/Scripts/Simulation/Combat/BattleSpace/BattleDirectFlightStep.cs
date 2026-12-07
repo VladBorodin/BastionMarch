@@ -11,6 +11,7 @@ namespace BastionMarch.Simulation.Combat
         public BattleDirectFlightAdvanceStatus? AdvanceStatus { get; }
         public BattleDirectProjectileFlight Before { get; }
         public BattleDirectProjectileFlight After { get; }
+        public BattleDeliverySegment Segment { get; }
         public bool IsActive => AdvanceStatus == BattleDirectFlightAdvanceStatus.Advanced && !After.IsExhausted;
 
         private BattleDirectFlightStep(BattleFireExecutionRecord launch,
@@ -22,6 +23,8 @@ namespace BastionMarch.Simulation.Combat
             AdvanceStatus = advanceStatus;
             Before = before;
             After = after;
+            if (advanceStatus == BattleDirectFlightAdvanceStatus.Advanced)
+                Segment = new BattleDeliverySegment(launch, before.Position, after.Position);
         }
 
         internal static BattleDirectFlightStep Start(BattleFireExecutionRecord launch)
