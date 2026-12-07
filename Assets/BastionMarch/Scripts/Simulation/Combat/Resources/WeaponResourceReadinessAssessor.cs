@@ -99,6 +99,10 @@ namespace BastionMarch.Simulation.Combat.Resources
                     return WeaponResourceReadinessFailureReason
                         .InsufficientRounds;
                 }
+
+                var delivery = magazine.InstalledPackage.Ammunition.DeliveryProfile;
+                if (delivery != null && delivery.Mode != mount.Definition.DeliveryMode)
+                    return WeaponResourceReadinessFailureReason.AmmunitionDeliveryModeMismatch;
             }
 
             return WeaponResourceReadinessFailureReason.None;

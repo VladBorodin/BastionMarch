@@ -577,6 +577,7 @@ namespace BastionMarch.Simulation.Combat
                             resource.ResourceFailureReason == WeaponResourceReadinessFailureReason.WeaponModuleMissing ||
                             resource.ResourceFailureReason == WeaponResourceReadinessFailureReason.MountMissing ||
                             resource.ResourceFailureReason == WeaponResourceReadinessFailureReason.MagazineNotLoaded ||
+                            resource.ResourceFailureReason == WeaponResourceReadinessFailureReason.AmmunitionDeliveryModeMismatch ||
                             resource.ResourceFailureReason == WeaponResourceReadinessFailureReason.InsufficientRounds ||
                             resource.DirectGridFailureReason == WeaponDirectGridAllocationFailureReason.GridNotActive ||
                             resource.DirectGridFailureReason == WeaponDirectGridAllocationFailureReason.InsufficientEnergy ||

@@ -21,6 +21,7 @@ namespace BastionMarch.Simulation.Combat.Resources
         MountMissing,
         GridBudgetMissing,
         UnexpectedCapacitorLink,
-        WeaponModuleCriticalDamage
+        WeaponModuleCriticalDamage,
+        AmmunitionDeliveryModeMismatch
     }
 }

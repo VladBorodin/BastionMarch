@@ -522,6 +522,78 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(shot.Action.DeliveryProfile.MaximumRange, Is.EqualTo(1000m));
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void FireUsesActualAmmunitionDeliveryProfile(bool configuredMount)
+        {
+            var baseline = configuredMount
+                ? new WeaponDeliveryProfile(WeaponDeliveryMode.BallisticProjectile, 1000m, 250m)
+                : null;
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                magazine: true, deliveryProfile: baseline, deliveryMode: WeaponDeliveryMode.BallisticProjectile);
+            var magazine = _first.Mount.Magazine;
+            StartPlanning();
+            ConfirmFire(Entry(_first));
+            var firedProfile = new WeaponDeliveryProfile(WeaponDeliveryMode.BallisticProjectile, 800m, 200m);
+            ReplaceTestAmmunition(magazine, firedProfile, "fired");
+            Assert.That(magazine.TryConsumeRounds(magazine.RemainingRounds - 100), Is.True);
+            OpenBudgets();
+            var result = ResolveFire(ConfirmedSources());
+            Assert.That(result.IsSuccess, Is.True);
+            var shot = _battle.FireJournal.Single();
+            Assert.That(shot.Action.DeliveryProfile, Is.SameAs(firedProfile));
+            Assert.That(shot.Action.Ammunition.DeliveryProfile, Is.SameAs(firedProfile));
+            Assert.That(shot.Action.RoundsSpent, Is.EqualTo(100));
+            Assert.That(magazine.RemainingRounds, Is.Zero);
+            var nextProfile = new WeaponDeliveryProfile(WeaponDeliveryMode.BallisticProjectile, 600m, 150m);
+            ReplaceTestAmmunition(magazine, nextProfile, "next");
+            Assert.That(magazine.InstalledPackage.Ammunition.DeliveryProfile, Is.SameAs(nextProfile));
+            Assert.That(shot.Action.DeliveryProfile, Is.SameAs(firedProfile));
+            Assert.That(shot.Action.DeliveryProfile.MaximumRange, Is.EqualTo(800m));
+            Assert.That(shot.Action.DeliveryProfile.TravelDistancePerPhase, Is.EqualTo(200m));
+        }
+
+        [Test]
+        public void IncompatibleAmmunitionDeliveryDoesNotBlockIndependentConfirmedShot()
+        {
+            var baseline = new WeaponDeliveryProfile(WeaponDeliveryMode.BallisticProjectile, 1000m, 250m);
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                magazine: true, deliveryProfile: baseline);
+            StartPlanning();
+            var rejected = Entry(_first);
+            var independent = Entry(_second);
+            ConfirmFire(rejected, independent);
+            ReplaceTestAmmunition(_first.Mount.Magazine,
+                new WeaponDeliveryProfile(WeaponDeliveryMode.GuidedProjectile, 800m, 200m), "incompatible");
+            OpenBudgets();
+            var result = ResolveFire(ConfirmedSources());
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.FireExecutions.Single().OrderId, Is.EqualTo(independent.Order.OrderId));
+            var failure = result.FireAssessment.FailedOrders.Single();
+            Assert.That(failure.FailedOrderId, Is.EqualTo(rejected.Order.OrderId));
+            Assert.That(failure.ResourceFailure.ResourceFailureReason,
+                Is.EqualTo(WeaponResourceReadinessFailureReason.AmmunitionDeliveryModeMismatch));
+            Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(2000));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+            Assert.That(_first.Mount.RecordedShotCount, Is.Zero);
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
+        private static void ReplaceTestAmmunition(WeaponMagazineState magazine,
+            WeaponDeliveryProfile profile, string suffix)
+        {
+            if (magazine.RemainingRounds > 0)
+                Assert.That(magazine.TryConsumeRounds(magazine.RemainingRounds), Is.True);
+            var original = magazine.InstalledPackage;
+            var ammo = new AmmunitionDefinition("ammo.test." + suffix, original.Ammunition.CompatibilityKey,
+                0.003m, 12, 1, profile);
+            var package = new AmmoPackageDefinition("package.test." + suffix, ammo, 2000, 8,
+                28000, 2200, original.FeedFormatId);
+            Assert.That(magazine.TryInstallFullPackage(package), Is.True);
+        }
+
         [TestCase(25)]
         [TestCase(100)]
         public void FireJournalRetainsActualAmmunitionAfterMagazineReplacement(int rounds)
@@ -2408,12 +2480,12 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         private static Shooter CreateShooter(Guid id, decimal x, BattleFacing facing, bool magazine = false,
-            WeaponDeliveryProfile deliveryProfile = null)
+            WeaponDeliveryProfile deliveryProfile = null, WeaponDeliveryMode deliveryMode = WeaponDeliveryMode.InstantBeam)
         {
             var bastion = new Bastion(id, "Shooter", 4, 1);
             Install(bastion, 0, new PowerGenerationFeatureDefinition(300, 0));
             var gun = Install(bastion, 1, new WeaponMountFeatureDefinition("main", "test.weapon",
-                deliveryProfile?.Mode ?? WeaponDeliveryMode.InstantBeam, 5, 0, 0, 1, 1, 100,
+                deliveryProfile?.Mode ?? deliveryMode, 5, 0, 0, 1, 1, 100,
                 magazine: magazine ? new WeaponMagazineDefinition("caliber.test", "test-box", 2000, 100) : null,
                 energySupplyMode: WeaponEnergySupplyMode.DirectGrid, deliveryProfile: deliveryProfile));
             var crew = new Brigade(1, BrigadeType.Gunner, 2, 6);

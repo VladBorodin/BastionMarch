@@ -512,6 +512,9 @@ namespace BastionMarch.Simulation.Combat.Resources
                     : request.RequestedRounds ??
                         mount.Magazine.Definition.DefaultRoundsPerAction;
 
+                var consumedPackage = rounds > 0 ? mount.Magazine.InstalledPackage : null;
+                var delivery = consumedPackage?.Ammunition.DeliveryProfile ?? mount.Definition.DeliveryProfile;
+
                 executionRecords.Add(
                     new WeaponActionExecutionRecord(
                         request.RequestId,
@@ -526,8 +529,8 @@ namespace BastionMarch.Simulation.Combat.Resources
                         request.BrigadeId,
                         gunneryEfficiency,
                         crewPerformanceRatio,
-                        rounds > 0 ? mount.Magazine.InstalledPackage : null,
-                        mount.Definition.DeliveryProfile));
+                        consumedPackage,
+                        delivery));
             }
 
             // Existing atomic resource operation.
