@@ -16,6 +16,9 @@ namespace BastionMarch.Simulation.Combat
         // Null for a world point or area: no participant is being tracked.
         public double? TargetTravelDistance { get; }
 
+        // The resolved game-space spread bound, not a sampled direction or hit chance.
+        public decimal? MaximumDeviationDegrees { get; }
+
         internal BattleFireExecutionRecord(BattleFireOrderAssessment spatial, WeaponActionExecutionRecord action,
             BattleSpace beforeMovement, BattleSpace afterMovement)
         {
@@ -31,6 +34,9 @@ namespace BastionMarch.Simulation.Combat
             TargetTravelDistance = spatial.Order.Target.ParticipantId.HasValue
                 ? TravelDistance(beforeMovement, afterMovement, spatial.Order.Target.ParticipantId.Value)
                 : (double?)null;
+            MaximumDeviationDegrees = WeaponAccuracyCalculator.CalculateMaximumDeviation(
+                action.AccuracyProfile, action.CrewPerformanceRatio, action.CrewExperience,
+                SourceTravelDistance, TargetTravelDistance);
         }
 
         private static double TravelDistance(BattleSpace before, BattleSpace after, Guid participantId)

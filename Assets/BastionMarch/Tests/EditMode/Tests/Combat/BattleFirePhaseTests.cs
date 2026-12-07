@@ -1025,6 +1025,38 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(shot.TargetTravelDistance, Is.EqualTo(targetTravel));
         }
 
+        [TestCase(true, false)]
+        [TestCase(true, true)]
+        [TestCase(false, true)]
+        public void FireJournalCapturesSituationalDeviationAtLaunch(bool trackParticipant, bool targetMoves)
+        {
+            var accuracy = new WeaponAccuracyProfile(10m);
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right, accuracyProfile: accuracy);
+            _first.Crew.GainExperience(20);
+            var aim = trackParticipant
+                ? BattleAimTarget.AtParticipant(_target.Id, new BattlePosition(5m, 5m))
+                : BattleAimTarget.AtWorldPoint(new BattlePosition(495m, 5m));
+            StartPlanning();
+            ConfirmFire(Entry(_first, Order(_first, aim: aim)));
+            OpenBudgets();
+            var moves = targetMoves ? new[] { new BattleMoveRequest(_target.Id, 10m) } : Array.Empty<BattleMoveRequest>();
+            var result = ResolveFireAt(_battle.CurrentTime, moves, ConfirmedSources());
+            Assert.That(result.IsSuccess, Is.True);
+            var shot = result.FireExecutions.Single();
+            Assert.That(shot.Action.AccuracyProfile, Is.SameAs(accuracy));
+            Assert.That(shot.Action.CrewPerformanceRatio.HasValue, Is.True);
+            Assert.That(shot.Action.CrewExperience.HasValue, Is.True);
+            double? travel = trackParticipant ? (targetMoves ? 10d : 0d) : (double?)null;
+            var expected = WeaponAccuracyCalculator.CalculateMaximumDeviation(accuracy,
+                shot.Action.CrewPerformanceRatio, shot.Action.CrewExperience, 0d, travel);
+            Assert.That(shot.MaximumDeviationDegrees, Is.EqualTo(expected));
+            Assert.That(shot.MaximumDeviationDegrees.HasValue, Is.True);
+            _first.Crew.GainExperience(10);
+            Assert.That(_battle.TryResolvePhase(_battle.CurrentTime,
+                new[] { new BattleMoveRequest(_target.Id, 20m) }).IsSuccess, Is.True);
+            Assert.That(shot.MaximumDeviationDegrees, Is.EqualTo(expected));
+        }
+
         [Test]
         public void ExecutionFreezesAimAfterMovementAndBeforeLaterPhases()
         {
