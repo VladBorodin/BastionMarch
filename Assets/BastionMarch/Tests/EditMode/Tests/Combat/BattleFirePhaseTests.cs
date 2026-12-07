@@ -1025,6 +1025,46 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(shot.TargetTravelDistance, Is.EqualTo(targetTravel));
         }
 
+        [TestCase(42, false)]
+        [TestCase(42, true)]
+        [TestCase(43, true)]
+        public void FireJournalUsesSeededAimDirection(int seed, bool independentFire)
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                accuracyProfile: new WeaponAccuracyProfile(10m));
+            StartPlanning(randomSeed: (ulong)seed);
+            var order = Order(_first, id: new Guid("00112233-4455-6677-8899-aabbccddeeff"));
+            var entries = new List<BattleFirePlanEntry> { Entry(_first, order) };
+            if (independentFire)
+                entries.Add(Entry(_second));
+            ConfirmFire(entries.ToArray());
+            OpenBudgets();
+            var moves = new[] { new BattleMoveRequest(_target.Id, 10m) };
+            var sources = ConfirmedSources();
+            for (int i = 0; i < 3; i++)
+                Assert.That(_battle.AssessFirePhase(_battle.CurrentTime, moves, sources,
+                    Array.Empty<BattleBrigadeTransferRequest>()).IsReady, Is.True);
+            Assert.That(_battle.FireJournal, Is.Empty);
+            Assert.That(_first.Mount.RecordedShotCount, Is.Zero);
+
+            var result = ResolveFireAt(_battle.CurrentTime, moves, sources);
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.FireExecutions.Count, Is.EqualTo(independentFire ? 2 : 1));
+            var shot = result.FireExecutions.Single(item => item.OrderId == order.OrderId);
+            double sample = new BattleRandomSource((ulong)seed).SampleUnit(1, 1, order.OrderId,
+                BattleRandomSource.AimDeviationChannel);
+            double expected = (2d * sample - 1d) * (double)shot.MaximumDeviationDegrees.Value;
+            Assert.That(shot.AimDirection.NominalDegrees, Is.Zero);
+            Assert.That(shot.AimDirection.SignedDeviationDegrees, Is.EqualTo(expected));
+            Assert.That(shot.AimDirection.ActualDegrees, Is.EqualTo(expected));
+            if (independentFire)
+                Assert.That(result.FireExecutions.Single(item => item.OrderId != order.OrderId).AimDirection, Is.Null);
+
+            Assert.That(_battle.TryResolvePhase(_battle.CurrentTime,
+                new[] { new BattleMoveRequest(_target.Id, 20m) }).IsSuccess, Is.True);
+            Assert.That(shot.AimDirection.ActualDegrees, Is.EqualTo(expected));
+        }
+
         [TestCase(true, false)]
         [TestCase(true, true)]
         [TestCase(false, true)]
@@ -2808,13 +2848,13 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         private void StartPlanning(BrigadeWorkProfileCatalog profiles = null, BattleParticipant additionalParticipant = null,
-            int actionPhaseCount = TurnCycle.DefaultActionPhaseCount)
+            int actionPhaseCount = TurnCycle.DefaultActionPhaseCount, ulong randomSeed = 0UL)
         {
             var participants = new[] { _first.Participant, _second.Participant, _target };
             if (additionalParticipant != null)
                 participants = participants.Concat(new[] { additionalParticipant }).ToArray();
             _battle = new BattleTurnCoordinator(new BattleSpace(participants),
-                profiles ?? InitialBrigadeWorkProfiles.CreateCatalog(), actionPhaseCount);
+                profiles ?? InitialBrigadeWorkProfiles.CreateCatalog(), actionPhaseCount, randomSeed);
             Assert.That(_battle.TryGetLocalSession(_first.Participant.Id, out _first.Local), Is.True);
             Assert.That(_battle.TryGetLocalSession(_second.Participant.Id, out _second.Local), Is.True);
         }

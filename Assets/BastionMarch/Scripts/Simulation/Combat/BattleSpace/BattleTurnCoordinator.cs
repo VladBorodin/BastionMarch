@@ -19,6 +19,7 @@ namespace BastionMarch.Simulation.Combat
     public sealed class BattleTurnCoordinator
     {
         private readonly BattleSession _battle;
+        private readonly BattleRandomSource _random;
         private readonly BrigadeWorkProfileCatalog _profiles;
         private readonly SortedDictionary<Guid, BastionTurnSession> _localSessions = new();
 
@@ -30,8 +31,9 @@ namespace BastionMarch.Simulation.Combat
         public IReadOnlyList<BattleFireExecutionRecord> FireJournal { get; private set; } = Array.Empty<BattleFireExecutionRecord>();
 
         public BattleTurnCoordinator(BattleSpace space, BrigadeWorkProfileCatalog profiles,
-            int actionPhaseCount = TurnCycle.DefaultActionPhaseCount)
+            int actionPhaseCount = TurnCycle.DefaultActionPhaseCount, ulong randomSeed = 0UL)
         {
+            _random = new BattleRandomSource(randomSeed);
             _profiles = profiles ?? throw new ArgumentNullException(nameof(profiles));
             _battle = new BattleSession(space, actionPhaseCount, profiles);
 
@@ -881,7 +883,7 @@ namespace BastionMarch.Simulation.Combat
                         throw new InvalidOperationException($"Prepared fire batch could not execute: {failure}.");
                     foreach (var action in item.Value.ExecutedActions)
                         executions.Add(new BattleFireExecutionRecord(spatialById[action.RequestId], action,
-                            Space, movement.Space));
+                            Space, movement.Space, _random));
                 }
 
                 foreach (var item in preparedLocalPhases)

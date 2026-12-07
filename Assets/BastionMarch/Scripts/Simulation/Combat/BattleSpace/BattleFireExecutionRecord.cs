@@ -19,8 +19,11 @@ namespace BastionMarch.Simulation.Combat
         // The resolved game-space spread bound, not a sampled direction or hit chance.
         public decimal? MaximumDeviationDegrees { get; }
 
+        // Null if accuracy is unconfigured or the nominal direction is undefined.
+        public WeaponAimDirection AimDirection { get; }
+
         internal BattleFireExecutionRecord(BattleFireOrderAssessment spatial, WeaponActionExecutionRecord action,
-            BattleSpace beforeMovement, BattleSpace afterMovement)
+            BattleSpace beforeMovement, BattleSpace afterMovement, BattleRandomSource random)
         {
             if (spatial == null || !spatial.IsSuccess || action == null || spatial.Order.OrderId != action.RequestId ||
                 spatial.Order.TurnNumber != action.TurnNumber || spatial.Order.ActionPhase != action.ActionPhase ||
@@ -37,6 +40,8 @@ namespace BastionMarch.Simulation.Combat
             MaximumDeviationDegrees = WeaponAccuracyCalculator.CalculateMaximumDeviation(
                 action.AccuracyProfile, action.CrewPerformanceRatio, action.CrewExperience,
                 SourceTravelDistance, TargetTravelDistance);
+            AimDirection = WeaponAimDirection.Resolve(spatial.LaunchPosition.Value, spatial.NominalAimPoint.Value,
+                MaximumDeviationDegrees, random, action.TurnNumber, action.ActionPhase, action.RequestId);
         }
 
         private static double TravelDistance(BattleSpace before, BattleSpace after, Guid participantId)
