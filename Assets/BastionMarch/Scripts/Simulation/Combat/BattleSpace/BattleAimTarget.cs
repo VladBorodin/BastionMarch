@@ -45,6 +45,18 @@ namespace BastionMarch.Simulation.Combat
             return new BattleAimTarget(BattleAimKind.WorldArea, null, null, area);
         }
 
+        // Compare intentions, not their currently resolved world positions.
+        public bool HasSameIntent(BattleAimTarget other)
+        {
+            if (other == null || Kind != other.Kind || ParticipantId != other.ParticipantId || Point != other.Point)
+                return false;
+
+            if (Area.HasValue != other.Area.HasValue)
+                return false;
+
+            return !Area.HasValue || (Area.Value.Min == other.Area.Value.Min && Area.Value.Max == other.Area.Value.Max);
+        }
+
         public BattleAimResolution Resolve(BattleSpace space)
         {
             if (space == null)

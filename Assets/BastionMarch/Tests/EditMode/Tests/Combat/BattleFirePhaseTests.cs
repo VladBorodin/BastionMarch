@@ -912,6 +912,47 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.FireJournal.Single(), Is.SameAs(shot));
         }
 
+        [TestCase(0, false)]
+        [TestCase(1, false)]
+        [TestCase(2, true)]
+        public void PositiveAimingDurationRequiresMatchingTargetAtExecution(int preparation, bool allowed)
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right, magazine: true, aimingPhases: 1);
+            var target = BattleAimTarget.AtParticipant(_target.Id, new BattlePosition(5m, 5m));
+            var prepared = preparation == 0 ? null : preparation == 1
+                ? BattleAimTarget.AtParticipant(_target.Id, new BattlePosition(6m, 5m))
+                : BattleAimTarget.AtParticipant(_target.Id, new BattlePosition(5m, 5m));
+            Assert.That(_first.Mount.TryApplyPreparationPhase(1m, prepared), Is.True);
+            Assert.That(_first.Mount.IsReadyToFire, Is.True);
+            StartPlanning();
+            var entry = Entry(_first, Order(_first, aim: target));
+            ConfirmFire(entry, Entry(_second));
+            OpenBudgets();
+            var result = ResolveFireAt(_battle.CurrentTime, new[] { new BattleMoveRequest(_target.Id, 10m) },
+                ConfirmedSources());
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.FireExecutions.Count, Is.EqualTo(allowed ? 2 : 1));
+            Assert.That(_second.Mount.RecordedShotCount, Is.EqualTo(1));
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(allowed ? 1 : 0));
+            Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(allowed ? 1900 : 2000));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(allowed ? 100 : 0));
+            if (allowed)
+            {
+                var shot = result.FireExecutions.Single(item => item.OrderId == entry.Order.OrderId);
+                Assert.That(shot.Spatial.NominalAimPoint, Is.EqualTo(new BattlePosition(505m, 5m)));
+                Assert.That(_first.Mount.BoundAimTarget, Is.Null);
+            }
+            else
+            {
+                var failure = result.FireAssessment.FailedOrders.Single();
+                Assert.That(failure.FailedOrderId, Is.EqualTo(entry.Order.OrderId));
+                Assert.That(failure.FailureReason, Is.EqualTo(BattleFireReadinessFailureReason.AimTargetMismatch));
+                Assert.That(_first.Mount.BoundAimTarget, Is.SameAs(prepared));
+            }
+            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
         [Test]
         public void ExecutionFreezesAimAfterMovementAndBeforeLaterPhases()
         {
@@ -2730,12 +2771,12 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         private static Shooter CreateShooter(Guid id, decimal x, BattleFacing facing, bool magazine = false,
             WeaponDeliveryProfile deliveryProfile = null, WeaponDeliveryMode deliveryMode = WeaponDeliveryMode.InstantBeam,
             WeaponImpactProfile impactProfile = null, WeaponAimSector aimSector = null,
-            WeaponAimModes aimModes = WeaponAimModes.PointAndArea)
+            WeaponAimModes aimModes = WeaponAimModes.PointAndArea, int aimingPhases = 0)
         {
             var bastion = new Bastion(id, "Shooter", 4, 1);
             Install(bastion, 0, new PowerGenerationFeatureDefinition(300, 0));
             var gun = Install(bastion, 1, new WeaponMountFeatureDefinition("main", "test.weapon",
-                deliveryProfile?.Mode ?? deliveryMode, 5, 0, 0, 1, 1, 100,
+                deliveryProfile?.Mode ?? deliveryMode, 5, 0, aimingPhases, 1, 1, 100,
                 magazine: magazine ? new WeaponMagazineDefinition("caliber.test", "test-box", 2000, 100) : null,
                 energySupplyMode: WeaponEnergySupplyMode.DirectGrid, deliveryProfile: deliveryProfile,
                 impactProfile: impactProfile, aimSector: aimSector, aimModes: aimModes));

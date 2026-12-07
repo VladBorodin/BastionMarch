@@ -522,7 +522,7 @@ namespace BastionMarch.Simulation.Turns.Resolution
                             weapon.ModuleId, out ModuleInstance module) ||
                         !module.TryGetWeaponMount(
                             weapon.MountKey, out WeaponMountState mount) ||
-                        !mount.TryApplyPreparationPhase(weaponWorkUnits[weapon.OrderId]))
+                        !mount.TryApplyPreparationPhase(weaponWorkUnits[weapon.OrderId], weapon.Target))
                     {
                         throw new InvalidOperationException(
                             "Prepared weapon action could not be committed.");

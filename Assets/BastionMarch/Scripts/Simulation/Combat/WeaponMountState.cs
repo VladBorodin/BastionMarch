@@ -35,6 +35,12 @@ namespace BastionMarch.Simulation.Combat
 
         public int AimingProgress { get; private set; }
 
+        public BattleAimTarget BoundAimTarget { get; private set; }
+
+        // Zero-duration aiming has no accumulated target-specific work.
+        public bool HasCompatibleAim(BattleAimTarget target) =>
+            Definition.AimingPhases == 0 || (target != null && target.HasSameIntent(BoundAimTarget));
+
         public int RemainingReloadPhases { get; private set; }
 
         /// <summary>
@@ -79,6 +85,7 @@ namespace BastionMarch.Simulation.Combat
             PreparationProgress = 0;
             AimingProgress = 0;
             ResetPreparationFractions();
+            BoundAimTarget = null;
 
             Stage = WeaponMountStage.Preparing;
 
@@ -249,23 +256,39 @@ namespace BastionMarch.Simulation.Combat
 
         public bool TryApplyPreparationPhase(decimal workUnits)
         {
-            ValidateWorkUnits(workUnits);
+            return TryApplyPreparationPhase(workUnits, null);
+        }
 
-            if (Stage == WeaponMountStage.Idle)
-            {
-                if (!TryBeginPreparation())
-                    return false;
-
-                if (IsReadyToFire)
-                    return true;
-            }
-            else if (Stage != WeaponMountStage.Preparing &&
-                    Stage != WeaponMountStage.Aiming)
-            {
+        public bool CanApplyPreparationPhase(BattleAimTarget target)
+        {
+            if (target != null && !Definition.SupportsAimKind(target.Kind))
                 return false;
+
+            return Stage == WeaponMountStage.Idle || Stage == WeaponMountStage.Preparing ||
+                Stage == WeaponMountStage.Aiming || (Stage == WeaponMountStage.ReadyToFire &&
+                    Definition.AimingPhases > 0 && target != null && !target.HasSameIntent(BoundAimTarget));
+        }
+
+        public bool TryApplyPreparationPhase(decimal workUnits, BattleAimTarget target)
+        {
+            ValidateWorkUnits(workUnits);
+            if (!CanApplyPreparationPhase(target))
+                return false;
+
+            if (Stage == WeaponMountStage.Idle && !TryBeginPreparation())
+                return false;
+
+            // A missing target continues the existing preparation; it never clears a binding.
+            if (target != null && !target.HasSameIntent(BoundAimTarget))
+            {
+                BoundAimTarget = target;
+                AimingProgress = 0;
+                _aimingWorkFraction = 0m;
+                if (Stage == WeaponMountStage.ReadyToFire && Definition.AimingPhases > 0)
+                    Stage = WeaponMountStage.Aiming;
             }
 
-            return TryAdvanceActionPhase(workUnits);
+            return IsReadyToFire || TryAdvanceActionPhase(workUnits);
         }
         
         /// <summary>
@@ -284,6 +307,7 @@ namespace BastionMarch.Simulation.Combat
             PreparationProgress = 0;
             AimingProgress = 0;
             ResetPreparationFractions();
+            BoundAimTarget = null;
             _reloadWorkFraction = 0m;
 
             RemainingReloadPhases =
@@ -315,6 +339,7 @@ namespace BastionMarch.Simulation.Combat
             PreparationProgress = 0;
             AimingProgress = 0;
             ResetPreparationFractions();
+            BoundAimTarget = null;
 
             return true;
         }

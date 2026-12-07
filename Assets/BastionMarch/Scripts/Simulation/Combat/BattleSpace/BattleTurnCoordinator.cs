@@ -565,6 +565,9 @@ namespace BastionMarch.Simulation.Combat
                              spatial.ResolvedAim?.FailureReason == BattleAimFailureReason.GeometryNotConfigured ||
                              spatial.ResolvedAim?.FailureReason == BattleAimFailureReason.PointOutsideEnvelope));
 
+                case BattleFireReadinessFailureReason.AimTargetMismatch:
+                    return true;
+
                 case BattleFireReadinessFailureReason.CrewNotReady:
                     return readiness.CrewFailureReason == WeaponActionCrewFailureReason.BrigadeNotFound ||
                         readiness.CrewFailureReason == WeaponActionCrewFailureReason.BrigadeDisbanded ||

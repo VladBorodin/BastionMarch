@@ -21,6 +21,7 @@ namespace BastionMarch.Simulation.Combat
         BrigadeAlreadyExecuted,
         ShotCountLimitReached,
         CrewNotReady,
-        ResourcesNotReady
+        ResourcesNotReady,
+        AimTargetMismatch
     }
 }

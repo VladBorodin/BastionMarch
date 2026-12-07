@@ -1,4 +1,5 @@
 using System;
+using BastionMarch.Simulation.Combat;
 
 namespace BastionMarch.Simulation.Turns.Orders
 {
@@ -15,12 +16,13 @@ namespace BastionMarch.Simulation.Turns.Orders
         public Guid ModuleId { get; }
 
         public string MountKey { get; }
+        public BattleAimTarget Target { get; }
 
         public PrepareWeaponMountOrder(
             Guid orderId,
             Guid brigadeId,
             Guid moduleId,
-            string mountKey)
+            string mountKey, BattleAimTarget target = null)
             : base(orderId, PreparationRequiredPhases, brigadeId)
         {
             if (moduleId == Guid.Empty)
@@ -35,6 +37,7 @@ namespace BastionMarch.Simulation.Turns.Orders
 
             ModuleId = moduleId;
             MountKey = mountKey;
+            Target = target;
         }
     }
 }

@@ -110,6 +110,9 @@ namespace BastionMarch.Simulation.Combat
                 if (mount.RecordedShotCount == int.MaxValue)
                     return Reject(BattleFireReadinessFailureReason.ShotCountLimitReached, order);
 
+                if (mount.IsReadyToFire && !mount.HasCompatibleAim(order.Target))
+                    return Reject(BattleFireReadinessFailureReason.AimTargetMismatch, order);
+
                 var crewReason = WeaponActionCrewAssessor.Assess(bastion, request, mount, profiles, out _, out _);
                 if (crewReason != WeaponActionCrewFailureReason.None)
                     return new BattleFireReadinessResult(BattleFireReadinessFailureReason.CrewNotReady, order.OrderId, crewFailure: crewReason);

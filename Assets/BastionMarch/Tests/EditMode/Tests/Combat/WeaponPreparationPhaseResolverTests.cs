@@ -85,6 +85,59 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         [Test]
+        public void TargetedPreparationPersistsAcrossTurnsAndRetargetsWithoutMechanicalReset()
+        {
+            var targetId = Guid.NewGuid();
+            var firstTarget = BattleAimTarget.AtParticipant(targetId, new BattlePosition(1m, 1m));
+            var equivalent = BattleAimTarget.AtParticipant(targetId, new BattlePosition(1m, 1m));
+            var nextTarget = BattleAimTarget.AtParticipant(targetId, new BattlePosition(2m, 1m));
+            PrepareWeaponMountOrder Aim(BattleAimTarget target) =>
+                new PrepareWeaponMountOrder(Guid.NewGuid(), _first.Id, _armed.Id, "main", target);
+
+            var firstTurn = CreateResolver(null, (Aim(firstTarget), 1), (Aim(equivalent), 2));
+            firstTurn.ResolvePhase(1);
+            firstTurn.ResolvePhase(2);
+            var mount = GetMount("main");
+            Assert.That(mount.PreparationProgress, Is.EqualTo(2));
+            Assert.That(mount.BoundAimTarget, Is.SameAs(firstTarget));
+            Assert.That(_cycle.TryBeginNextTurn(Participants()).IsSuccess, Is.True);
+
+            var nextTurn = CreateResolver(null, (Aim(equivalent), 1), (Aim(nextTarget), 2));
+            nextTurn.ResolvePhase(1);
+            Assert.That(mount.IsReadyToFire, Is.True);
+            Assert.That(mount.HasCompatibleAim(equivalent), Is.True);
+            Assert.That(mount.HasCompatibleAim(nextTarget), Is.False);
+            nextTurn.ResolvePhase(2);
+            Assert.That(mount.PreparationProgress, Is.EqualTo(2));
+            Assert.That(mount.IsReadyToFire, Is.True);
+            Assert.That(mount.BoundAimTarget, Is.SameAs(nextTarget));
+            Assert.That(mount.HasCompatibleAim(equivalent), Is.False);
+            Assert.That(mount.TryRecordShot(), Is.True);
+            Assert.That(mount.BoundAimTarget, Is.Null);
+        }
+
+        [Test]
+        public void RetargetingClearsFractionalAimingButPreservesMechanicalWork()
+        {
+            var mount = GetMount("main");
+            var first = BattleAimTarget.AtWorldPoint(new BattlePosition(1m, 1m));
+            var next = BattleAimTarget.AtWorldPoint(new BattlePosition(2m, 1m));
+            Assert.That(mount.TryApplyPreparationPhase(1m, first), Is.True);
+            Assert.That(mount.TryApplyPreparationPhase(1m, first), Is.True);
+            Assert.That(mount.TryApplyPreparationPhase(0.75m, first), Is.True);
+            Assert.That(mount.AimingWorkFraction, Is.EqualTo(0.75m));
+            Assert.That(mount.TryApplyPreparationPhase(0.5m, next), Is.True);
+            Assert.That(mount.PreparationProgress, Is.EqualTo(2));
+            Assert.That(mount.AimingProgress, Is.Zero);
+            Assert.That(mount.AimingWorkFraction, Is.EqualTo(0.5m));
+            Assert.That(mount.TryApplyPreparationPhase(0.5m), Is.True);
+            Assert.That(mount.IsReadyToFire, Is.True);
+            Assert.That(mount.BoundAimTarget, Is.SameAs(next));
+            Assert.That(mount.TryCancelPreparation(), Is.True);
+            Assert.That(mount.BoundAimTarget, Is.Null);
+        }
+
+        [Test]
         public void OrdersAdvancePreparationInSeparatePhases()
         {
             var first = Order(_first);

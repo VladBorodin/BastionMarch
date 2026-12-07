@@ -67,9 +67,10 @@ namespace BastionMarch.Simulation.Combat
                     .WeaponMountNotFound;
             }
 
-            if (mount.Stage != WeaponMountStage.Idle &&
-                mount.Stage != WeaponMountStage.Preparing &&
-                mount.Stage != WeaponMountStage.Aiming)
+            if (order.Target != null && !mount.Definition.SupportsAimKind(order.Target.Kind))
+                return WeaponMountPreparationFailureReason.UnsupportedAimKind;
+
+            if (!mount.CanApplyPreparationPhase(order.Target))
             {
                 return WeaponMountPreparationFailureReason
                     .MountUnavailable;
