@@ -499,6 +499,55 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
         }
 
+        [TestCase(false, 100, 100, true)]
+        [TestCase(false, 100, 101, false)]
+        [TestCase(false, -100, 0, false)]
+        [TestCase(true, -100, 100, true)]
+        [TestCase(true, 100, 0, false)]
+        [TestCase(false, 0, 0, false)]
+        public void AimSectorUsesHullFacingAndIncludesBoundary(bool left, int dx, int dy, bool allowed)
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, left ? BattleFacing.Left : BattleFacing.Right,
+                aimSector: new WeaponAimSector(0m, 45m));
+            var launch = _first.Participant.ToBattlePosition(new BattlePosition(15m, 5m));
+            var aim = BattleAimTarget.AtWorldPoint(new BattlePosition(launch.X + dx, launch.Y + dy));
+            StartPlanning();
+            ConfirmFire(Entry(_first, Order(_first, aim: aim)), Entry(_second));
+            OpenBudgets();
+            var result = ResolveFire(ConfirmedSources());
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.FireExecutions.Count, Is.EqualTo(allowed ? 2 : 1));
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(allowed ? 1 : 0));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(allowed ? 100 : 0));
+            Assert.That(_second.Mount.RecordedShotCount, Is.EqualTo(1));
+            if (!allowed)
+                Assert.That(result.FireAssessment.FailedOrders.Single().SpatialFailure.FailureReason,
+                    Is.EqualTo(BattleFireOrderFailureReason.TargetOutsideAimSector));
+            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AreaAimSectorUsesSameNearestPointAsRange(bool allowed)
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 100m),
+                aimSector: new WeaponAimSector(0m, 45m));
+            var launch = _first.Participant.ToBattlePosition(new BattlePosition(15m, 5m));
+            var min = new BattlePosition(launch.X + 60m, launch.Y + (allowed ? 60m : 61m));
+            var aim = BattleAimTarget.AtWorldArea(new BattleBounds(min, new BattlePosition(min.X + 20m, min.Y + 20m)));
+            StartPlanning();
+            ConfirmFire(Entry(_first, Order(_first, aim: aim)));
+            OpenBudgets();
+            var result = ResolveFire(ConfirmedSources());
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.FireExecutions.Count, Is.EqualTo(allowed ? 1 : 0));
+            if (!allowed)
+                Assert.That(result.FireAssessment.FailedOrders.Single().SpatialFailure.FailureReason,
+                    Is.EqualTo(BattleFireOrderFailureReason.TargetOutsideAimSector));
+        }
+
         [TestCase(false, 99, false)]
         [TestCase(false, 100, true)]
         [TestCase(true, 99, false)]
@@ -2595,7 +2644,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
 
         private static Shooter CreateShooter(Guid id, decimal x, BattleFacing facing, bool magazine = false,
             WeaponDeliveryProfile deliveryProfile = null, WeaponDeliveryMode deliveryMode = WeaponDeliveryMode.InstantBeam,
-            WeaponImpactProfile impactProfile = null)
+            WeaponImpactProfile impactProfile = null, WeaponAimSector aimSector = null)
         {
             var bastion = new Bastion(id, "Shooter", 4, 1);
             Install(bastion, 0, new PowerGenerationFeatureDefinition(300, 0));
@@ -2603,7 +2652,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 deliveryProfile?.Mode ?? deliveryMode, 5, 0, 0, 1, 1, 100,
                 magazine: magazine ? new WeaponMagazineDefinition("caliber.test", "test-box", 2000, 100) : null,
                 energySupplyMode: WeaponEnergySupplyMode.DirectGrid, deliveryProfile: deliveryProfile,
-                impactProfile: impactProfile));
+                impactProfile: impactProfile, aimSector: aimSector));
             var crew = new Brigade(1, BrigadeType.Gunner, 2, 6);
             Assert.That(bastion.TryAddBrigade(crew), Is.True);
             Assert.That(bastion.TryDeployBrigadeToModule(crew.Id, gun.Id).IsSuccess, Is.True);

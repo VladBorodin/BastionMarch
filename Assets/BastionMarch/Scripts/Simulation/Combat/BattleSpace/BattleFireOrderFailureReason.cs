@@ -14,6 +14,7 @@ namespace BastionMarch.Simulation.Combat
         LaunchPointOutsideModule,
         CoordinateOverflow,
         TargetUnresolved,
-        TargetOutOfRange
+        TargetOutOfRange,
+        TargetOutsideAimSector
     }
 }

@@ -79,9 +79,14 @@ namespace BastionMarch.Simulation.Combat
             if (!aim.IsSuccess)
                 return BattleFireOrderAssessment.Rejected(order, BattleFireOrderFailureReason.TargetUnresolved, aim);
 
+            BattlePosition point = ResolveReachabilityPoint(launchPosition, aim);
             WeaponDeliveryProfile delivery = ResolveAvailableDelivery(mount, order);
-            if (delivery != null && !IsWithinRange(launchPosition, aim, delivery.MaximumRange))
+            if (delivery != null && launchPosition.DistanceTo(point) > (double)delivery.MaximumRange)
                 return BattleFireOrderAssessment.Rejected(order, BattleFireOrderFailureReason.TargetOutOfRange, aim);
+
+            var sector = mount.Definition.AimSector;
+            if (sector != null && !sector.ContainsDirection(launchPosition, point, source.Geometry.Facing))
+                return BattleFireOrderAssessment.Rejected(order, BattleFireOrderFailureReason.TargetOutsideAimSector, aim);
 
             return BattleFireOrderAssessment.Approved(order, launchPosition, aim, mount);
         }
@@ -104,22 +109,17 @@ namespace BastionMarch.Simulation.Combat
             return profile ?? mount.Definition.DeliveryProfile;
         }
 
-        private static bool IsWithinRange(BattlePosition launch, BattleAimResolution aim, decimal range)
+        private static BattlePosition ResolveReachabilityPoint(BattlePosition launch, BattleAimResolution aim)
         {
-            // The nearest point of an area is enough for nominal reachability.
-            // This does not guarantee coverage of the entire area or a hit.
-            BattlePosition point;
+            // Both range and sector use the same nominal point. For an area,
+            // the nearest point is a conservative prototype policy, not coverage.
             if (aim.BattlePoint.HasValue)
-                point = aim.BattlePoint.Value;
-            else
-            {
-                var area = aim.BattleArea.Value;
-                point = new BattlePosition(
-                    Math.Max(area.Min.X, Math.Min(area.Max.X, launch.X)),
-                    Math.Max(area.Min.Y, Math.Min(area.Max.Y, launch.Y)));
-            }
+                return aim.BattlePoint.Value;
 
-            return launch.DistanceTo(point) <= (double)range;
+            var area = aim.BattleArea.Value;
+            return new BattlePosition(
+                Math.Max(area.Min.X, Math.Min(area.Max.X, launch.X)),
+                Math.Max(area.Min.Y, Math.Min(area.Max.Y, launch.Y)));
         }
     }
 }

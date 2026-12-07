@@ -26,6 +26,8 @@ namespace BastionMarch.Simulation.Modules.Features
 
         public WeaponImpactProfile ImpactProfile { get; }
 
+        public WeaponAimSector AimSector { get; }
+
         public int RequiredGunners { get; }
 
         public int PreparationPhases { get; }
@@ -68,7 +70,8 @@ namespace BastionMarch.Simulation.Modules.Features
             WeaponEnergySupplyMode? energySupplyMode = null,
             string energyAccumulatorKey = null,
             WeaponDeliveryProfile deliveryProfile = null,
-            WeaponImpactProfile impactProfile = null)
+            WeaponImpactProfile impactProfile = null,
+            WeaponAimSector aimSector = null)
         {
             if (string.IsNullOrWhiteSpace(mountKey))
                 throw new ArgumentException(
@@ -190,6 +193,7 @@ namespace BastionMarch.Simulation.Modules.Features
             DeliveryMode = deliveryMode;
             DeliveryProfile = deliveryProfile;
             ImpactProfile = impactProfile;
+            AimSector = aimSector;
             RequiredGunners = requiredGunners;
             PreparationPhases = preparationPhases;
             AimingPhases = aimingPhases;
