@@ -79,7 +79,47 @@ namespace BastionMarch.Simulation.Combat
             if (!aim.IsSuccess)
                 return BattleFireOrderAssessment.Rejected(order, BattleFireOrderFailureReason.TargetUnresolved, aim);
 
+            WeaponDeliveryProfile delivery = ResolveAvailableDelivery(mount, order);
+            if (delivery != null && !IsWithinRange(launchPosition, aim, delivery.MaximumRange))
+                return BattleFireOrderAssessment.Rejected(order, BattleFireOrderFailureReason.TargetOutOfRange, aim);
+
             return BattleFireOrderAssessment.Approved(order, launchPosition, aim, mount);
+        }
+
+        private static WeaponDeliveryProfile ResolveAvailableDelivery(WeaponMountState mount, BattleFireOrder order)
+        {
+            var magazine = mount.Magazine;
+            if (magazine == null)
+                return mount.Definition.DeliveryProfile;
+
+            int rounds = order.Resources.RequestedRounds ?? magazine.Definition.DefaultRoundsPerAction;
+            // Leave unavailable or incompatible ammunition to resource readiness.
+            if (!magazine.CanSupplyRounds(rounds))
+                return null;
+
+            var profile = magazine.InstalledPackage.Ammunition.DeliveryProfile;
+            if (profile != null && profile.Mode != mount.Definition.DeliveryMode)
+                return null;
+
+            return profile ?? mount.Definition.DeliveryProfile;
+        }
+
+        private static bool IsWithinRange(BattlePosition launch, BattleAimResolution aim, decimal range)
+        {
+            // The nearest point of an area is enough for nominal reachability.
+            // This does not guarantee coverage of the entire area or a hit.
+            BattlePosition point;
+            if (aim.BattlePoint.HasValue)
+                point = aim.BattlePoint.Value;
+            else
+            {
+                var area = aim.BattleArea.Value;
+                point = new BattlePosition(
+                    Math.Max(area.Min.X, Math.Min(area.Max.X, launch.X)),
+                    Math.Max(area.Min.Y, Math.Min(area.Max.Y, launch.Y)));
+            }
+
+            return launch.DistanceTo(point) <= (double)range;
         }
     }
 }

@@ -499,6 +499,85 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
         }
 
+        [TestCase(false, 99, false)]
+        [TestCase(false, 100, true)]
+        [TestCase(true, 99, false)]
+        [TestCase(true, 100, true)]
+        public void ConfiguredRangeIncludesBoundaryForPointAndArea(bool area, int range, bool inRange)
+        {
+            var profile = new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, range);
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right, deliveryProfile: profile);
+            var launch = _first.Participant.ToBattlePosition(new BattlePosition(15m, 5m));
+            var point = new BattlePosition(launch.X + 60m, launch.Y + 80m);
+            var target = area
+                ? BattleAimTarget.AtWorldArea(new BattleBounds(point, new BattlePosition(point.X + 10m, point.Y + 10m)))
+                : BattleAimTarget.AtWorldPoint(point);
+            StartPlanning();
+            var entry = Entry(_first, Order(_first, aim: target));
+            ConfirmFire(entry);
+            OpenBudgets();
+            var result = ResolveFire(ConfirmedSources());
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.FireExecutions.Count, Is.EqualTo(inRange ? 1 : 0));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(inRange ? 100 : 0));
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(inRange ? 1 : 0));
+            if (!inRange)
+                Assert.That(result.FireAssessment.FailedOrders.Single().SpatialFailure.FailureReason,
+                    Is.EqualTo(BattleFireOrderFailureReason.TargetOutOfRange));
+            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
+        [TestCase(1000, 100, false)]
+        [TestCase(100, 1000, true)]
+        public void RangeUsesActualAmmunitionRatherThanMountDefault(int mountRange, int ammoRange, bool inRange)
+        {
+            var baseline = new WeaponDeliveryProfile(WeaponDeliveryMode.BallisticProjectile, mountRange, 250m);
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right, magazine: true,
+                deliveryProfile: baseline);
+            StartPlanning();
+            ConfirmFire(Entry(_first), Entry(_second));
+            var profile = new WeaponDeliveryProfile(WeaponDeliveryMode.BallisticProjectile, ammoRange, 250m);
+            ReplaceTestAmmunition(_first.Mount.Magazine, profile, "range");
+            OpenBudgets();
+            var result = ResolveFire(ConfirmedSources());
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.FireExecutions.Count, Is.EqualTo(inRange ? 2 : 1));
+            Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(inRange ? 1900 : 2000));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(inRange ? 100 : 0));
+            if (inRange)
+                Assert.That(result.FireExecutions.Single(item => item.SourceParticipantId == _first.Participant.Id)
+                    .Action.DeliveryProfile, Is.SameAs(profile));
+            else
+                Assert.That(result.FireAssessment.FailedOrders.Single().SpatialFailure.FailureReason,
+                    Is.EqualTo(BattleFireOrderFailureReason.TargetOutOfRange));
+            Assert.That(_second.Mount.RecordedShotCount, Is.EqualTo(1));
+            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
+        [Test]
+        public void MovingTargetOutsideRangeDoesNotBlockIndependentConfirmedFire()
+        {
+            var profile = new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 400m);
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right, deliveryProfile: profile);
+            StartPlanning();
+            ConfirmFire(Entry(_first), Entry(_second));
+            OpenBudgets();
+            var result = ResolveFireAt(_battle.CurrentTime, new[] { new BattleMoveRequest(_target.Id, 10m) },
+                ConfirmedSources());
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.FireExecutions.Single().SourceParticipantId, Is.EqualTo(_second.Participant.Id));
+            Assert.That(result.FireAssessment.FailedOrders.Single().SpatialFailure.FailureReason,
+                Is.EqualTo(BattleFireOrderFailureReason.TargetOutOfRange));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+            Assert.That(_first.Mount.RecordedShotCount, Is.Zero);
+            Assert.That(_battle.Space.TryGetParticipant(_target.Id, out var moved), Is.True);
+            Assert.That(moved.Position.X, Is.EqualTo(510m));
+            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void FireJournalCapturesConfiguredDeliveryProfile(bool projectile)

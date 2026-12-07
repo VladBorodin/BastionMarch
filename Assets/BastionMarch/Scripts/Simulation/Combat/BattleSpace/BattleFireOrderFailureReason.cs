@@ -13,6 +13,7 @@ namespace BastionMarch.Simulation.Combat
         MountNotFound,
         LaunchPointOutsideModule,
         CoordinateOverflow,
-        TargetUnresolved
+        TargetUnresolved,
+        TargetOutOfRange
     }
 }

@@ -554,6 +554,7 @@ namespace BastionMarch.Simulation.Combat
 
                     return spatial.FailureReason == BattleFireOrderFailureReason.SourceModuleNotFound ||
                         spatial.FailureReason == BattleFireOrderFailureReason.MountNotFound ||
+                        spatial.FailureReason == BattleFireOrderFailureReason.TargetOutOfRange ||
                         (spatial.FailureReason == BattleFireOrderFailureReason.TargetUnresolved &&
                             (spatial.ResolvedAim?.FailureReason == BattleAimFailureReason.ParticipantNotFound ||
                              spatial.ResolvedAim?.FailureReason == BattleAimFailureReason.GeometryNotConfigured ||
