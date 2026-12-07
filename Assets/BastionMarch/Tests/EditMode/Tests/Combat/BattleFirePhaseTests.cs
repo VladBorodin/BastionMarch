@@ -1025,6 +1025,133 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(shot.TargetTravelDistance, Is.EqualTo(targetTravel));
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void DirectFlightAdvancesIndependentlyOfSourceAndTarget(bool reverse)
+        {
+            var facing = reverse ? BattleFacing.Left : BattleFacing.Right;
+            var delivery = new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 450m, 200m);
+            var impact = new WeaponImpactProfile(12, 24, 0);
+            _first = CreateShooter(_first.Participant.Id, 100m, facing, magazine: true,
+                deliveryProfile: delivery, impactProfile: impact, accuracyProfile: new WeaponAccuracyProfile(0m));
+            var point = reverse
+                ? BattleAimTarget.AtWorldPoint(new BattlePosition(-200m, 5m))
+                : BattleAimTarget.AtParticipant(_target.Id, new BattlePosition(5m, 5m));
+            StartPlanning();
+            ConfirmFire(Entry(_first, Order(_first, aim: point)));
+            OpenBudgets();
+            Assert.That(ResolveFire(ConfirmedSources()).IsSuccess, Is.True);
+            var shot = _battle.FireJournal.Single();
+            Assert.That(BattleDirectProjectileFlight.Create(shot, out var flight),
+                Is.EqualTo(BattleDirectFlightCreationStatus.Created));
+            var origin = shot.Spatial.LaunchPosition.Value;
+            int sign = reverse ? -1 : 1;
+            Assert.That(flight.Position, Is.EqualTo(origin));
+            Assert.That(flight.TravelledDistance, Is.Zero);
+            Assert.That(flight.RemainingDistance, Is.EqualTo(450m));
+            Assert.That(flight.Advance(out var first), Is.EqualTo(BattleDirectFlightAdvanceStatus.Advanced));
+            Assert.That(first.Position, Is.EqualTo(new BattlePosition(origin.X + sign * 200m, origin.Y)));
+            Assert.That(first.Advance(out var second), Is.EqualTo(BattleDirectFlightAdvanceStatus.Advanced));
+            Assert.That(second.Position, Is.EqualTo(new BattlePosition(origin.X + sign * 400m, origin.Y)));
+            Assert.That(second.RemainingDistance, Is.EqualTo(50m));
+
+            // The recorded package and impact are independent of later ammunition and source state.
+            ReplaceTestAmmunition(_first.Mount.Magazine,
+                new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 600m, 500m), "after-flight-launch",
+                new WeaponImpactProfile(1, 0, 0));
+            _first.Gun.ApplyDamage(_first.Gun.CurrentDurability);
+            Assert.That(_battle.TryResolvePhase(_battle.CurrentTime,
+                new[] { new BattleMoveRequest(_target.Id, 20m) }).IsSuccess, Is.True);
+            Assert.That(second.Advance(out var last), Is.EqualTo(BattleDirectFlightAdvanceStatus.Advanced));
+            Assert.That(last.Position, Is.EqualTo(new BattlePosition(origin.X + sign * 450m, origin.Y)));
+            Assert.That(last.IsExhausted, Is.True);
+            Assert.That(last.TravelledDistance, Is.EqualTo(450m));
+            Assert.That(last.RemainingDistance, Is.Zero);
+            Assert.That(last.Launch, Is.SameAs(shot));
+            Assert.That(last.Launch.Action.ImpactProfile, Is.SameAs(impact));
+            Assert.That(last.Launch.Action.RoundsSpent, Is.EqualTo(100));
+            Assert.That(last.SourceParticipantId, Is.EqualTo(_first.Participant.Id));
+            Assert.That(last.OrderId, Is.EqualTo(shot.OrderId));
+            Assert.That(last.Advance(out var unchanged), Is.EqualTo(BattleDirectFlightAdvanceStatus.RangeExhausted));
+            Assert.That(unchanged, Is.SameAs(last));
+            Assert.That(flight.Position, Is.EqualTo(origin));
+            Assert.That(first.TravelledDistance, Is.EqualTo(200m));
+            Assert.That(flight.Advance(out var repeated), Is.EqualTo(BattleDirectFlightAdvanceStatus.Advanced));
+            Assert.That(repeated.Position, Is.EqualTo(first.Position));
+        }
+
+        [Test]
+        public void DirectFlightUsesActualDirectionAndClampsFastStepToRange()
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 1000m, 2000m),
+                accuracyProfile: new WeaponAccuracyProfile(10m));
+            StartPlanning(randomSeed: 42UL);
+            ConfirmFire(Entry(_first, Order(_first, id: new Guid("00112233-4455-6677-8899-aabbccddeeff"))));
+            OpenBudgets();
+            Assert.That(ResolveFire(ConfirmedSources()).IsSuccess, Is.True);
+            var shot = _battle.FireJournal.Single();
+            Assert.That(BattleDirectProjectileFlight.Create(shot, out var flight),
+                Is.EqualTo(BattleDirectFlightCreationStatus.Created));
+            Assert.That(flight.Advance(out var last), Is.EqualTo(BattleDirectFlightAdvanceStatus.Advanced));
+            double radians = shot.AimDirection.ActualDegrees * Math.PI / 180d;
+            Assert.That((double)(last.Position.X - flight.Origin.X), Is.EqualTo(1000d * Math.Cos(radians)).Within(1e-8));
+            Assert.That((double)(last.Position.Y - flight.Origin.Y), Is.EqualTo(1000d * Math.Sin(radians)).Within(1e-8));
+            Assert.That(last.IsExhausted, Is.True);
+            Assert.That(last.TravelledDistance, Is.EqualTo(1000m));
+        }
+
+        [Test]
+        public void DirectFlightRejectsUnrepresentableFullRangeEndpoint()
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, decimal.MaxValue, 100m),
+                accuracyProfile: new WeaponAccuracyProfile(0m));
+            StartPlanning();
+            ConfirmFire(Entry(_first));
+            OpenBudgets();
+            Assert.That(ResolveFire(ConfirmedSources()).IsSuccess, Is.True);
+            Assert.That(BattleDirectProjectileFlight.Create(_battle.FireJournal.Single(), out var flight),
+                Is.EqualTo(BattleDirectFlightCreationStatus.CoordinateOverflow));
+            Assert.That(flight, Is.Null);
+        }
+
+        [TestCase(WeaponDeliveryMode.InstantBeam)]
+        [TestCase(WeaponDeliveryMode.BallisticProjectile)]
+        [TestCase(WeaponDeliveryMode.GuidedProjectile)]
+        public void DirectFlightDoesNotPretendOtherDeliveryModesAreStraight(WeaponDeliveryMode mode)
+        {
+            var profile = new WeaponDeliveryProfile(mode, 1000m,
+                mode == WeaponDeliveryMode.InstantBeam ? (decimal?)null : 100m);
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: profile, accuracyProfile: new WeaponAccuracyProfile(0m));
+            StartPlanning();
+            ConfirmFire(Entry(_first));
+            OpenBudgets();
+            Assert.That(ResolveFire(ConfirmedSources()).IsSuccess, Is.True);
+            Assert.That(BattleDirectProjectileFlight.Create(_battle.FireJournal.Single(), out var flight),
+                Is.EqualTo(BattleDirectFlightCreationStatus.UnsupportedDeliveryMode));
+            Assert.That(flight, Is.Null);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void DirectFlightRequiresDeliveryAndResolvedDirection(bool configuredDelivery)
+        {
+            var profile = configuredDelivery
+                ? new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 1000m, 100m) : null;
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: profile, deliveryMode: WeaponDeliveryMode.DirectProjectile);
+            StartPlanning();
+            ConfirmFire(Entry(_first));
+            OpenBudgets();
+            Assert.That(ResolveFire(ConfirmedSources()).IsSuccess, Is.True);
+            Assert.That(BattleDirectProjectileFlight.Create(_battle.FireJournal.Single(), out var flight),
+                Is.EqualTo(configuredDelivery ? BattleDirectFlightCreationStatus.AimDirectionMissing
+                    : BattleDirectFlightCreationStatus.DeliveryProfileMissing));
+            Assert.That(flight, Is.Null);
+        }
+
         [TestCase(42, false)]
         [TestCase(42, true)]
         [TestCase(43, true)]
