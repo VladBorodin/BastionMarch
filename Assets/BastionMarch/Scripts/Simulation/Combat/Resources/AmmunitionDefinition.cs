@@ -19,6 +19,8 @@ namespace BastionMarch.Simulation.Combat.Resources
 
         public WeaponImpactProfile ImpactProfile { get; }
 
+        public WeaponAccuracyProfile AccuracyProfile { get; }
+
         public AmmunitionDefinition(
             string id,
             string compatibilityKey,
@@ -26,7 +28,8 @@ namespace BastionMarch.Simulation.Combat.Resources
             int massPerRoundGrams,
             int costPerRound,
             WeaponDeliveryProfile deliveryProfile = null,
-            WeaponImpactProfile impactProfile = null)
+            WeaponImpactProfile impactProfile = null,
+            WeaponAccuracyProfile accuracyProfile = null)
         {
             if (string.IsNullOrWhiteSpace(id))
                 throw new ArgumentException("Ammunition id is required.", nameof(id));
@@ -46,6 +49,7 @@ namespace BastionMarch.Simulation.Combat.Resources
             CostPerRound = costPerRound;
             DeliveryProfile = deliveryProfile;
             ImpactProfile = impactProfile;
+            AccuracyProfile = accuracyProfile;
         }
     }
 }

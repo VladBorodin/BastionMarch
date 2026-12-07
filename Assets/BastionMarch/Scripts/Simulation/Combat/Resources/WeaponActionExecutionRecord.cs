@@ -39,6 +39,9 @@ namespace BastionMarch.Simulation.Combat.Resources
         // Per consumed round, or per action for ammunition-free weapons.
         public WeaponImpactProfile ImpactProfile { get; }
 
+        // Base spread at launch, before situational modifiers or random samples.
+        public WeaponAccuracyProfile AccuracyProfile { get; }
+
         public long EnergySpent { get; }
 
         public Guid? BrigadeId { get; }
@@ -69,7 +72,8 @@ namespace BastionMarch.Simulation.Combat.Resources
             double? crewPerformanceRatio = null,
             AmmoPackageDefinition consumedAmmoPackage = null,
             WeaponDeliveryProfile deliveryProfile = null,
-            WeaponImpactProfile impactProfile = null)
+            WeaponImpactProfile impactProfile = null,
+            WeaponAccuracyProfile accuracyProfile = null)
         {
             RequestId = requestId;
             WeaponModuleId = weaponModuleId;
@@ -81,6 +85,7 @@ namespace BastionMarch.Simulation.Combat.Resources
             ConsumedAmmoPackage = consumedAmmoPackage;
             DeliveryProfile = deliveryProfile;
             ImpactProfile = impactProfile;
+            AccuracyProfile = accuracyProfile;
             EnergySpent = energySpent;
             EnergySupplyMode = energySupplyMode;
             BrigadeId = brigadeId;

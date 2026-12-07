@@ -26,6 +26,8 @@ namespace BastionMarch.Simulation.Modules.Features
 
         public WeaponImpactProfile ImpactProfile { get; }
 
+        public WeaponAccuracyProfile AccuracyProfile { get; }
+
         public WeaponAimSector AimSector { get; }
         public WeaponAimModes AimModes { get; }
 
@@ -87,7 +89,8 @@ namespace BastionMarch.Simulation.Modules.Features
             WeaponDeliveryProfile deliveryProfile = null,
             WeaponImpactProfile impactProfile = null,
             WeaponAimSector aimSector = null,
-            WeaponAimModes aimModes = WeaponAimModes.PointAndArea)
+            WeaponAimModes aimModes = WeaponAimModes.PointAndArea,
+            WeaponAccuracyProfile accuracyProfile = null)
         {
             if (string.IsNullOrWhiteSpace(mountKey))
                 throw new ArgumentException(
@@ -212,6 +215,7 @@ namespace BastionMarch.Simulation.Modules.Features
             DeliveryMode = deliveryMode;
             DeliveryProfile = deliveryProfile;
             ImpactProfile = impactProfile;
+            AccuracyProfile = accuracyProfile;
             AimSector = aimSector;
             AimModes = aimModes;
             RequiredGunners = requiredGunners;

@@ -27,6 +27,23 @@ namespace BastionMarch.Simulation.EditModeTests.Modules
             Assert.That(mount.EnergyPerShot, Is.Zero);
             Assert.That(mount.DeliveryProfile, Is.Null);
             Assert.That(mount.ImpactProfile, Is.Null);
+            Assert.That(mount.AccuracyProfile, Is.Null);
+        }
+
+        [TestCase(0)]
+        [TestCase(15)]
+        [TestCase(180)]
+        public void AccuracyProfileStoresValidBaseDeviation(int degrees)
+        {
+            var profile = new WeaponAccuracyProfile(degrees);
+            Assert.That(profile.BaseDeviationDegrees, Is.EqualTo(degrees));
+        }
+
+        [TestCase(-1)]
+        [TestCase(181)]
+        public void AccuracyProfileRejectsInvalidBaseDeviation(int degrees)
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => new WeaponAccuracyProfile(degrees));
         }
 
         [Test]
