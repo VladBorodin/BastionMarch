@@ -870,6 +870,48 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(ResolveFire(Source(_first, Order(_first)), Source(_second, Order(_second))).IsSuccess, Is.True);
         }
 
+        [TestCase(BattleAimKind.ParticipantLocalPoint)]
+        [TestCase(BattleAimKind.WorldPoint)]
+        [TestCase(BattleAimKind.WorldArea)]
+        public void ConfirmedFutureFireFreezesNominalAimOnlyAtExecution(BattleAimKind kind)
+        {
+            var initialPoint = new BattlePosition(495m, 5m);
+            var area = new BattleBounds(initialPoint, new BattlePosition(515m, 15m));
+            var target = kind == BattleAimKind.ParticipantLocalPoint
+                ? BattleAimTarget.AtParticipant(_target.Id, new BattlePosition(5m, 5m))
+                : kind == BattleAimKind.WorldPoint
+                    ? BattleAimTarget.AtWorldPoint(initialPoint)
+                    : BattleAimTarget.AtWorldArea(area);
+            StartPlanning(actionPhaseCount: 3);
+            var order = Order(_first, aim: target, phase: 2);
+            ConfirmFire(Entry(_first, order));
+            Assert.That(_battle.TryResolvePhase(_battle.CurrentTime,
+                new[] { new BattleMoveRequest(_target.Id, 10m) }).IsSuccess, Is.True);
+            Assert.That(_first.Mount.IsReadyToFire, Is.True);
+            Assert.That(_battle.FireJournal, Is.Empty);
+            OpenBudgets();
+            var result = ResolveFireAt(_battle.CurrentTime,
+                new[] { new BattleMoveRequest(_target.Id, 20m) }, ConfirmedSources());
+            Assert.That(result.IsSuccess, Is.True);
+            var shot = result.FireExecutions.Single();
+            var expected = kind == BattleAimKind.ParticipantLocalPoint
+                ? new BattlePosition(525m, 5m) : initialPoint;
+            Assert.That(shot.Spatial.NominalAimPoint, Is.EqualTo(expected));
+            Assert.That(shot.Spatial.Order.Target, Is.SameAs(target));
+            if (kind == BattleAimKind.WorldArea)
+            {
+                Assert.That(shot.Spatial.ResolvedAim.BattlePoint, Is.Null);
+                Assert.That(shot.Spatial.ResolvedAim.BattleArea.Value.Min, Is.EqualTo(area.Min));
+                Assert.That(shot.Spatial.ResolvedAim.BattleArea.Value.Max, Is.EqualTo(area.Max));
+            }
+            else
+                Assert.That(shot.Spatial.ResolvedAim.BattlePoint, Is.EqualTo(expected));
+            Assert.That(_battle.TryResolvePhase(_battle.CurrentTime,
+                new[] { new BattleMoveRequest(_target.Id, 10m) }).IsSuccess, Is.True);
+            Assert.That(shot.Spatial.NominalAimPoint, Is.EqualTo(expected));
+            Assert.That(_battle.FireJournal.Single(), Is.SameAs(shot));
+        }
+
         [Test]
         public void ExecutionFreezesAimAfterMovementAndBeforeLaterPhases()
         {

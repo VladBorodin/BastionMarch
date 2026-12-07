@@ -11,31 +11,38 @@ namespace BastionMarch.Simulation.Combat
         public bool IsSuccess => FailureReason == BattleFireOrderFailureReason.None;
         public BattlePosition? LaunchPosition { get; }
         public BattleAimResolution ResolvedAim { get; }
+
+        // The exact nominal point used for tactical reachability. For an area,
+        // this is the nearest point selected during assessment, not an impact.
+        // Null for a rejected assessment.
+        public BattlePosition? NominalAimPoint { get; }
         public string WeaponTypeId { get; }
         public WeaponDeliveryMode? DeliveryMode { get; }
 
         private BattleFireOrderAssessment(BattleFireOrder order, BattleFireOrderFailureReason failureReason,
-            BattlePosition? launchPosition, BattleAimResolution resolvedAim, string weaponTypeId, WeaponDeliveryMode? deliveryMode)
+            BattlePosition? launchPosition, BattleAimResolution resolvedAim, string weaponTypeId,
+            WeaponDeliveryMode? deliveryMode, BattlePosition? nominalAimPoint)
         {
             Order = order;
             FailureReason = failureReason;
             LaunchPosition = launchPosition;
             ResolvedAim = resolvedAim;
+            NominalAimPoint = nominalAimPoint;
             WeaponTypeId = weaponTypeId;
             DeliveryMode = deliveryMode;
         }
 
         internal static BattleFireOrderAssessment Approved(BattleFireOrder order, BattlePosition launchPosition,
-            BattleAimResolution aim, WeaponMountState mount)
+            BattleAimResolution aim, WeaponMountState mount, BattlePosition nominalAimPoint)
         {
             return new BattleFireOrderAssessment(order, BattleFireOrderFailureReason.None, launchPosition, aim,
-                mount.Definition.WeaponTypeId, mount.Definition.DeliveryMode);
+                mount.Definition.WeaponTypeId, mount.Definition.DeliveryMode, nominalAimPoint);
         }
 
         internal static BattleFireOrderAssessment Rejected(BattleFireOrder order, BattleFireOrderFailureReason reason,
             BattleAimResolution aim = null)
         {
-            return new BattleFireOrderAssessment(order, reason, null, aim, null, null);
+            return new BattleFireOrderAssessment(order, reason, null, aim, null, null, null);
         }
     }
 }

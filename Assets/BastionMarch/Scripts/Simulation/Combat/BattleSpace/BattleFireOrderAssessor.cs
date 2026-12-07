@@ -91,7 +91,7 @@ namespace BastionMarch.Simulation.Combat
             if (sector != null && !sector.ContainsDirection(launchPosition, point, source.Geometry.Facing))
                 return BattleFireOrderAssessment.Rejected(order, BattleFireOrderFailureReason.TargetOutsideAimSector, aim);
 
-            return BattleFireOrderAssessment.Approved(order, launchPosition, aim, mount);
+            return BattleFireOrderAssessment.Approved(order, launchPosition, aim, mount, point);
         }
 
         private static WeaponDeliveryProfile ResolveAvailableDelivery(WeaponMountState mount, BattleFireOrder order)
