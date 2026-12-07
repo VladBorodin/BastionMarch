@@ -880,7 +880,8 @@ namespace BastionMarch.Simulation.Combat
                     if (!_localSessions[item.Key].TryExecuteBattleFire(item.Value, out var failure))
                         throw new InvalidOperationException($"Prepared fire batch could not execute: {failure}.");
                     foreach (var action in item.Value.ExecutedActions)
-                        executions.Add(new BattleFireExecutionRecord(spatialById[action.RequestId], action));
+                        executions.Add(new BattleFireExecutionRecord(spatialById[action.RequestId], action,
+                            Space, movement.Space));
                 }
 
                 foreach (var item in preparedLocalPhases)

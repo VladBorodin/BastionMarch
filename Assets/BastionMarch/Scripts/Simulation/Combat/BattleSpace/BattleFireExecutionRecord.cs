@@ -11,7 +11,13 @@ namespace BastionMarch.Simulation.Combat
         public Guid SourceParticipantId => Spatial.Order.SourceParticipantId;
         public Guid OrderId => Action.RequestId;
 
-        internal BattleFireExecutionRecord(BattleFireOrderAssessment spatial, WeaponActionExecutionRecord action)
+        // Actual translation in the launch phase, in battle-space units.
+        public double SourceTravelDistance { get; }
+        // Null for a world point or area: no participant is being tracked.
+        public double? TargetTravelDistance { get; }
+
+        internal BattleFireExecutionRecord(BattleFireOrderAssessment spatial, WeaponActionExecutionRecord action,
+            BattleSpace beforeMovement, BattleSpace afterMovement)
         {
             if (spatial == null || !spatial.IsSuccess || action == null || spatial.Order.OrderId != action.RequestId ||
                 spatial.Order.TurnNumber != action.TurnNumber || spatial.Order.ActionPhase != action.ActionPhase ||
@@ -21,6 +27,19 @@ namespace BastionMarch.Simulation.Combat
 
             Spatial = spatial;
             Action = action;
+            SourceTravelDistance = TravelDistance(beforeMovement, afterMovement, SourceParticipantId);
+            TargetTravelDistance = spatial.Order.Target.ParticipantId.HasValue
+                ? TravelDistance(beforeMovement, afterMovement, spatial.Order.Target.ParticipantId.Value)
+                : (double?)null;
+        }
+
+        private static double TravelDistance(BattleSpace before, BattleSpace after, Guid participantId)
+        {
+            if (!before.TryGetParticipant(participantId, out var origin) ||
+                !after.TryGetParticipant(participantId, out var destination))
+                throw new InvalidOperationException("Fire participant missing from movement snapshots.");
+
+            return origin.Position.DistanceTo(destination.Position);
         }
     }
 }

@@ -991,6 +991,40 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.IsFaulted, Is.False);
         }
 
+        [TestCase(BattleAimKind.ParticipantLocalPoint, false)]
+        [TestCase(BattleAimKind.ParticipantLocalPoint, true)]
+        [TestCase(BattleAimKind.WorldPoint, true)]
+        [TestCase(BattleAimKind.WorldArea, true)]
+        public void FireJournalFreezesCrewExperienceAndLaunchPhaseTravel(BattleAimKind kind, bool targetMoves)
+        {
+            _first.Crew.GainExperience(20);
+            int experience = _first.Crew.Experience;
+            var target = kind == BattleAimKind.ParticipantLocalPoint
+                ? BattleAimTarget.AtParticipant(_target.Id, new BattlePosition(5m, 5m))
+                : kind == BattleAimKind.WorldPoint
+                    ? BattleAimTarget.AtWorldPoint(new BattlePosition(495m, 5m))
+                    : BattleAimTarget.AtWorldArea(new BattleBounds(new BattlePosition(490m, 0m), new BattlePosition(510m, 10m)));
+            StartPlanning();
+            ConfirmFire(Entry(_first, Order(_first, aim: target)));
+            OpenBudgets();
+            var moves = targetMoves ? new[] { new BattleMoveRequest(_target.Id, 10m) } : Array.Empty<BattleMoveRequest>();
+            var result = ResolveFireAt(_battle.CurrentTime, moves, ConfirmedSources());
+            Assert.That(result.IsSuccess, Is.True);
+            var shot = result.FireExecutions.Single();
+            double? targetTravel = kind == BattleAimKind.ParticipantLocalPoint
+                ? (targetMoves ? 10d : 0d) : (double?)null;
+            Assert.That(shot.Action.CrewExperience, Is.EqualTo(experience));
+            Assert.That(shot.SourceTravelDistance, Is.Zero);
+            Assert.That(shot.TargetTravelDistance, Is.EqualTo(targetTravel));
+
+            _first.Crew.GainExperience(10);
+            Assert.That(_battle.TryResolvePhase(_battle.CurrentTime,
+                new[] { new BattleMoveRequest(_target.Id, 20m) }).IsSuccess, Is.True);
+            Assert.That(shot.Action.CrewExperience, Is.EqualTo(experience));
+            Assert.That(shot.SourceTravelDistance, Is.Zero);
+            Assert.That(shot.TargetTravelDistance, Is.EqualTo(targetTravel));
+        }
+
         [Test]
         public void ExecutionFreezesAimAfterMovementAndBeforeLaterPhases()
         {

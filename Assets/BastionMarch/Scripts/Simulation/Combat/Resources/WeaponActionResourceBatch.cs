@@ -507,6 +507,14 @@ namespace BastionMarch.Simulation.Combat.Resources
                     }
                 }
 
+                int? crewExperience = null;
+                if (request.BrigadeId.HasValue)
+                {
+                    if (!_bastion.TryGetBrigade(request.BrigadeId.Value, out var firingCrew))
+                        return RejectCrew(request.RequestId, WeaponActionCrewFailureReason.BrigadeNotFound, out failureReason);
+                    crewExperience = firingCrew.Experience;
+                }
+
                 int rounds = mount.Magazine == null
                     ? 0
                     : request.RequestedRounds ??
@@ -534,7 +542,8 @@ namespace BastionMarch.Simulation.Combat.Resources
                         consumedPackage,
                         delivery,
                         impact,
-                        accuracy));
+                        accuracy,
+                        crewExperience));
             }
 
             // Existing atomic resource operation.

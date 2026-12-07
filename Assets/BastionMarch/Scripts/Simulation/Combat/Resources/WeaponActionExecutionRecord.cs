@@ -52,6 +52,9 @@ namespace BastionMarch.Simulation.Combat.Resources
 
         public double? CrewPerformanceRatio { get; }
 
+        // Experience of the firing crew at execution; null for automated mounts.
+        public int? CrewExperience { get; }
+
         public int? CrewPerformancePercent =>
             CrewPerformanceRatio.HasValue
                 ? (int)Math.Round(CrewPerformanceRatio.Value * 100)
@@ -73,7 +76,8 @@ namespace BastionMarch.Simulation.Combat.Resources
             AmmoPackageDefinition consumedAmmoPackage = null,
             WeaponDeliveryProfile deliveryProfile = null,
             WeaponImpactProfile impactProfile = null,
-            WeaponAccuracyProfile accuracyProfile = null)
+            WeaponAccuracyProfile accuracyProfile = null,
+            int? crewExperience = null)
         {
             RequestId = requestId;
             WeaponModuleId = weaponModuleId;
@@ -91,6 +95,7 @@ namespace BastionMarch.Simulation.Combat.Resources
             BrigadeId = brigadeId;
             GunneryEfficiencyPercent = gunneryEfficiencyPercent;
             CrewPerformanceRatio = crewPerformanceRatio;
+            CrewExperience = crewExperience;
         }
     }
 }
