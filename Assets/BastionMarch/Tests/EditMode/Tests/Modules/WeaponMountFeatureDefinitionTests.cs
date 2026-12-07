@@ -25,6 +25,7 @@ namespace BastionMarch.Simulation.EditModeTests.Modules
             Assert.That(mount.ReloadPhases, Is.EqualTo(3));
             Assert.That(mount.CooldownPhases, Is.Zero);
             Assert.That(mount.EnergyPerShot, Is.Zero);
+            Assert.That(mount.DeliveryProfile, Is.Null);
         }
 
         [Test]
@@ -45,6 +46,50 @@ namespace BastionMarch.Simulation.EditModeTests.Modules
             Assert.That(mount.ReloadPhases, Is.Zero);
             Assert.That(mount.EnergyPerShot, Is.EqualTo(100));
             Assert.That(mount.CooldownPhases, Is.EqualTo(2));
+        }
+
+        [TestCase(WeaponDeliveryMode.DirectProjectile)]
+        [TestCase(WeaponDeliveryMode.BallisticProjectile)]
+        [TestCase(WeaponDeliveryMode.GuidedProjectile)]
+        public void ProjectileDeliveryProfileUsesDistancePerPhase(WeaponDeliveryMode mode)
+        {
+            var profile = new WeaponDeliveryProfile(mode, 1000m, 250m);
+            Assert.That(profile.Mode, Is.EqualTo(mode));
+            Assert.That(profile.MaximumRange, Is.EqualTo(1000m));
+            Assert.That(profile.TravelDistancePerPhase, Is.EqualTo(250m));
+            Assert.That(profile.IsInstantaneous, Is.False);
+        }
+
+        [Test]
+        public void BeamDeliveryProfileHasRangeWithoutTravelDistance()
+        {
+            var profile = new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 1000m);
+            Assert.That(profile.MaximumRange, Is.EqualTo(1000m));
+            Assert.That(profile.TravelDistancePerPhase, Is.Null);
+            Assert.That(profile.IsInstantaneous, Is.True);
+        }
+
+        [Test]
+        public void InvalidDeliveryProfileIsRejected()
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => new WeaponDeliveryProfile((WeaponDeliveryMode)999, 100m));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 0m));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, -1m));
+            Assert.Throws<ArgumentException>(() => new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 100m, 10m));
+            Assert.Throws<ArgumentException>(() => new WeaponDeliveryProfile(WeaponDeliveryMode.BallisticProjectile, 100m));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new WeaponDeliveryProfile(WeaponDeliveryMode.BallisticProjectile, 100m, 0m));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new WeaponDeliveryProfile(WeaponDeliveryMode.BallisticProjectile, 100m, -1m));
+        }
+
+        [Test]
+        public void MountRequiresMatchingDeliveryMode()
+        {
+            var profile = new WeaponDeliveryProfile(WeaponDeliveryMode.BallisticProjectile, 1000m, 250m);
+            Assert.Throws<ArgumentException>(() => new WeaponMountFeatureDefinition("main", "test.weapon",
+                WeaponDeliveryMode.InstantBeam, 0, 0, 0, 0, 0, 0, deliveryProfile: profile));
+            var mount = new WeaponMountFeatureDefinition("main", "test.weapon",
+                WeaponDeliveryMode.BallisticProjectile, 0, 0, 0, 0, 0, 0, deliveryProfile: profile);
+            Assert.That(mount.DeliveryProfile, Is.SameAs(profile));
         }
 
         [Test]
