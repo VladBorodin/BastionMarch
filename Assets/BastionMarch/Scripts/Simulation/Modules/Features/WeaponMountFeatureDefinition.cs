@@ -24,6 +24,8 @@ namespace BastionMarch.Simulation.Modules.Features
         // Null preserves legacy definitions until their delivery is configured.
         public WeaponDeliveryProfile DeliveryProfile { get; }
 
+        public WeaponImpactProfile ImpactProfile { get; }
+
         public int RequiredGunners { get; }
 
         public int PreparationPhases { get; }
@@ -65,7 +67,8 @@ namespace BastionMarch.Simulation.Modules.Features
             int manualReloadPhases = 0,
             WeaponEnergySupplyMode? energySupplyMode = null,
             string energyAccumulatorKey = null,
-            WeaponDeliveryProfile deliveryProfile = null)
+            WeaponDeliveryProfile deliveryProfile = null,
+            WeaponImpactProfile impactProfile = null)
         {
             if (string.IsNullOrWhiteSpace(mountKey))
                 throw new ArgumentException(
@@ -186,6 +189,7 @@ namespace BastionMarch.Simulation.Modules.Features
             WeaponTypeId = weaponTypeId;
             DeliveryMode = deliveryMode;
             DeliveryProfile = deliveryProfile;
+            ImpactProfile = impactProfile;
             RequiredGunners = requiredGunners;
             PreparationPhases = preparationPhases;
             AimingPhases = aimingPhases;

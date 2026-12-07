@@ -36,6 +36,9 @@ namespace BastionMarch.Simulation.Combat.Resources
         // Immutable delivery data captured when the action is executed.
         public WeaponDeliveryProfile DeliveryProfile { get; }
 
+        // Per consumed round, or per action for ammunition-free weapons.
+        public WeaponImpactProfile ImpactProfile { get; }
+
         public long EnergySpent { get; }
 
         public Guid? BrigadeId { get; }
@@ -65,7 +68,8 @@ namespace BastionMarch.Simulation.Combat.Resources
             int? gunneryEfficiencyPercent = null,
             double? crewPerformanceRatio = null,
             AmmoPackageDefinition consumedAmmoPackage = null,
-            WeaponDeliveryProfile deliveryProfile = null)
+            WeaponDeliveryProfile deliveryProfile = null,
+            WeaponImpactProfile impactProfile = null)
         {
             RequestId = requestId;
             WeaponModuleId = weaponModuleId;
@@ -76,6 +80,7 @@ namespace BastionMarch.Simulation.Combat.Resources
             RoundsSpent = roundsSpent;
             ConsumedAmmoPackage = consumedAmmoPackage;
             DeliveryProfile = deliveryProfile;
+            ImpactProfile = impactProfile;
             EnergySpent = energySpent;
             EnergySupplyMode = energySupplyMode;
             BrigadeId = brigadeId;

@@ -26,6 +26,7 @@ namespace BastionMarch.Simulation.EditModeTests.Modules
             Assert.That(mount.CooldownPhases, Is.Zero);
             Assert.That(mount.EnergyPerShot, Is.Zero);
             Assert.That(mount.DeliveryProfile, Is.Null);
+            Assert.That(mount.ImpactProfile, Is.Null);
         }
 
         [Test]
@@ -67,6 +68,28 @@ namespace BastionMarch.Simulation.EditModeTests.Modules
             Assert.That(profile.MaximumRange, Is.EqualTo(1000m));
             Assert.That(profile.TravelDistancePerPhase, Is.Null);
             Assert.That(profile.IsInstantaneous, Is.True);
+        }
+
+        [Test]
+        public void ImpactProfilesKeepIndependentGameEffectComponents()
+        {
+            var shell = new WeaponImpactProfile(12, 24, 0);
+            Assert.That(shell.KineticUnits, Is.EqualTo(12));
+            Assert.That(shell.ExplosiveUnits, Is.EqualTo(24));
+            Assert.That(shell.ThermalUnits, Is.Zero);
+            var beam = new WeaponImpactProfile(0, 0, 18);
+            Assert.That(beam.KineticUnits, Is.Zero);
+            Assert.That(beam.ExplosiveUnits, Is.Zero);
+            Assert.That(beam.ThermalUnits, Is.EqualTo(18));
+        }
+
+        [Test]
+        public void InvalidImpactProfilesAreRejected()
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => new WeaponImpactProfile(-1, 1, 1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new WeaponImpactProfile(1, -1, 1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new WeaponImpactProfile(1, 1, -1));
+            Assert.Throws<ArgumentException>(() => new WeaponImpactProfile(0, 0, 0));
         }
 
         [Test]

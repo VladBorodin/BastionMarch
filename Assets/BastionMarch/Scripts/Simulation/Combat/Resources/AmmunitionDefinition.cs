@@ -17,13 +17,16 @@ namespace BastionMarch.Simulation.Combat.Resources
         // Optional delivery override for a compatible weapon.
         public WeaponDeliveryProfile DeliveryProfile { get; }
 
+        public WeaponImpactProfile ImpactProfile { get; }
+
         public AmmunitionDefinition(
             string id,
             string compatibilityKey,
             decimal volumePerRoundUnits,
             int massPerRoundGrams,
             int costPerRound,
-            WeaponDeliveryProfile deliveryProfile = null)
+            WeaponDeliveryProfile deliveryProfile = null,
+            WeaponImpactProfile impactProfile = null)
         {
             if (string.IsNullOrWhiteSpace(id))
                 throw new ArgumentException("Ammunition id is required.", nameof(id));
@@ -42,6 +45,7 @@ namespace BastionMarch.Simulation.Combat.Resources
             MassPerRoundGrams = massPerRoundGrams;
             CostPerRound = costPerRound;
             DeliveryProfile = deliveryProfile;
+            ImpactProfile = impactProfile;
         }
     }
 }

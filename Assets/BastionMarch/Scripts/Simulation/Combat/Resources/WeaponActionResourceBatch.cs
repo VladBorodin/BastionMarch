@@ -514,6 +514,7 @@ namespace BastionMarch.Simulation.Combat.Resources
 
                 var consumedPackage = rounds > 0 ? mount.Magazine.InstalledPackage : null;
                 var delivery = consumedPackage?.Ammunition.DeliveryProfile ?? mount.Definition.DeliveryProfile;
+                var impact = consumedPackage?.Ammunition.ImpactProfile ?? mount.Definition.ImpactProfile;
 
                 executionRecords.Add(
                     new WeaponActionExecutionRecord(
@@ -530,7 +531,8 @@ namespace BastionMarch.Simulation.Combat.Resources
                         gunneryEfficiency,
                         crewPerformanceRatio,
                         consumedPackage,
-                        delivery));
+                        delivery,
+                        impact));
             }
 
             // Existing atomic resource operation.
