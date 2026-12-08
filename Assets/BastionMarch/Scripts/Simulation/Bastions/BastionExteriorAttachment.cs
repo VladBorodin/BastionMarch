@@ -7,13 +7,25 @@ namespace BastionMarch.Simulation.Bastions
     /// <summary>
     /// Immutable identity and mounting faces of equipment outside the hull mask.
     /// Mounting does not imply contact geometry, obstruction or a hull cell.
+    /// Explicit local geometry is independent of mounting and presentation.
     /// </summary>
     public sealed class BastionExteriorAttachment
     {
         public Guid Id { get; }
         public IReadOnlyList<BastionHullFace> MountingFaces { get; }
 
+        public IReadOnlyList<BastionAttachmentLocalBounds> ContactBounds { get; }
+        public IReadOnlyList<BastionAttachmentLocalBounds> FireObstructionBounds { get; }
+
         public BastionExteriorAttachment(Guid id, IEnumerable<BastionHullFace> mountingFaces)
+            : this(id, mountingFaces, Array.Empty<BastionAttachmentLocalBounds>(),
+                Array.Empty<BastionAttachmentLocalBounds>())
+        {
+        }
+
+        public BastionExteriorAttachment(Guid id, IEnumerable<BastionHullFace> mountingFaces,
+            IEnumerable<BastionAttachmentLocalBounds> contactBounds,
+            IEnumerable<BastionAttachmentLocalBounds> fireObstructionBounds)
         {
             if (id == Guid.Empty)
                 throw new ArgumentException("Attachment id cannot be empty.", nameof(id));
@@ -35,6 +47,25 @@ namespace BastionMarch.Simulation.Bastions
 
             Id = id;
             MountingFaces = Array.AsReadOnly(faces.ToArray());
+            ContactBounds = CopyBounds(contactBounds, nameof(contactBounds));
+            FireObstructionBounds = CopyBounds(fireObstructionBounds, nameof(fireObstructionBounds));
+        }
+
+        private static IReadOnlyList<BastionAttachmentLocalBounds> CopyBounds(
+            IEnumerable<BastionAttachmentLocalBounds> bounds, string parameterName)
+        {
+            if (bounds == null)
+                throw new ArgumentNullException(parameterName);
+
+            var copy = new List<BastionAttachmentLocalBounds>();
+            foreach (var item in bounds)
+            {
+                // Default structs bypass the validating constructor.
+                if (!item.IsValid)
+                    throw new ArgumentException("Geometry bounds must have positive dimensions.", parameterName);
+                copy.Add(item);
+            }
+            return Array.AsReadOnly(copy.ToArray());
         }
     }
 }
