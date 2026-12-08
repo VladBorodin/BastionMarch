@@ -1,0 +1,296 @@
+diff --git a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleBoundaryIntersection.cs b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleBoundaryIntersection.cs
+new file mode 100644
+index 0000000..4848264
+--- /dev/null
++++ b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleBoundaryIntersection.cs
+@@ -0,0 +1,122 @@
++using System;
++
++namespace BastionMarch.Simulation.Combat
++{
++    public enum BattleBoundaryContactKind
++    {
++        None,
++        Crossing,
++        Touch,
++        CollinearOverlap
++    }
++
++    /// <summary>Geometric contact only; fractions follow the finite trajectory.</summary>
++    public readonly struct BattleBoundaryContact
++    {
++        public BattleBoundaryContactKind Kind { get; }
++        public decimal EntryFraction { get; }
++        public decimal ExitFraction { get; }
++        public BattlePosition EntryPoint { get; }
++        public BattlePosition ExitPoint { get; }
++
++        internal BattleBoundaryContact(BattleBoundaryContactKind kind, decimal entryFraction,
++            decimal exitFraction, BattlePosition entryPoint, BattlePosition exitPoint)
++        {
++            Kind = kind;
++            EntryFraction = entryFraction;
++            ExitFraction = exitFraction;
++            EntryPoint = entryPoint;
++            ExitPoint = exitPoint;
++        }
++    }
++
++    /// <summary>
++    /// Finite segment against an axis-aligned protective boundary. Inclusive
++    /// endpoints, no epsilon, no topology or damage policy. Decimal arithmetic
++    /// may round interpolated coordinates; overflow is not treated as a miss.
++    /// </summary>
++    public static class BattleBoundaryIntersection
++    {
++        public static bool TryIntersect(BattlePosition start, BattlePosition end,
++            BattleBoundarySegment boundary, out BattleBoundaryContact contact)
++        {
++            if (!boundary.IsValid)
++                throw new ArgumentException("Invalid boundary segment.", nameof(boundary));
++
++            contact = default;
++            bool vertical = boundary.Start.X == boundary.End.X;
++            decimal fixedCoordinate = Normal(boundary.Start, vertical);
++            decimal min = Math.Min(Along(boundary.Start, vertical), Along(boundary.End, vertical));
++            decimal max = Math.Max(Along(boundary.Start, vertical), Along(boundary.End, vertical));
++            decimal a = Normal(start, vertical);
++            decimal b = Normal(end, vertical);
++            decimal u = Along(start, vertical);
++            decimal v = Along(end, vertical);
++
++            if (a == fixedCoordinate && b == fixedCoordinate)
++                return TryCollinear(u, v, min, max, fixedCoordinate, vertical, out contact);
++
++            if ((a < fixedCoordinate && b < fixedCoordinate) ||
++                (a > fixedCoordinate && b > fixedCoordinate))
++                return false;
++
++            decimal t = Fraction(a, b, fixedCoordinate);
++            decimal along = Interpolate(u, v, t);
++            if (along < min || along > max)
++                return false;
++
++            var point = Point(fixedCoordinate, along, vertical);
++            var kind = a == fixedCoordinate || b == fixedCoordinate || along == min || along == max
++                ? BattleBoundaryContactKind.Touch : BattleBoundaryContactKind.Crossing;
++            contact = new BattleBoundaryContact(kind, t, t, point, point);
++            return true;
++        }
++
++        private static bool TryCollinear(decimal u, decimal v, decimal min, decimal max,
++            decimal fixedCoordinate, bool vertical, out BattleBoundaryContact contact)
++        {
++            contact = default;
++            decimal low = Math.Max(Math.Min(u, v), min);
++            decimal high = Math.Min(Math.Max(u, v), max);
++            if (low > high)
++                return false;
++
++            decimal entry = u <= v ? low : high;
++            decimal exit = u <= v ? high : low;
++            decimal t0 = u == v ? 0m : Fraction(u, v, entry);
++            decimal t1 = u == v ? 0m : Fraction(u, v, exit);
++            if (low < high && t0 >= t1)
++                throw new ArithmeticException("Contact interval cannot be represented as trajectory fractions.");
++
++            var kind = low == high ? BattleBoundaryContactKind.Touch : BattleBoundaryContactKind.CollinearOverlap;
++            contact = new BattleBoundaryContact(kind, t0, t1, Point(fixedCoordinate, entry, vertical),
++                Point(fixedCoordinate, exit, vertical));
++            return true;
++        }
++
++        private static decimal Fraction(decimal start, decimal end, decimal coordinate)
++        {
++            if (coordinate == start) return 0m;
++            if (coordinate == end) return 1m;
++            decimal fraction = (coordinate - start) / (end - start);
++            if (fraction <= 0m || fraction >= 1m)
++                throw new ArithmeticException("Interior contact fraction cannot be represented.");
++            return fraction;
++        }
++
++        private static decimal Interpolate(decimal start, decimal end, decimal fraction)
++        {
++            if (fraction == 0m) return start;
++            if (fraction == 1m) return end;
++            // Opposite signs could overflow when taking the difference.
++            return (start >= 0m) == (end >= 0m)
++                ? start + (end - start) * fraction
++                : start * (1m - fraction) + end * fraction;
++        }
++
++        private static decimal Normal(BattlePosition point, bool vertical) => vertical ? point.X : point.Y;
++        private static decimal Along(BattlePosition point, bool vertical) => vertical ? point.Y : point.X;
++        private static BattlePosition Point(decimal normal, decimal along, bool vertical) =>
++            vertical ? new BattlePosition(normal, along) : new BattlePosition(along, normal);
++    }
++}
+diff --git a/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleBoundaryIntersection.cs.meta b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleBoundaryIntersection.cs.meta
+new file mode 100644
+index 0000000..4af0b06
+--- /dev/null
++++ b/Assets/BastionMarch/Scripts/Simulation/Combat/BattleSpace/BattleBoundaryIntersection.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 245ef1372fea41749a0160a6d0cbf543
+diff --git a/Assets/BastionMarch/Tests/EditMode/Tests/Combat/BattleBoundaryIntersectionTests.cs b/Assets/BastionMarch/Tests/EditMode/Tests/Combat/BattleBoundaryIntersectionTests.cs
+new file mode 100644
+index 0000000..a3298c0
+--- /dev/null
++++ b/Assets/BastionMarch/Tests/EditMode/Tests/Combat/BattleBoundaryIntersectionTests.cs
+@@ -0,0 +1,120 @@
++using System;
++using BastionMarch.Simulation.Bastions;
++using BastionMarch.Simulation.Combat;
++using BastionMarch.Simulation.Modules;
++using NUnit.Framework;
++
++namespace BastionMarch.Simulation.EditModeTests.Combat
++{
++    [TestFixture]
++    public sealed class BattleBoundaryIntersectionTests
++    {
++        private static BattlePosition P(decimal x, decimal y) => new BattlePosition(x, y);
++
++        // The one-cell hull occupies [0, 10] x [0, 10] in battle space.
++        private static BattleBoundarySegment Face(GridDirection direction, BattleFacing facing = BattleFacing.Right)
++        {
++            var participant = BattleParticipant.FromBastion(new Bastion("Hull", 1, 1), Guid.NewGuid(),
++                P(5m, 0m), new BattleGeometry(10m, 10m, facing));
++            return new BattleBastionGeometryTransform(participant).ToBattleSegment(
++                BastionLocalBoundarySegment.FromFace(new BastionHullFace(new GridPosition(0, 0), direction)));
++        }
++
++        [TestCase(false)]
++        [TestCase(true)]
++        public void CrossingReportsFractionAndWorldPoint(bool reverse)
++        {
++            var a = P(-5m, 2m);
++            var b = P(15m, 10m);
++            Assert.That(BattleBoundaryIntersection.TryIntersect(reverse ? b : a, reverse ? a : b,
++                Face(GridDirection.Left), out var contact), Is.True);
++            Assert.That(contact.Kind, Is.EqualTo(BattleBoundaryContactKind.Crossing));
++            Assert.That(contact.EntryFraction, Is.EqualTo(reverse ? 0.75m : 0.25m));
++            Assert.That(contact.ExitFraction, Is.EqualTo(contact.EntryFraction));
++            Assert.That(contact.EntryPoint, Is.EqualTo(P(0m, 4m)));
++            Assert.That(contact.ExitPoint, Is.EqualTo(contact.EntryPoint));
++        }
++
++        [TestCase(BattleFacing.Right)]
++        [TestCase(BattleFacing.Left)]
++        public void HorizontalBoundaryHandlesEitherEndpointOrder(BattleFacing facing)
++        {
++            Assert.That(BattleBoundaryIntersection.TryIntersect(P(3m, -5m), P(3m, 5m),
++                Face(GridDirection.Down, facing), out var contact), Is.True);
++            Assert.That(contact.Kind, Is.EqualTo(BattleBoundaryContactKind.Crossing));
++            Assert.That(contact.EntryPoint, Is.EqualTo(P(3m, 0m)));
++            Assert.That(contact.EntryFraction, Is.EqualTo(0.5m));
++        }
++
++        [Test]
++        public void FiniteTrajectoryAndFiniteBoundaryRejectLineExtensionHits()
++        {
++            var face = Face(GridDirection.Left);
++            Assert.That(BattleBoundaryIntersection.TryIntersect(P(-5m, 5m), P(-1m, 5m), face, out _), Is.False);
++            Assert.That(BattleBoundaryIntersection.TryIntersect(P(-5m, 11m), P(5m, 11m), face, out _), Is.False);
++            Assert.That(BattleBoundaryIntersection.TryIntersect(P(1m, 0m), P(1m, 10m), face, out var miss), Is.False);
++            Assert.That(miss.Kind, Is.EqualTo(BattleBoundaryContactKind.None));
++        }
++
++        [Test]
++        public void TrajectoryEndpointsAndBoundaryCornersAreTouches()
++        {
++            var face = Face(GridDirection.Left);
++            AssertTouch(P(0m, 5m), P(5m, 5m), face, 0m, P(0m, 5m));
++            AssertTouch(P(-5m, 5m), P(0m, 5m), face, 1m, P(0m, 5m));
++            AssertTouch(P(-5m, -5m), P(5m, 5m), face, 0.5m, P(0m, 0m));
++        }
++
++        [TestCase(false)]
++        [TestCase(true)]
++        public void CollinearOverlapClipsAndOrdersAlongTrajectory(bool reverse)
++        {
++            var a = P(0m, -5m);
++            var b = P(0m, 15m);
++            Assert.That(BattleBoundaryIntersection.TryIntersect(reverse ? b : a, reverse ? a : b,
++                Face(GridDirection.Left), out var contact), Is.True);
++            Assert.That(contact.Kind, Is.EqualTo(BattleBoundaryContactKind.CollinearOverlap));
++            Assert.That(contact.EntryFraction, Is.EqualTo(0.25m));
++            Assert.That(contact.ExitFraction, Is.EqualTo(0.75m));
++            Assert.That(contact.EntryPoint, Is.EqualTo(reverse ? P(0m, 10m) : P(0m, 0m)));
++            Assert.That(contact.ExitPoint, Is.EqualTo(reverse ? P(0m, 0m) : P(0m, 10m)));
++        }
++
++        [Test]
++        public void CollinearEndpointTouchAndDisjointSegmentsAreDistinct()
++        {
++            var face = Face(GridDirection.Left);
++            AssertTouch(P(0m, -5m), P(0m, 0m), face, 1m, P(0m, 0m));
++            Assert.That(BattleBoundaryIntersection.TryIntersect(P(0m, -5m), P(0m, -1m), face, out _), Is.False);
++        }
++
++        [Test]
++        public void StationaryTrajectoryTouchesOnlyWhenOnBoundary()
++        {
++            var face = Face(GridDirection.Left);
++            AssertTouch(P(0m, 5m), P(0m, 5m), face, 0m, P(0m, 5m));
++            Assert.That(BattleBoundaryIntersection.TryIntersect(P(0m, 11m), P(0m, 11m), face, out _), Is.False);
++            Assert.That(BattleBoundaryIntersection.TryIntersect(P(1m, 5m), P(1m, 5m), face, out _), Is.False);
++        }
++
++        [Test]
++        public void InvalidBoundaryAndArithmeticOverflowAreNotReportedAsMisses()
++        {
++            Assert.Throws<ArgumentException>(() => BattleBoundaryIntersection.TryIntersect(P(0m, 0m), P(1m, 1m), default, out _));
++            var face = Face(GridDirection.Left);
++            Assert.Throws<OverflowException>(() => BattleBoundaryIntersection.TryIntersect(
++                P(decimal.MinValue, 5m), P(decimal.MaxValue, 5m), face, out _));
++        }
++
++        private static void AssertTouch(BattlePosition start, BattlePosition end,
++            BattleBoundarySegment face, decimal fraction, BattlePosition point)
++        {
++            Assert.That(BattleBoundaryIntersection.TryIntersect(start, end, face, out var contact), Is.True);
++            Assert.That(contact.Kind, Is.EqualTo(BattleBoundaryContactKind.Touch));
++            Assert.That(contact.EntryFraction, Is.EqualTo(fraction));
++            Assert.That(contact.ExitFraction, Is.EqualTo(fraction));
++            Assert.That(contact.EntryPoint, Is.EqualTo(point));
++            Assert.That(contact.ExitPoint, Is.EqualTo(point));
++        }
++    }
++}
+diff --git a/Assets/BastionMarch/Tests/EditMode/Tests/Combat/BattleBoundaryIntersectionTests.cs.meta b/Assets/BastionMarch/Tests/EditMode/Tests/Combat/BattleBoundaryIntersectionTests.cs.meta
+new file mode 100644
+index 0000000..0bd0120
+--- /dev/null
++++ b/Assets/BastionMarch/Tests/EditMode/Tests/Combat/BattleBoundaryIntersectionTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 04bacf27de7b4e8c8776407b9c152ecf
+diff --git a/Docs/00_DevelopmentRoadmap.md b/Docs/00_DevelopmentRoadmap.md
+index b9e4337..dda0324 100644
+--- a/Docs/00_DevelopmentRoadmap.md
++++ b/Docs/00_DevelopmentRoadmap.md
+@@ -35,7 +35,7 @@
+ 
+ ## 3. Ближайшая рабочая очередь: первый боевой срез
+ 
+-Текущая задача — **Stage 18.1f.2: перевод локальной геометрии в пространство боя**. Далее — фактические контакты и проверка совместимости установки/выхода оружия (TDD-24 §4). Широкофазная публикация кандидатов контакта реализована; фактическое пересечение конструкции предстоит. Не начинать одновременно все будущие семейства вооружения.
++Текущая задача — **Stage 18.1f.3a: пересечение траектории с защитной границей**. Далее — сбор контактов по топологии, наружное оборудование и проверка совместимости установки/выхода оружия (TDD-24 §4). Широкофазная публикация кандидатов контакта реализована; фактическое пересечение конструкции предстоит. Не начинать одновременно все будущие семейства вооружения.
+ 
+ Ниже — предлагаемые подэтапы для реализации согласованных TDD. Они не означают, что конкретные классы, формулы или значения уже утверждены.
+ 
+diff --git a/Docs/24_HullArmorAndShields.md b/Docs/24_HullArmorAndShields.md
+index 76d3ce4..1f8c908 100644
+--- a/Docs/24_HullArmorAndShields.md
++++ b/Docs/24_HullArmorAndShields.md
+@@ -80,6 +80,8 @@ Stage 18.1f.1: `BastionLocalBoundarySegment` переводит локальны
+ 
+ Stage 18.1f.2: `BattleBastionGeometryTransform` переводит локальные точки, осевые отрезки и прямоугольники наружного оборудования в существующие координаты `BattleParticipant`/`BattleGeometry`. Опорная точка — середина нижней стороны базового прямоугольника. Масштаб X задаётся Width / число клеток по X, масштаб Deck — Height / число палуб; независимые масштабы соответствуют уже заданным габаритам участника, а не физически утверждённому размеру клетки. При Facing.Left координата X зеркалируется, порядок концов отрезка сохраняется, углы прямоугольника упорядочиваются заново. Выступы не обрезаются базовыми габаритами. Преобразование фиксирует пространственный экземпляр участника; после перемещения требуется новый экземпляр преобразования. Вырожденные результаты отклоняются, арифметическое переполнение не скрывается. Пока не изменяются широкофазные габариты, не вычисляются контакты, не меняется состояние защиты и не проверяется функциональная совместимость.
+ 
++Stage 18.1f.3a: `BattleBoundaryIntersection` проверяет конечный отрезок траектории против конечного осевого `BattleBoundarySegment`. Возвращает `Crossing` для пересечения внутренних частей, `Touch` для контакта концом или неподвижной точки, `CollinearOverlap` для совпадения положительной длины; отсутствие контакта возвращает false. Точки и доли входа/выхода упорядочены по направлению траектории, концы границы включены независимо от зеркалирования. Вырожденная граница отклоняется. Используется decimal без произвольного допуска; интерполяция подвержена округлению, переполнение и непредставимые внутренние доли не скрываются как промах. Пока не разрешаются двойные контакты в углах и стыках, не собираются контакты по топологии, не учитываются сопротивление, проёмы как свободное пространство, наружные прямоугольники, защита или остановка доставки.
++
+ ## 5. Щиты: композиция и питание
+ 
+ Существуют локальные щиты, закрывающие часть корпуса, и большой щит, защищающий весь бастион в плоскости боя. Щит создаётся отдельным модулем, подключённым к общей энергетике бастиона. Энергию вырабатывают обычные генераторы; не вводить специальный обязательный класс генераторов щита.
