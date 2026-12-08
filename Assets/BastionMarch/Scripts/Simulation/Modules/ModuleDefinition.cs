@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using BastionMarch.Simulation.Modules.Features;
 
 namespace BastionMarch.Simulation.Modules
 {
@@ -123,6 +124,15 @@ namespace BastionMarch.Simulation.Modules
             var featureList = features == null
                 ? new List<IModuleFeatureDefinition>()
                 : features.ToList();
+
+            var exteriorKeys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var socket in featureList.OfType<ExteriorSocketFeatureDefinition>())
+            {
+                if (!exteriorKeys.Add(socket.SocketKey))
+                    throw new ArgumentException("Duplicate exterior socket key.", nameof(features));
+                if (!socket.IsOnPerimeter(size))
+                    throw new ArgumentException("Exterior socket must lie on the module perimeter.", nameof(features));
+            }
 
             Features = new ReadOnlyCollection<IModuleFeatureDefinition>(
                 featureList);
