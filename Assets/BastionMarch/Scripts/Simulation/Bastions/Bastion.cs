@@ -88,6 +88,34 @@ namespace BastionMarch.Simulation.Bastions
 
         public BastionHullMask HullMask => _grid.HullMask;
 
+        private readonly Dictionary<Guid, BastionExteriorAttachment> _exteriorAttachments = new();
+
+        public int ExteriorAttachmentCount => _exteriorAttachments.Count;
+        public IReadOnlyList<BastionExteriorAttachment> ExteriorAttachments =>
+            Array.AsReadOnly(_exteriorAttachments.Values.OrderBy(attachment => attachment.Id).ToArray());
+
+        public bool TryInstallExteriorAttachment(BastionExteriorAttachment attachment)
+        {
+            if (attachment == null)
+                throw new ArgumentNullException(nameof(attachment));
+            if (_exteriorAttachments.ContainsKey(attachment.Id) ||
+                attachment.MountingFaces.Any(face => !HullMask.IsExteriorFace(face)))
+                return false;
+
+            _exteriorAttachments.Add(attachment.Id, attachment);
+            return true;
+        }
+
+        public bool TryGetExteriorAttachment(Guid id, out BastionExteriorAttachment attachment) =>
+            _exteriorAttachments.TryGetValue(id, out attachment);
+
+        public bool TryRemoveExteriorAttachment(Guid id, out BastionExteriorAttachment attachment)
+        {
+            if (!_exteriorAttachments.TryGetValue(id, out attachment))
+                return false;
+            return _exteriorAttachments.Remove(id);
+        }
+
         public int ModuleCount => _grid.ModuleCount;
 
         public IReadOnlyCollection<ModuleInstance> Modules =>
