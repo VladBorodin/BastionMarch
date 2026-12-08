@@ -56,6 +56,53 @@ namespace BastionMarch.Simulation.Bastions
                     yield return new GridPosition(x, deck);
         }
 
+        public bool IsExteriorFace(BastionHullFace face) => Contains(face.Cell) &&
+            !Contains(face.AdjacentCell);
+
+        // Stable cell order (Deck, X), then Left, Right, Down, Up.
+        // An edge into a hole is also a hull/non-hull boundary; this does not
+        // certify that the hole communicates with the outside world.
+        public IEnumerable<BastionHullFace> EnumerateExteriorFaces()
+        {
+            foreach (var cell in EnumerateBoundaryCandidates())
+            {
+                var left = new BastionHullFace(cell, GridDirection.Left);
+                if (IsExteriorFace(left)) yield return left;
+                var right = new BastionHullFace(cell, GridDirection.Right);
+                if (IsExteriorFace(right)) yield return right;
+                var down = new BastionHullFace(cell, GridDirection.Down);
+                if (IsExteriorFace(down)) yield return down;
+                var up = new BastionHullFace(cell, GridDirection.Up);
+                if (IsExteriorFace(up)) yield return up;
+            }
+        }
+
+        private IEnumerable<GridPosition> EnumerateBoundaryCandidates()
+        {
+            if (_cells != null)
+            {
+                foreach (var cell in EnumerateCells())
+                    yield return cell;
+                yield break;
+            }
+
+            // A full rectangle has no interior boundary candidates.
+            for (int deck = 0; deck < DeckCount; deck++)
+            {
+                if (deck == 0 || deck == DeckCount - 1)
+                {
+                    for (int x = 0; x < Width; x++)
+                        yield return new GridPosition(x, deck);
+                }
+                else
+                {
+                    yield return new GridPosition(0, deck);
+                    if (Width > 1)
+                        yield return new GridPosition(Width - 1, deck);
+                }
+            }
+        }
+
         private bool IsWithinBounds(GridPosition position) => position.X >= 0 && position.X < Width &&
             position.Deck >= 0 && position.Deck < DeckCount;
     }
