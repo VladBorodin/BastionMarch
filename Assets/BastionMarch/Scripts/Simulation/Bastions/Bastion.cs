@@ -123,6 +123,44 @@ namespace BastionMarch.Simulation.Bastions
             return _exteriorAttachments.Remove(id);
         }
 
+        private readonly Dictionary<Guid, BastionExteriorOpening> _exteriorOpenings = new();
+
+        public int ExteriorOpeningCount => _exteriorOpenings.Count;
+
+        public IReadOnlyList<BastionExteriorOpening> ExteriorOpenings =>
+            Array.AsReadOnly(_exteriorOpenings.Values
+                .OrderBy(opening => opening.Face.Cell.Deck)
+                .ThenBy(opening => opening.Face.Cell.X)
+                .ThenBy(opening => opening.Face.Direction)
+                .ThenBy(opening => opening.StartOffset)
+                .ThenBy(opening => opening.Id).ToArray());
+
+        public bool TryInstallExteriorOpening(BastionExteriorOpening opening)
+        {
+            if (opening == null)
+                throw new ArgumentNullException(nameof(opening));
+            if (_exteriorOpenings.ContainsKey(opening.Id) || !HullMask.IsExteriorFace(opening.Face) ||
+                _exteriorOpenings.Values.Any(existing => existing.Overlaps(opening)))
+                return false;
+
+            _exteriorOpenings.Add(opening.Id, opening);
+            return true;
+        }
+
+        public bool TryGetExteriorOpening(Guid id, out BastionExteriorOpening opening) =>
+            _exteriorOpenings.TryGetValue(id, out opening);
+
+        public IReadOnlyList<BastionExteriorOpening> GetExteriorOpenings(BastionHullFace face) =>
+            Array.AsReadOnly(_exteriorOpenings.Values.Where(opening => opening.Face == face)
+                .OrderBy(opening => opening.StartOffset).ThenBy(opening => opening.Id).ToArray());
+
+        public bool TryRemoveExteriorOpening(Guid id, out BastionExteriorOpening opening)
+        {
+            if (!_exteriorOpenings.TryGetValue(id, out opening))
+                return false;
+            return _exteriorOpenings.Remove(id);
+        }
+
         public int ModuleCount => _grid.ModuleCount;
 
         public IReadOnlyCollection<ModuleInstance> Modules =>
