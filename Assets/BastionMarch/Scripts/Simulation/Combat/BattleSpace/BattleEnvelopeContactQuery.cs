@@ -80,8 +80,12 @@ namespace BastionMarch.Simulation.Combat
             return new BattleEnvelopeContactResult(segment, contacts, unresolved);
         }
 
-        private static bool TryGetEnvelope(BattleParticipant participant, out BattleBounds bounds)
+        /// <summary>Conservative contact envelope; not an occupancy or movement bound.
+        /// Returns false if any required region cannot be represented.</summary>
+        public static bool TryGetEnvelope(BattleParticipant participant, out BattleBounds bounds)
         {
+            if (participant == null)
+                throw new ArgumentNullException(nameof(participant));
             bounds = default;
             if (!participant.HasGeometry)
                 return false;
@@ -95,11 +99,30 @@ namespace BastionMarch.Simulation.Combat
                 // Extreme coordinates or dimensions can collapse a decimal interval.
                 if (max.X <= min.X || max.Y <= min.Y)
                     return false;
+                if (participant.Bastion != null)
+                {
+                    var transform = new BattleBastionGeometryTransform(participant);
+                    foreach (var attachment in participant.Bastion.ExteriorAttachments)
+                    {
+                        foreach (var region in attachment.ContactBounds)
+                        {
+                            var world = transform.ToBattleBounds(region);
+                            min = new BattlePosition(Math.Min(min.X, world.Min.X), Math.Min(min.Y, world.Min.Y));
+                            max = new BattlePosition(Math.Max(max.X, world.Max.X), Math.Max(max.Y, world.Max.Y));
+                        }
+                    }
+                }
                 bounds = new BattleBounds(min, max);
                 return true;
             }
             catch (OverflowException)
             {
+                return false;
+            }
+            catch (ArgumentException)
+            {
+                // A transformed region may collapse at extreme coordinates.
+                // Never fall back to a smaller, potentially misleading envelope.
                 return false;
             }
         }
