@@ -29,6 +29,12 @@ namespace BastionMarch.Simulation.Bastions
             MaxDeck = maxDeck;
         }
 
+        // Mounting reservations conflict only when their interiors overlap.
+        // Touching edges or corners do not reserve the same area.
+        public bool OverlapsArea(BastionAttachmentLocalBounds other) => IsValid && other.IsValid &&
+            MinX < other.MaxX && MaxX > other.MinX &&
+            MinDeck < other.MaxDeck && MaxDeck > other.MinDeck;
+
         // Boundaries are inclusive, consistent with battle envelope queries.
         public bool Contains(decimal x, decimal deck) => IsValid &&
             x >= MinX && x <= MaxX && deck >= MinDeck && deck <= MaxDeck;

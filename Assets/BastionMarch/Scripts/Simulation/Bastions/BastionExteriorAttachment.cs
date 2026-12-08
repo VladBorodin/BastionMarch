@@ -16,6 +16,7 @@ namespace BastionMarch.Simulation.Bastions
 
         public IReadOnlyList<BastionAttachmentLocalBounds> ContactBounds { get; }
         public IReadOnlyList<BastionAttachmentLocalBounds> FireObstructionBounds { get; }
+        public IReadOnlyList<BastionAttachmentLocalBounds> MountingZones { get; }
 
         public BastionExteriorAttachment(Guid id, IEnumerable<BastionHullFace> mountingFaces)
             : this(id, mountingFaces, Array.Empty<BastionAttachmentLocalBounds>(),
@@ -26,6 +27,15 @@ namespace BastionMarch.Simulation.Bastions
         public BastionExteriorAttachment(Guid id, IEnumerable<BastionHullFace> mountingFaces,
             IEnumerable<BastionAttachmentLocalBounds> contactBounds,
             IEnumerable<BastionAttachmentLocalBounds> fireObstructionBounds)
+            : this(id, mountingFaces, contactBounds, fireObstructionBounds,
+                Array.Empty<BastionAttachmentLocalBounds>())
+        {
+        }
+
+        public BastionExteriorAttachment(Guid id, IEnumerable<BastionHullFace> mountingFaces,
+            IEnumerable<BastionAttachmentLocalBounds> contactBounds,
+            IEnumerable<BastionAttachmentLocalBounds> fireObstructionBounds,
+            IEnumerable<BastionAttachmentLocalBounds> mountingZones)
         {
             if (id == Guid.Empty)
                 throw new ArgumentException("Attachment id cannot be empty.", nameof(id));
@@ -49,6 +59,7 @@ namespace BastionMarch.Simulation.Bastions
             MountingFaces = Array.AsReadOnly(faces.ToArray());
             ContactBounds = CopyBounds(contactBounds, nameof(contactBounds));
             FireObstructionBounds = CopyBounds(fireObstructionBounds, nameof(fireObstructionBounds));
+            MountingZones = CopyBounds(mountingZones, nameof(mountingZones));
         }
 
         private static IReadOnlyList<BastionAttachmentLocalBounds> CopyBounds(

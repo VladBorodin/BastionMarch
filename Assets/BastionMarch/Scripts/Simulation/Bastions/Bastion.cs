@@ -102,6 +102,13 @@ namespace BastionMarch.Simulation.Bastions
                 attachment.MountingFaces.Any(face => !HullMask.IsExteriorFace(face)))
                 return false;
 
+            // Reservations are explicit and independent of contact or fire geometry.
+            foreach (var existing in _exteriorAttachments.Values)
+                foreach (var zone in attachment.MountingZones)
+                    foreach (var occupied in existing.MountingZones)
+                        if (zone.OverlapsArea(occupied))
+                            return false;
+
             _exteriorAttachments.Add(attachment.Id, attachment);
             return true;
         }
