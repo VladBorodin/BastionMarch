@@ -45,7 +45,7 @@ namespace BastionMarch.Simulation.Combat
             {
                 var end = BattleDeliverySegment.PositionAt(origin, x, y, profile.MaximumRange);
                 return new BattleInstantBeamStep(launch, BattleInstantBeamStatus.Resolved,
-                    new BattleDeliverySegment(launch, origin, end));
+                    new BattleDeliverySegment(launch, origin, end, true));
             }
             catch (OverflowException)
             {

@@ -732,6 +732,9 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(source.Contacts, Is.Empty);
             Assert.That(source.FireObstructions.Single().AttachmentId, Is.EqualTo(obstruction.Id));
             Assert.That(source.LaunchOpeningContacts, Is.Empty);
+            Assert.That(source.Segment.IsLaunchSegment, Is.True);
+            Assert.That(source.LaunchPolicyStatus, Is.EqualTo(BattleSourceLaunchPolicyStatus.InitialSegmentClassified));
+            Assert.That(source.PermittedLaunchFireObstructions, Is.Empty);
             Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
             Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(100));
             Assert.That(_battle.IsFaulted, Is.False);
@@ -768,6 +771,8 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(source.Segment, Is.SameAs(result.InstantBeamSteps.Single().Segment));
             Assert.That(source.Contacts.Any(item => item.BoundaryContact != null), Is.True);
             Assert.That(source.LaunchOpeningContacts, Is.Empty);
+            Assert.That(source.PermittedLaunchContacts, Is.Empty);
+            Assert.That(source.PendingPortExitAtEnd, Is.Null);
             Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
             Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(100));
             Assert.That(_battle.IsFaulted, Is.False);
@@ -803,6 +808,10 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(second.Segment.Launch, Is.SameAs(firstContacts.Segment.Launch));
             Assert.That(second.Contacts.Single().BoundaryContact.ExteriorOpenings.Single().Opening, Is.SameAs(replacement));
             Assert.That(second.LaunchOpeningContacts, Is.Empty);
+            Assert.That(firstContacts.Segment.IsLaunchSegment, Is.True);
+            Assert.That(second.Segment.IsLaunchSegment, Is.False);
+            Assert.That(second.LaunchPolicyStatus, Is.EqualTo(BattleSourceLaunchPolicyStatus.ContinuationRequiresHistory));
+            Assert.That(second.PermittedLaunchContacts, Is.Empty);
             Assert.That(firstContacts.Contacts, Is.Empty);
             Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
         }
@@ -824,10 +833,82 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(source.Contacts.Single().BoundaryContact.ExteriorFace.Value, Is.EqualTo(port.Face));
             Assert.That(source.LaunchOpeningContacts.Single().Opening, Is.SameAs(port));
             Assert.That(source.LaunchOpeningContacts.Single().Contact.Kind, Is.EqualTo(BattleBoundaryContactKind.Crossing));
+            Assert.That(source.LaunchPolicyStatus, Is.EqualTo(BattleSourceLaunchPolicyStatus.InitialSegmentClassified));
+            Assert.That(source.PermittedLaunchContacts.Single(), Is.SameAs(source.Contacts.Single()));
+            Assert.That(source.PendingPortExitAtEnd, Is.Null);
             Assert.Throws<NotSupportedException>(() => ((IList<BattleBastionContact>)source.Contacts).Clear());
             var absent = BattleSourceContactQuery.Assess(new BattleSpace(new[] { _target }), source.Segment);
             Assert.That(absent.Status, Is.EqualTo(BattleSourceContactStatus.SourceUnavailable));
             Assert.That(absent.Contacts, Is.Empty);
+        }
+
+        [Test]
+        public void PortAtPhaseEndpointIsPendingRatherThanPermittedCrossing()
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 100m, 5m),
+                accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true, portWeapon: true);
+            StartPlanning();
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(95m, 40m)))));
+            OpenBudgets();
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            var source = phase.EnvelopeContacts.Single().SourceContacts;
+            Assert.That(source.Segment.End, Is.EqualTo(new BattlePosition(95m, 10m)));
+            Assert.That(source.LaunchPolicyStatus, Is.EqualTo(BattleSourceLaunchPolicyStatus.InitialSegmentClassified));
+            Assert.That(source.LaunchOpeningContacts.Single().Contact.Kind, Is.EqualTo(BattleBoundaryContactKind.Touch));
+            Assert.That(source.PendingPortExitAtEnd, Is.SameAs(source.Contacts.Single()));
+            Assert.That(source.PermittedLaunchContacts, Is.Empty);
+            Assert.That(_battle.TryResolvePhase(_battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            var next = _battle.LastEnvelopeContacts.Single().SourceContacts;
+            Assert.That(next.Segment.IsLaunchSegment, Is.False);
+            Assert.That(next.LaunchPolicyStatus, Is.EqualTo(BattleSourceLaunchPolicyStatus.ContinuationRequiresHistory));
+            Assert.That(next.PermittedLaunchContacts, Is.Empty);
+            Assert.That(source.PendingPortExitAtEnd, Is.Not.Null);
+        }
+
+        [TestCase(WeaponDeliveryMode.DirectProjectile)]
+        [TestCase(WeaponDeliveryMode.InstantBeam)]
+        public void OnlyOwnInitialPointContactIsPermittedNotLaterContactWithSameAttachment(WeaponDeliveryMode mode)
+        {
+            var profile = new WeaponDeliveryProfile(mode, 100m,
+                mode == WeaponDeliveryMode.InstantBeam ? (decimal?)null : 100m);
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: profile, accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
+            var bastion = _first.Participant.Bastion;
+            var old = bastion.ExteriorAttachments.Single();
+            Assert.That(bastion.TryRemoveExteriorAttachment(old.Id, out _), Is.True);
+            var regions = new[] { new BastionAttachmentLocalBounds(1m, 1.4m, 1.5m, 1.6m),
+                new BastionAttachmentLocalBounds(2m, 1.4m, 2.2m, 1.6m) };
+            var turret = new BastionExteriorAttachment(old.Id, old.MountingFaces, regions, regions,
+                Array.Empty<BastionAttachmentLocalBounds>(), old.SocketBinding);
+            Assert.That(bastion.TryInstallExteriorAttachment(turret), Is.True);
+            StartPlanning();
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(97m, 15m)))));
+            OpenBudgets();
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            var source = phase.EnvelopeContacts.Single().SourceContacts;
+            Assert.That(source.LaunchPolicyStatus, Is.EqualTo(BattleSourceLaunchPolicyStatus.InitialSegmentClassified));
+            Assert.That(source.Contacts.Count, Is.EqualTo(2));
+            Assert.That(source.FireObstructions.Count, Is.EqualTo(2));
+            Assert.That(source.PermittedLaunchContacts.Single().AttachmentContact.RegionIndex, Is.Zero);
+            Assert.That(source.PermittedLaunchFireObstructions.Single().RegionIndex, Is.Zero);
+            Assert.That(source.Contacts[1].AttachmentContact.RegionIndex, Is.EqualTo(1));
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(100));
+
+            // Replaying the query after replacement must not exempt a new object with the old Id.
+            Assert.That(bastion.TryRemoveExteriorAttachment(turret.Id, out _), Is.True);
+            var replacement = new BastionExteriorAttachment(turret.Id, turret.MountingFaces, regions, regions,
+                Array.Empty<BastionAttachmentLocalBounds>(), turret.SocketBinding);
+            Assert.That(bastion.TryInstallExteriorAttachment(replacement), Is.True);
+            var replay = BattleSourceContactQuery.Assess(phase.PreparedMovement.Space, source.Segment);
+            Assert.That(replay.LaunchPolicyStatus, Is.EqualTo(BattleSourceLaunchPolicyStatus.LaunchContextChanged));
+            Assert.That(replay.Contacts.Count, Is.EqualTo(2));
+            Assert.That(replay.PermittedLaunchContacts, Is.Empty);
+            Assert.That(replay.PermittedLaunchFireObstructions, Is.Empty);
+            Assert.That(source.PermittedLaunchContacts.Count, Is.EqualTo(1));
         }
 
         [Test]
@@ -844,6 +925,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             var envelope = phase.EnvelopeContacts.Single();
             Assert.That(envelope.Contacts.Any(item => item.IsSource), Is.True);
             Assert.That(envelope.SourceContacts.Status, Is.EqualTo(BattleSourceContactStatus.LegacyLaunchNotConfigured));
+            Assert.That(envelope.SourceContacts.LaunchPolicyStatus, Is.EqualTo(BattleSourceLaunchPolicyStatus.NotAssessed));
             Assert.That(envelope.SourceContacts.Contacts, Is.Empty);
         }
 

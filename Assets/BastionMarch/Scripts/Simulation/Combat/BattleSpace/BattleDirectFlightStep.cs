@@ -24,7 +24,8 @@ namespace BastionMarch.Simulation.Combat
             Before = before;
             After = after;
             if (advanceStatus == BattleDirectFlightAdvanceStatus.Advanced)
-                Segment = new BattleDeliverySegment(launch, before.Position, after.Position);
+                Segment = new BattleDeliverySegment(launch, before.Position, after.Position,
+                    creationStatus == BattleDirectFlightCreationStatus.Created);
         }
 
         internal static BattleDirectFlightStep Start(BattleFireExecutionRecord launch)
