@@ -126,12 +126,20 @@ namespace BastionMarch.Simulation.Modules
                 : features.ToList();
 
             var exteriorKeys = new HashSet<string>(StringComparer.Ordinal);
+            var linkedWeaponKeys = new HashSet<string>(StringComparer.Ordinal);
             foreach (var socket in featureList.OfType<ExteriorSocketFeatureDefinition>())
             {
                 if (!exteriorKeys.Add(socket.SocketKey))
                     throw new ArgumentException("Duplicate exterior socket key.", nameof(features));
                 if (!socket.IsOnPerimeter(size))
                     throw new ArgumentException("Exterior socket must lie on the module perimeter.", nameof(features));
+                if (socket.WeaponMountKey == null)
+                    continue;
+                if (!linkedWeaponKeys.Add(socket.WeaponMountKey))
+                    throw new ArgumentException("A weapon mount can reference only one exterior socket.", nameof(features));
+                if (featureList.OfType<WeaponMountFeatureDefinition>().Count(mount =>
+                    string.Equals(mount.MountKey, socket.WeaponMountKey, StringComparison.Ordinal)) != 1)
+                    throw new ArgumentException("Exterior socket must reference exactly one weapon mount in the same module.", nameof(features));
             }
 
             Features = new ReadOnlyCollection<IModuleFeatureDefinition>(

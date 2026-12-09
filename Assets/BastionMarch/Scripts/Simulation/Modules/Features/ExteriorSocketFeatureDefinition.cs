@@ -18,12 +18,14 @@ namespace BastionMarch.Simulation.Modules.Features
     public sealed class ExteriorSocketFeatureDefinition : IModuleFeatureDefinition
     {
         public string SocketKey { get; }
+        // Optional explicit association with an independent weapon in this module.
+        public string WeaponMountKey { get; }
         public ExteriorSocketFunction Function { get; }
         public GridPosition LocalCell { get; }
         public GridDirection Direction { get; }
 
         public ExteriorSocketFeatureDefinition(string socketKey, ExteriorSocketFunction function,
-            GridPosition localCell, GridDirection direction)
+            GridPosition localCell, GridDirection direction, string weaponMountKey = null)
         {
             if (string.IsNullOrWhiteSpace(socketKey))
                 throw new ArgumentException("Socket key is required.", nameof(socketKey));
@@ -35,7 +37,12 @@ namespace BastionMarch.Simulation.Modules.Features
                 direction != GridDirection.Down && direction != GridDirection.Up)
                 throw new ArgumentOutOfRangeException(nameof(direction));
 
+            if (weaponMountKey != null && (string.IsNullOrWhiteSpace(weaponMountKey) ||
+                (function != ExteriorSocketFunction.WeaponMount && function != ExteriorSocketFunction.WeaponPort)))
+                throw new ArgumentException("Only weapon sockets can reference a nonblank weapon mount key.", nameof(weaponMountKey));
+
             SocketKey = socketKey;
+            WeaponMountKey = weaponMountKey;
             Function = function;
             LocalCell = localCell;
             Direction = direction;
