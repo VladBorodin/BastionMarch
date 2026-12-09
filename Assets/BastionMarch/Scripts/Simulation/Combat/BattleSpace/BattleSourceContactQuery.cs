@@ -18,7 +18,37 @@ namespace BastionMarch.Simulation.Combat
         NotAssessed,
         InitialSegmentClassified,
         ContinuationRequiresHistory,
-        LaunchContextChanged
+        LaunchContextChanged,
+        ContinuationClassified
+    }
+
+    public enum BattleSourcePortExitState
+    {
+        AwaitingExit,
+        AtPort,
+        Exited,
+        Invalidated
+    }
+
+    /// <summary>One geometric exit opportunity carried by a direct flight.
+    /// Does not certify that damage resolution allowed the flight to continue.</summary>
+    public sealed class BattleSourcePortExitHistory
+    {
+        public BattleSourcePortExitState State { get; }
+        public BattlePosition LastEnd { get; }
+        internal BattleBoundarySegment Interval { get; }
+
+        internal BattleSourcePortExitHistory(BattleSourcePortExitState state,
+            BattlePosition lastEnd, BattleBoundarySegment interval)
+        {
+            State = state;
+            LastEnd = lastEnd;
+            Interval = interval;
+        }
+
+        internal BattleSourcePortExitHistory Invalidate(BattlePosition end) =>
+            new BattleSourcePortExitHistory(State == BattleSourcePortExitState.Exited
+                ? State : BattleSourcePortExitState.Invalidated, end, Interval);
     }
 
     /// <summary>Actual segment contacts, not an obstruction verdict or damage result.
@@ -38,6 +68,7 @@ namespace BastionMarch.Simulation.Combat
         public IReadOnlyList<BattleBastionContact> PermittedLaunchContacts { get; }
         public IReadOnlyList<BattleExteriorAttachmentContact> PermittedLaunchFireObstructions { get; }
         public BattleBastionContact PendingPortExitAtEnd { get; }
+        public BattleSourcePortExitHistory PortExitHistoryAfter { get; }
 
         internal BattleSourceContactResult(BattleDeliverySegment segment, BattleSourceContactStatus status,
             IReadOnlyList<BattleBastionContact> contacts = null,
@@ -45,7 +76,8 @@ namespace BastionMarch.Simulation.Combat
             BattleSourceLaunchPolicyStatus launchPolicyStatus = BattleSourceLaunchPolicyStatus.NotAssessed,
             IEnumerable<BattleBastionContact> permittedLaunchContacts = null,
             IEnumerable<BattleExteriorAttachmentContact> permittedLaunchFireObstructions = null,
-            BattleBastionContact pendingPortExitAtEnd = null)
+            BattleBastionContact pendingPortExitAtEnd = null,
+            BattleSourcePortExitHistory portExitHistoryAfter = null)
         {
             Segment = segment;
             Status = status;
@@ -54,6 +86,7 @@ namespace BastionMarch.Simulation.Combat
             PermittedLaunchFireObstructions = Array.AsReadOnly((permittedLaunchFireObstructions ??
                 Array.Empty<BattleExteriorAttachmentContact>()).ToArray());
             PendingPortExitAtEnd = pendingPortExitAtEnd;
+            PortExitHistoryAfter = portExitHistoryAfter ?? segment.PortExitHistory?.Invalidate(segment.End);
             Contacts = Array.AsReadOnly((contacts ?? Array.Empty<BattleBastionContact>()).ToArray());
             FireObstructions = Array.AsReadOnly((fireObstructions ?? Array.Empty<BattleExteriorAttachmentContact>()).ToArray());
             var opening = segment.Launch.Spatial.LaunchConnection?.Opening;
@@ -103,52 +136,46 @@ namespace BastionMarch.Simulation.Combat
             BattleDeliverySegment segment, IReadOnlyList<BattleBastionContact> contacts,
             IReadOnlyList<BattleExteriorAttachmentContact> obstructions)
         {
-            BattleSourceContactResult Result(BattleSourceLaunchPolicyStatus policy) =>
-                new BattleSourceContactResult(segment, BattleSourceContactStatus.Assessed, contacts, obstructions, policy);
-
-            // A later segment can begin on the same coordinate as the muzzle.
-            // Only explicit launch metadata grants eligibility, never equality alone.
-            if (!segment.IsLaunchSegment)
-                return Result(BattleSourceLaunchPolicyStatus.ContinuationRequiresHistory);
+            BattleSourceContactResult Result(BattleSourceLaunchPolicyStatus status) =>
+                new BattleSourceContactResult(segment, BattleSourceContactStatus.Assessed, contacts, obstructions, status);
 
             var spatial = segment.Launch.Spatial;
             var frozen = spatial.LaunchConnection;
+            var history = segment.PortExitHistory;
+            var policy = segment.IsLaunchSegment ? BattleSourceLaunchPolicyStatus.InitialSegmentClassified
+                : BattleSourceLaunchPolicyStatus.ContinuationClassified;
+
+            if (!segment.IsLaunchSegment)
+            {
+                if (history == null)
+                    return Result(BattleSourceLaunchPolicyStatus.ContinuationRequiresHistory);
+                // Once consumed or invalidated, the exception never returns.
+                if (history.State == BattleSourcePortExitState.Exited ||
+                    history.State == BattleSourcePortExitState.Invalidated)
+                    return Result(policy);
+                if (frozen.Opening == null || history.LastEnd != segment.Start)
+                    return Result(BattleSourceLaunchPolicyStatus.LaunchContextChanged);
+            }
+
             var request = spatial.Order.Resources;
             var current = BattleWeaponLaunchPositionQuery.Assess(source, request.WeaponModuleId, request.MountKey);
             if (current.Status != BattleWeaponLaunchPositionStatus.Resolved ||
-                current.Position.Value != segment.Start || spatial.LaunchPosition.Value != segment.Start ||
+                current.Position.Value != spatial.LaunchPosition.Value ||
+                (segment.IsLaunchSegment && spatial.LaunchPosition.Value != segment.Start) ||
                 segment.Start == segment.End || !ReferenceEquals(current.Connection.Opening, frozen.Opening) ||
                 !ReferenceEquals(current.Connection.Attachment, frozen.Attachment))
                 return Result(BattleSourceLaunchPolicyStatus.LaunchContextChanged);
 
             var permitted = new List<BattleBastionContact>();
             var permittedObstructions = new List<BattleExteriorAttachmentContact>();
-            BattleBastionContact pending = null;
             if (frozen.Opening != null)
             {
-                // The verified origin lies strictly within the source module;
-                // crossing the intended exterior face therefore goes outward.
                 var interval = new BattleBastionGeometryTransform(source).ToBattleSegment(
                     BastionLocalBoundarySegment.FromOpening(frozen.Opening));
-                foreach (var candidate in contacts)
-                {
-                    var boundary = candidate.BoundaryContact;
-                    if (boundary == null || !boundary.ExteriorFace.HasValue ||
-                        boundary.ExteriorFace.Value != frozen.Opening.Face)
-                        continue;
-                    foreach (var port in boundary.ExteriorOpenings)
-                    {
-                        if (!ReferenceEquals(port.Opening, frozen.Opening))
-                            continue;
-                        if (boundary.Contact.Kind == BattleBoundaryContactKind.Crossing &&
-                            port.Contact.Kind == BattleBoundaryContactKind.Crossing &&
-                            boundary.Contact.EntryFraction == port.Contact.EntryFraction)
-                            permitted.Add(candidate);
-                        else if (port.Contact.Kind == BattleBoundaryContactKind.Touch &&
-                            port.Contact.EntryFraction == 1m && IsStrictlyInside(interval, port.Contact.EntryPoint))
-                            pending = candidate;
-                    }
-                }
+                if (!segment.IsLaunchSegment && (history.Interval.Start != interval.Start ||
+                    history.Interval.End != interval.End))
+                    return Result(BattleSourceLaunchPolicyStatus.LaunchContextChanged);
+                return ClassifyPort(segment, contacts, obstructions, interval, policy);
             }
             else if (frozen.Attachment != null)
             {
@@ -161,7 +188,65 @@ namespace BastionMarch.Simulation.Combat
             }
 
             return new BattleSourceContactResult(segment, BattleSourceContactStatus.Assessed, contacts, obstructions,
-                BattleSourceLaunchPolicyStatus.InitialSegmentClassified, permitted, permittedObstructions, pending);
+                policy, permitted, permittedObstructions);
+        }
+
+        private static BattleSourceContactResult ClassifyPort(BattleDeliverySegment segment,
+            IReadOnlyList<BattleBastionContact> contacts, IReadOnlyList<BattleExteriorAttachmentContact> obstructions,
+            BattleBoundarySegment interval, BattleSourceLaunchPolicyStatus policy)
+        {
+            var opening = segment.Launch.Spatial.LaunchConnection.Opening;
+            var history = segment.PortExitHistory;
+            bool onPort = !segment.IsLaunchSegment && history.State == BattleSourcePortExitState.AtPort;
+            var origin = segment.Launch.Spatial.LaunchPosition.Value;
+            bool vertical = interval.Start.X == interval.End.X;
+            decimal plane = vertical ? interval.Start.X : interval.Start.Y;
+            decimal inside = vertical ? origin.X : origin.Y;
+            decimal start = vertical ? segment.Start.X : segment.Start.Y;
+            decimal end = vertical ? segment.End.X : segment.End.Y;
+            bool Inward(decimal value) => inside < plane ? value < plane : value > plane;
+            bool Outward(decimal value) => inside < plane ? value > plane : value < plane;
+
+            BattleSourceContactResult Result(BattleSourcePortExitState state,
+                BattleBastionContact permitted = null, BattleBastionContact pending = null) =>
+                new BattleSourceContactResult(segment, BattleSourceContactStatus.Assessed, contacts, obstructions,
+                    policy, permitted == null ? Array.Empty<BattleBastionContact>() : new[] { permitted },
+                    pendingPortExitAtEnd: pending, portExitHistoryAfter:
+                    new BattleSourcePortExitHistory(state, segment.End, interval));
+
+            if (inside == plane || (onPort ? start != plane || !IsStrictlyInside(interval, segment.Start) : !Inward(start)))
+                return Result(BattleSourcePortExitState.Invalidated);
+
+            BattleBastionContact pendingExit = null;
+            foreach (var candidate in contacts)
+            {
+                var boundary = candidate.BoundaryContact;
+                if (boundary == null || !boundary.ExteriorFace.HasValue || boundary.ExteriorFace.Value != opening.Face)
+                    continue;
+                foreach (var port in boundary.ExteriorOpenings)
+                {
+                    if (!ReferenceEquals(port.Opening, opening) ||
+                        !IsStrictlyInside(interval, port.Contact.EntryPoint) ||
+                        boundary.Contact.EntryFraction != port.Contact.EntryFraction)
+                        continue;
+                    if (Outward(end) && ((!onPort && boundary.Contact.Kind == BattleBoundaryContactKind.Crossing &&
+                        port.Contact.Kind == BattleBoundaryContactKind.Crossing) ||
+                        (onPort && boundary.Contact.Kind == BattleBoundaryContactKind.Touch &&
+                        port.Contact.Kind == BattleBoundaryContactKind.Touch && port.Contact.EntryFraction == 0m)))
+                        return Result(BattleSourcePortExitState.Exited, permitted: candidate);
+                    if (!onPort && end == plane && port.Contact.Kind == BattleBoundaryContactKind.Touch &&
+                        port.Contact.EntryFraction == 1m)
+                        pendingExit = candidate;
+                }
+            }
+
+            // Do not carry an unfinished opportunity past another potential contact,
+            // an obstruction, or a discontinuity. Never create it on a later step.
+            if (obstructions.Count == 0 && pendingExit != null && contacts.Count == 1)
+                return Result(BattleSourcePortExitState.AtPort, pending: pendingExit);
+            if (!onPort && Inward(end) && contacts.Count == 0 && obstructions.Count == 0)
+                return Result(BattleSourcePortExitState.AwaitingExit);
+            return Result(BattleSourcePortExitState.Invalidated);
         }
 
         private static bool IsLaunchPointOnly(BattleExteriorAttachmentContact contact, Guid attachmentId) =>

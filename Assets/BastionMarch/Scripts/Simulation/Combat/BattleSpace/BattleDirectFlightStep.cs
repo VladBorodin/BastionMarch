@@ -16,7 +16,8 @@ namespace BastionMarch.Simulation.Combat
 
         private BattleDirectFlightStep(BattleFireExecutionRecord launch,
             BattleDirectFlightCreationStatus? creationStatus, BattleDirectFlightAdvanceStatus? advanceStatus,
-            BattleDirectProjectileFlight before, BattleDirectProjectileFlight after)
+            BattleDirectProjectileFlight before, BattleDirectProjectileFlight after,
+            BattleDeliverySegment segment = null)
         {
             Launch = launch;
             CreationStatus = creationStatus;
@@ -24,8 +25,17 @@ namespace BastionMarch.Simulation.Combat
             Before = before;
             After = after;
             if (advanceStatus == BattleDirectFlightAdvanceStatus.Advanced)
-                Segment = new BattleDeliverySegment(launch, before.Position, after.Position,
-                    creationStatus == BattleDirectFlightCreationStatus.Created);
+                Segment = segment ?? new BattleDeliverySegment(launch, before.Position, after.Position,
+                    creationStatus == BattleDirectFlightCreationStatus.Created, before.PortExitHistory);
+        }
+
+        internal BattleDirectFlightStep WithSourceContacts(BattleSourceContactResult contacts)
+        {
+            if (Segment == null || contacts == null || !ReferenceEquals(contacts.Segment, Segment))
+                throw new ArgumentException("Contacts must belong to this step's segment.", nameof(contacts));
+            var after = After.WithPortExitHistory(contacts.PortExitHistoryAfter);
+            return ReferenceEquals(after, After) ? this : new BattleDirectFlightStep(Launch, CreationStatus,
+                AdvanceStatus, Before, after, Segment);
         }
 
         internal static BattleDirectFlightStep Start(BattleFireExecutionRecord launch)

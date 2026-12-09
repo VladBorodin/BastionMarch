@@ -924,16 +924,21 @@ namespace BastionMarch.Simulation.Combat
                 var flightSteps = ActiveDirectFlights.Select(item => BattleDirectFlightStep.Advance(item))
                     .Concat(executions.Where(item => item.Spatial.DeliveryMode == WeaponDeliveryMode.DirectProjectile)
                         .Select(BattleDirectFlightStep.Start)).ToArray();
-                var nextFlights = Array.AsReadOnly(flightSteps.Where(item => item.IsActive)
-                    .Select(item => item.After).ToArray());
                 var beamSteps = executions.Where(item => item.Spatial.DeliveryMode == WeaponDeliveryMode.InstantBeam)
                     .Select(BattleInstantBeamStep.Resolve).ToArray();
-                // Broad phase only: use one post-movement, pre-roster-change geometry snapshot.
+                // Contact candidates only: use one post-movement, pre-roster-change geometry snapshot.
                 // Arrivals enter after this phase; departures may complete a final movement.
                 var envelopeContacts = flightSteps.Select(item => item.Segment)
                     .Concat(beamSteps.Select(item => item.Segment))
                     .Where(segment => segment != null)
                     .Select(segment => BattleEnvelopeContactQuery.Assess(movement.Space, segment)).ToArray();
+                // Publish the classified history together with the flight snapshot,
+                // reusing the very same segment and contact result.
+                var contactsBySegment = envelopeContacts.ToDictionary(item => item.Segment);
+                flightSteps = flightSteps.Select(item => item.Segment == null ? item :
+                    item.WithSourceContacts(contactsBySegment[item.Segment].SourceContacts)).ToArray();
+                var nextFlights = Array.AsReadOnly(flightSteps.Where(item => item.IsActive)
+                    .Select(item => item.After).ToArray());
                 var nextJournal = executions.Count == 0 ? FireJournal : Array.AsReadOnly(FireJournal.Concat(executions).ToArray());
                 _battle.CommitPreparedMovementPhase(expectedTime, BattleMovementResult.Approved(roster.Space));
                 ValidateAlignment();

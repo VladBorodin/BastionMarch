@@ -9,13 +9,16 @@ namespace BastionMarch.Simulation.Combat
         public BattlePosition Start { get; }
         public BattlePosition End { get; }
         public bool IsLaunchSegment { get; }
+        public BattleSourcePortExitHistory PortExitHistory { get; }
 
-        internal BattleDeliverySegment(BattleFireExecutionRecord launch, BattlePosition start, BattlePosition end, bool isLaunchSegment)
+        internal BattleDeliverySegment(BattleFireExecutionRecord launch, BattlePosition start, BattlePosition end, bool isLaunchSegment,
+            BattleSourcePortExitHistory portExitHistory = null)
         {
             Launch = launch ?? throw new ArgumentNullException(nameof(launch));
             Start = start;
             End = end;
             IsLaunchSegment = isLaunchSegment;
+            PortExitHistory = portExitHistory;
         }
 
         internal static void GetDirectionComponents(double angle, out decimal x, out decimal y)

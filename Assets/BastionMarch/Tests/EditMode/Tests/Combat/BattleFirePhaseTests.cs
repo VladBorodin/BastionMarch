@@ -794,6 +794,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             var firstContacts = first.EnvelopeContacts.Single().SourceContacts;
             Assert.That(firstContacts.Status, Is.EqualTo(BattleSourceContactStatus.Assessed));
             Assert.That(firstContacts.Contacts, Is.Empty);
+            Assert.That(firstContacts.PortExitHistoryAfter.State, Is.EqualTo(BattleSourcePortExitState.AwaitingExit));
             Assert.That(firstContacts.Segment.Launch.Spatial.LaunchConnection.Opening, Is.SameAs(port));
             Assert.That(bastion.TryRemoveExteriorOpening(port.Id, out _), Is.True);
             // A replacement may reuse an Id, but it is not the frozen launch object.
@@ -810,8 +811,10 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(second.LaunchOpeningContacts, Is.Empty);
             Assert.That(firstContacts.Segment.IsLaunchSegment, Is.True);
             Assert.That(second.Segment.IsLaunchSegment, Is.False);
-            Assert.That(second.LaunchPolicyStatus, Is.EqualTo(BattleSourceLaunchPolicyStatus.ContinuationRequiresHistory));
+            Assert.That(second.LaunchPolicyStatus, Is.EqualTo(BattleSourceLaunchPolicyStatus.LaunchContextChanged));
             Assert.That(second.PermittedLaunchContacts, Is.Empty);
+            Assert.That(second.PortExitHistoryAfter.State, Is.EqualTo(BattleSourcePortExitState.Invalidated));
+            Assert.That(_battle.ActiveDirectFlights.Single().PortExitHistory, Is.SameAs(second.PortExitHistoryAfter));
             Assert.That(firstContacts.Contacts, Is.Empty);
             Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
         }
@@ -859,12 +862,121 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(source.LaunchOpeningContacts.Single().Contact.Kind, Is.EqualTo(BattleBoundaryContactKind.Touch));
             Assert.That(source.PendingPortExitAtEnd, Is.SameAs(source.Contacts.Single()));
             Assert.That(source.PermittedLaunchContacts, Is.Empty);
+            Assert.That(source.PortExitHistoryAfter.State, Is.EqualTo(BattleSourcePortExitState.AtPort));
+            Assert.That(_battle.ActiveDirectFlights.Single().PortExitHistory, Is.SameAs(source.PortExitHistoryAfter));
             Assert.That(_battle.TryResolvePhase(_battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
             var next = _battle.LastEnvelopeContacts.Single().SourceContacts;
             Assert.That(next.Segment.IsLaunchSegment, Is.False);
-            Assert.That(next.LaunchPolicyStatus, Is.EqualTo(BattleSourceLaunchPolicyStatus.ContinuationRequiresHistory));
-            Assert.That(next.PermittedLaunchContacts, Is.Empty);
+            Assert.That(next.LaunchPolicyStatus, Is.EqualTo(BattleSourceLaunchPolicyStatus.ContinuationClassified));
+            Assert.That(next.Segment.PortExitHistory, Is.SameAs(source.PortExitHistoryAfter));
+            Assert.That(next.PermittedLaunchContacts.Single(), Is.SameAs(next.Contacts.Single()));
+            Assert.That(next.LaunchOpeningContacts.Single().Contact.EntryFraction, Is.Zero);
+            Assert.That(next.PortExitHistoryAfter.State, Is.EqualTo(BattleSourcePortExitState.Exited));
+            Assert.That(next.PendingPortExitAtEnd, Is.Null);
             Assert.That(source.PendingPortExitAtEnd, Is.Not.Null);
+            Assert.That(source.PortExitHistoryAfter.State, Is.EqualTo(BattleSourcePortExitState.AtPort));
+        }
+
+        [Test]
+        public void SlowPortExitConsumesOpportunityOnceAndPublishesSameFlightSnapshot()
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 100m, 3m),
+                accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true, portWeapon: true);
+            StartPlanning(actionPhaseCount: 4);
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(95m, 40m)))));
+            OpenBudgets();
+            var first = ResolveFire(ConfirmedSources());
+            Assert.That(first.IsSuccess, Is.True);
+            var oldFlight = _battle.ActiveDirectFlights.Single();
+            Assert.That(oldFlight, Is.SameAs(first.DirectFlightSteps.Single().After));
+            Assert.That(oldFlight.PortExitHistory.State, Is.EqualTo(BattleSourcePortExitState.AwaitingExit));
+
+            Assert.That(_battle.TryResolvePhase(_battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            var crossed = _battle.LastEnvelopeContacts.Single().SourceContacts;
+            Assert.That(crossed.Segment.PortExitHistory, Is.SameAs(oldFlight.PortExitHistory));
+            Assert.That(crossed.PermittedLaunchContacts.Single(), Is.SameAs(crossed.Contacts.Single()));
+            Assert.That(crossed.PortExitHistoryAfter.State, Is.EqualTo(BattleSourcePortExitState.Exited));
+            Assert.That(_battle.ActiveDirectFlights.Single().PortExitHistory, Is.SameAs(crossed.PortExitHistoryAfter));
+            Assert.That(oldFlight.PortExitHistory.State, Is.EqualTo(BattleSourcePortExitState.AwaitingExit));
+
+            // A changed pose before the exit cannot inherit its permission.
+            var p = _first.Participant;
+            var shifted = BattleParticipant.FromBastion(p.Bastion, p.SideId,
+                new BattlePosition(101m, 0m), p.Geometry);
+            var changed = BattleSourceContactQuery.Assess(new BattleSpace(new[] { shifted }), crossed.Segment);
+            Assert.That(changed.LaunchOpeningContacts.Count, Is.EqualTo(1));
+            Assert.That(changed.LaunchPolicyStatus, Is.EqualTo(BattleSourceLaunchPolicyStatus.LaunchContextChanged));
+            Assert.That(changed.PermittedLaunchContacts, Is.Empty);
+            Assert.That(changed.PortExitHistoryAfter.State, Is.EqualTo(BattleSourcePortExitState.Invalidated));
+
+            Assert.That(_battle.TryResolvePhase(_battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            var later = _battle.LastEnvelopeContacts.Single().SourceContacts;
+            Assert.That(later.Segment.PortExitHistory.State, Is.EqualTo(BattleSourcePortExitState.Exited));
+            // Supply a new pose where the same port intersects this later segment.
+            // This is a query-level scenario, not a new movement mechanic.
+            var shiftedAgain = BattleParticipant.FromBastion(p.Bastion, p.SideId,
+                new BattlePosition(100m, 3m), p.Geometry);
+            var repeated = BattleSourceContactQuery.Assess(new BattleSpace(new[] { shiftedAgain }), later.Segment);
+            Assert.That(repeated.LaunchOpeningContacts.Count, Is.EqualTo(1));
+            Assert.That(repeated.PermittedLaunchContacts, Is.Empty);
+            Assert.That(repeated.PortExitHistoryAfter.State, Is.EqualTo(BattleSourcePortExitState.Exited));
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void PortExitHistorySurvivesTurnBoundary()
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 100m, 2m),
+                accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true, portWeapon: true);
+            StartPlanning(actionPhaseCount: 2);
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(95m, 40m)))));
+            OpenBudgets();
+            Assert.That(ResolveFire(ConfirmedSources()).IsSuccess, Is.True);
+            Assert.That(_battle.TryResolvePhase(_battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            var before = _battle.ActiveDirectFlights.Single();
+            Assert.That(before.Position, Is.EqualTo(new BattlePosition(95m, 9m)));
+            Assert.That(before.PortExitHistory.State, Is.EqualTo(BattleSourcePortExitState.AwaitingExit));
+            _battle.BeginNextTurn(_battle.CurrentTime);
+            ConfirmFire();
+            Assert.That(_battle.ActiveDirectFlights.Single(), Is.SameAs(before));
+            var phase = ResolveFire();
+            Assert.That(phase.IsSuccess, Is.True);
+            var source = phase.EnvelopeContacts.Single().SourceContacts;
+            Assert.That(source.Segment.PortExitHistory, Is.SameAs(before.PortExitHistory));
+            Assert.That(source.PermittedLaunchContacts.Single(), Is.SameAs(source.Contacts.Single()));
+            Assert.That(source.PortExitHistoryAfter.State, Is.EqualTo(BattleSourcePortExitState.Exited));
+        }
+
+        [Test]
+        public void ContactBeforeExitInvalidatesUnfinishedHistory()
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 100m, 2m),
+                accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true, portWeapon: true);
+            StartPlanning(actionPhaseCount: 4);
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(95m, 40m)))));
+            OpenBudgets();
+            Assert.That(ResolveFire(ConfirmedSources()).IsSuccess, Is.True);
+            var bastion = _first.Participant.Bastion;
+            var empty = Array.Empty<BastionAttachmentLocalBounds>();
+            // Explicit hypothetical obstruction added after launch. No new shot
+            // is preflighted; the flight has already spent its resources.
+            var blocker = new BastionExteriorAttachment(Guid.NewGuid(), new[] { bastion.ExteriorOpenings.Single().Face },
+                empty, new[] { new BastionAttachmentLocalBounds(1.4m, 0.75m, 1.6m, 0.85m) }, empty);
+            Assert.That(bastion.TryInstallExteriorAttachment(blocker), Is.True);
+            Assert.That(_battle.TryResolvePhase(_battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            var blocked = _battle.LastEnvelopeContacts.Single().SourceContacts;
+            Assert.That(blocked.FireObstructions.Single().AttachmentId, Is.EqualTo(blocker.Id));
+            Assert.That(blocked.PortExitHistoryAfter.State, Is.EqualTo(BattleSourcePortExitState.Invalidated));
+            Assert.That(bastion.TryRemoveExteriorAttachment(blocker.Id, out _), Is.True);
+            Assert.That(_battle.TryResolvePhase(_battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            var next = _battle.LastEnvelopeContacts.Single().SourceContacts;
+            Assert.That(next.LaunchOpeningContacts.Count, Is.EqualTo(1));
+            Assert.That(next.PermittedLaunchContacts, Is.Empty);
+            Assert.That(next.PortExitHistoryAfter.State, Is.EqualTo(BattleSourcePortExitState.Invalidated));
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
         }
 
         [TestCase(WeaponDeliveryMode.DirectProjectile)]

@@ -36,17 +36,20 @@ namespace BastionMarch.Simulation.Combat
         public BattlePosition Origin => Launch.Spatial.LaunchPosition.Value;
         public BattlePosition Position { get; }
         public decimal TravelledDistance { get; }
+        public BattleSourcePortExitHistory PortExitHistory { get; }
         public decimal RemainingDistance => Launch.Action.DeliveryProfile.MaximumRange - TravelledDistance;
         public bool IsExhausted => RemainingDistance == 0m;
 
         private BattleDirectProjectileFlight(BattleFireExecutionRecord launch,
-            decimal directionX, decimal directionY, decimal travelledDistance, BattlePosition position)
+            decimal directionX, decimal directionY, decimal travelledDistance, BattlePosition position,
+            BattleSourcePortExitHistory portExitHistory = null)
         {
             Launch = launch;
             _directionX = directionX;
             _directionY = directionY;
             TravelledDistance = travelledDistance;
             Position = position;
+            PortExitHistory = portExitHistory;
         }
 
         public static BattleDirectFlightCreationStatus Create(BattleFireExecutionRecord launch,
@@ -111,6 +114,12 @@ namespace BastionMarch.Simulation.Combat
             next = new BattleDirectProjectileFlight(Launch, _directionX, _directionY, distance, point);
             return BattleDirectFlightAdvanceStatus.Advanced;
         }
+
+        // Pure Advance cannot authorize a contact. Only the phase owner applies
+        // the classification for the segment it actually assessed.
+        internal BattleDirectProjectileFlight WithPortExitHistory(BattleSourcePortExitHistory history) =>
+            ReferenceEquals(PortExitHistory, history) ? this : new BattleDirectProjectileFlight(
+                Launch, _directionX, _directionY, TravelledDistance, Position, history);
 
         private BattlePosition PositionAt(decimal distance)
         {
