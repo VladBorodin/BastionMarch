@@ -1,12 +1,16 @@
 using System;
+using System.Linq;
+using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Modules;
+using BastionMarch.Simulation.Modules.Features;
 using BastionMarch.Simulation.Turns;
 
 namespace BastionMarch.Simulation.Combat
 {
     /// <summary>
     /// Resolves the firing origin and intended target from the same authoritative
-    /// spatial snapshot. The launch point is explicitly placed inside the source
-    /// module for this prototype. Real muzzle anchors are a future extension.
+    /// spatial snapshot. Configured weapons use their structural launch anchors;
+    /// legacy weapons retain the explicit module-local intention point.
     /// No readiness, crew, resource or impact mutations are performed here.
     /// </summary>
     public static class BattleFireOrderAssessor
@@ -55,16 +59,34 @@ namespace BastionMarch.Simulation.Combat
                 return Reject(BattleFireOrderFailureReason.MountNotFound);
 
             BattlePosition launchPosition;
+            BattleWeaponLaunchPositionResult configuredLaunch = null;
             try
             {
                 BastionBattleGridMapping currentMapping = mapping.Rebind(space);
                 if (!currentMapping.TryGetModuleLocalBounds(module.Id, out BattleBounds bounds))
                     return Reject(BattleFireOrderFailureReason.SourceModuleNotFound);
 
-                if (!bounds.Contains(order.LocalLaunchPoint))
-                    return Reject(BattleFireOrderFailureReason.LaunchPointOutsideModule);
+                if (HasConfiguredExteriorSocket(module, order.Resources.MountKey))
+                {
+                    // The new geometry maps the whole grid to the envelope.
+                    // Do not mix it with an offset or partially scaled legacy grid.
+                    if (currentMapping.LocalGridBounds.Min != default(BattlePosition) ||
+                        currentMapping.LocalGridBounds.Max != new BattlePosition(source.Geometry.Width, source.Geometry.Height))
+                        return Reject(BattleFireOrderFailureReason.SourceMappingInvalid);
 
-                launchPosition = source.ToBattlePosition(order.LocalLaunchPoint);
+                    configuredLaunch = BattleWeaponLaunchPositionQuery.Assess(source, module.Id, order.Resources.MountKey);
+                    if (configuredLaunch.Status == BattleWeaponLaunchPositionStatus.ConnectionUnavailable)
+                        return Reject(BattleFireOrderFailureReason.WeaponExteriorConnectionUnavailable);
+                    if (configuredLaunch.Status != BattleWeaponLaunchPositionStatus.Resolved)
+                        return Reject(BattleFireOrderFailureReason.WeaponLaunchAnchorUnavailable);
+                    launchPosition = configuredLaunch.Position.Value;
+                }
+                else
+                {
+                    if (!bounds.Contains(order.LocalLaunchPoint))
+                        return Reject(BattleFireOrderFailureReason.LaunchPointOutsideModule);
+                    launchPosition = source.ToBattlePosition(order.LocalLaunchPoint);
+                }
             }
             catch (OverflowException)
             {
@@ -91,7 +113,45 @@ namespace BastionMarch.Simulation.Combat
             if (sector != null && !sector.ContainsDirection(launchPosition, point, source.Geometry.Facing))
                 return BattleFireOrderAssessment.Rejected(order, BattleFireOrderFailureReason.TargetOutsideAimSector, aim);
 
+            if (configuredLaunch != null)
+            {
+                var failure = AssessConfiguredPath(source, module.Id, mount.Definition.DeliveryMode,
+                    configuredLaunch, launchPosition, point);
+                if (failure != BattleFireOrderFailureReason.None)
+                    return BattleFireOrderAssessment.Rejected(order, failure, aim);
+            }
+
             return BattleFireOrderAssessment.Approved(order, launchPosition, aim, mount, point);
+        }
+
+        internal static bool HasConfiguredExteriorSocket(ModuleInstance module, string mountKey) =>
+            module.Definition.GetFeatures<ExteriorSocketFeatureDefinition>()
+                .Any(socket => string.Equals(socket.WeaponMountKey, mountKey, StringComparison.Ordinal));
+
+        private static BattleFireOrderFailureReason AssessConfiguredPath(BattleParticipant source, Guid moduleId,
+            WeaponDeliveryMode mode, BattleWeaponLaunchPositionResult launch, BattlePosition start, BattlePosition end)
+        {
+            // A straight nominal segment is not a ballistic or guided path.
+            if (mode != WeaponDeliveryMode.DirectProjectile && mode != WeaponDeliveryMode.InstantBeam)
+                return BattleFireOrderFailureReason.WeaponPathUnsupported;
+            try
+            {
+                var connection = launch.Connection;
+                bool clear = connection.Opening != null
+                    ? BattleWeaponPortPathQuery.Assess(source, moduleId, connection.Opening.Id, start, end) ==
+                        BattleWeaponPortPathStatus.ClearGeometry
+                    : BattleExteriorWeaponPathQuery.Assess(source, moduleId, connection.Attachment.Id, start, end) ==
+                        BattleExteriorWeaponPathStatus.ClearGeometry;
+                return clear ? BattleFireOrderFailureReason.None : BattleFireOrderFailureReason.WeaponPathObstructed;
+            }
+            catch (ArithmeticException)
+            {
+                return BattleFireOrderFailureReason.WeaponPathGeometryInvalid;
+            }
+            catch (ArgumentException)
+            {
+                return BattleFireOrderFailureReason.WeaponPathGeometryInvalid;
+            }
         }
 
         private static WeaponDeliveryProfile ResolveAvailableDelivery(WeaponMountState mount, BattleFireOrder order)

@@ -16,6 +16,11 @@ namespace BastionMarch.Simulation.Combat
         TargetUnresolved,
         TargetOutOfRange,
         TargetOutsideAimSector,
-        UnsupportedAimKind
+        UnsupportedAimKind,
+        WeaponExteriorConnectionUnavailable,
+        WeaponLaunchAnchorUnavailable,
+        WeaponPathObstructed,
+        WeaponPathUnsupported,
+        WeaponPathGeometryInvalid
     }
 }

@@ -163,7 +163,9 @@ namespace BastionMarch.Simulation.Combat
                     return BattleFirePlanningFailureReason.MountNotFound;
                 if ((mount.Definition.RequiredGunners > 0) != request.BrigadeId.HasValue)
                     return BattleFirePlanningFailureReason.CrewAssignmentMismatch;
-                if (!entry.Mapping.TryGetModuleLocalBounds(module.Id, out var bounds) || !bounds.Contains(order.LocalLaunchPoint))
+                // Configured weapons use an authoritative anchor at execution.
+                if (!BattleFireOrderAssessor.HasConfiguredExteriorSocket(module, request.MountKey) &&
+                    (!entry.Mapping.TryGetModuleLocalBounds(module.Id, out var bounds) || !bounds.Contains(order.LocalLaunchPoint)))
                     return BattleFirePlanningFailureReason.LaunchPointOutsideModule;
 
                 if (!mount.Definition.SupportsAimKind(order.Target.Kind))
@@ -566,6 +568,11 @@ namespace BastionMarch.Simulation.Combat
                         spatial.FailureReason == BattleFireOrderFailureReason.TargetOutOfRange ||
                         spatial.FailureReason == BattleFireOrderFailureReason.TargetOutsideAimSector ||
                         spatial.FailureReason == BattleFireOrderFailureReason.UnsupportedAimKind ||
+                        spatial.FailureReason == BattleFireOrderFailureReason.WeaponExteriorConnectionUnavailable ||
+                        spatial.FailureReason == BattleFireOrderFailureReason.WeaponLaunchAnchorUnavailable ||
+                        spatial.FailureReason == BattleFireOrderFailureReason.WeaponPathObstructed ||
+                        spatial.FailureReason == BattleFireOrderFailureReason.WeaponPathUnsupported ||
+                        spatial.FailureReason == BattleFireOrderFailureReason.WeaponPathGeometryInvalid ||
                         (spatial.FailureReason == BattleFireOrderFailureReason.TargetUnresolved &&
                             (spatial.ResolvedAim?.FailureReason == BattleAimFailureReason.ParticipantNotFound ||
                              spatial.ResolvedAim?.FailureReason == BattleAimFailureReason.GeometryNotConfigured ||

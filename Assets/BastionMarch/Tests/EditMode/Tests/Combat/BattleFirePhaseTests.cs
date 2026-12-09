@@ -648,6 +648,61 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.IsFaulted, Is.False);
         }
 
+        [TestCase("clear", BattleFireOrderFailureReason.None)]
+        [TestCase("removed", BattleFireOrderFailureReason.WeaponExteriorConnectionUnavailable)]
+        [TestCase("blocked", BattleFireOrderFailureReason.WeaponPathObstructed)]
+        [TestCase("missing-anchor", BattleFireOrderFailureReason.WeaponLaunchAnchorUnavailable)]
+        [TestCase("unsupported", BattleFireOrderFailureReason.WeaponPathUnsupported)]
+        [TestCase("port-clear", BattleFireOrderFailureReason.None)]
+        [TestCase("port-blocked", BattleFireOrderFailureReason.WeaponPathObstructed)]
+        [TestCase("port-removed", BattleFireOrderFailureReason.WeaponExteriorConnectionUnavailable)]
+        public void ConfiguredExteriorFireUsesAnchorAndIsolatesFailures(string scenario,
+            BattleFireOrderFailureReason expected)
+        {
+            var profile = new WeaponDeliveryProfile(scenario == "unsupported"
+                ? WeaponDeliveryMode.BallisticProjectile : WeaponDeliveryMode.DirectProjectile, 1000m, 250m);
+            bool port = scenario.StartsWith("port-", StringComparison.Ordinal);
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right, magazine: true,
+                deliveryProfile: profile, exteriorWeapon: true, configureAnchor: scenario != "missing-anchor",
+                portWeapon: port);
+            StartPlanning();
+            var targetPoint = port
+                ? (scenario == "port-blocked" ? new BattlePosition(500m, 5m) : new BattlePosition(95m, 40m))
+                : (scenario == "blocked" ? new BattlePosition(95m, 5m) : new BattlePosition(500m, 15m));
+            var aim = BattleAimTarget.AtWorldPoint(targetPoint);
+            var original = Order(_first, aim: aim);
+            // The supplied point is outside the module and must not override its configured anchor.
+            var order = new BattleFireOrder(original.SourceParticipantId, original.Resources, original.Target,
+                1, 1, default);
+            ConfirmFire(Entry(_first, order), Entry(_second));
+            if (scenario == "removed")
+            {
+                var bastion = _first.Participant.Bastion;
+                Assert.That(bastion.TryRemoveExteriorAttachment(bastion.ExteriorAttachments.Single().Id, out _), Is.True);
+            }
+            if (scenario == "port-removed")
+            {
+                var bastion = _first.Participant.Bastion;
+                Assert.That(bastion.TryRemoveExteriorOpening(bastion.ExteriorOpenings.Single().Id, out _), Is.True);
+            }
+            OpenBudgets();
+            var result = ResolveFire(ConfirmedSources());
+            bool clear = expected == BattleFireOrderFailureReason.None;
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.FireExecutions.Count, Is.EqualTo(clear ? 2 : 1));
+            Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(clear ? 1900 : 2000));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(clear ? 100 : 0));
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(clear ? 1 : 0));
+            if (clear)
+                Assert.That(result.FireExecutions.Single(item => item.SourceParticipantId == _first.Participant.Id)
+                    .Spatial.LaunchPosition, Is.EqualTo(new BattlePosition(95m, port ? 5m : 15m)));
+            else
+                Assert.That(result.FireAssessment.FailedOrders.Single().SpatialFailure.FailureReason, Is.EqualTo(expected));
+            Assert.That(_second.Mount.RecordedShotCount, Is.EqualTo(1));
+            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
         [Test]
         public void MovingTargetOutsideRangeDoesNotBlockIndependentConfirmedFire()
         {
@@ -3343,16 +3398,41 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             WeaponDeliveryProfile deliveryProfile = null, WeaponDeliveryMode deliveryMode = WeaponDeliveryMode.InstantBeam,
             WeaponImpactProfile impactProfile = null, WeaponAimSector aimSector = null,
             WeaponAimModes aimModes = WeaponAimModes.PointAndArea, int aimingPhases = 0,
-            WeaponAccuracyProfile accuracyProfile = null)
+            WeaponAccuracyProfile accuracyProfile = null, bool exteriorWeapon = false, bool configureAnchor = true,
+            bool portWeapon = false)
         {
             var bastion = new Bastion(id, "Shooter", 4, 1);
             Install(bastion, 0, new PowerGenerationFeatureDefinition(300, 0));
-            var gun = Install(bastion, 1, new WeaponMountFeatureDefinition("main", "test.weapon",
+            var weapon = new WeaponMountFeatureDefinition("main", "test.weapon",
                 deliveryProfile?.Mode ?? deliveryMode, 5, 0, aimingPhases, 1, 1, 100,
                 magazine: magazine ? new WeaponMagazineDefinition("caliber.test", "test-box", 2000, 100) : null,
                 energySupplyMode: WeaponEnergySupplyMode.DirectGrid, deliveryProfile: deliveryProfile,
                 impactProfile: impactProfile, aimSector: aimSector, aimModes: aimModes,
-                accuracyProfile: accuracyProfile));
+                accuracyProfile: accuracyProfile);
+            var features = new List<IModuleFeatureDefinition> { weapon };
+            if (exteriorWeapon)
+                features.Add(new ExteriorSocketFeatureDefinition("roof",
+                    portWeapon ? ExteriorSocketFunction.WeaponPort : ExteriorSocketFunction.WeaponMount,
+                    new GridPosition(0, 0), GridDirection.Up, "main",
+                    configureAnchor ? new ExteriorWeaponLaunchAnchor(0.5m, portWeapon ? 0.5m : 1.5m) : null));
+            var gun = Install(bastion, 1, features.ToArray());
+            if (exteriorWeapon)
+            {
+                var face = new BastionHullFace(new GridPosition(1, 0), GridDirection.Up);
+                var binding = new BastionExteriorSocketBinding(gun.Id, "roof", face);
+                if (portWeapon)
+                {
+                    var opening = new BastionExteriorOpening(Guid.NewGuid(), face,
+                        BastionExteriorOpeningType.WeaponPort, 0.2m, 0.8m, binding);
+                    Assert.That(bastion.TryInstallExteriorOpening(opening), Is.True);
+                }
+                else
+                {
+                    var empty = Array.Empty<BastionAttachmentLocalBounds>();
+                    var attachment = new BastionExteriorAttachment(Guid.NewGuid(), new[] { face }, empty, empty, empty, binding);
+                    Assert.That(bastion.TryInstallExteriorAttachment(attachment), Is.True);
+                }
+            }
             var crew = new Brigade(1, BrigadeType.Gunner, 2, 6);
             Assert.That(bastion.TryAddBrigade(crew), Is.True);
             Assert.That(bastion.TryDeployBrigadeToModule(crew.Id, gun.Id).IsSuccess, Is.True);
