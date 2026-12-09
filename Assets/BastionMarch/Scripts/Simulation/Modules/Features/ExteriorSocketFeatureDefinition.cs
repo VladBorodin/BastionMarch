@@ -11,6 +11,20 @@ namespace BastionMarch.Simulation.Modules.Features
         GarageGate
     }
 
+    /// <summary>Fixed launch origin in module-relative cell units, not battle units.
+    /// An exterior origin may lie outside the module rectangle.</summary>
+    public sealed class ExteriorWeaponLaunchAnchor
+    {
+        public decimal X { get; }
+        public decimal Deck { get; }
+
+        public ExteriorWeaponLaunchAnchor(decimal x, decimal deck)
+        {
+            X = x;
+            Deck = deck;
+        }
+    }
+
     /// <summary>
     /// A named functional connection on a module-relative cell face.
     /// This describes constructive capability, not a reserved slot or readiness.
@@ -20,12 +34,14 @@ namespace BastionMarch.Simulation.Modules.Features
         public string SocketKey { get; }
         // Optional explicit association with an independent weapon in this module.
         public string WeaponMountKey { get; }
+        public ExteriorWeaponLaunchAnchor LaunchAnchor { get; }
         public ExteriorSocketFunction Function { get; }
         public GridPosition LocalCell { get; }
         public GridDirection Direction { get; }
 
         public ExteriorSocketFeatureDefinition(string socketKey, ExteriorSocketFunction function,
-            GridPosition localCell, GridDirection direction, string weaponMountKey = null)
+            GridPosition localCell, GridDirection direction, string weaponMountKey = null,
+            ExteriorWeaponLaunchAnchor launchAnchor = null)
         {
             if (string.IsNullOrWhiteSpace(socketKey))
                 throw new ArgumentException("Socket key is required.", nameof(socketKey));
@@ -41,7 +57,11 @@ namespace BastionMarch.Simulation.Modules.Features
                 (function != ExteriorSocketFunction.WeaponMount && function != ExteriorSocketFunction.WeaponPort)))
                 throw new ArgumentException("Only weapon sockets can reference a nonblank weapon mount key.", nameof(weaponMountKey));
 
+            if (launchAnchor != null && weaponMountKey == null)
+                throw new ArgumentException("Launch anchor requires an explicitly linked weapon.", nameof(launchAnchor));
+
             SocketKey = socketKey;
+            LaunchAnchor = launchAnchor;
             WeaponMountKey = weaponMountKey;
             Function = function;
             LocalCell = localCell;
