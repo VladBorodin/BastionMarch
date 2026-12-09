@@ -121,7 +121,8 @@ namespace BastionMarch.Simulation.Combat
                     return BattleFireOrderAssessment.Rejected(order, failure, aim);
             }
 
-            return BattleFireOrderAssessment.Approved(order, launchPosition, aim, mount, point);
+            return BattleFireOrderAssessment.Approved(order, launchPosition, aim, mount, point,
+                configuredLaunch?.Connection);
         }
 
         internal static bool HasConfiguredExteriorSocket(ModuleInstance module, string mountKey) =>

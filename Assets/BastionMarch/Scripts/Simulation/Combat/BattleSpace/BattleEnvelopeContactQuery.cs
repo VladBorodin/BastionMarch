@@ -34,11 +34,14 @@ namespace BastionMarch.Simulation.Combat
         public IReadOnlyList<BattleEnvelopeContact> Contacts { get; }
         // No usable envelope: absence of a candidate is not proof of empty space.
         public IReadOnlyList<Guid> UnresolvedParticipantIds { get; }
+        // Configured source geometry is evaluated independently of the broad phase.
+        public BattleSourceContactResult SourceContacts { get; }
 
         internal BattleEnvelopeContactResult(BattleDeliverySegment segment,
-            IEnumerable<BattleEnvelopeContact> contacts, IEnumerable<Guid> unresolved)
+            IEnumerable<BattleEnvelopeContact> contacts, IEnumerable<Guid> unresolved, BattleSourceContactResult sourceContacts)
         {
             Segment = segment;
+            SourceContacts = sourceContacts;
             Contacts = Array.AsReadOnly(contacts.OrderBy(item => item.EntryFraction)
                 .ThenBy(item => item.ParticipantId).ToArray());
             UnresolvedParticipantIds = Array.AsReadOnly(unresolved.OrderBy(id => id).ToArray());
@@ -46,7 +49,7 @@ namespace BastionMarch.Simulation.Combat
     }
 
     /// <summary>
-    /// Authoritative broad-phase geometry query against the supplied spatial snapshot.
+    /// Broad-phase geometry and configured source contacts against the supplied spatial snapshot.
     /// No mutation, protection checks, intel filtering, or flight termination.
     /// </summary>
     public static class BattleEnvelopeContactQuery
@@ -77,7 +80,8 @@ namespace BastionMarch.Simulation.Combat
                 }
             }
 
-            return new BattleEnvelopeContactResult(segment, contacts, unresolved);
+            return new BattleEnvelopeContactResult(segment, contacts, unresolved,
+                BattleSourceContactQuery.Assess(space, segment));
         }
 
         /// <summary>Conservative contact envelope; not an occupancy or movement bound.

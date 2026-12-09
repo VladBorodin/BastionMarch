@@ -703,6 +703,150 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.IsFaulted, Is.False);
         }
 
+        [TestCase(WeaponDeliveryMode.DirectProjectile)]
+        [TestCase(WeaponDeliveryMode.InstantBeam)]
+        public void ActualSourceObstructionsAreCollectedOutsideContactEnvelope(WeaponDeliveryMode mode)
+        {
+            var profile = new WeaponDeliveryProfile(mode, 100m,
+                mode == WeaponDeliveryMode.InstantBeam ? (decimal?)null : 100m);
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: profile, accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
+            var bastion = _first.Participant.Bastion;
+            var turret = bastion.ExteriorAttachments.Single();
+            var empty = Array.Empty<BastionAttachmentLocalBounds>();
+            var obstruction = new BastionExteriorAttachment(Guid.NewGuid(), turret.MountingFaces, empty,
+                new[] { new BastionAttachmentLocalBounds(5m, 1.4m, 6m, 1.6m) }, empty);
+            Assert.That(bastion.TryInstallExteriorAttachment(obstruction), Is.True);
+            StartPlanning();
+            // Nominal point is before the blocker; actual delivery extends farther.
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(125m, 15m)))));
+            OpenBudgets();
+            var result = ResolveFire(ConfirmedSources());
+            Assert.That(result.IsSuccess, Is.True);
+            var envelope = result.EnvelopeContacts.Single();
+            Assert.That(envelope.Contacts.Any(item => item.IsSource), Is.False);
+            var source = envelope.SourceContacts;
+            Assert.That(source.Status, Is.EqualTo(BattleSourceContactStatus.Assessed));
+            Assert.That(source.Segment, Is.SameAs(envelope.Segment));
+            Assert.That(source.Segment.Launch.Spatial.LaunchConnection.Attachment, Is.SameAs(turret));
+            Assert.That(source.Contacts, Is.Empty);
+            Assert.That(source.FireObstructions.Single().AttachmentId, Is.EqualTo(obstruction.Id));
+            Assert.That(source.LaunchOpeningContacts, Is.Empty);
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(100));
+            Assert.That(_battle.IsFaulted, Is.False);
+            Assert.That(bastion.TryRemoveExteriorAttachment(obstruction.Id, out _), Is.True);
+            Assert.That(source.FireObstructions.Count, Is.EqualTo(1));
+            Assert.That(BattleSourceContactQuery.Assess(result.PreparedMovement.Space, source.Segment).FireObstructions, Is.Empty);
+        }
+
+        [Test]
+        public void SpreadCanContactOwnHullAfterSuccessfulNominalPortPreflight()
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 100m),
+                accuracyProfile: new WeaponAccuracyProfile(10m), exteriorWeapon: true, portWeapon: true);
+            var bastion = _first.Participant.Bastion;
+            var old = bastion.ExteriorOpenings.Single();
+            Assert.That(bastion.TryRemoveExteriorOpening(old.Id, out _), Is.True);
+            var narrow = new BastionExteriorOpening(Guid.NewGuid(), old.Face, old.Type,
+                0.499999m, 0.500001m, old.SocketBinding);
+            Assert.That(bastion.TryInstallExteriorOpening(narrow), Is.True);
+            StartPlanning(randomSeed: 42UL);
+            var order = Order(_first, id: new Guid("00112233-4455-6677-8899-aabbccddeeff"),
+                aim: BattleAimTarget.AtWorldPoint(new BattlePosition(95m, 40m)));
+            ConfirmFire(Entry(_first, order));
+            OpenBudgets();
+            var result = ResolveFire(ConfirmedSources());
+            Assert.That(result.IsSuccess, Is.True);
+            var launch = result.FireExecutions.Single();
+            Assert.That(launch.Spatial.LaunchConnection.Opening, Is.SameAs(narrow));
+            Assert.That(launch.AimDirection.NominalDegrees, Is.EqualTo(90d));
+            Assert.That(Math.Abs(launch.AimDirection.SignedDeviationDegrees), Is.GreaterThan(0.001d));
+            var source = result.EnvelopeContacts.Single().SourceContacts;
+            Assert.That(source.Status, Is.EqualTo(BattleSourceContactStatus.Assessed));
+            Assert.That(source.Segment, Is.SameAs(result.InstantBeamSteps.Single().Segment));
+            Assert.That(source.Contacts.Any(item => item.BoundaryContact != null), Is.True);
+            Assert.That(source.LaunchOpeningContacts, Is.Empty);
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(100));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
+        [Test]
+        public void LaterSegmentRetainsOriginalPortIdentityWithoutExemptingReplacement()
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 100m, 3m),
+                accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true, portWeapon: true);
+            var bastion = _first.Participant.Bastion;
+            var port = bastion.ExteriorOpenings.Single();
+            StartPlanning();
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(95m, 40m)))));
+            OpenBudgets();
+            var first = ResolveFire(ConfirmedSources());
+            Assert.That(first.IsSuccess, Is.True);
+            var firstContacts = first.EnvelopeContacts.Single().SourceContacts;
+            Assert.That(firstContacts.Status, Is.EqualTo(BattleSourceContactStatus.Assessed));
+            Assert.That(firstContacts.Contacts, Is.Empty);
+            Assert.That(firstContacts.Segment.Launch.Spatial.LaunchConnection.Opening, Is.SameAs(port));
+            Assert.That(bastion.TryRemoveExteriorOpening(port.Id, out _), Is.True);
+            // A replacement may reuse an Id, but it is not the frozen launch object.
+            var replacement = new BastionExteriorOpening(port.Id, port.Face, port.Type,
+                port.StartOffset, port.EndOffset, port.SocketBinding);
+            Assert.That(bastion.TryInstallExteriorOpening(replacement), Is.True);
+            Assert.That(_battle.TryResolvePhase(_battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            var second = _battle.LastEnvelopeContacts.Single().SourceContacts;
+            Assert.That(second.Status, Is.EqualTo(BattleSourceContactStatus.Assessed));
+            Assert.That(second.Segment.Start, Is.EqualTo(new BattlePosition(95m, 8m)));
+            Assert.That(second.Segment.End, Is.EqualTo(new BattlePosition(95m, 11m)));
+            Assert.That(second.Segment.Launch, Is.SameAs(firstContacts.Segment.Launch));
+            Assert.That(second.Contacts.Single().BoundaryContact.ExteriorOpenings.Single().Opening, Is.SameAs(replacement));
+            Assert.That(second.LaunchOpeningContacts, Is.Empty);
+            Assert.That(firstContacts.Contacts, Is.Empty);
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void IntendedPortContactIsReportedWithoutRemovingItsStructuralBoundary()
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 100m),
+                accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true, portWeapon: true);
+            var port = _first.Participant.Bastion.ExteriorOpenings.Single();
+            StartPlanning();
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(95m, 40m)))));
+            OpenBudgets();
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            var source = phase.EnvelopeContacts.Single().SourceContacts;
+            Assert.That(source.Status, Is.EqualTo(BattleSourceContactStatus.Assessed));
+            Assert.That(source.Contacts.Single().BoundaryContact.ExteriorFace.Value, Is.EqualTo(port.Face));
+            Assert.That(source.LaunchOpeningContacts.Single().Opening, Is.SameAs(port));
+            Assert.That(source.LaunchOpeningContacts.Single().Contact.Kind, Is.EqualTo(BattleBoundaryContactKind.Crossing));
+            Assert.Throws<NotSupportedException>(() => ((IList<BattleBastionContact>)source.Contacts).Clear());
+            var absent = BattleSourceContactQuery.Assess(new BattleSpace(new[] { _target }), source.Segment);
+            Assert.That(absent.Status, Is.EqualTo(BattleSourceContactStatus.SourceUnavailable));
+            Assert.That(absent.Contacts, Is.Empty);
+        }
+
+        [Test]
+        public void LegacySourceIsExplicitlyNotAssessedByConfiguredGeometryQuery()
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 500m),
+                accuracyProfile: new WeaponAccuracyProfile(0m));
+            StartPlanning();
+            ConfirmFire(Entry(_first));
+            OpenBudgets();
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            var envelope = phase.EnvelopeContacts.Single();
+            Assert.That(envelope.Contacts.Any(item => item.IsSource), Is.True);
+            Assert.That(envelope.SourceContacts.Status, Is.EqualTo(BattleSourceContactStatus.LegacyLaunchNotConfigured));
+            Assert.That(envelope.SourceContacts.Contacts, Is.Empty);
+        }
+
         [Test]
         public void MovingTargetOutsideRangeDoesNotBlockIndependentConfirmedFire()
         {
