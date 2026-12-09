@@ -13,6 +13,7 @@ namespace BastionMarch.Simulation.Bastions
     {
         public Guid Id { get; }
         public IReadOnlyList<BastionHullFace> MountingFaces { get; }
+        public BastionExteriorSocketBinding SocketBinding { get; }
 
         public IReadOnlyList<BastionAttachmentLocalBounds> ContactBounds { get; }
         public IReadOnlyList<BastionAttachmentLocalBounds> FireObstructionBounds { get; }
@@ -36,6 +37,15 @@ namespace BastionMarch.Simulation.Bastions
             IEnumerable<BastionAttachmentLocalBounds> contactBounds,
             IEnumerable<BastionAttachmentLocalBounds> fireObstructionBounds,
             IEnumerable<BastionAttachmentLocalBounds> mountingZones)
+            : this(id, mountingFaces, contactBounds, fireObstructionBounds, mountingZones, null)
+        {
+        }
+
+        public BastionExteriorAttachment(Guid id, IEnumerable<BastionHullFace> mountingFaces,
+            IEnumerable<BastionAttachmentLocalBounds> contactBounds,
+            IEnumerable<BastionAttachmentLocalBounds> fireObstructionBounds,
+            IEnumerable<BastionAttachmentLocalBounds> mountingZones,
+            BastionExteriorSocketBinding socketBinding)
         {
             if (id == Guid.Empty)
                 throw new ArgumentException("Attachment id cannot be empty.", nameof(id));
@@ -56,6 +66,7 @@ namespace BastionMarch.Simulation.Bastions
                 throw new ArgumentException("At least one mounting face is required.", nameof(mountingFaces));
 
             Id = id;
+            SocketBinding = socketBinding;
             MountingFaces = Array.AsReadOnly(faces.ToArray());
             ContactBounds = CopyBounds(contactBounds, nameof(contactBounds));
             FireObstructionBounds = CopyBounds(fireObstructionBounds, nameof(fireObstructionBounds));

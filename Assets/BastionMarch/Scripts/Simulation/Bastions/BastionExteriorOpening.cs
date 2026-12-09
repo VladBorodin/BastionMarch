@@ -18,12 +18,20 @@ namespace BastionMarch.Simulation.Bastions
     {
         public Guid Id { get; }
         public BastionHullFace Face { get; }
+        public BastionExteriorSocketBinding SocketBinding { get; }
         public BastionExteriorOpeningType Type { get; }
         public decimal StartOffset { get; }
         public decimal EndOffset { get; }
 
         public BastionExteriorOpening(Guid id, BastionHullFace face,
             BastionExteriorOpeningType type, decimal startOffset, decimal endOffset)
+            : this(id, face, type, startOffset, endOffset, null)
+        {
+        }
+
+        public BastionExteriorOpening(Guid id, BastionHullFace face,
+            BastionExteriorOpeningType type, decimal startOffset, decimal endOffset,
+            BastionExteriorSocketBinding socketBinding)
         {
             if (id == Guid.Empty)
                 throw new ArgumentException("Opening id cannot be empty.", nameof(id));
@@ -35,6 +43,7 @@ namespace BastionMarch.Simulation.Bastions
                 throw new ArgumentOutOfRangeException(nameof(endOffset));
 
             Id = id;
+            SocketBinding = socketBinding;
             Face = new BastionHullFace(face.Cell, face.Direction);
             Type = type;
             StartOffset = startOffset;

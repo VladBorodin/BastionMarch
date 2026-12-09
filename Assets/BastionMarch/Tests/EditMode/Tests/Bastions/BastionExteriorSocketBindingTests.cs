@@ -1,0 +1,149 @@
+using System;
+using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Modules;
+using BastionMarch.Simulation.Modules.Catalog;
+using BastionMarch.Simulation.Modules.Features;
+using NUnit.Framework;
+
+namespace BastionMarch.Simulation.EditModeTests.Bastions
+{
+    [TestFixture]
+    public sealed class BastionExteriorSocketBindingTests
+    {
+        private static BastionHullFace Face(int x, GridDirection direction) =>
+            new BastionHullFace(new GridPosition(x, 0), direction);
+
+        private static ExteriorSocketFeatureDefinition Socket(string key, ExteriorSocketFunction function,
+            GridDirection direction) => new ExteriorSocketFeatureDefinition(key, function, new GridPosition(0, 0), direction);
+
+        private static Guid Install(Bastion bastion, int x, params IModuleFeatureDefinition[] features)
+        {
+            var source = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            var definition = new ModuleDefinition(source.Id, source.NameLocalizationKey, source.Category, source.Type,
+                new GridSize(1, 1), source.MassKg, source.Cost, source.MaxDurability,
+                source.DamagedDurabilityThreshold, source.CriticalDurabilityThreshold, source.IdlePowerConsumption,
+                source.ActivePowerConsumption, source.HeatGeneration, source.CrewRequirement, features);
+            var result = bastion.TryInstallModule(definition, new GridPosition(x, 0));
+            Assert.That(result.IsSuccess, Is.True);
+            return result.Module.Id;
+        }
+
+        private static BastionExteriorAttachment Attachment(BastionHullFace face, BastionExteriorSocketBinding binding) =>
+            new BastionExteriorAttachment(Guid.NewGuid(), new[] { face }, Array.Empty<BastionAttachmentLocalBounds>(),
+                Array.Empty<BastionAttachmentLocalBounds>(), Array.Empty<BastionAttachmentLocalBounds>(), binding);
+
+        private static BastionExteriorOpening Opening(BastionHullFace face, BastionExteriorSocketBinding binding,
+            BastionExteriorOpeningType type = BastionExteriorOpeningType.Hatch, decimal start = 0m, decimal end = 0.4m) =>
+            new BastionExteriorOpening(Guid.NewGuid(), face, type, start, end, binding);
+
+        [Test]
+        public void AttachmentReservesMatchingSocketUntilRemoved()
+        {
+            var bastion = new Bastion("Hull", 1, 1);
+            var id = Install(bastion, 0, Socket("turret", ExteriorSocketFunction.WeaponMount, GridDirection.Up));
+            var face = Face(0, GridDirection.Up);
+            var binding = new BastionExteriorSocketBinding(id, "turret", face);
+            var first = Attachment(face, binding);
+            var second = Attachment(face, binding);
+            Assert.That(bastion.TryInstallExteriorAttachment(first), Is.True);
+            Assert.That(bastion.IsExteriorSocketReserved(id, "turret"), Is.True);
+            Assert.That(bastion.TryInstallExteriorAttachment(second), Is.False);
+            Assert.That(bastion.TryGetExteriorAttachment(first.Id, out var stored), Is.True);
+            Assert.That(stored.SocketBinding, Is.SameAs(binding));
+            Assert.That(bastion.TryRemoveModule(id, out _), Is.False);
+            Assert.That(bastion.TryRemoveExteriorAttachment(first.Id, out _), Is.True);
+            Assert.That(bastion.IsExteriorSocketReserved(id, "turret"), Is.False);
+            Assert.That(bastion.TryInstallExteriorAttachment(second), Is.True);
+        }
+
+        [TestCase(BastionExteriorOpeningType.Hatch, ExteriorSocketFunction.InfantryHatch)]
+        [TestCase(BastionExteriorOpeningType.GarageGate, ExteriorSocketFunction.GarageGate)]
+        [TestCase(BastionExteriorOpeningType.WeaponPort, ExteriorSocketFunction.WeaponPort)]
+        public void OpeningReservesMatchingSocketEvenWhenIntervalsDoNotOverlap(BastionExteriorOpeningType type,
+            ExteriorSocketFunction function)
+        {
+            var bastion = new Bastion("Hull", 1, 1);
+            var id = Install(bastion, 0, Socket("exit", function, GridDirection.Down));
+            var face = Face(0, GridDirection.Down);
+            var binding = new BastionExteriorSocketBinding(id, "exit", face);
+            var first = Opening(face, binding, type);
+            var second = Opening(face, binding, type, 0.6m, 1m);
+            Assert.That(bastion.TryInstallExteriorOpening(first), Is.True);
+            Assert.That(bastion.TryInstallExteriorOpening(second), Is.False);
+            Assert.That(bastion.TryRemoveModule(id, out var removed), Is.False);
+            Assert.That(removed, Is.Null);
+            Assert.That(bastion.TryRemoveExteriorOpening(first.Id, out _), Is.True);
+            Assert.That(bastion.IsExteriorSocketReserved(id, "exit"), Is.False);
+            Assert.That(bastion.TryInstallExteriorOpening(second), Is.True);
+            Assert.That(bastion.TryRemoveExteriorOpening(second.Id, out _), Is.True);
+            Assert.That(bastion.TryRemoveModule(id, out _), Is.True);
+            Assert.That(bastion.TryInstallExteriorOpening(first), Is.False);
+        }
+
+        [Test]
+        public void IncorrectOwnerFunctionAndFaceDoNotReserveAnything()
+        {
+            var bastion = new Bastion("Hull", 2, 1);
+            var id = Install(bastion, 0, Socket("exit", ExteriorSocketFunction.InfantryHatch, GridDirection.Down));
+            var other = Install(bastion, 1);
+            var face = Face(0, GridDirection.Down);
+            var valid = new BastionExteriorSocketBinding(id, "exit", face);
+            Assert.That(bastion.TryInstallExteriorAttachment(Attachment(face, valid)), Is.False);
+            Assert.That(bastion.TryInstallExteriorOpening(Opening(face, valid, BastionExteriorOpeningType.GarageGate)), Is.False);
+            Assert.That(bastion.TryInstallExteriorOpening(Opening(face, new BastionExteriorSocketBinding(other, "exit", face))), Is.False);
+            Assert.That(bastion.TryInstallExteriorOpening(Opening(Face(0, GridDirection.Up), valid)), Is.False);
+            Assert.That(bastion.TryInstallExteriorOpening(Opening(face, new BastionExteriorSocketBinding(id, "missing", face))), Is.False);
+            Assert.That(bastion.IsExteriorSocketReserved(id, "exit"), Is.False);
+            Assert.That(bastion.TryInstallExteriorOpening(Opening(face, valid)), Is.True);
+        }
+
+        [Test]
+        public void DifferentModulesMayUseSameSocketKey()
+        {
+            var bastion = new Bastion("Hull", 2, 1);
+            var a = Install(bastion, 0, Socket("exit", ExteriorSocketFunction.InfantryHatch, GridDirection.Down));
+            var b = Install(bastion, 1, Socket("exit", ExteriorSocketFunction.InfantryHatch, GridDirection.Down));
+            var fa = Face(0, GridDirection.Down); var fb = Face(1, GridDirection.Down);
+            Assert.That(bastion.TryInstallExteriorOpening(Opening(fa, new BastionExteriorSocketBinding(a, "exit", fa))), Is.True);
+            Assert.That(bastion.TryInstallExteriorOpening(Opening(fb, new BastionExteriorSocketBinding(b, "exit", fb))), Is.True);
+        }
+
+        [Test]
+        public void FailedGeometryDoesNotReserveSocketAndLegacyGeometryStillWorks()
+        {
+            var bastion = new Bastion("Hull", 1, 1);
+            var id = Install(bastion, 0, Socket("exit", ExteriorSocketFunction.InfantryHatch, GridDirection.Down));
+            var face = Face(0, GridDirection.Down);
+            var legacy = Opening(face, null);
+            var bound = Opening(face, new BastionExteriorSocketBinding(id, "exit", face));
+            Assert.That(bastion.TryInstallExteriorOpening(legacy), Is.True);
+            Assert.That(bastion.TryInstallExteriorOpening(bound), Is.False);
+            Assert.That(bastion.IsExteriorSocketReserved(id, "exit"), Is.False);
+            Assert.That(bastion.TryRemoveExteriorOpening(legacy.Id, out _), Is.True);
+            Assert.That(bastion.TryInstallExteriorOpening(bound), Is.True);
+        }
+
+        [Test]
+        public void DestroyedModuleRetainsItsConstructiveConnection()
+        {
+            var bastion = new Bastion("Hull", 1, 1);
+            var id = Install(bastion, 0, Socket("turret", ExteriorSocketFunction.WeaponMount, GridDirection.Up));
+            var face = Face(0, GridDirection.Up);
+            var attachment = Attachment(face, new BastionExteriorSocketBinding(id, "turret", face));
+            Assert.That(bastion.TryInstallExteriorAttachment(attachment), Is.True);
+            Assert.That(bastion.TryGetModuleAt(face.Cell, out var module), Is.True);
+            module.ApplyDamage(module.CurrentDurability);
+            Assert.That(bastion.IsExteriorSocketReserved(id, "turret"), Is.True);
+            Assert.That(bastion.TryGetExteriorAttachment(attachment.Id, out _), Is.True);
+            Assert.That(bastion.TryRemoveModule(id, out _), Is.False);
+        }
+
+        [Test]
+        public void InvalidBindingIdentityIsRejected()
+        {
+            var face = Face(0, GridDirection.Up);
+            Assert.Throws<ArgumentException>(() => new BastionExteriorSocketBinding(Guid.Empty, "turret", face));
+            Assert.Throws<ArgumentException>(() => new BastionExteriorSocketBinding(Guid.NewGuid(), " ", face));
+        }
+    }
+}

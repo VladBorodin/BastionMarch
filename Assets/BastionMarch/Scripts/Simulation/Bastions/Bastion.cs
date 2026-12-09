@@ -102,6 +102,11 @@ namespace BastionMarch.Simulation.Bastions
                 attachment.MountingFaces.Any(face => !HullMask.IsExteriorFace(face)))
                 return false;
 
+            if (attachment.SocketBinding != null &&
+                (!attachment.MountingFaces.Contains(attachment.SocketBinding.Face) ||
+                 !CanReserveExteriorSocket(attachment.SocketBinding, ExteriorSocketFunction.WeaponMount)))
+                return false;
+
             // Reservations are explicit and independent of contact or fire geometry.
             foreach (var existing in _exteriorAttachments.Values)
                 foreach (var zone in attachment.MountingZones)
@@ -143,6 +148,11 @@ namespace BastionMarch.Simulation.Bastions
                 _exteriorOpenings.Values.Any(existing => existing.Overlaps(opening)))
                 return false;
 
+            if (opening.SocketBinding != null &&
+                (opening.SocketBinding.Face != opening.Face ||
+                 !CanReserveExteriorSocket(opening.SocketBinding, opening.Type.ToSocketFunction())))
+                return false;
+
             _exteriorOpenings.Add(opening.Id, opening);
             return true;
         }
@@ -160,6 +170,22 @@ namespace BastionMarch.Simulation.Bastions
                 return false;
             return _exteriorOpenings.Remove(id);
         }
+
+        // Reservations are derived from installed elements, never duplicated in a registry.
+        public bool IsExteriorSocketReserved(Guid moduleId, string socketKey) =>
+            _exteriorAttachments.Values.Any(item => item.SocketBinding != null &&
+                item.SocketBinding.Matches(moduleId, socketKey)) ||
+            _exteriorOpenings.Values.Any(item => item.SocketBinding != null &&
+                item.SocketBinding.Matches(moduleId, socketKey));
+
+        private bool CanReserveExteriorSocket(BastionExteriorSocketBinding binding, ExteriorSocketFunction function) =>
+            !IsExteriorSocketReserved(binding.ModuleId, binding.SocketKey) &&
+            BastionExteriorSocketCompatibility.Assess(this, binding.ModuleId, binding.SocketKey,
+                function, binding.Face) == BastionExteriorSocketCompatibilityResult.Compatible;
+
+        private bool HasExteriorSocketBindings(Guid moduleId) =>
+            _exteriorAttachments.Values.Any(item => item.SocketBinding?.ModuleId == moduleId) ||
+            _exteriorOpenings.Values.Any(item => item.SocketBinding?.ModuleId == moduleId);
 
         public int ModuleCount => _grid.ModuleCount;
 
@@ -241,6 +267,13 @@ namespace BastionMarch.Simulation.Bastions
             if (!_grid.TryGetModule(
                     moduleId,
                     out ModuleInstance existingModule))
+            {
+                removedModule = null;
+                return false;
+            }
+
+            // Reject before changing brigade placement or the grid.
+            if (HasExteriorSocketBindings(moduleId))
             {
                 removedModule = null;
                 return false;
