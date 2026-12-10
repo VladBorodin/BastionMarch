@@ -128,6 +128,85 @@ namespace BastionMarch.Simulation.Bastions
             return true;
         }
 
+        // Internal protection follows the canonical shared edge, not either
+        // module. Hidden edges keep their history but expose no active layer.
+        private ArmorLayerDefinition _partitionArmorDefinition;
+        private readonly Dictionary<GridBoundarySegment, ArmorLayerState> _partitionArmorDamage = new();
+        private readonly Dictionary<GridBoundarySegment, ArmorLayerState> _partitionReinforcements = new();
+
+        public ArmorLayerDefinition PartitionArmorDefinition => _partitionArmorDefinition;
+
+        public bool TryConfigurePartitionArmor(ArmorLayerDefinition definition)
+        {
+            if (definition == null)
+                throw new ArgumentNullException(nameof(definition));
+            if (_turnSessionOwner != null || _partitionArmorDefinition != null)
+                return false;
+            _partitionArmorDefinition = definition;
+            return true;
+        }
+
+        public bool TryGetPartitionArmor(GridBoundarySegment boundary, out ArmorLayerState state)
+        {
+            state = null;
+            if (_partitionArmorDefinition == null || !BastionPartitionTopology.IsPartition(this, boundary))
+                return false;
+            if (!_partitionArmorDamage.TryGetValue(boundary, out state))
+                state = new ArmorLayerState(_partitionArmorDefinition);
+            return true;
+        }
+
+        public bool TryApplyPartitionArmorDamage(GridBoundarySegment boundary, long amount, out ArmorLayerState state)
+        {
+            if (amount < 0)
+                throw new ArgumentOutOfRangeException(nameof(amount));
+            if (!TryGetPartitionArmor(boundary, out state))
+                return false;
+            state = state.WithIntegrityDamage(amount);
+            if (!state.IsIntact)
+                _partitionArmorDamage[boundary] = state;
+            return true;
+        }
+
+        public bool TryInstallPartitionReinforcement(GridBoundarySegment boundary, ArmorLayerDefinition definition)
+        {
+            if (definition == null)
+                throw new ArgumentNullException(nameof(definition));
+            if (_turnSessionOwner != null || !BastionPartitionTopology.IsPartition(this, boundary) ||
+                _partitionReinforcements.ContainsKey(boundary))
+                return false;
+            _partitionReinforcements.Add(boundary, new ArmorLayerState(definition));
+            return true;
+        }
+
+        public bool TryGetPartitionReinforcement(GridBoundarySegment boundary, out ArmorLayerState state)
+        {
+            state = null;
+            return BastionPartitionTopology.IsPartition(this, boundary) &&
+                _partitionReinforcements.TryGetValue(boundary, out state);
+        }
+
+        public bool TryApplyPartitionReinforcementDamage(GridBoundarySegment boundary, long amount, out ArmorLayerState state)
+        {
+            if (amount < 0)
+                throw new ArgumentOutOfRangeException(nameof(amount));
+            if (!TryGetPartitionReinforcement(boundary, out state))
+                return false;
+            state = state.WithIntegrityDamage(amount);
+            _partitionReinforcements[boundary] = state;
+            return true;
+        }
+
+        // Construction may explicitly remove a stored reinforcement even if a
+        // multi-cell module currently hides its edge. No live-session reset.
+        public bool TryRemovePartitionReinforcement(GridBoundarySegment boundary, out ArmorLayerState state)
+        {
+            state = null;
+            if (_turnSessionOwner != null || !_partitionReinforcements.TryGetValue(boundary, out state))
+                return false;
+            return _partitionReinforcements.Remove(boundary);
+        }
+
         // One full-face additional plate per exterior face. Its integrity is
         // independent of the base layer and the equipment behind the face.
         private readonly Dictionary<BastionHullFace, ArmorLayerState> _additionalArmorPlates = new();
