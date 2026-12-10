@@ -128,6 +128,48 @@ namespace BastionMarch.Simulation.Bastions
             return true;
         }
 
+        // One full-face additional plate per exterior face. Its integrity is
+        // independent of the base layer and the equipment behind the face.
+        private readonly Dictionary<BastionHullFace, ArmorLayerState> _additionalArmorPlates = new();
+
+        public int AdditionalArmorPlateCount => _additionalArmorPlates.Count;
+
+        public bool TryInstallAdditionalArmorPlate(BastionHullFace face, ArmorLayerDefinition definition)
+        {
+            if (definition == null)
+                throw new ArgumentNullException(nameof(definition));
+            // Construction only. Do not allow a live session to replace a damaged plate.
+            if (_turnSessionOwner != null || !HullMask.IsExteriorFace(face) ||
+                _additionalArmorPlates.ContainsKey(face) ||
+                _exteriorOpenings.Values.Any(opening => opening.Face == face))
+                return false;
+
+            _additionalArmorPlates.Add(face, new ArmorLayerState(definition));
+            return true;
+        }
+
+        public bool TryGetAdditionalArmorPlate(BastionHullFace face, out ArmorLayerState state) =>
+            _additionalArmorPlates.TryGetValue(face, out state);
+
+        public bool TryApplyAdditionalArmorDamage(BastionHullFace face, long amount, out ArmorLayerState state)
+        {
+            if (amount < 0)
+                throw new ArgumentOutOfRangeException(nameof(amount));
+            if (!TryGetAdditionalArmorPlate(face, out state))
+                return false;
+            state = state.WithIntegrityDamage(amount);
+            _additionalArmorPlates[face] = state;
+            return true;
+        }
+
+        public bool TryRemoveAdditionalArmorPlate(BastionHullFace face, out ArmorLayerState state)
+        {
+            state = null;
+            if (_turnSessionOwner != null || !TryGetAdditionalArmorPlate(face, out state))
+                return false;
+            return _additionalArmorPlates.Remove(face);
+        }
+
         private readonly Dictionary<Guid, BastionExteriorAttachment> _exteriorAttachments = new();
 
         public int ExteriorAttachmentCount => _exteriorAttachments.Count;
@@ -185,6 +227,7 @@ namespace BastionMarch.Simulation.Bastions
             if (opening == null)
                 throw new ArgumentNullException(nameof(opening));
             if (_exteriorOpenings.ContainsKey(opening.Id) || !HullMask.IsExteriorFace(opening.Face) ||
+                _additionalArmorPlates.ContainsKey(opening.Face) ||
                 _exteriorOpenings.Values.Any(existing => existing.Overlaps(opening)))
                 return false;
 
