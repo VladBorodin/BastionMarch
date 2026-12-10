@@ -17,6 +17,10 @@ namespace BastionMarch.Simulation.Bastions
         public ModulePassageType Type { get; }
         public ModulePassageState State { get; }
 
+        public ArmorLayerState Cover { get; }
+        public decimal? StartOffset { get; }
+        public decimal? EndOffset { get; }
+
         internal BastionPartitionOpening(ModulePassage passage)
         {
             PassageId = passage.Id;
@@ -25,6 +29,9 @@ namespace BastionMarch.Simulation.Bastions
             TargetModuleId = passage.TargetModuleId;
             Type = passage.Type;
             State = passage.State;
+            Cover = passage.Cover;
+            StartOffset = passage.StartOffset;
+            EndOffset = passage.EndOffset;
         }
     }
 

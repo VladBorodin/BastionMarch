@@ -29,6 +29,44 @@ namespace BastionMarch.Simulation.Bastions
             private set;
         }
 
+        // A missing cover means unconfigured combat protection, not an open interval.
+        public ArmorLayerState Cover { get; private set; }
+        public decimal? StartOffset { get; private set; }
+        public decimal? EndOffset { get; private set; }
+
+        internal bool TryConfigureProtection(decimal startOffset, decimal endOffset,
+            ArmorLayerDefinition coverDefinition)
+        {
+            if (coverDefinition == null)
+                throw new ArgumentNullException(nameof(coverDefinition));
+            if (startOffset < 0m || startOffset >= 1m)
+                throw new ArgumentOutOfRangeException(nameof(startOffset));
+            if (endOffset <= startOffset || endOffset > 1m)
+                throw new ArgumentOutOfRangeException(nameof(endOffset));
+            if (Cover != null || State == ModulePassageState.Destroyed ||
+                (Type != ModulePassageType.Door && Type != ModulePassageType.Hatch))
+                return false;
+
+            Cover = new ArmorLayerState(coverDefinition);
+            StartOffset = startOffset;
+            EndOffset = endOffset;
+            return true;
+        }
+
+        internal bool TryApplyCoverDamage(long amount, out ArmorLayerState cover)
+        {
+            if (amount < 0)
+                throw new ArgumentOutOfRangeException(nameof(amount));
+            cover = null;
+            if (Cover == null || (State != ModulePassageState.Closed && State != ModulePassageState.Locked))
+                return false;
+            Cover = Cover.WithIntegrityDamage(amount);
+            if (Cover.IsDestroyed)
+                SetState(ModulePassageState.Destroyed);
+            cover = Cover;
+            return true;
+        }
+
         internal ModulePassage(
             Guid sourceModuleId,
             Guid targetModuleId,
@@ -141,6 +179,15 @@ namespace BastionMarch.Simulation.Bastions
                     nameof(state));
             }
 
+            // Configured protection and passage state must not disagree.
+            // Legacy passages keep their existing unrestricted state API.
+            if (Cover != null)
+            {
+                if (Cover.IsDestroyed && state != ModulePassageState.Destroyed)
+                    throw new InvalidOperationException("Destroyed passage cover cannot be restored by a state change.");
+                if (state == ModulePassageState.Destroyed)
+                    Cover = Cover.WithIntegrityDamage(Cover.CurrentIntegrity);
+            }
             State = state;
         }
 

@@ -2286,6 +2286,24 @@ namespace BastionMarch.Simulation.Bastions
                 out passage);
         }
 
+        /// <summary>Construction-only, one-time protection of an installed door or hatch.
+        /// Offsets increase along the canonical boundary, independent of traversal direction.</summary>
+        public bool TryConfigurePassageProtection(Guid passageId, decimal startOffset, decimal endOffset,
+            ArmorLayerDefinition coverDefinition)
+        {
+            if (_turnSessionOwner != null || !TryGetPassage(passageId, out var passage))
+                return false;
+            return passage.TryConfigureProtection(startOffset, endOffset, coverDefinition);
+        }
+
+        public bool TryApplyPassageCoverDamage(Guid passageId, long amount, out ArmorLayerState cover)
+        {
+            if (amount < 0)
+                throw new ArgumentOutOfRangeException(nameof(amount));
+            cover = null;
+            return TryGetPassage(passageId, out var passage) && passage.TryApplyCoverDamage(amount, out cover);
+        }
+
         public bool TryGetPassageAtBoundary(
             GridBoundarySegment boundary,
             out ModulePassage passage)
