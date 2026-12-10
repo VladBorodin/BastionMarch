@@ -93,6 +93,42 @@ namespace BastionMarch.Simulation.Bastions
         // damaged faces need a stored snapshot; configuration cannot reset them.
         private readonly Dictionary<BastionHullFace, ArmorLayerState> _baseArmorDamage = new();
 
+        // A temporary seal is not a layer of armor. Store only explicitly installed seals.
+        private readonly Dictionary<BastionHullFace, BastionEmergencySealState> _emergencySeals = new();
+
+        public bool TryGetEmergencySeal(BastionHullFace face, out BastionEmergencySealState state) =>
+            _emergencySeals.TryGetValue(face, out state);
+
+        // Accept an already authorized/completed repair, not a phase order.
+        public bool TryInstallEmergencySeal(BastionHullFace face, long maxIntegrity,
+            out BastionEmergencySealState state)
+        {
+            if (maxIntegrity <= 0)
+                throw new ArgumentOutOfRangeException(nameof(maxIntegrity));
+            state = null;
+            var breach = BastionArmorBreachQuery.AssessExterior(this, face);
+            // A face with a declared opening needs interval-specific repair rules.
+            if (!breach.IsBreached || breach.HasOpening || breach.IsEmergencySealed)
+                return false;
+            state = new BastionEmergencySealState(maxIntegrity);
+            _emergencySeals[face] = state;
+            return true;
+        }
+
+        // Accept already resolved loss. This does not consume weapon energy or repair armor.
+        public bool TryApplyEmergencySealDamage(BastionHullFace face, long amount,
+            out BastionEmergencySealState state)
+        {
+            if (amount < 0)
+                throw new ArgumentOutOfRangeException(nameof(amount));
+            state = null;
+            if (!TryGetEmergencySeal(face, out var current) || current.IsDestroyed)
+                return false;
+            state = current.WithIntegrityDamage(amount);
+            _emergencySeals[face] = state;
+            return true;
+        }
+
         public ArmorLayerDefinition BaseArmorDefinition => _baseArmorDefinition;
 
         public bool TryConfigureBaseArmor(ArmorLayerDefinition definition)
@@ -220,6 +256,7 @@ namespace BastionMarch.Simulation.Bastions
             // Construction only. Do not allow a live session to replace a damaged plate.
             if (_turnSessionOwner != null || !HullMask.IsExteriorFace(face) ||
                 _additionalArmorPlates.ContainsKey(face) ||
+                (TryGetEmergencySeal(face, out var seal) && !seal.IsDestroyed) ||
                 _exteriorOpenings.Values.Any(opening => opening.Face == face))
                 return false;
 
@@ -354,6 +391,7 @@ namespace BastionMarch.Simulation.Bastions
                 throw new ArgumentNullException(nameof(opening));
             if (_exteriorOpenings.ContainsKey(opening.Id) || !HullMask.IsExteriorFace(opening.Face) ||
                 _additionalArmorPlates.ContainsKey(opening.Face) ||
+                (TryGetEmergencySeal(opening.Face, out var seal) && !seal.IsDestroyed) ||
                 _exteriorOpenings.Values.Any(existing => existing.Overlaps(opening)))
                 return false;
 

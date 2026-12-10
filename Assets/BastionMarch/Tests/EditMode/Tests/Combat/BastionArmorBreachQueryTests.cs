@@ -85,6 +85,93 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         [Test]
+        public void EmergencySealKeepsArmorBreachAndDoesNotAffectOtherFaces()
+        {
+            var bastion = new Bastion("Hull", 2, 1);
+            var other = new BastionHullFace(new GridPosition(1, 0), GridDirection.Up);
+            Assert.That(bastion.TryConfigureBaseArmor(Armor("base", 50L, 50L)), Is.True);
+            Assert.That(bastion.TryApplyBaseArmorDamage(Roof, 50L, out _), Is.True);
+            var before = BastionArmorBreachQuery.AssessExterior(bastion, Roof);
+            Assert.That(bastion.TryInstallEmergencySeal(Roof, 12L, out var seal), Is.True);
+            var after = BastionArmorBreachQuery.AssessExterior(bastion, Roof);
+            Assert.That(after.IsBreached && after.IsEmergencySealed, Is.True);
+            Assert.That(after.BaseLayer.IsDestroyed, Is.True);
+            Assert.That(after.EmergencySeal, Is.SameAs(seal));
+            Assert.That(before.EmergencySeal, Is.Null);
+            Assert.That(bastion.TryGetEmergencySeal(other, out _), Is.False);
+            Assert.That(BastionArmorBreachQuery.AssessExterior(bastion, other).Status,
+                Is.EqualTo(BastionArmorBreachStatus.Intact));
+            var participant = BattleParticipant.FromBastion(bastion, Guid.NewGuid(),
+                new BattlePosition(100m, 20m), new BattleGeometry(40m, 10m, BattleFacing.Left));
+            var contact = BattleArmorBoundaryContactQuery.AssessExterior(participant, Roof,
+                new BattlePosition(115m, 35m), new BattlePosition(115m, 25m),
+                ArmorDirectedImpactKind.Kinetic, 20L);
+            Assert.That(contact.ResidualUnits, Is.EqualTo(20L));
+            Assert.That(seal.CurrentIntegrity, Is.EqualTo(12L));
+        }
+
+        [Test]
+        public void EmergencySealDamagePreservesOldSnapshotsAndRequiresNewRepairAfterDestruction()
+        {
+            var bastion = new Bastion("Hull", 1, 1);
+            Assert.That(bastion.TryConfigureBaseArmor(Armor("base", 50L, 50L)), Is.True);
+            Assert.That(bastion.TryApplyBaseArmorDamage(Roof, 50L, out _), Is.True);
+            Assert.That(bastion.TryInstallEmergencySeal(Roof, 12L, out var initial), Is.True);
+            Assert.That(bastion.TryApplyEmergencySealDamage(Roof, 3L, out var damaged), Is.True);
+            Assert.That(damaged.CurrentIntegrity, Is.EqualTo(9L));
+            Assert.That(bastion.TryInstallEmergencySeal(Roof, 20L, out _), Is.False);
+            Assert.That(bastion.TryApplyEmergencySealDamage(Roof, long.MaxValue, out var destroyed), Is.True);
+            Assert.That(destroyed.CurrentIntegrity, Is.Zero);
+            var breach = BastionArmorBreachQuery.AssessExterior(bastion, Roof);
+            Assert.That(breach.IsBreached, Is.True);
+            Assert.That(breach.IsEmergencySealed, Is.False);
+            Assert.That(breach.EmergencySeal, Is.SameAs(destroyed));
+            Assert.That(bastion.TryApplyEmergencySealDamage(Roof, 1L, out _), Is.False);
+            Assert.That(bastion.TryInstallEmergencySeal(Roof, 8L, out var replacement), Is.True);
+            Assert.That(replacement.CurrentIntegrity, Is.EqualTo(8L));
+            Assert.That(initial.CurrentIntegrity, Is.EqualTo(12L));
+            Assert.That(damaged.CurrentIntegrity, Is.EqualTo(9L));
+            Assert.That(destroyed.IsDestroyed, Is.True);
+        }
+
+        [Test]
+        public void EmergencySealRequiresKnownCompleteBreachWithoutDeclaredOpening()
+        {
+            var bastion = new Bastion("Hull", 2, 1);
+            var other = new BastionHullFace(new GridPosition(1, 0), GridDirection.Up);
+            var invalid = new BastionHullFace(new GridPosition(2, 0), GridDirection.Up);
+            Assert.That(bastion.TryInstallEmergencySeal(Roof, 10L, out _), Is.False);
+            Assert.That(bastion.TryConfigureBaseArmor(Armor("base", 50L, 50L)), Is.True);
+            Assert.That(bastion.TryInstallEmergencySeal(Roof, 10L, out _), Is.False);
+            Assert.That(bastion.TryInstallAdditionalArmorPlate(Roof, Armor("plate", 20L, 20L)), Is.True);
+            Assert.That(bastion.TryApplyBaseArmorDamage(Roof, 50L, out _), Is.True);
+            Assert.That(bastion.TryInstallEmergencySeal(Roof, 10L, out _), Is.False);
+            Assert.That(bastion.TryApplyAdditionalArmorDamage(Roof, 20L, out _), Is.True);
+            Assert.That(bastion.TryInstallEmergencySeal(Roof, 10L, out _), Is.True);
+            Assert.That(bastion.TryInstallExteriorOpening(new BastionExteriorOpening(Guid.NewGuid(), other,
+                BastionExteriorOpeningType.Hatch, 0.2m, 0.4m)), Is.True);
+            Assert.That(bastion.TryApplyBaseArmorDamage(other, 50L, out _), Is.True);
+            Assert.That(bastion.TryInstallEmergencySeal(other, 10L, out _), Is.False);
+            Assert.That(bastion.TryInstallEmergencySeal(invalid, 10L, out _), Is.False);
+            Assert.Throws<ArgumentOutOfRangeException>(() => bastion.TryInstallEmergencySeal(Roof, 0L, out _));
+            Assert.Throws<ArgumentOutOfRangeException>(() => bastion.TryApplyEmergencySealDamage(Roof, -1L, out _));
+            Assert.That(bastion.TryApplyEmergencySealDamage(other, 1L, out _), Is.False);
+        }
+
+        [Test]
+        public void ActiveEmergencySealCannotBeCoveredByNewPlateOrOpening()
+        {
+            var bastion = new Bastion("Hull", 1, 1);
+            Assert.That(bastion.TryConfigureBaseArmor(Armor("base", 50L, 50L)), Is.True);
+            Assert.That(bastion.TryApplyBaseArmorDamage(Roof, 50L, out _), Is.True);
+            Assert.That(bastion.TryInstallEmergencySeal(Roof, 10L, out _), Is.True);
+            Assert.That(bastion.TryInstallAdditionalArmorPlate(Roof, Armor("plate", 20L, 20L)), Is.False);
+            Assert.That(bastion.TryInstallExteriorOpening(new BastionExteriorOpening(Guid.NewGuid(), Roof,
+                BastionExteriorOpeningType.Hatch, 0.2m, 0.4m)), Is.False);
+            Assert.That(BastionArmorBreachQuery.AssessExterior(bastion, Roof).IsEmergencySealed, Is.True);
+        }
+
+        [Test]
         public void MissingBaseOrDeclaredOpeningDoesNotInventBreach()
         {
             var bastion = new Bastion("Hull", 1, 1);

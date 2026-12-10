@@ -21,12 +21,17 @@ namespace BastionMarch.Simulation.Bastions
         public ArmorLayerState BaseLayer { get; }
         public ArmorLayerState AdditionalLayer { get; }
         public bool HasOpening { get; }
+        public BastionEmergencySealState EmergencySeal { get; }
         public BastionArmorBreachStatus Status { get; }
         public bool IsBreached => Status == BastionArmorBreachStatus.Breached;
+        // Local repair status only. Not a complete environmental flow assessment.
+        public bool IsEmergencySealed => IsBreached && !HasOpening &&
+            EmergencySeal != null && !EmergencySeal.IsDestroyed;
 
         internal BastionArmorBreachSnapshot(Guid bastionId, BastionHullFace? exteriorFace,
             GridBoundarySegment? partition, bool boundaryExists, ArmorLayerState baseLayer = null,
-            ArmorLayerState additionalLayer = null, bool hasOpening = false)
+            ArmorLayerState additionalLayer = null, bool hasOpening = false,
+            BastionEmergencySealState emergencySeal = null)
         {
             BastionId = bastionId;
             ExteriorFace = exteriorFace;
@@ -34,6 +39,7 @@ namespace BastionMarch.Simulation.Bastions
             BaseLayer = baseLayer;
             AdditionalLayer = additionalLayer;
             HasOpening = hasOpening;
+            EmergencySeal = emergencySeal;
             Status = !boundaryExists ? BastionArmorBreachStatus.BoundaryUnavailable
                 : baseLayer == null ? BastionArmorBreachStatus.BaseLayerNotConfigured
                 : baseLayer.IsDestroyed && (additionalLayer == null || additionalLayer.IsDestroyed)
@@ -58,8 +64,9 @@ namespace BastionMarch.Simulation.Bastions
 
             bastion.TryGetBaseArmor(face, out var armor);
             bastion.TryGetAdditionalArmorPlate(face, out var plate);
+            bastion.TryGetEmergencySeal(face, out var seal);
             return new BastionArmorBreachSnapshot(bastion.Id, face, null, true, armor, plate,
-                bastion.GetExteriorOpenings(face).Count != 0);
+                bastion.GetExteriorOpenings(face).Count != 0, seal);
         }
 
         public static BastionArmorBreachSnapshot AssessPartition(Bastion bastion, GridBoundarySegment boundary)
