@@ -88,6 +88,46 @@ namespace BastionMarch.Simulation.Bastions
 
         public BastionHullMask HullMask => _grid.HullMask;
 
+        private ArmorLayerDefinition _baseArmorDefinition;
+        // Untouched faces share the definition, not mutable integrity. Only
+        // damaged faces need a stored snapshot; configuration cannot reset them.
+        private readonly Dictionary<BastionHullFace, ArmorLayerState> _baseArmorDamage = new();
+
+        public ArmorLayerDefinition BaseArmorDefinition => _baseArmorDefinition;
+
+        public bool TryConfigureBaseArmor(ArmorLayerDefinition definition)
+        {
+            if (definition == null)
+                throw new ArgumentNullException(nameof(definition));
+            if (_baseArmorDefinition != null)
+                return false;
+            _baseArmorDefinition = definition;
+            return true;
+        }
+
+        public bool TryGetBaseArmor(BastionHullFace face, out ArmorLayerState state)
+        {
+            state = null;
+            if (_baseArmorDefinition == null || !HullMask.IsExteriorFace(face))
+                return false;
+            if (!_baseArmorDamage.TryGetValue(face, out state))
+                state = new ArmorLayerState(_baseArmorDefinition);
+            return true;
+        }
+
+        // Accept already resolved loss, not an incoming weapon profile.
+        public bool TryApplyBaseArmorDamage(BastionHullFace face, long amount, out ArmorLayerState state)
+        {
+            if (amount < 0)
+                throw new ArgumentOutOfRangeException(nameof(amount));
+            if (!TryGetBaseArmor(face, out state))
+                return false;
+            state = state.WithIntegrityDamage(amount);
+            if (!state.IsIntact)
+                _baseArmorDamage[face] = state;
+            return true;
+        }
+
         private readonly Dictionary<Guid, BastionExteriorAttachment> _exteriorAttachments = new();
 
         public int ExteriorAttachmentCount => _exteriorAttachments.Count;
