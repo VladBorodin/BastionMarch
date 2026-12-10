@@ -27,6 +27,7 @@ namespace BastionMarch.Simulation.Combat
         public ArmorLayerState After { get; }
         public ArmorDirectedImpactKind Kind { get; }
         public ArmorDirectedContactOutcome Outcome { get; }
+        public ArmorIncidenceContext Incidence { get; }
         public long IncomingUnits { get; }
         public long EffectiveResistance { get; }
         public long AbsorbedUnits { get; }
@@ -36,11 +37,12 @@ namespace BastionMarch.Simulation.Combat
 
         internal ArmorDirectedContactResult(ArmorLayerState before, ArmorLayerState after,
             ArmorDirectedImpactKind kind, ArmorDirectedContactOutcome outcome, long incomingUnits,
-            long effectiveResistance, long absorbedUnits)
+            long effectiveResistance, long absorbedUnits, ArmorIncidenceContext incidence = null)
         {
             Before = before;
             After = after;
             Kind = kind;
+            Incidence = incidence;
             Outcome = outcome;
             IncomingUnits = incomingUnits;
             EffectiveResistance = effectiveResistance;
@@ -48,13 +50,16 @@ namespace BastionMarch.Simulation.Combat
         }
     }
 
-    /// <summary>Prototype single-layer game rule, without geometry, angle,
+    /// <summary>Prototype single-layer game rule, without geometry inference,
     /// random sampling, area effects, ammunition conversion or world mutation.
     /// Only the residual may be offered to the next eligible layer.</summary>
     public static class ArmorDirectedContactCalculator
     {
         public static ArmorDirectedContactResult Assess(ArmorLayerState layer,
-            ArmorDirectedImpactKind kind, long incomingUnits)
+            ArmorDirectedImpactKind kind, long incomingUnits) => Assess(layer, kind, incomingUnits, null);
+
+        public static ArmorDirectedContactResult Assess(ArmorLayerState layer,
+            ArmorDirectedImpactKind kind, long incomingUnits, ArmorIncidenceContext incidence)
         {
             if (layer == null)
                 throw new ArgumentNullException(nameof(layer));
@@ -74,10 +79,13 @@ namespace BastionMarch.Simulation.Combat
                     throw new ArgumentOutOfRangeException(nameof(kind));
             }
 
-            // Resistance stays nominal until the layer is destroyed. No
+            incidence?.ValidateKind(kind);
+            // The nominal resistance does not degrade until the layer is destroyed. No
             // proportional degradation or retroactive refund on destruction.
             if (layer.IsDestroyed)
                 resistance = 0;
+            else if (incidence != null)
+                resistance = incidence.ModifyResistance(resistance);
             long absorbed = Math.Min(incomingUnits, resistance);
             var after = layer.WithIntegrityDamage(absorbed);
             var outcome = incomingUnits == 0 ? ArmorDirectedContactOutcome.NoImpact
@@ -85,7 +93,7 @@ namespace BastionMarch.Simulation.Combat
                 : absorbed == incomingUnits ? ArmorDirectedContactOutcome.Stopped
                 : ArmorDirectedContactOutcome.Penetrated;
             return new ArmorDirectedContactResult(layer, after, kind, outcome,
-                incomingUnits, resistance, absorbed);
+                incomingUnits, resistance, absorbed, incidence);
         }
     }
 }

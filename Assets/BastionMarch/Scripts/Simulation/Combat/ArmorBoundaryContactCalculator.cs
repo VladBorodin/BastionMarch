@@ -45,6 +45,7 @@ namespace BastionMarch.Simulation.Combat
     {
         public ArmorBoundaryContactStatus Status { get; }
         public ArmorDirectedImpactKind Kind { get; }
+        public ArmorIncidenceContext Incidence { get; }
         public long IncomingUnits { get; }
         // Null means unresolved protection, not an unobstructed path.
         public long? ResidualUnits { get; }
@@ -52,10 +53,12 @@ namespace BastionMarch.Simulation.Combat
         public IReadOnlyList<ArmorBoundaryLayerContact> Contacts { get; }
 
         internal ArmorBoundaryContactResult(ArmorBoundaryContactStatus status, ArmorDirectedImpactKind kind,
-            long incomingUnits, long? residualUnits = null, IEnumerable<ArmorBoundaryLayerContact> contacts = null)
+            long incomingUnits, long? residualUnits = null, IEnumerable<ArmorBoundaryLayerContact> contacts = null,
+            ArmorIncidenceContext incidence = null)
         {
             Status = status;
             Kind = kind;
+            Incidence = incidence;
             IncomingUnits = incomingUnits;
             ResidualUnits = residualUnits;
             Contacts = Array.AsReadOnly((contacts ?? Array.Empty<ArmorBoundaryLayerContact>()).ToArray());
@@ -68,69 +71,80 @@ namespace BastionMarch.Simulation.Combat
     public static class ArmorBoundaryContactCalculator
     {
         public static ArmorBoundaryContactResult AssessExterior(Bastion bastion, BastionHullFace face,
-            decimal faceOffset, ArmorExteriorContactDirection direction, ArmorDirectedImpactKind kind, long incomingUnits)
+            decimal faceOffset, ArmorExteriorContactDirection direction, ArmorDirectedImpactKind kind, long incomingUnits) =>
+            AssessExterior(bastion, face, faceOffset, direction, kind, incomingUnits, null);
+
+        public static ArmorBoundaryContactResult AssessExterior(Bastion bastion, BastionHullFace face,
+            decimal faceOffset, ArmorExteriorContactDirection direction, ArmorDirectedImpactKind kind, long incomingUnits,
+            ArmorIncidenceContext incidence)
         {
             Validate(bastion, kind, incomingUnits);
+            incidence?.ValidateKind(kind);
             if (faceOffset < 0m || faceOffset > 1m)
                 throw new ArgumentOutOfRangeException(nameof(faceOffset));
             if (direction != ArmorExteriorContactDirection.Inward && direction != ArmorExteriorContactDirection.Outward)
                 throw new ArgumentOutOfRangeException(nameof(direction));
             if (!bastion.HullMask.IsExteriorFace(face))
-                return Unresolved(ArmorBoundaryContactStatus.BoundaryNotFound, kind, incomingUnits);
+                return Unresolved(ArmorBoundaryContactStatus.BoundaryNotFound, kind, incomingUnits, incidence);
             if (faceOffset == 0m || faceOffset == 1m)
-                return Unresolved(ArmorBoundaryContactStatus.EdgeContactRequiresResolution, kind, incomingUnits);
+                return Unresolved(ArmorBoundaryContactStatus.EdgeContactRequiresResolution, kind, incomingUnits, incidence);
             // Include the interval endpoints: edge/cover policy is not implemented.
             if (bastion.GetExteriorOpenings(face).Any(opening =>
                 faceOffset >= opening.StartOffset && faceOffset <= opening.EndOffset))
-                return Unresolved(ArmorBoundaryContactStatus.OpeningRequiresResolution, kind, incomingUnits);
+                return Unresolved(ArmorBoundaryContactStatus.OpeningRequiresResolution, kind, incomingUnits, incidence);
             if (!bastion.TryGetBaseArmor(face, out var armor))
-                return Unresolved(ArmorBoundaryContactStatus.BaseLayerNotConfigured, kind, incomingUnits);
+                return Unresolved(ArmorBoundaryContactStatus.BaseLayerNotConfigured, kind, incomingUnits, incidence);
 
             bastion.TryGetAdditionalArmorPlate(face, out var plate);
             var contacts = new List<ArmorBoundaryLayerContact>();
             long remaining = incomingUnits;
             if (direction == ArmorExteriorContactDirection.Inward)
-                AssessLayer(plate, ArmorBoundaryLayerKind.AdditionalPlate, kind, contacts, ref remaining);
-            AssessLayer(armor, ArmorBoundaryLayerKind.BaseHull, kind, contacts, ref remaining);
+                AssessLayer(plate, ArmorBoundaryLayerKind.AdditionalPlate, kind, contacts, ref remaining, incidence);
+            AssessLayer(armor, ArmorBoundaryLayerKind.BaseHull, kind, contacts, ref remaining, incidence);
             if (direction == ArmorExteriorContactDirection.Outward)
-                AssessLayer(plate, ArmorBoundaryLayerKind.AdditionalPlate, kind, contacts, ref remaining);
-            return new ArmorBoundaryContactResult(ArmorBoundaryContactStatus.Assessed, kind, incomingUnits, remaining, contacts);
+                AssessLayer(plate, ArmorBoundaryLayerKind.AdditionalPlate, kind, contacts, ref remaining, incidence);
+            return new ArmorBoundaryContactResult(ArmorBoundaryContactStatus.Assessed, kind, incomingUnits, remaining, contacts, incidence);
         }
 
         public static ArmorBoundaryContactResult AssessPartition(Bastion bastion, GridBoundarySegment boundary,
-            ArmorDirectedImpactKind kind, long incomingUnits)
+            ArmorDirectedImpactKind kind, long incomingUnits) => AssessPartition(bastion, boundary, kind, incomingUnits, null);
+
+        public static ArmorBoundaryContactResult AssessPartition(Bastion bastion, GridBoundarySegment boundary,
+            ArmorDirectedImpactKind kind, long incomingUnits, ArmorIncidenceContext incidence)
         {
             Validate(bastion, kind, incomingUnits);
+            incidence?.ValidateKind(kind);
             if (!BastionPartitionTopology.IsPartition(bastion, boundary))
-                return Unresolved(ArmorBoundaryContactStatus.BoundaryNotFound, kind, incomingUnits);
+                return Unresolved(ArmorBoundaryContactStatus.BoundaryNotFound, kind, incomingUnits, incidence);
             // Passage geometry and protective state are not yet modeled.
             if (BastionPartitionOpeningTopology.TryGet(bastion, boundary, out _))
-                return Unresolved(ArmorBoundaryContactStatus.OpeningRequiresResolution, kind, incomingUnits);
+                return Unresolved(ArmorBoundaryContactStatus.OpeningRequiresResolution, kind, incomingUnits, incidence);
             if (!bastion.TryGetPartitionArmor(boundary, out var armor))
-                return Unresolved(ArmorBoundaryContactStatus.BaseLayerNotConfigured, kind, incomingUnits);
+                return Unresolved(ArmorBoundaryContactStatus.BaseLayerNotConfigured, kind, incomingUnits, incidence);
 
             bastion.TryGetPartitionReinforcement(boundary, out var reinforcement);
             var contacts = new List<ArmorBoundaryLayerContact>();
             long remaining = incomingUnits;
             // Prototype reinforcement is symmetric, with no configured side.
-            AssessLayer(reinforcement, ArmorBoundaryLayerKind.PartitionReinforcement, kind, contacts, ref remaining);
-            AssessLayer(armor, ArmorBoundaryLayerKind.Partition, kind, contacts, ref remaining);
-            return new ArmorBoundaryContactResult(ArmorBoundaryContactStatus.Assessed, kind, incomingUnits, remaining, contacts);
+            AssessLayer(reinforcement, ArmorBoundaryLayerKind.PartitionReinforcement, kind, contacts, ref remaining, incidence);
+            AssessLayer(armor, ArmorBoundaryLayerKind.Partition, kind, contacts, ref remaining, incidence);
+            return new ArmorBoundaryContactResult(ArmorBoundaryContactStatus.Assessed, kind, incomingUnits, remaining, contacts, incidence);
         }
 
         private static void AssessLayer(ArmorLayerState layer, ArmorBoundaryLayerKind layerKind,
-            ArmorDirectedImpactKind kind, List<ArmorBoundaryLayerContact> contacts, ref long remaining)
+            ArmorDirectedImpactKind kind, List<ArmorBoundaryLayerContact> contacts, ref long remaining,
+            ArmorIncidenceContext incidence)
         {
             if (layer == null || remaining == 0)
                 return;
-            var contact = ArmorDirectedContactCalculator.Assess(layer, kind, remaining);
+            var contact = ArmorDirectedContactCalculator.Assess(layer, kind, remaining, incidence);
             contacts.Add(new ArmorBoundaryLayerContact(layerKind, contact));
             remaining = contact.ResidualUnits;
         }
 
         private static ArmorBoundaryContactResult Unresolved(ArmorBoundaryContactStatus status,
-            ArmorDirectedImpactKind kind, long incomingUnits) =>
-            new ArmorBoundaryContactResult(status, kind, incomingUnits);
+            ArmorDirectedImpactKind kind, long incomingUnits, ArmorIncidenceContext incidence) =>
+            new ArmorBoundaryContactResult(status, kind, incomingUnits, incidence: incidence);
 
         private static void Validate(Bastion bastion, ArmorDirectedImpactKind kind, long incomingUnits)
         {
