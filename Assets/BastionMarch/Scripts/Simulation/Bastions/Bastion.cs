@@ -291,6 +291,53 @@ namespace BastionMarch.Simulation.Bastions
 
         private readonly Dictionary<Guid, BastionExteriorOpening> _exteriorOpenings = new();
 
+        // A missing entry is unresolved legacy protection, not an open hole.
+        private readonly Dictionary<Guid, BastionExteriorOpeningProtection> _exteriorOpeningProtection = new();
+
+        /// <summary>Construction-only configuration. Null cover explicitly
+        /// describes a permanently uncovered opening and requires initiallyOpen.</summary>
+        public bool TryConfigureExteriorOpeningProtection(Guid openingId,
+            ArmorLayerDefinition coverDefinition, bool initiallyOpen)
+        {
+            if (coverDefinition == null && !initiallyOpen)
+                throw new ArgumentException("An uncovered opening cannot be closed.", nameof(initiallyOpen));
+            if (_turnSessionOwner != null || _exteriorOpeningProtection.ContainsKey(openingId) ||
+                !TryGetExteriorOpening(openingId, out var opening))
+                return false;
+            var cover = coverDefinition == null ? null : new ArmorLayerState(coverDefinition);
+            _exteriorOpeningProtection.Add(openingId,
+                new BastionExteriorOpeningProtection(opening, cover, initiallyOpen));
+            return true;
+        }
+
+        public bool TryGetExteriorOpeningProtection(Guid openingId, out BastionExteriorOpeningProtection protection) =>
+            _exteriorOpeningProtection.TryGetValue(openingId, out protection);
+
+        public bool TrySetExteriorOpeningCoverOpen(Guid openingId, bool isOpen)
+        {
+            if (!TryGetExteriorOpeningProtection(openingId, out var protection) ||
+                protection.Cover == null || protection.Cover.IsDestroyed)
+                return false;
+            _exteriorOpeningProtection[openingId] = protection.WithOpen(isOpen);
+            return true;
+        }
+
+        // Damage to a cover across the opening, not damage to a retracted
+        // cover elsewhere. Accept only already calculated integrity loss.
+        public bool TryApplyExteriorOpeningCoverDamage(Guid openingId, long amount,
+            out BastionExteriorOpeningProtection protection)
+        {
+            if (amount < 0)
+                throw new ArgumentOutOfRangeException(nameof(amount));
+            protection = null;
+            if (!TryGetExteriorOpeningProtection(openingId, out var current) ||
+                current.Status != BastionExteriorOpeningProtectionStatus.Closed)
+                return false;
+            protection = current.WithDamage(amount);
+            _exteriorOpeningProtection[openingId] = protection;
+            return true;
+        }
+
         public int ExteriorOpeningCount => _exteriorOpenings.Count;
 
         public IReadOnlyList<BastionExteriorOpening> ExteriorOpenings =>
@@ -328,8 +375,16 @@ namespace BastionMarch.Simulation.Bastions
 
         public bool TryRemoveExteriorOpening(Guid id, out BastionExteriorOpening opening)
         {
+            // Prevent demolition/reinstallation from resetting configured
+            // protection in a live simulation. Legacy openings retain their API.
+            if (_turnSessionOwner != null && _exteriorOpeningProtection.ContainsKey(id))
+            {
+                opening = null;
+                return false;
+            }
             if (!_exteriorOpenings.TryGetValue(id, out opening))
                 return false;
+            _exteriorOpeningProtection.Remove(id);
             return _exteriorOpenings.Remove(id);
         }
 
