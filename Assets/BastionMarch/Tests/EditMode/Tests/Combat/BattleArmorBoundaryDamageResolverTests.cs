@@ -86,6 +86,85 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         [Test]
+        public void ClosedCoverAbsorbsThenDestroyedCoverPassesWithoutDamagingHull()
+        {
+            var bastion = new Bastion("Hull", 2, 1);
+            Assert.That(bastion.TryConfigureBaseArmor(Armor("base", 100L, 50L)), Is.True);
+            var opening = new BastionExteriorOpening(Guid.NewGuid(), Roof,
+                BastionExteriorOpeningType.Hatch, 0.2m, 0.4m);
+            Assert.That(bastion.TryInstallExteriorOpening(opening), Is.True);
+            Assert.That(bastion.TryConfigureExteriorOpeningProtection(opening.Id, Armor("cover", 30L, 30L), false), Is.True);
+            var participant = Participant(bastion);
+            var preview = BattleArmorBoundaryContactQuery.AssessExterior(participant, Roof, Outside, Inside,
+                ArmorDirectedImpactKind.Kinetic, 30L);
+            Assert.That(preview.Protection.OpeningProtection.Cover.IsIntact, Is.True);
+            Assert.That(bastion.TryGetExteriorOpeningProtection(opening.Id, out var before), Is.True);
+            Assert.That(before.Cover.IsIntact, Is.True);
+            var first = BattleArmorBoundaryDamageResolver.ResolveExterior(participant, Roof, Outside, Inside,
+                ArmorDirectedImpactKind.Kinetic, 30L);
+            Assert.That(first.ResidualUnits, Is.Zero);
+            Assert.That(first.Protection.Contacts.Count, Is.EqualTo(1));
+            Assert.That(first.Protection.Contacts[0].LayerKind, Is.EqualTo(ArmorBoundaryLayerKind.ExteriorOpeningCover));
+            Assert.That(bastion.TryGetExteriorOpeningProtection(opening.Id, out var destroyed), Is.True);
+            Assert.That(destroyed.Status, Is.EqualTo(BastionExteriorOpeningProtectionStatus.Destroyed));
+            var second = BattleArmorBoundaryDamageResolver.ResolveExterior(participant, Roof, Outside, Inside,
+                ArmorDirectedImpactKind.Kinetic, 30L);
+            Assert.That(second.ResidualUnits, Is.EqualTo(30L));
+            Assert.That(second.Protection.Contacts, Is.Empty);
+            Assert.That(bastion.TryGetBaseArmor(Roof, out var armor), Is.True);
+            Assert.That(armor.IsIntact, Is.True);
+            Assert.That(before.Cover.IsIntact, Is.True);
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void OpenOrUncoveredIntervalDoesNotRequireBaseArmor(bool hasCover)
+        {
+            var bastion = new Bastion("Hull", 2, 1);
+            var opening = new BastionExteriorOpening(Guid.NewGuid(), Roof,
+                BastionExteriorOpeningType.WeaponPort, 0.2m, 0.4m);
+            Assert.That(bastion.TryInstallExteriorOpening(opening), Is.True);
+            Assert.That(bastion.TryConfigureExteriorOpeningProtection(opening.Id,
+                hasCover ? Armor("cover", 100L, 30L) : null, true), Is.True);
+            var participant = Participant(bastion);
+            var result = BattleArmorBoundaryDamageResolver.ResolveExterior(participant, Roof, Inside, Outside,
+                ArmorDirectedImpactKind.Thermal, 40L);
+            Assert.That(result.IsResolved, Is.True);
+            Assert.That(result.ResidualUnits, Is.EqualTo(40L));
+            Assert.That(result.Protection.Contacts, Is.Empty);
+            Assert.That(result.Protection.OpeningProtection.Status, Is.EqualTo(hasCover
+                ? BastionExteriorOpeningProtectionStatus.Open : BastionExteriorOpeningProtectionStatus.Uncovered));
+            if (hasCover)
+                Assert.That(result.Protection.OpeningProtection.Cover.IsIntact, Is.True);
+            var outsideInterval = ArmorBoundaryContactCalculator.AssessExterior(bastion, Roof, 0.8m,
+                ArmorExteriorContactDirection.Inward, ArmorDirectedImpactKind.Thermal, 40L);
+            Assert.That(outsideInterval.Status, Is.EqualTo(ArmorBoundaryContactStatus.BaseLayerNotConfigured));
+        }
+
+        [Test]
+        public void ConfiguredOpeningEndpointsRemainUnresolvedAndAdjacentHullUsesBaseArmor()
+        {
+            var bastion = new Bastion("Hull", 2, 1);
+            Assert.That(bastion.TryConfigureBaseArmor(Armor("base", 100L, 50L)), Is.True);
+            var opening = new BastionExteriorOpening(Guid.NewGuid(), Roof,
+                BastionExteriorOpeningType.GarageGate, 0.2m, 0.4m);
+            Assert.That(bastion.TryInstallExteriorOpening(opening), Is.True);
+            Assert.That(bastion.TryConfigureExteriorOpeningProtection(opening.Id, null, true), Is.True);
+            foreach (var offset in new[] { opening.StartOffset, opening.EndOffset })
+            {
+                var edge = ArmorBoundaryContactCalculator.AssessExterior(bastion, Roof, offset,
+                    ArmorExteriorContactDirection.Inward, ArmorDirectedImpactKind.Kinetic, 80L);
+                Assert.That(edge.Status, Is.EqualTo(ArmorBoundaryContactStatus.OpeningRequiresResolution));
+                Assert.That(edge.ResidualUnits, Is.Null);
+            }
+            var hull = ArmorBoundaryContactCalculator.AssessExterior(bastion, Roof, 0.6m,
+                ArmorExteriorContactDirection.Inward, ArmorDirectedImpactKind.Kinetic, 80L);
+            Assert.That(hull.ResidualUnits, Is.EqualTo(30L));
+            Assert.That(hull.Contacts[0].LayerKind, Is.EqualTo(ArmorBoundaryLayerKind.BaseHull));
+            Assert.That(hull.OpeningProtection, Is.Null);
+        }
+
+        [Test]
         public void UnresolvedOpeningOrTouchDoesNotMutateArmorOrReleaseResidual()
         {
             var bastion = new Bastion("Hull", 2, 1);

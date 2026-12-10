@@ -25,7 +25,8 @@ namespace BastionMarch.Simulation.Combat
         BaseHull,
         AdditionalPlate,
         Partition,
-        PartitionReinforcement
+        PartitionReinforcement,
+        ExteriorOpeningCover
     }
 
     public sealed class ArmorBoundaryLayerContact
@@ -51,14 +52,17 @@ namespace BastionMarch.Simulation.Combat
         public long? ResidualUnits { get; }
         public long? AbsorbedUnits => ResidualUnits.HasValue ? IncomingUnits - ResidualUnits.Value : (long?)null;
         public IReadOnlyList<ArmorBoundaryLayerContact> Contacts { get; }
+        // Present only for a strictly interior contact with configured opening protection.
+        public BastionExteriorOpeningProtection OpeningProtection { get; }
 
         internal ArmorBoundaryContactResult(ArmorBoundaryContactStatus status, ArmorDirectedImpactKind kind,
             long incomingUnits, long? residualUnits = null, IEnumerable<ArmorBoundaryLayerContact> contacts = null,
-            ArmorIncidenceContext incidence = null)
+            ArmorIncidenceContext incidence = null, BastionExteriorOpeningProtection openingProtection = null)
         {
             Status = status;
             Kind = kind;
             Incidence = incidence;
+            OpeningProtection = openingProtection;
             IncomingUnits = incomingUnits;
             ResidualUnits = residualUnits;
             Contacts = Array.AsReadOnly((contacts ?? Array.Empty<ArmorBoundaryLayerContact>()).ToArray());
@@ -88,10 +92,16 @@ namespace BastionMarch.Simulation.Combat
                 return Unresolved(ArmorBoundaryContactStatus.BoundaryNotFound, kind, incomingUnits, incidence);
             if (faceOffset == 0m || faceOffset == 1m)
                 return Unresolved(ArmorBoundaryContactStatus.EdgeContactRequiresResolution, kind, incomingUnits, incidence);
-            // Include the interval endpoints: edge/cover policy is not implemented.
-            if (bastion.GetExteriorOpenings(face).Any(opening =>
-                faceOffset >= opening.StartOffset && faceOffset <= opening.EndOffset))
-                return Unresolved(ArmorBoundaryContactStatus.OpeningRequiresResolution, kind, incomingUnits, incidence);
+            foreach (var opening in bastion.GetExteriorOpenings(face))
+            {
+                if (faceOffset < opening.StartOffset || faceOffset > opening.EndOffset)
+                    continue;
+                // The endpoints belong to unresolved edge geometry, even for an open cover.
+                if (faceOffset == opening.StartOffset || faceOffset == opening.EndOffset ||
+                    !bastion.TryGetExteriorOpeningProtection(opening.Id, out var protection))
+                    return Unresolved(ArmorBoundaryContactStatus.OpeningRequiresResolution, kind, incomingUnits, incidence);
+                return AssessOpening(protection, kind, incomingUnits, incidence);
+            }
             if (!bastion.TryGetBaseArmor(face, out var armor))
                 return Unresolved(ArmorBoundaryContactStatus.BaseLayerNotConfigured, kind, incomingUnits, incidence);
 
@@ -129,6 +139,19 @@ namespace BastionMarch.Simulation.Combat
             AssessLayer(reinforcement, ArmorBoundaryLayerKind.PartitionReinforcement, kind, contacts, ref remaining, incidence);
             AssessLayer(armor, ArmorBoundaryLayerKind.Partition, kind, contacts, ref remaining, incidence);
             return new ArmorBoundaryContactResult(ArmorBoundaryContactStatus.Assessed, kind, incomingUnits, remaining, contacts, incidence);
+        }
+
+        private static ArmorBoundaryContactResult AssessOpening(BastionExteriorOpeningProtection protection,
+            ArmorDirectedImpactKind kind, long incomingUnits, ArmorIncidenceContext incidence)
+        {
+            var contacts = new List<ArmorBoundaryLayerContact>();
+            long remaining = incomingUnits;
+            // A retracted, destroyed or absent cover is not a layer across the interval.
+            if (protection.Status == BastionExteriorOpeningProtectionStatus.Closed)
+                AssessLayer(protection.Cover, ArmorBoundaryLayerKind.ExteriorOpeningCover,
+                    kind, contacts, ref remaining, incidence);
+            return new ArmorBoundaryContactResult(ArmorBoundaryContactStatus.Assessed, kind,
+                incomingUnits, remaining, contacts, incidence, protection);
         }
 
         private static void AssessLayer(ArmorLayerState layer, ArmorBoundaryLayerKind layerKind,

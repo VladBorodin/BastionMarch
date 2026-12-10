@@ -56,6 +56,11 @@ namespace BastionMarch.Simulation.Combat
                     case ArmorBoundaryLayerKind.PartitionReinforcement:
                         applied = bastion.TryApplyPartitionReinforcementDamage(assessment.Partition.Value, loss, out current);
                         break;
+                    case ArmorBoundaryLayerKind.ExteriorOpeningCover:
+                        applied = bastion.TryApplyExteriorOpeningCoverDamage(
+                            assessment.Protection.OpeningProtection.Opening.Id, loss, out var protection);
+                        current = protection?.Cover;
+                        break;
                     default:
                         throw new InvalidOperationException("Unknown armor layer kind.");
                 }
