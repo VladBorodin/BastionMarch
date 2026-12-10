@@ -138,6 +138,14 @@ namespace BastionMarch.Simulation.Combat
             try
             {
                 var connection = launch.Connection;
+                // Geometry alone does not certify that the port cover is open.
+                // Preserve legacy unconfigured ports; explicit closed covers
+                // reject the order through the existing recoverable path failure.
+                if (connection.Opening != null &&
+                    source.Bastion.TryGetExteriorOpeningProtection(connection.Opening.Id, out var protection) &&
+                    protection.Status == BastionExteriorOpeningProtectionStatus.Closed)
+                    return BattleFireOrderFailureReason.WeaponPathObstructed;
+
                 bool clear = connection.Opening != null
                     ? BattleWeaponPortPathQuery.Assess(source, moduleId, connection.Opening.Id, start, end) ==
                         BattleWeaponPortPathStatus.ClearGeometry

@@ -654,6 +654,8 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         [TestCase("missing-anchor", BattleFireOrderFailureReason.WeaponLaunchAnchorUnavailable)]
         [TestCase("unsupported", BattleFireOrderFailureReason.WeaponPathUnsupported)]
         [TestCase("port-clear", BattleFireOrderFailureReason.None)]
+        [TestCase("port-cover-open", BattleFireOrderFailureReason.None)]
+        [TestCase("port-cover-closed", BattleFireOrderFailureReason.WeaponPathObstructed)]
         [TestCase("port-blocked", BattleFireOrderFailureReason.WeaponPathObstructed)]
         [TestCase("port-removed", BattleFireOrderFailureReason.WeaponExteriorConnectionUnavailable)]
         public void ConfiguredExteriorFireUsesAnchorAndIsolatesFailures(string scenario,
@@ -665,6 +667,13 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right, magazine: true,
                 deliveryProfile: profile, exteriorWeapon: true, configureAnchor: scenario != "missing-anchor",
                 portWeapon: port);
+            if (scenario == "port-cover-open" || scenario == "port-cover-closed")
+            {
+                var bastion = _first.Participant.Bastion;
+                Assert.That(bastion.TryConfigureExteriorOpeningProtection(bastion.ExteriorOpenings.Single().Id,
+                    new ArmorLayerDefinition("test.cover", 100L, 50L, 50L, 1),
+                    initiallyOpen: scenario == "port-cover-open"), Is.True);
+            }
             StartPlanning();
             var targetPoint = port
                 ? (scenario == "port-blocked" ? new BattlePosition(500m, 5m) : new BattlePosition(95m, 40m))
@@ -843,6 +852,37 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             var absent = BattleSourceContactQuery.Assess(new BattleSpace(new[] { _target }), source.Segment);
             Assert.That(absent.Status, Is.EqualTo(BattleSourceContactStatus.SourceUnavailable));
             Assert.That(absent.Contacts, Is.Empty);
+        }
+
+        [Test]
+        public void ClosingPortBeforeFlightExitInvalidatesPermissionWithoutRemovingRawContact()
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 100m, 3m),
+                accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true, portWeapon: true);
+            var bastion = _first.Participant.Bastion;
+            var port = bastion.ExteriorOpenings.Single();
+            Assert.That(bastion.TryConfigureExteriorOpeningProtection(port.Id,
+                new ArmorLayerDefinition("test.cover", 100L, 50L, 50L, 1), true), Is.True);
+            StartPlanning();
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(95m, 40m)))));
+            OpenBudgets();
+            var first = ResolveFire(ConfirmedSources());
+            Assert.That(first.IsSuccess, Is.True);
+            var initial = first.EnvelopeContacts.Single().SourceContacts;
+            Assert.That(initial.PortExitHistoryAfter.State, Is.EqualTo(BattleSourcePortExitState.AwaitingExit));
+            Assert.That(bastion.TrySetExteriorOpeningCoverOpen(port.Id, false), Is.True);
+
+            Assert.That(_battle.TryResolvePhase(_battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            var next = _battle.LastEnvelopeContacts.Single().SourceContacts;
+            Assert.That(next.LaunchOpeningContacts.Single().Opening, Is.SameAs(port));
+            Assert.That(next.PermittedLaunchContacts, Is.Empty);
+            Assert.That(next.PortExitHistoryAfter.State, Is.EqualTo(BattleSourcePortExitState.Invalidated));
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
+            // Reopening cannot resurrect a consumed or invalidated opportunity.
+            Assert.That(bastion.TrySetExteriorOpeningCoverOpen(port.Id, true), Is.True);
+            Assert.That(_battle.ActiveDirectFlights.Single().PortExitHistory.State,
+                Is.EqualTo(BattleSourcePortExitState.Invalidated));
         }
 
         [Test]

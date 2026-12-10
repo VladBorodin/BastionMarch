@@ -175,6 +175,14 @@ namespace BastionMarch.Simulation.Combat
                 if (!segment.IsLaunchSegment && (history.Interval.Start != interval.Start ||
                     history.Interval.End != interval.End))
                     return Result(BattleSourceLaunchPolicyStatus.LaunchContextChanged);
+                // A cover may close after launch, before the flight reaches the port.
+                // Keep raw contacts; invalidate the exception only when the segment
+                // actually meets the intended port while its cover is closed.
+                if (source.Bastion.TryGetExteriorOpeningProtection(frozen.Opening.Id, out var protection) &&
+                    protection.Status == BastionExteriorOpeningProtectionStatus.Closed &&
+                    contacts.Any(candidate => candidate.BoundaryContact != null &&
+                        candidate.BoundaryContact.ExteriorOpenings.Any(port => ReferenceEquals(port.Opening, frozen.Opening))))
+                    return Result(BattleSourceLaunchPolicyStatus.LaunchContextChanged);
                 return ClassifyPort(segment, contacts, obstructions, interval, policy);
             }
             else if (frozen.Attachment != null)
