@@ -26,7 +26,8 @@ namespace BastionMarch.Simulation.Combat
         AdditionalPlate,
         Partition,
         PartitionReinforcement,
-        ExteriorOpeningCover
+        ExteriorOpeningCover,
+        PartitionOpeningCover
     }
 
     public sealed class ArmorBoundaryLayerContact
@@ -54,15 +55,18 @@ namespace BastionMarch.Simulation.Combat
         public IReadOnlyList<ArmorBoundaryLayerContact> Contacts { get; }
         // Present only for a strictly interior contact with configured opening protection.
         public BastionExteriorOpeningProtection OpeningProtection { get; }
+        public BastionPartitionOpening PartitionOpening { get; }
 
         internal ArmorBoundaryContactResult(ArmorBoundaryContactStatus status, ArmorDirectedImpactKind kind,
             long incomingUnits, long? residualUnits = null, IEnumerable<ArmorBoundaryLayerContact> contacts = null,
-            ArmorIncidenceContext incidence = null, BastionExteriorOpeningProtection openingProtection = null)
+            ArmorIncidenceContext incidence = null, BastionExteriorOpeningProtection openingProtection = null,
+            BastionPartitionOpening partitionOpening = null)
         {
             Status = status;
             Kind = kind;
             Incidence = incidence;
             OpeningProtection = openingProtection;
+            PartitionOpening = partitionOpening;
             IncomingUnits = incomingUnits;
             ResidualUnits = residualUnits;
             Contacts = Array.AsReadOnly((contacts ?? Array.Empty<ArmorBoundaryLayerContact>()).ToArray());
@@ -71,7 +75,7 @@ namespace BastionMarch.Simulation.Combat
 
     /// <summary>Read-only composition of already resolved directed game channels.
     /// Callers establish actual geometry, contact direction and eligibility.
-    /// Does not apply damage, infer a breach, or resolve an opening.</summary>
+    /// Resolves configured opening protection, without applying damage or inferring traversal.</summary>
     public static class ArmorBoundaryContactCalculator
     {
         public static ArmorBoundaryContactResult AssessExterior(Bastion bastion, BastionHullFace face,
@@ -120,15 +124,34 @@ namespace BastionMarch.Simulation.Combat
             ArmorDirectedImpactKind kind, long incomingUnits) => AssessPartition(bastion, boundary, kind, incomingUnits, null);
 
         public static ArmorBoundaryContactResult AssessPartition(Bastion bastion, GridBoundarySegment boundary,
-            ArmorDirectedImpactKind kind, long incomingUnits, ArmorIncidenceContext incidence)
+            ArmorDirectedImpactKind kind, long incomingUnits, ArmorIncidenceContext incidence) =>
+            AssessPartitionCore(bastion, boundary, null, kind, incomingUnits, incidence);
+
+        public static ArmorBoundaryContactResult AssessPartition(Bastion bastion, GridBoundarySegment boundary,
+            decimal offset, ArmorDirectedImpactKind kind, long incomingUnits, ArmorIncidenceContext incidence = null) =>
+            AssessPartitionCore(bastion, boundary, offset, kind, incomingUnits, incidence);
+
+        private static ArmorBoundaryContactResult AssessPartitionCore(Bastion bastion, GridBoundarySegment boundary,
+            decimal? offset, ArmorDirectedImpactKind kind, long incomingUnits, ArmorIncidenceContext incidence)
         {
             Validate(bastion, kind, incomingUnits);
             incidence?.ValidateKind(kind);
+            if (offset.HasValue && (offset.Value < 0m || offset.Value > 1m))
+                throw new ArgumentOutOfRangeException(nameof(offset));
             if (!BastionPartitionTopology.IsPartition(bastion, boundary))
                 return Unresolved(ArmorBoundaryContactStatus.BoundaryNotFound, kind, incomingUnits, incidence);
-            // Passage geometry and protective state are not yet modeled.
-            if (BastionPartitionOpeningTopology.TryGet(bastion, boundary, out _))
-                return Unresolved(ArmorBoundaryContactStatus.OpeningRequiresResolution, kind, incomingUnits, incidence);
+            if (offset == 0m || offset == 1m)
+                return Unresolved(ArmorBoundaryContactStatus.EdgeContactRequiresResolution, kind, incomingUnits, incidence);
+            if (BastionPartitionOpeningTopology.TryGet(bastion, boundary, out var opening))
+            {
+                // No local coordinate or no declared interval: cannot tell door from wall.
+                if (!offset.HasValue || !opening.StartOffset.HasValue || !opening.EndOffset.HasValue || opening.Cover == null)
+                    return Unresolved(ArmorBoundaryContactStatus.OpeningRequiresResolution, kind, incomingUnits, incidence);
+                if (offset == opening.StartOffset || offset == opening.EndOffset)
+                    return Unresolved(ArmorBoundaryContactStatus.OpeningRequiresResolution, kind, incomingUnits, incidence);
+                if (offset.Value > opening.StartOffset.Value && offset.Value < opening.EndOffset.Value)
+                    return AssessPartitionOpening(opening, kind, incomingUnits, incidence);
+            }
             if (!bastion.TryGetPartitionArmor(boundary, out var armor))
                 return Unresolved(ArmorBoundaryContactStatus.BaseLayerNotConfigured, kind, incomingUnits, incidence);
 
@@ -139,6 +162,28 @@ namespace BastionMarch.Simulation.Combat
             AssessLayer(reinforcement, ArmorBoundaryLayerKind.PartitionReinforcement, kind, contacts, ref remaining, incidence);
             AssessLayer(armor, ArmorBoundaryLayerKind.Partition, kind, contacts, ref remaining, incidence);
             return new ArmorBoundaryContactResult(ArmorBoundaryContactStatus.Assessed, kind, incomingUnits, remaining, contacts, incidence);
+        }
+
+        private static ArmorBoundaryContactResult AssessPartitionOpening(BastionPartitionOpening opening,
+            ArmorDirectedImpactKind kind, long incomingUnits, ArmorIncidenceContext incidence)
+        {
+            var contacts = new List<ArmorBoundaryLayerContact>();
+            long remaining = incomingUnits;
+            switch (opening.State)
+            {
+                case ModulePassageState.Closed:
+                case ModulePassageState.Locked:
+                    AssessLayer(opening.Cover, ArmorBoundaryLayerKind.PartitionOpeningCover,
+                        kind, contacts, ref remaining, incidence);
+                    break;
+                case ModulePassageState.Open:
+                case ModulePassageState.Destroyed:
+                    break;
+                default:
+                    return Unresolved(ArmorBoundaryContactStatus.OpeningRequiresResolution, kind, incomingUnits, incidence);
+            }
+            return new ArmorBoundaryContactResult(ArmorBoundaryContactStatus.Assessed, kind,
+                incomingUnits, remaining, contacts, incidence, partitionOpening: opening);
         }
 
         private static ArmorBoundaryContactResult AssessOpening(BastionExteriorOpeningProtection protection,

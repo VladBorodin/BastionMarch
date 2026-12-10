@@ -33,7 +33,8 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
             Assert.That(BastionPartitionOpeningTopology.TryGet(bastion, passage.Boundary, out var legacy), Is.True);
             Assert.That(legacy.Cover, Is.Null);
             Assert.Throws<ArgumentOutOfRangeException>(() => bastion.TryConfigurePassageProtection(passage.Id, 0.6m, 0.4m, Cover()));
-            Assert.That(bastion.TryConfigurePassageProtection(passage.Id, 0.2m, 0.7m, Cover()), Is.True);
+            Assert.That(bastion.TryConfigurePassageProtection(passage.Id, 0.2m, 0.7m, Cover()), Is.False);
+            Assert.That(bastion.TryConfigurePassageProtection(passage.Id, 0m, 0.7m, Cover()), Is.True);
             Assert.That(bastion.TryConfigurePassageProtection(passage.Id, 0.1m, 0.8m, Cover()), Is.False);
             passage.SetState(ModulePassageState.Closed);
             Assert.That(BastionPartitionOpeningTopology.TryGet(bastion, passage.Boundary, out var before), Is.True);
@@ -42,7 +43,7 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
             passage.SetState(ModulePassageState.Locked);
             Assert.That(BastionPartitionOpeningTopology.TryGet(bastion, passage.Boundary, out var after), Is.True);
             Assert.That(after.PassageId, Is.EqualTo(passage.Id));
-            Assert.That(after.StartOffset, Is.EqualTo(0.2m));
+            Assert.That(after.StartOffset, Is.EqualTo(0m));
             Assert.That(after.EndOffset, Is.EqualTo(0.7m));
             Assert.That(after.State, Is.EqualTo(ModulePassageState.Locked));
             Assert.That(after.Cover, Is.SameAs(damaged));
@@ -56,7 +57,7 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
         public void DamageAndExplicitDestructionCannotBeUndoneByStateChanges()
         {
             var bastion = Create(out var passage);
-            Assert.That(bastion.TryConfigurePassageProtection(passage.Id, 0.2m, 0.7m, Cover()), Is.True);
+            Assert.That(bastion.TryConfigurePassageProtection(passage.Id, 0m, 0.7m, Cover()), Is.True);
             passage.SetState(ModulePassageState.Locked);
             Assert.That(bastion.TryApplyPassageCoverDamage(passage.Id, 100L, out var destroyed), Is.True);
             Assert.That(destroyed.IsDestroyed, Is.True);
@@ -74,7 +75,7 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
         {
             var bastion = Create(out var passage);
             Assert.That(bastion.TryApplyPassageCoverDamage(passage.Id, 10L, out _), Is.False);
-            Assert.That(bastion.TryConfigurePassageProtection(passage.Id, 0.2m, 0.7m, Cover()), Is.True);
+            Assert.That(bastion.TryConfigurePassageProtection(passage.Id, 0m, 0.7m, Cover()), Is.True);
             Assert.That(bastion.TryApplyPassageCoverDamage(passage.Id, 10L, out _), Is.False);
             passage.SetState(ModulePassageState.Blocked);
             Assert.That(bastion.TryApplyPassageCoverDamage(passage.Id, 10L, out _), Is.False);

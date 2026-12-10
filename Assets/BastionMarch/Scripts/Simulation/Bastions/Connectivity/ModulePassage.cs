@@ -44,7 +44,8 @@ namespace BastionMarch.Simulation.Bastions
             if (endOffset <= startOffset || endOffset > 1m)
                 throw new ArgumentOutOfRangeException(nameof(endOffset));
             if (Cover != null || State == ModulePassageState.Destroyed ||
-                (Type != ModulePassageType.Door && Type != ModulePassageType.Hatch))
+                (Type != ModulePassageType.Door && Type != ModulePassageType.Hatch) ||
+                (Type == ModulePassageType.Door && startOffset != 0m))
                 return false;
 
             Cover = new ArmorLayerState(coverDefinition);

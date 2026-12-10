@@ -61,7 +61,7 @@ namespace BastionMarch.Simulation.Combat
             ArmorBoundaryContactResult protection = null;
             if (geometry.Status == BattleArmorContactGeometryStatus.Resolved)
                 protection = ArmorBoundaryContactCalculator.AssessPartition(participant.Bastion, partition,
-                    kind, incomingUnits, CreateContext(profile, geometry));
+                    geometry.LocalOffset.Value, kind, incomingUnits, CreateContext(profile, geometry));
             return new BattleArmorBoundaryContactAssessment(participant.Id, null, partition,
                 kind, incomingUnits, geometry, protection);
         }
