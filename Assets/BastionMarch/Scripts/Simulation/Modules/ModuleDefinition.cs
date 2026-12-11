@@ -16,6 +16,9 @@ namespace BastionMarch.Simulation.Modules
 
         public GridSize Size { get; }
 
+        /// <summary>Construction limit units; zero for non-shield modules.</summary>
+        public int ShieldInstallationCost { get; }
+
         public int MassKg { get; }
         public int Cost { get; }
 
@@ -132,6 +135,15 @@ namespace BastionMarch.Simulation.Modules
             {
                 if (activePowerConsumption <= 0)
                     throw new ArgumentException("Shield modules require active power consumption.", nameof(activePowerConsumption));
+                // Derive the cost from the occupied footprint, not a mutable mode
+                // or an independently supplied value that could bypass the limit.
+                switch ((long)size.Width * size.Height)
+                {
+                    case 1: ShieldInstallationCost = 3; break;
+                    case 2: ShieldInstallationCost = 4; break;
+                    case 4: ShieldInstallationCost = 6; break;
+                    default: throw new ArgumentException("Shield modules must occupy one, two or four cells.", nameof(size));
+                }
                 var offset = shields[0].LocalEmitterOffset;
                 if (offset.HasValue && (offset.Value.X >= size.Width || offset.Value.Deck >= size.Height))
                     throw new ArgumentException("Shield emitter must lie within its module.", nameof(features));

@@ -41,6 +41,12 @@ namespace BastionMarch.Simulation.Bastions
 
         public BastionHullMask HullMask { get; }
 
+        public const int ShieldInstallationLimit = 12;
+
+        // Count installed modules, including offline, destroyed and captured ones.
+        public int ShieldInstallationUsed => _modulesById.Values.Sum(module => module.Definition.ShieldInstallationCost);
+        public int ShieldInstallationRemaining => ShieldInstallationLimit - ShieldInstallationUsed;
+
         public int ModuleCount => _modulesById.Count;
 
         public IReadOnlyCollection<ModuleInstance> Modules =>
@@ -107,6 +113,10 @@ namespace BastionMarch.Simulation.Bastions
                 return ModulePlacementResult.Failure(
                     ModulePlacementFailureReason.Occupied);
             }
+
+            if (definition.ShieldInstallationCost > 0 &&
+                definition.ShieldInstallationCost > ShieldInstallationRemaining)
+                return ModulePlacementResult.Failure(ModulePlacementFailureReason.ShieldInstallationLimitExceeded);
 
             var module = new ModuleInstance(
                 definition,

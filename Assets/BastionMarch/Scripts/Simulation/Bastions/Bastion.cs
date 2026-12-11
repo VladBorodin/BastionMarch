@@ -89,6 +89,10 @@ namespace BastionMarch.Simulation.Bastions
 
         public BastionHullMask HullMask => _grid.HullMask;
 
+        public int ShieldInstallationLimit => BastionGrid.ShieldInstallationLimit;
+        public int ShieldInstallationUsed => _grid.ShieldInstallationUsed;
+        public int ShieldInstallationRemaining => _grid.ShieldInstallationRemaining;
+
         private ArmorLayerDefinition _baseArmorDefinition;
         // Untouched faces share the definition, not mutable integrity. Only
         // damaged faces need a stored snapshot; configuration cannot reset them.
