@@ -71,6 +71,115 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             return battle;
         }
 
+        private static BattleTurnCoordinator OpenLayeredShieldPhase(out BattleParticipant participant,
+            out ModuleInstance first, out ModuleInstance second, out PhaseGridEnergyBudget budget)
+        {
+            participant = CreateShieldBastion(out first, true);
+            var placement = participant.Bastion.TryInstallModule(first.Definition, new GridPosition(2, 2));
+            Assert.That(placement.IsSuccess, Is.True);
+            second = placement.Module;
+            InstallShieldTestGenerator(participant.Bastion);
+            first.SetPowerMode(ModulePowerMode.Active);
+            second.SetPowerMode(ModulePowerMode.Active);
+            var battle = new BattleTurnCoordinator(new BattleSpace(new[] { participant }), Profiles(), 5);
+            Assert.That(battle.TryRequestShieldConfiguration(battle.CurrentTime, participant.Id, first.Id,
+                ShieldCoverageMode.Global, null), Is.True);
+            Assert.That(battle.TryRequestShieldConfiguration(battle.CurrentTime, participant.Id, second.Id,
+                ShieldCoverageMode.Local, GridDirection.Up), Is.True);
+            Confirm(battle);
+            for (int i = 0; i < 4; i++)
+                Assert.That(battle.TryResolvePhase(battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            Assert.That(battle.TryOpenPhaseGridEnergyBudget(battle.CurrentTime, participant.Id, out budget), Is.True);
+            Assert.That(first.Shield.Stage, Is.EqualTo(ShieldSetupStage.Ready));
+            Assert.That(second.Shield.Stage, Is.EqualTo(ShieldSetupStage.Ready));
+            return battle;
+        }
+
+        [Test]
+        public void LayeredShieldsConsumeOnlyResidualAndExhaustIndependently()
+        {
+            var battle = OpenLayeredShieldPhase(out var participant, out var first, out var second, out var budget);
+            var ordered = new[] { first, second }.OrderBy(module => module.Id).ToArray();
+            long charge0 = ordered[0].Shield.Field.CurrentCharge;
+            long charge1 = ordered[1].Shield.Field.CurrentCharge;
+            var result = battle.ResolveScenarioShieldPath(battle.CurrentTime, participant.Id, budget,
+                new BattlePosition(0m, 55m), new BattlePosition(0m, 42m),
+                ArmorDirectedImpactKind.Thermal, charge0 + charge1 + 5);
+            Assert.That(result.Status, Is.EqualTo(BattleShieldPathResolutionStatus.Completed));
+            Assert.That(result.ResidualUnits, Is.EqualTo(5));
+            Assert.That(result.ResolvedContacts.Count, Is.EqualTo(2));
+            Assert.That(result.ResolvedContacts[0].Geometry.ModuleId, Is.EqualTo(ordered[0].Id));
+            Assert.That(result.ResolvedContacts[0].ResidualUnits, Is.EqualTo(charge1 + 5));
+            Assert.That(result.ResolvedContacts[1].IncomingUnits, Is.EqualTo(charge1 + 5));
+            Assert.That(first.Shield.Stage, Is.EqualTo(ShieldSetupStage.Charging));
+            Assert.That(second.Shield.Stage, Is.EqualTo(ShieldSetupStage.Charging));
+            Assert.That(first.Shield.Field.CurrentCharge + second.Shield.Field.CurrentCharge, Is.Zero);
+            Assert.That(budget.TotalSpentEnergyUnits, Is.Zero);
+        }
+
+        [Test]
+        public void StoppedPathDoesNotSpendChargeOfLaterField()
+        {
+            var battle = OpenLayeredShieldPhase(out var participant, out var first, out var second, out var budget);
+            var ordered = new[] { first, second }.OrderBy(module => module.Id).ToArray();
+            var later = ordered[1].Shield;
+            long charge = ordered[0].Shield.Field.CurrentCharge;
+            var result = battle.ResolveScenarioShieldPath(battle.CurrentTime, participant.Id, budget,
+                new BattlePosition(0m, 55m), new BattlePosition(0m, 42m), ArmorDirectedImpactKind.Thermal, 4);
+            Assert.That(result.Status, Is.EqualTo(BattleShieldPathResolutionStatus.Stopped));
+            Assert.That(result.ResidualUnits, Is.Zero);
+            Assert.That(result.ResolvedContacts.Count, Is.EqualTo(1));
+            Assert.That(ordered[0].Shield.Field.CurrentCharge, Is.EqualTo(charge - 4));
+            Assert.That(ordered[1].Shield, Is.SameAs(later));
+        }
+
+        [Test]
+        public void InactiveLayerPassesResidualToOtherLayer()
+        {
+            var battle = OpenLayeredShieldPhase(out var participant, out var first, out var second, out var budget);
+            var ordered = new[] { first, second }.OrderBy(module => module.Id).ToArray();
+            var inactive = ordered[0].Shield;
+            ordered[0].SetPowerMode(ModulePowerMode.Offline);
+            long charge = ordered[1].Shield.Field.CurrentCharge;
+            var result = battle.ResolveScenarioShieldPath(battle.CurrentTime, participant.Id, budget,
+                new BattlePosition(0m, 55m), new BattlePosition(0m, 42m), ArmorDirectedImpactKind.Thermal, 4);
+            Assert.That(result.Status, Is.EqualTo(BattleShieldPathResolutionStatus.Stopped));
+            Assert.That(result.ResolvedContacts.Count, Is.EqualTo(2));
+            Assert.That(result.ResolvedContacts[0].Status, Is.EqualTo(BattleShieldContactStatus.Inactive));
+            Assert.That(result.ResolvedContacts[1].IncomingUnits, Is.EqualTo(4));
+            Assert.That(ordered[0].Shield, Is.SameAs(inactive));
+            Assert.That(ordered[1].Shield.Field.CurrentCharge, Is.EqualTo(charge - 4));
+        }
+
+        [Test]
+        public void AmbiguousCornerBlocksPathWithoutChargingEitherBoundary()
+        {
+            var battle = OpenLayeredShieldPhase(out var participant, out var first, out var second, out var budget);
+            var before = first.Shield;
+            var result = battle.ResolveScenarioShieldPath(battle.CurrentTime, participant.Id, budget,
+                new BattlePosition(-35m, 55m), new BattlePosition(-22.5m, 42.5m), ArmorDirectedImpactKind.Thermal, 4);
+            Assert.That(result.Status, Is.EqualTo(BattleShieldPathResolutionStatus.UnresolvedContact));
+            Assert.That(result.ResidualUnits, Is.Null);
+            Assert.That(result.RemainingAfterResolvedPrefix, Is.EqualTo(4));
+            Assert.That(result.BlockedContact.ModuleId, Is.EqualTo(first.Id));
+            Assert.That(result.BlockedContact.Contacts.Count, Is.EqualTo(2));
+            Assert.That(result.ResolvedContacts, Is.Empty);
+            Assert.That(first.Shield, Is.SameAs(before));
+        }
+
+        [Test]
+        public void DetachedBudgetCannotResolveEvenAnEmptyShieldPath()
+        {
+            var battle = OpenLayeredShieldPhase(out var participant, out var first, out var second, out var budget);
+            var detached = new PhaseGridEnergyBudget(budget.PowerDistribution, budget.TurnNumber,
+                budget.ActionPhase, budget.EnergyUnitsPerPowerUnitPerPhase);
+            var result = battle.ResolveScenarioShieldPath(battle.CurrentTime, participant.Id, detached,
+                new BattlePosition(0m, 55m), new BattlePosition(0m, 50m), ArmorDirectedImpactKind.Thermal, 4);
+            Assert.That(result.Status, Is.EqualTo(BattleShieldPathResolutionStatus.BudgetUnavailable));
+            Assert.That(result.ResidualUnits, Is.Null);
+            Assert.That(result.ResolvedContacts, Is.Empty);
+        }
+
         private static BattleParticipant CreateShieldPathBastion(out ModuleInstance first,
             out ModuleInstance second, bool configureSecond = true)
         {

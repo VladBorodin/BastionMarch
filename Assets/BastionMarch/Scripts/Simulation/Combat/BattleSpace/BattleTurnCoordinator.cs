@@ -105,6 +105,22 @@ namespace BastionMarch.Simulation.Combat
                 boundaryIndex, kind, incomingUnits);
         }
 
+        /// <summary>Scenario-only resolution of a new shield-only segment in the
+        /// current participant pose. The segment must not pass through a hull or
+        /// other obstacle that should be resolved first. No delivery replay API.</summary>
+        public BattleShieldPathResolution ResolveScenarioShieldPath(BattleTimeSnapshot expectedTime,
+            Guid participantId, PhaseGridEnergyBudget budget, BattlePosition start, BattlePosition end,
+            ArmorDirectedImpactKind kind, long incomingUnits)
+        {
+            ValidateBoundary(expectedTime, TurnStage.ActionResolution);
+            if (_requiresConfirmedFirePlan)
+                throw new InvalidOperationException("Confirmed fire uses the owning delivery pipeline.");
+            if (!_localSessions.TryGetValue(participantId, out var session) ||
+                !Space.TryGetParticipant(participantId, out var participant))
+                throw new ArgumentException("Unknown shield participant.", nameof(participantId));
+            return session.ResolveBattleShieldPath(participant, budget, start, end, kind, incomingUnits);
+        }
+
         // Explicit opening is a mutation, not part of the read-only fire assessment.
         // Use the canonical phase factor and refuse to open anything if a local budget conflicts.
         public bool TryOpenPhaseGridEnergyBudget(BattleTimeSnapshot expectedTime, Guid participantId, out PhaseGridEnergyBudget budget)

@@ -117,6 +117,60 @@ namespace BastionMarch.Simulation.Turns
             return assessment;
         }
 
+        // The owner supplies a shield-only segment, bounded by the next other
+        // obstacle. The full delivery traversal must interleave all contact types.
+        internal BattleShieldPathResolution ResolveBattleShieldPath(BattleParticipant participant,
+            PhaseGridEnergyBudget budget, BattlePosition start, BattlePosition end,
+            ArmorDirectedImpactKind kind, long incomingUnits, Guid? sourceParticipantId = null)
+        {
+            RequireBattleOwnership();
+            Bastion.RequireTurnSessionAuthority(_clockAuthority);
+            if (Cycle.Stage != TurnStage.ActionResolution || !Cycle.CurrentActionPhase.HasValue)
+                throw new InvalidOperationException("Shield path requires an active Action Phase.");
+            if (participant == null || !ReferenceEquals(participant.Bastion, Bastion))
+                throw new ArgumentException("Path participant must belong to this session.", nameof(participant));
+            if (kind != ArmorDirectedImpactKind.Kinetic && kind != ArmorDirectedImpactKind.Thermal)
+                throw new ArgumentOutOfRangeException(nameof(kind));
+            if (incomingUnits < 0)
+                throw new ArgumentOutOfRangeException(nameof(incomingUnits));
+
+            var geometry = BattleShieldPathQuery.Assess(participant, start, end);
+            var contacts = new List<BattleShieldContactAssessment>();
+            long remaining = incomingUnits;
+            if (budget == null || budget.IsClosed || !Bastion.OwnsPhaseGridEnergyBudget(budget) ||
+                budget.TurnNumber != Cycle.TurnNumber || budget.ActionPhase != Cycle.CurrentActionPhase.Value)
+                return new BattleShieldPathResolution(geometry, BattleShieldPathResolutionStatus.BudgetUnavailable,
+                    kind, incomingUnits, remaining, contacts);
+            if (!geometry.IsComplete)
+                return new BattleShieldPathResolution(geometry, BattleShieldPathResolutionStatus.GeometryUnavailable,
+                    kind, incomingUnits, remaining, contacts);
+
+            foreach (var candidate in geometry.Contacts)
+            {
+                if (remaining == 0)
+                    break;
+                if (!Bastion.TryGetModule(candidate.ModuleId, out var module) || module.Shield == null)
+                    throw new InvalidOperationException("Shield disappeared during path resolution.");
+                // A corner group must never become two hits, or one arbitrarily
+                // selected hit. Inactive fields can still be passed without loss.
+                if (!candidate.IsStrictCrossing && module.Shield.IsFieldActive(module.HasShieldMaintenancePower(budget)))
+                    return new BattleShieldPathResolution(geometry, BattleShieldPathResolutionStatus.UnresolvedContact,
+                        kind, incomingUnits, remaining, contacts, candidate);
+
+                // Always assess against the live field, not the geometry snapshot:
+                // a prior crossing may already have depleted this same module.
+                var assessment = ResolveBattleShieldContact(participant, candidate.ModuleId, budget, start, end,
+                    candidate.Contacts[0].BoundaryIndex, kind, remaining, sourceParticipantId);
+                if (!assessment.IsResolved)
+                    return new BattleShieldPathResolution(geometry, BattleShieldPathResolutionStatus.UnresolvedContact,
+                        kind, incomingUnits, remaining, contacts, candidate);
+                contacts.Add(assessment);
+                remaining = assessment.ResidualUnits.Value;
+            }
+            var status = remaining == 0 ? BattleShieldPathResolutionStatus.Stopped : BattleShieldPathResolutionStatus.Completed;
+            return new BattleShieldPathResolution(geometry, status, kind, incomingUnits, remaining, contacts);
+        }
+
         private void RequireStandalone()
         {
             if (_managedByBattle)
