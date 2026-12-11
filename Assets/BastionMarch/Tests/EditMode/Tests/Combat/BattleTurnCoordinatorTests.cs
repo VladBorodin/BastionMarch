@@ -117,6 +117,64 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(budget.TotalSpentEnergyUnits, Is.Zero);
         }
 
+        [TestCase(ArmorDirectedImpactKind.Kinetic)]
+        [TestCase(ArmorDirectedImpactKind.Thermal)]
+        public void ExplicitDeliveryBypassPreservesEveryActiveLayer(ArmorDirectedImpactKind kind)
+        {
+            var battle = OpenLayeredShieldPhase(out var participant, out var first, out var second, out var budget);
+            var firstBefore = first.Shield;
+            var secondBefore = second.Shield;
+            var delivery = new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 100m, 20m,
+                bypassesShields: true);
+            var result = battle.ResolveScenarioShieldPath(battle.CurrentTime, participant.Id, budget,
+                new BattlePosition(0m, 55m), new BattlePosition(0m, 42m), kind, 50, delivery);
+            Assert.That(result.Status, Is.EqualTo(BattleShieldPathResolutionStatus.Completed));
+            Assert.That(result.ResidualUnits, Is.EqualTo(50));
+            Assert.That(result.ResolvedContacts.Count, Is.EqualTo(2));
+            Assert.That(result.ResolvedContacts.Select(item => item.Status), Is.All.EqualTo(BattleShieldContactStatus.Bypassed));
+            Assert.That(result.ResolvedContacts.All(item => item.Protection == null), Is.True);
+            Assert.That(first.Shield, Is.SameAs(firstBefore));
+            Assert.That(second.Shield, Is.SameAs(secondBefore));
+            Assert.That(budget.TotalSpentEnergyUnits, Is.Zero);
+        }
+
+        [Test]
+        public void StandardDeliveryAndIndependentEffectDoNotInheritBypass()
+        {
+            var battle = OpenLayeredShieldPhase(out var participant, out var first, out var second, out var budget);
+            var ordinary = new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 100m, 20m);
+            Assert.That(ordinary.BypassesShields, Is.False);
+            var start = new BattlePosition(0m, 55m);
+            var end = new BattlePosition(0m, 42m);
+            var bypass = new WeaponDeliveryProfile(WeaponDeliveryMode.BallisticProjectile, 100m, 20m,
+                bypassesShields: true);
+            var before = first.Shield.Field.CurrentCharge + second.Shield.Field.CurrentCharge;
+            var passed = battle.ResolveScenarioShieldPath(battle.CurrentTime, participant.Id, budget,
+                start, end, ArmorDirectedImpactKind.Thermal, 4, bypass);
+            Assert.That(passed.ResidualUnits, Is.EqualTo(4));
+            var effect = battle.ResolveScenarioShieldPath(battle.CurrentTime, participant.Id, budget,
+                start, end, ArmorDirectedImpactKind.Thermal, 4, ordinary);
+            Assert.That(effect.Status, Is.EqualTo(BattleShieldPathResolutionStatus.Stopped));
+            Assert.That(first.Shield.Field.CurrentCharge + second.Shield.Field.CurrentCharge, Is.EqualTo(before - 4));
+        }
+
+        [Test]
+        public void ExplicitBypassPassesAmbiguousCornerWithoutInventingAnAbsorbingHit()
+        {
+            var battle = OpenLayeredShieldPhase(out var participant, out var first, out var second, out var budget);
+            var before = first.Shield;
+            var delivery = new WeaponDeliveryProfile(WeaponDeliveryMode.BallisticProjectile, 100m, 20m,
+                bypassesShields: true);
+            var result = battle.ResolveScenarioShieldPath(battle.CurrentTime, participant.Id, budget,
+                new BattlePosition(-35m, 55m), new BattlePosition(-22.5m, 42.5m),
+                ArmorDirectedImpactKind.Kinetic, 4, delivery);
+            Assert.That(result.Status, Is.EqualTo(BattleShieldPathResolutionStatus.Completed));
+            Assert.That(result.ResidualUnits, Is.EqualTo(4));
+            Assert.That(result.Geometry.Contacts.Single().Contacts.Count, Is.EqualTo(2));
+            Assert.That(result.ResolvedContacts.Single().Status, Is.EqualTo(BattleShieldContactStatus.Bypassed));
+            Assert.That(first.Shield, Is.SameAs(before));
+        }
+
         [Test]
         public void StoppedPathDoesNotSpendChargeOfLaterField()
         {

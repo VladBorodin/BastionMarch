@@ -94,7 +94,8 @@ namespace BastionMarch.Simulation.Turns
         // transition. The caller must establish delivery identity and ordering.
         internal BattleShieldContactAssessment ResolveBattleShieldContact(BattleParticipant participant,
             Guid moduleId, PhaseGridEnergyBudget budget, BattlePosition start, BattlePosition end,
-            int boundaryIndex, ArmorDirectedImpactKind kind, long incomingUnits, Guid? sourceParticipantId = null)
+            int boundaryIndex, ArmorDirectedImpactKind kind, long incomingUnits, Guid? sourceParticipantId = null,
+            WeaponDeliveryProfile deliveryProfile = null)
         {
             RequireBattleOwnership();
             Bastion.RequireTurnSessionAuthority(_clockAuthority);
@@ -107,7 +108,7 @@ namespace BastionMarch.Simulation.Turns
                 budget.ActionPhase != Cycle.CurrentActionPhase.Value))
                 throw new InvalidOperationException("Shield contact budget belongs to a different phase.");
             var assessment = BattleShieldContactQuery.Assess(participant, moduleId, budget, start, end,
-                boundaryIndex, kind, incomingUnits, sourceParticipantId);
+                boundaryIndex, kind, incomingUnits, sourceParticipantId, deliveryProfile);
             if (assessment.Status == BattleShieldContactStatus.Assessed)
             {
                 if (!Bastion.TryGetModule(moduleId, out var module))
@@ -121,7 +122,8 @@ namespace BastionMarch.Simulation.Turns
         // obstacle. The full delivery traversal must interleave all contact types.
         internal BattleShieldPathResolution ResolveBattleShieldPath(BattleParticipant participant,
             PhaseGridEnergyBudget budget, BattlePosition start, BattlePosition end,
-            ArmorDirectedImpactKind kind, long incomingUnits, Guid? sourceParticipantId = null)
+            ArmorDirectedImpactKind kind, long incomingUnits, Guid? sourceParticipantId = null,
+            WeaponDeliveryProfile deliveryProfile = null)
         {
             RequireBattleOwnership();
             Bastion.RequireTurnSessionAuthority(_clockAuthority);
@@ -152,15 +154,17 @@ namespace BastionMarch.Simulation.Turns
                 if (!Bastion.TryGetModule(candidate.ModuleId, out var module) || module.Shield == null)
                     throw new InvalidOperationException("Shield disappeared during path resolution.");
                 // A corner group must never become two hits, or one arbitrarily
-                // selected hit. Inactive fields can still be passed without loss.
-                if (!candidate.IsStrictCrossing && module.Shield.IsFieldActive(module.HasShieldMaintenancePower(budget)))
+                // selected hit. Inactive or explicitly bypassed fields can pass
+                // without resolving an absorbing boundary; the raw group stays in Geometry.
+                if (!candidate.IsStrictCrossing && deliveryProfile?.BypassesShields != true &&
+                    module.Shield.IsFieldActive(module.HasShieldMaintenancePower(budget)))
                     return new BattleShieldPathResolution(geometry, BattleShieldPathResolutionStatus.UnresolvedContact,
                         kind, incomingUnits, remaining, contacts, candidate);
 
                 // Always assess against the live field, not the geometry snapshot:
                 // a prior crossing may already have depleted this same module.
                 var assessment = ResolveBattleShieldContact(participant, candidate.ModuleId, budget, start, end,
-                    candidate.Contacts[0].BoundaryIndex, kind, remaining, sourceParticipantId);
+                    candidate.Contacts[0].BoundaryIndex, kind, remaining, sourceParticipantId, deliveryProfile);
                 if (!assessment.IsResolved)
                     return new BattleShieldPathResolution(geometry, BattleShieldPathResolutionStatus.UnresolvedContact,
                         kind, incomingUnits, remaining, contacts, candidate);

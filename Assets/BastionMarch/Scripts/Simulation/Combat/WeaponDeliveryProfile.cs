@@ -16,10 +16,14 @@ namespace BastionMarch.Simulation.Combat
         // Path distance per Action Phase; null for an instantaneous beam.
         public decimal? TravelDistancePerPhase { get; }
 
+        // Explicit game rule of the delivery, not of its damage components.
+        // A later spawned effect has its own interaction policy.
+        public bool BypassesShields { get; }
+
         public bool IsInstantaneous => Mode == WeaponDeliveryMode.InstantBeam;
 
         public WeaponDeliveryProfile(WeaponDeliveryMode mode, decimal maximumRange,
-            decimal? travelDistancePerPhase = null)
+            decimal? travelDistancePerPhase = null, bool bypassesShields = false)
         {
             if (!Enum.IsDefined(typeof(WeaponDeliveryMode), mode))
                 throw new ArgumentOutOfRangeException(nameof(mode));
@@ -41,6 +45,7 @@ namespace BastionMarch.Simulation.Combat
                     throw new ArgumentOutOfRangeException(nameof(travelDistancePerPhase));
             }
 
+            BypassesShields = bypassesShields;
             Mode = mode;
             MaximumRange = maximumRange;
             TravelDistancePerPhase = travelDistancePerPhase;

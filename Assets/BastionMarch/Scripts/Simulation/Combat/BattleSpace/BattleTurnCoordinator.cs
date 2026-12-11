@@ -110,7 +110,7 @@ namespace BastionMarch.Simulation.Combat
         /// other obstacle that should be resolved first. No delivery replay API.</summary>
         public BattleShieldPathResolution ResolveScenarioShieldPath(BattleTimeSnapshot expectedTime,
             Guid participantId, PhaseGridEnergyBudget budget, BattlePosition start, BattlePosition end,
-            ArmorDirectedImpactKind kind, long incomingUnits)
+            ArmorDirectedImpactKind kind, long incomingUnits, WeaponDeliveryProfile deliveryProfile = null)
         {
             ValidateBoundary(expectedTime, TurnStage.ActionResolution);
             if (_requiresConfirmedFirePlan)
@@ -118,7 +118,8 @@ namespace BastionMarch.Simulation.Combat
             if (!_localSessions.TryGetValue(participantId, out var session) ||
                 !Space.TryGetParticipant(participantId, out var participant))
                 throw new ArgumentException("Unknown shield participant.", nameof(participantId));
-            return session.ResolveBattleShieldPath(participant, budget, start, end, kind, incomingUnits);
+            return session.ResolveBattleShieldPath(participant, budget, start, end, kind, incomingUnits,
+                deliveryProfile: deliveryProfile);
         }
 
         // Explicit opening is a mutation, not part of the read-only fire assessment.

@@ -13,7 +13,8 @@ namespace BastionMarch.Simulation.Combat
         NoContact,
         NonCrossingContact,
         GeometryUnavailable,
-        BudgetUnavailable
+        BudgetUnavailable,
+        Bypassed
     }
 
     /// <summary>Read-only assessment of one selected field boundary. Only an
@@ -28,7 +29,7 @@ namespace BastionMarch.Simulation.Combat
         public ShieldDirectedContactResult Protection { get; }
         public bool IsResolved => Status == BattleShieldContactStatus.Assessed ||
             Status == BattleShieldContactStatus.Inactive || Status == BattleShieldContactStatus.OwnOutgoing ||
-            Status == BattleShieldContactStatus.NoContact;
+            Status == BattleShieldContactStatus.NoContact || Status == BattleShieldContactStatus.Bypassed;
         public long? ResidualUnits => IsResolved ? (Protection?.ResidualUnits ?? IncomingUnits) : (long?)null;
 
         internal BattleShieldContactAssessment(BattleShieldGeometryResult geometry,
@@ -52,7 +53,8 @@ namespace BastionMarch.Simulation.Combat
     {
         public static BattleShieldContactAssessment Assess(BattleParticipant participant, Guid moduleId,
             PhaseGridEnergyBudget budget, BattlePosition start, BattlePosition end, int boundaryIndex,
-            ArmorDirectedImpactKind kind, long incomingUnits, Guid? sourceParticipantId = null)
+            ArmorDirectedImpactKind kind, long incomingUnits, Guid? sourceParticipantId = null,
+            WeaponDeliveryProfile deliveryProfile = null)
         {
             if (kind != ArmorDirectedImpactKind.Kinetic && kind != ArmorDirectedImpactKind.Thermal)
                 throw new ArgumentOutOfRangeException(nameof(kind));
@@ -75,6 +77,10 @@ namespace BastionMarch.Simulation.Combat
                 return Result(geometry, BattleShieldContactStatus.GeometryUnavailable, null, kind, incomingUnits);
             if (contact == null)
                 return Result(geometry, BattleShieldContactStatus.NoContact, null, kind, incomingUnits);
+            // The profile is supplied by the actual delivery owner. A bypass
+            // never needs to resolve an ambiguous edge into an absorbing hit.
+            if (deliveryProfile?.BypassesShields == true)
+                return Result(geometry, BattleShieldContactStatus.Bypassed, contact, kind, incomingUnits);
             if (contact.Contact.Kind != BattleBoundaryContactKind.Crossing)
                 return Result(geometry, BattleShieldContactStatus.NonCrossingContact, contact, kind, incomingUnits);
 
