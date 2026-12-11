@@ -76,6 +76,19 @@ namespace BastionMarch.Simulation.Combat
                     current.CurrentIntegrity != layer.Contact.After.CurrentIntegrity)
                     throw new InvalidOperationException("Armor changed during contact resolution.");
             }
+
+            var sealContact = assessment.Protection.EmergencySealContact;
+            if (sealContact == null)
+                return;
+
+            if (!assessment.ExteriorFace.HasValue ||
+                !bastion.TryGetEmergencySeal(assessment.ExteriorFace.Value, out var before) ||
+                !ReferenceEquals(before, sealContact.Before) ||
+                !bastion.TryApplyEmergencySealDamage(assessment.ExteriorFace.Value,
+                    sealContact.IntegrityLoss, out var after) || after == null ||
+                after.MaxIntegrity != sealContact.After.MaxIntegrity ||
+                after.CurrentIntegrity != sealContact.After.CurrentIntegrity)
+                throw new InvalidOperationException("Emergency seal changed during contact resolution.");
         }
     }
 }

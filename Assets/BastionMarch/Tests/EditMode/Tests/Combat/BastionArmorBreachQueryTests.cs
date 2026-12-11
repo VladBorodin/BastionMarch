@@ -171,6 +171,94 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(BastionArmorBreachQuery.AssessExterior(bastion, Roof).IsEmergencySealed, Is.True);
         }
 
+        [TestCase(ArmorDirectedImpactKind.Kinetic, false)]
+        [TestCase(ArmorDirectedImpactKind.Thermal, false)]
+        [TestCase(ArmorDirectedImpactKind.Kinetic, true)]
+        [TestCase(ArmorDirectedImpactKind.Thermal, true)]
+        public void DirectedContactDamagesSealWithoutAbsorbingImpact(ArmorDirectedImpactKind kind, bool outward)
+        {
+            var bastion = new Bastion("Hull", 2, 1);
+            Assert.That(bastion.TryConfigureBaseArmor(Armor("base", 50L, 50L)), Is.True);
+            Assert.That(bastion.TryInstallAdditionalArmorPlate(Roof, Armor("plate", 20L, 20L)), Is.True);
+            Assert.That(bastion.TryApplyBaseArmorDamage(Roof, 50L, out _), Is.True);
+            Assert.That(bastion.TryApplyAdditionalArmorDamage(Roof, 20L, out _), Is.True);
+            Assert.That(bastion.TryInstallEmergencySeal(Roof, 12L, out var initial), Is.True);
+            var participant = BattleParticipant.FromBastion(bastion, Guid.NewGuid(),
+                new BattlePosition(100m, 20m), new BattleGeometry(40m, 10m, BattleFacing.Left));
+            var outside = new BattlePosition(115m, 35m);
+            var inside = new BattlePosition(115m, 25m);
+            var start = outward ? inside : outside;
+            var end = outward ? outside : inside;
+
+            var preview = BattleArmorBoundaryContactQuery.AssessExterior(participant, Roof, start, end, kind, 5L);
+            Assert.That(preview.IsResolved, Is.True);
+            Assert.That(preview.ResidualUnits, Is.EqualTo(5L));
+            Assert.That(preview.Protection.AbsorbedUnits, Is.Zero);
+            Assert.That(preview.Protection.Contacts.Count, Is.EqualTo(2));
+            var sealPreview = preview.Protection.EmergencySealContact;
+            Assert.That(sealPreview.Before, Is.SameAs(initial));
+            Assert.That(sealPreview.IntegrityLoss, Is.EqualTo(5L));
+            Assert.That(sealPreview.After.CurrentIntegrity, Is.EqualTo(7L));
+            Assert.That(bastion.TryGetEmergencySeal(Roof, out var unchanged), Is.True);
+            Assert.That(unchanged, Is.SameAs(initial));
+
+            var first = BattleArmorBoundaryDamageResolver.ResolveExterior(participant, Roof, start, end, kind, 5L);
+            Assert.That(first.ResidualUnits, Is.EqualTo(5L));
+            Assert.That(bastion.TryGetEmergencySeal(Roof, out var damaged), Is.True);
+            Assert.That(damaged.CurrentIntegrity, Is.EqualTo(7L));
+            Assert.That(BastionArmorBreachQuery.AssessExterior(bastion, Roof).IsEmergencySealed, Is.True);
+
+            var second = BattleArmorBoundaryDamageResolver.ResolveExterior(participant, Roof, start, end, kind, 20L);
+            Assert.That(second.ResidualUnits, Is.EqualTo(20L));
+            Assert.That(second.Protection.EmergencySealContact.Before, Is.SameAs(damaged));
+            Assert.That(second.Protection.EmergencySealContact.IntegrityLoss, Is.EqualTo(7L));
+            Assert.That(second.Protection.EmergencySealContact.After.IsDestroyed, Is.True);
+            var breach = BastionArmorBreachQuery.AssessExterior(bastion, Roof);
+            Assert.That(breach.IsBreached, Is.True);
+            Assert.That(breach.IsEmergencySealed, Is.False);
+            Assert.That(breach.BaseLayer.IsDestroyed && breach.AdditionalLayer.IsDestroyed, Is.True);
+            Assert.That(breach.EmergencySeal.IsDestroyed, Is.True);
+            Assert.That(initial.CurrentIntegrity, Is.EqualTo(12L));
+            Assert.That(sealPreview.After.CurrentIntegrity, Is.EqualTo(7L));
+
+            var later = BattleArmorBoundaryDamageResolver.ResolveExterior(participant, Roof, start, end, kind, 10L);
+            Assert.That(later.ResidualUnits, Is.EqualTo(10L));
+            Assert.That(later.Protection.EmergencySealContact, Is.Null);
+            Assert.That(bastion.TryGetEmergencySeal(Roof, out var destroyed), Is.True);
+            Assert.That(destroyed, Is.SameAs(breach.EmergencySeal));
+        }
+
+        [Test]
+        public void ZeroUnresolvedAndOtherFaceContactsLeaveSealUntouched()
+        {
+            var bastion = new Bastion("Hull", 2, 1);
+            var other = new BastionHullFace(new GridPosition(1, 0), GridDirection.Up);
+            Assert.That(bastion.TryConfigureBaseArmor(Armor("base", 50L, 50L)), Is.True);
+            Assert.That(bastion.TryApplyBaseArmorDamage(Roof, 50L, out _), Is.True);
+            Assert.That(bastion.TryInstallEmergencySeal(Roof, 12L, out var seal), Is.True);
+            var participant = BattleParticipant.FromBastion(bastion, Guid.NewGuid(),
+                new BattlePosition(100m, 20m), new BattleGeometry(40m, 10m, BattleFacing.Left));
+            var outside = new BattlePosition(115m, 35m);
+            var inside = new BattlePosition(115m, 25m);
+            var zero = BattleArmorBoundaryDamageResolver.ResolveExterior(participant, Roof, outside, inside,
+                ArmorDirectedImpactKind.Kinetic, 0L);
+            Assert.That(zero.IsResolved, Is.True);
+            Assert.That(zero.Protection.EmergencySealContact, Is.Null);
+            var miss = BattleArmorBoundaryDamageResolver.ResolveExterior(participant, Roof, outside,
+                new BattlePosition(115m, 36m), ArmorDirectedImpactKind.Thermal, 20L);
+            Assert.That(miss.IsResolved, Is.False);
+            var edge = ArmorBoundaryContactCalculator.AssessExterior(bastion, Roof, 0m,
+                ArmorExteriorContactDirection.Inward, ArmorDirectedImpactKind.Kinetic, 20L);
+            Assert.That(edge.Status, Is.EqualTo(ArmorBoundaryContactStatus.EdgeContactRequiresResolution));
+            Assert.That(edge.EmergencySealContact, Is.Null);
+            var otherContact = ArmorBoundaryContactCalculator.AssessExterior(bastion, other, 0.5m,
+                ArmorExteriorContactDirection.Inward, ArmorDirectedImpactKind.Kinetic, 20L);
+            Assert.That(otherContact.ResidualUnits, Is.Zero);
+            Assert.That(otherContact.EmergencySealContact, Is.Null);
+            Assert.That(bastion.TryGetEmergencySeal(Roof, out var unchanged), Is.True);
+            Assert.That(unchanged, Is.SameAs(seal));
+        }
+
         [Test]
         public void MissingBaseOrDeclaredOpeningDoesNotInventBreach()
         {
