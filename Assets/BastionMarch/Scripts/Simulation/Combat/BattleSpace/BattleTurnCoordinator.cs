@@ -88,6 +88,23 @@ namespace BastionMarch.Simulation.Combat
                 session.TryRequestBattleShieldConfiguration(moduleId, mode, direction);
         }
 
+        /// <summary>Scenario-only resolution of one new directed contact, with an
+        /// unknown (non-exempt) source. Not an order or a delivery replay API.
+        /// Real confirmed fire must be resolved by its delivery owner.</summary>
+        public BattleShieldContactAssessment ResolveScenarioShieldContact(BattleTimeSnapshot expectedTime,
+            Guid participantId, Guid moduleId, PhaseGridEnergyBudget budget, BattlePosition start,
+            BattlePosition end, int boundaryIndex, ArmorDirectedImpactKind kind, long incomingUnits)
+        {
+            ValidateBoundary(expectedTime, TurnStage.ActionResolution);
+            if (_requiresConfirmedFirePlan)
+                throw new InvalidOperationException("Confirmed fire uses the owning delivery pipeline.");
+            if (!_localSessions.TryGetValue(participantId, out var session) ||
+                !Space.TryGetParticipant(participantId, out var participant))
+                throw new ArgumentException("Unknown shield participant.", nameof(participantId));
+            return session.ResolveBattleShieldContact(participant, moduleId, budget, start, end,
+                boundaryIndex, kind, incomingUnits);
+        }
+
         // Explicit opening is a mutation, not part of the read-only fire assessment.
         // Use the canonical phase factor and refuse to open anything if a local budget conflicts.
         public bool TryOpenPhaseGridEnergyBudget(BattleTimeSnapshot expectedTime, Guid participantId, out PhaseGridEnergyBudget budget)

@@ -90,6 +90,33 @@ namespace BastionMarch.Simulation.Turns
             return Bastion.TryRequestShieldConfiguration(moduleId, mode, direction, _clockAuthority);
         }
 
+        // Synchronous owner operation for a single new contact, not a phase
+        // transition. The caller must establish delivery identity and ordering.
+        internal BattleShieldContactAssessment ResolveBattleShieldContact(BattleParticipant participant,
+            Guid moduleId, PhaseGridEnergyBudget budget, BattlePosition start, BattlePosition end,
+            int boundaryIndex, ArmorDirectedImpactKind kind, long incomingUnits, Guid? sourceParticipantId = null)
+        {
+            RequireBattleOwnership();
+            Bastion.RequireTurnSessionAuthority(_clockAuthority);
+            if (Cycle.Stage != TurnStage.ActionResolution || !Cycle.CurrentActionPhase.HasValue)
+                throw new InvalidOperationException("Shield contact requires an active Action Phase.");
+            if (participant == null || !ReferenceEquals(participant.Bastion, Bastion))
+                throw new ArgumentException("Contact participant must belong to this session.", nameof(participant));
+            // A detached, closed or wrong-phase budget must never authorize damage.
+            if (budget != null && (budget.TurnNumber != Cycle.TurnNumber ||
+                budget.ActionPhase != Cycle.CurrentActionPhase.Value))
+                throw new InvalidOperationException("Shield contact budget belongs to a different phase.");
+            var assessment = BattleShieldContactQuery.Assess(participant, moduleId, budget, start, end,
+                boundaryIndex, kind, incomingUnits, sourceParticipantId);
+            if (assessment.Status == BattleShieldContactStatus.Assessed)
+            {
+                if (!Bastion.TryGetModule(moduleId, out var module))
+                    throw new InvalidOperationException("Shield module disappeared during contact resolution.");
+                module.ApplyShieldContact(budget, assessment);
+            }
+            return assessment;
+        }
+
         private void RequireStandalone()
         {
             if (_managedByBattle)

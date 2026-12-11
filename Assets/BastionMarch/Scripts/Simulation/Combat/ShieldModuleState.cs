@@ -99,6 +99,22 @@ namespace BastionMarch.Simulation.Combat
             return new ShieldModuleState(Definition, recovery.After, Mode, Direction, nextStage, 0);
         }
 
+        // Only the contact owner may commit a fresh, already assessed loss.
+        internal ShieldModuleState ApplyDirectedContact(ShieldDirectedContactResult contact)
+        {
+            if (contact == null)
+                throw new ArgumentNullException(nameof(contact));
+            if (Stage != ShieldSetupStage.Ready || !contact.HasMaintenancePower ||
+                !ReferenceEquals(Field, contact.Before))
+                throw new InvalidOperationException("Shield changed during contact resolution.");
+            if (contact.ChargeSpent == 0)
+                return this;
+            // Total depletion requires charging back to the activation threshold.
+            // A nonempty weakened field remains ready, as before.
+            var stage = contact.After.IsDepleted ? ShieldSetupStage.Charging : ShieldSetupStage.Ready;
+            return new ShieldModuleState(Definition, contact.After, Mode, Direction, stage, 0);
+        }
+
         private ShieldSetupStage ActivationStage(ShieldFieldState field) =>
             field.CurrentCharge >= Definition.ActivationCharge ? ShieldSetupStage.Ready : ShieldSetupStage.Charging;
     }

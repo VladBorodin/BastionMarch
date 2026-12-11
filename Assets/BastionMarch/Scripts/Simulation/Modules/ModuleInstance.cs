@@ -100,6 +100,15 @@ namespace BastionMarch.Simulation.Modules
             EffectivePowerMode == ModulePowerMode.Active &&
             budget.WasGrantedActivePower(Id);
 
+        internal void ApplyShieldContact(PhaseGridEnergyBudget budget, BattleShieldContactAssessment assessment)
+        {
+            if (assessment.Status != BattleShieldContactStatus.Assessed ||
+                assessment.Geometry.ModuleId != Id || !ReferenceEquals(Shield, assessment.Geometry.Shield) ||
+                !HasShieldMaintenancePower(budget))
+                throw new InvalidOperationException("Shield changed during contact resolution.");
+            Shield = Shield.ApplyDirectedContact(assessment.Protection);
+        }
+
         // Called only during aggregate phase finalization, before budget close.
         internal void ResolveShieldPhase(PhaseGridEnergyBudget budget)
         {

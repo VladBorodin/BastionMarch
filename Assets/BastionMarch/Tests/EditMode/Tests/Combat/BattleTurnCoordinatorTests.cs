@@ -71,6 +71,64 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             return battle;
         }
 
+        [Test]
+        public void ShieldContactsCommitCurrentChargeAndDepletionRequiresPaidReactivation()
+        {
+            var battle = OpenShieldContactPhase(out var participant, out var shield, out var budget);
+            var time = battle.CurrentTime;
+            var start = new BattlePosition(-10m, 55m);
+            var end = new BattlePosition(-10m, 35m);
+            var before = shield.Shield;
+            var first = battle.ResolveScenarioShieldContact(time, participant.Id, shield.Id, budget,
+                start, end, 0, ArmorDirectedImpactKind.Thermal, 4);
+            Assert.That(first.ResidualUnits, Is.Zero);
+            Assert.That(first.Geometry.Shield, Is.SameAs(before));
+            Assert.That(before.Field.CurrentCharge, Is.EqualTo(10));
+            Assert.That(shield.Shield.Field.CurrentCharge, Is.EqualTo(6));
+            var second = battle.ResolveScenarioShieldContact(time, participant.Id, shield.Id, budget,
+                start, end, 0, ArmorDirectedImpactKind.Thermal, 10);
+            Assert.That(second.ResidualUnits, Is.EqualTo(4));
+            Assert.That(shield.Shield.Field.CurrentCharge, Is.Zero);
+            Assert.That(shield.Shield.Stage, Is.EqualTo(ShieldSetupStage.Charging));
+            var depleted = shield.Shield;
+            var third = battle.ResolveScenarioShieldContact(time, participant.Id, shield.Id, budget,
+                start, end, 0, ArmorDirectedImpactKind.Thermal, 7);
+            Assert.That(third.Status, Is.EqualTo(BattleShieldContactStatus.Inactive));
+            Assert.That(third.ResidualUnits, Is.EqualTo(7));
+            Assert.That(shield.Shield, Is.SameAs(depleted));
+            Assert.That(budget.TotalSpentEnergyUnits, Is.Zero);
+
+            Assert.That(budget.TrySpendForDirectGrid(17), Is.True);
+            Assert.That(battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            Assert.That(shield.Shield.Field.CurrentCharge, Is.EqualTo(3));
+            Assert.That(shield.Shield.Stage, Is.EqualTo(ShieldSetupStage.Charging));
+            Assert.That(budget.ShieldChargingSpentEnergyUnits, Is.EqualTo(3));
+            Assert.That(battle.TryResolvePhase(battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            Assert.That(shield.Shield.Field.CurrentCharge, Is.EqualTo(13));
+            Assert.That(shield.Shield.Stage, Is.EqualTo(ShieldSetupStage.Ready));
+        }
+
+        [Test]
+        public void ShieldContactResolutionRejectsDetachedBudgetAndStaleTimeWithoutMutation()
+        {
+            var battle = OpenShieldContactPhase(out var participant, out var shield, out var budget);
+            var time = battle.CurrentTime;
+            var detached = new PhaseGridEnergyBudget(budget.PowerDistribution, budget.TurnNumber,
+                budget.ActionPhase, budget.EnergyUnitsPerPowerUnitPerPhase);
+            var start = new BattlePosition(-10m, 55m);
+            var end = new BattlePosition(-10m, 35m);
+            var before = shield.Shield;
+            var result = battle.ResolveScenarioShieldContact(time, participant.Id, shield.Id, detached,
+                start, end, 0, ArmorDirectedImpactKind.Thermal, 7);
+            Assert.That(result.Status, Is.EqualTo(BattleShieldContactStatus.BudgetUnavailable));
+            Assert.That(shield.Shield, Is.SameAs(before));
+            Assert.That(battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            var after = shield.Shield;
+            Assert.Throws<InvalidOperationException>(() => battle.ResolveScenarioShieldContact(time,
+                participant.Id, shield.Id, budget, start, end, 0, ArmorDirectedImpactKind.Thermal, 7));
+            Assert.That(shield.Shield, Is.SameAs(after));
+        }
+
         [TestCase(ArmorDirectedImpactKind.Kinetic, 3L, 9L, 7L)]
         [TestCase(ArmorDirectedImpactKind.Thermal, 10L, 10L, 0L)]
         public void ShieldContactUsesActiveChargeWithoutMutatingPreview(ArmorDirectedImpactKind kind,
