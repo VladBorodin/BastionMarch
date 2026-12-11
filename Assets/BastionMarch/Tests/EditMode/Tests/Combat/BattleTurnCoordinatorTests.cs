@@ -71,6 +71,79 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             return battle;
         }
 
+        private static BattleParticipant CreateShieldPathBastion(out ModuleInstance first,
+            out ModuleInstance second, bool configureSecond = true)
+        {
+            var participant = CreateShieldBastion(out first, true);
+            var placement = participant.Bastion.TryInstallModule(first.Definition, new GridPosition(2, 2));
+            Assert.That(placement.IsSuccess, Is.True);
+            second = placement.Module;
+            var session = new BastionTurnSession(participant.Bastion, Profiles());
+            Assert.That(session.TryRequestShieldConfiguration(first.Id, ShieldCoverageMode.Global, null), Is.True);
+            if (configureSecond)
+                Assert.That(session.TryRequestShieldConfiguration(second.Id, ShieldCoverageMode.Local, GridDirection.Up), Is.True);
+            return participant;
+        }
+
+        [Test]
+        public void CoincidentFieldsAreSeparateOrderedCandidatesWithoutMutation()
+        {
+            var participant = CreateShieldPathBastion(out var first, out var second);
+            var firstBefore = first.Shield;
+            var secondBefore = second.Shield;
+            var result = BattleShieldPathQuery.Assess(participant,
+                new BattlePosition(0m, 55m), new BattlePosition(0m, 35m));
+            Assert.That(result.IsComplete, Is.True);
+            Assert.That(result.Fields.Count, Is.EqualTo(2));
+            Assert.That(result.Contacts.Select(item => item.ModuleId),
+                Is.EqualTo(new[] { first.Id, second.Id }.OrderBy(id => id).ToArray()));
+            Assert.That(result.Contacts.Select(item => item.EntryFraction), Is.All.EqualTo(0.5m));
+            Assert.That(result.Contacts.All(item => item.IsStrictCrossing), Is.True);
+            Assert.That(first.Shield, Is.SameAs(firstBefore));
+            Assert.That(second.Shield, Is.SameAs(secondBefore));
+        }
+
+        [Test]
+        public void OppositeCrossingsOfOneFieldAreNotDeduplicatedAcrossDistance()
+        {
+            var participant = CreateShieldPathBastion(out var first, out var second, false);
+            var result = BattleShieldPathQuery.Assess(participant,
+                new BattlePosition(-50m, 20m), new BattlePosition(50m, 20m));
+            Assert.That(result.IsComplete, Is.True);
+            Assert.That(result.Fields.Single(item => item.ModuleId == second.Id).Status,
+                Is.EqualTo(BattleShieldGeometryStatus.Unconfigured));
+            Assert.That(result.Contacts.Select(item => item.ModuleId), Is.EqualTo(new[] { first.Id, first.Id }));
+            Assert.That(result.Contacts.Select(item => item.EntryFraction), Is.EqualTo(new[] { 0.25m, 0.75m }));
+            Assert.That(result.Contacts.All(item => item.IsStrictCrossing), Is.True);
+        }
+
+        [Test]
+        public void CornerOfOneFieldProducesOneAmbiguousGroupNotTwoHits()
+        {
+            var participant = CreateShieldPathBastion(out var first, out _, false);
+            var result = BattleShieldPathQuery.Assess(participant,
+                new BattlePosition(-35m, 55m), new BattlePosition(-15m, 35m));
+            Assert.That(result.IsComplete, Is.True);
+            var contact = result.Contacts.Single();
+            Assert.That(contact.ModuleId, Is.EqualTo(first.Id));
+            Assert.That(contact.EntryFraction, Is.EqualTo(0.5m));
+            Assert.That(contact.Contacts.Count, Is.EqualTo(2));
+            Assert.That(contact.Contacts.Select(item => item.Contact.Kind), Is.All.EqualTo(BattleBoundaryContactKind.Touch));
+            Assert.That(contact.IsStrictCrossing, Is.False);
+        }
+
+        [Test]
+        public void MissingPoseDoesNotBecomeACompletePathWithoutContacts()
+        {
+            var participant = CreateShieldPathBastion(out var first, out _, false);
+            var withoutGeometry = BattleParticipant.FromBastion(participant.Bastion, participant.SideId, participant.Position);
+            var result = BattleShieldPathQuery.Assess(withoutGeometry, default, default);
+            Assert.That(result.IsComplete, Is.False);
+            Assert.That(result.Contacts, Is.Empty);
+            Assert.That(result.Fields.Single(item => item.ModuleId == first.Id).Status,
+                Is.EqualTo(BattleShieldGeometryStatus.GeometryInvalid));
+        }
+
         [Test]
         public void ShieldContactsCommitCurrentChargeAndDepletionRequiresPaidReactivation()
         {
