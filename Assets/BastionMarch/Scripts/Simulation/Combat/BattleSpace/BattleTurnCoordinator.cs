@@ -88,6 +88,22 @@ namespace BastionMarch.Simulation.Combat
                 session.TryRequestBattleShieldConfiguration(moduleId, mode, direction);
         }
 
+        public bool TryScheduleShieldConfiguration(BattleTimeSnapshot expectedTime, Guid participantId,
+            Guid moduleId, int actionPhase, ShieldCoverageMode mode, GridDirection? direction)
+        {
+            ValidateBoundary(expectedTime, TurnStage.Planning);
+            return _localSessions.TryGetValue(participantId, out var session) &&
+                session.TryScheduleBattleShieldConfiguration(moduleId, actionPhase, mode, direction);
+        }
+
+        public bool TryCancelScheduledShieldConfiguration(BattleTimeSnapshot expectedTime, Guid participantId,
+            Guid moduleId)
+        {
+            ValidateBoundary(expectedTime, TurnStage.Planning);
+            return _localSessions.TryGetValue(participantId, out var session) &&
+                session.TryCancelScheduledBattleShieldConfiguration(moduleId);
+        }
+
         /// <summary>Scenario-only resolution of one new directed contact, with an
         /// unknown (non-exempt) source. Not an order or a delivery replay API.
         /// Real confirmed fire must be resolved by its delivery owner.</summary>
