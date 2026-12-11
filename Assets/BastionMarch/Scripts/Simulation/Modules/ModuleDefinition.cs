@@ -125,6 +125,18 @@ namespace BastionMarch.Simulation.Modules
                 ? new List<IModuleFeatureDefinition>()
                 : features.ToList();
 
+            var shields = featureList.OfType<ShieldModuleFeatureDefinition>().ToArray();
+            if (shields.Length > 1)
+                throw new ArgumentException("Only one shield field per module is supported.", nameof(features));
+            if (shields.Length == 1)
+            {
+                if (activePowerConsumption <= 0)
+                    throw new ArgumentException("Shield modules require active power consumption.", nameof(activePowerConsumption));
+                var offset = shields[0].LocalEmitterOffset;
+                if (offset.HasValue && (offset.Value.X >= size.Width || offset.Value.Deck >= size.Height))
+                    throw new ArgumentException("Shield emitter must lie within its module.", nameof(features));
+            }
+
             var exteriorKeys = new HashSet<string>(StringComparer.Ordinal);
             var linkedWeaponKeys = new HashSet<string>(StringComparer.Ordinal);
             foreach (var socket in featureList.OfType<ExteriorSocketFeatureDefinition>())

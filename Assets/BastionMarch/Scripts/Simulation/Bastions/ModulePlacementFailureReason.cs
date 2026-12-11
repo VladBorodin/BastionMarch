@@ -5,6 +5,7 @@ namespace BastionMarch.Simulation.Bastions
         None,
         OutOfBounds,
         Occupied,
-        OutsideHull
+        OutsideHull,
+        LocalShieldCoverageUnavailable
     }
 }

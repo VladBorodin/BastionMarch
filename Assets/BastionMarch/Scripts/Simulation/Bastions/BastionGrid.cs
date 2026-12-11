@@ -90,6 +90,15 @@ namespace BastionMarch.Simulation.Bastions
             if (occupiedCells.Any(cell => !IsHullCell(cell)))
                 return ModulePlacementResult.Failure(ModulePlacementFailureReason.OutsideHull);
 
+            if (definition.TryGetFeature<global::BastionMarch.Simulation.Modules.Features.ShieldModuleFeatureDefinition>(out var shield) &&
+                !shield.SupportsGlobal)
+            {
+                var offset = shield.LocalEmitterOffset.Value;
+                var emitter = new GridPosition(origin.X + offset.X, origin.Deck + offset.Deck);
+                if (!BastionLocalShieldCoverage.HasAnyDirection(HullMask, emitter))
+                    return ModulePlacementResult.Failure(ModulePlacementFailureReason.LocalShieldCoverageUnavailable);
+            }
+
             bool intersectsAnotherModule =
                 occupiedCells.Any(_modulesByCell.ContainsKey);
 
