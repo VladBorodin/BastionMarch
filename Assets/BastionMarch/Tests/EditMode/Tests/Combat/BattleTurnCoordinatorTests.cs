@@ -22,6 +22,96 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         private static readonly Guid SecondId = new Guid("20000000-0000-0000-0000-000000000002");
         private static readonly Guid SideId = new Guid("10000000-0000-0000-0000-000000000001");
 
+        private static BattleParticipant CreateShieldBastion(out ModuleInstance shield, bool global = false)
+        {
+            var bastion = new Bastion(FirstId, "Shield bastion", 4, 4);
+            var sample = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            var definition = new ModuleDefinition("test.shield.command", "test.shield.command.name",
+                sample.Category, sample.Type, new GridSize(1, 1), 1, 1, 10, 5, 2, 0, 1, 0,
+                new CrewRequirement(0, 0, 0), new IModuleFeatureDefinition[]
+                {
+                    new ShieldModuleFeatureDefinition(new ShieldFieldDefinition(100, 10, 1, 3, 1),
+                        global, new GridPosition(0, 0), 2, 10)
+                });
+            var placement = bastion.TryInstallModule(definition, new GridPosition(1, 2));
+            Assert.That(placement.IsSuccess, Is.True);
+            shield = placement.Module;
+            return BattleParticipant.FromBastion(bastion, SideId, default,
+                new BattleGeometry(40m, 40m, BattleFacing.Right));
+        }
+
+        [Test]
+        public void ShieldPlanningRequestCommitsOnlySelectedModuleWithoutAdvancingTime()
+        {
+            var first = CreateShieldBastion(out var shield);
+            var battle = Create(first);
+            var time = battle.CurrentTime;
+            var before = shield.Shield;
+            Assert.That(battle.TryRequestShieldConfiguration(time, first.Id, shield.Id,
+                ShieldCoverageMode.Local, GridDirection.Up), Is.True);
+            var configured = shield.Shield;
+            Assert.That(configured.Stage, Is.EqualTo(ShieldSetupStage.SettingUp));
+            Assert.That(configured.SetupPhasesRemaining, Is.EqualTo(2));
+            Assert.That(configured.Field.CurrentCharge, Is.Zero);
+            Assert.That(before.Stage, Is.EqualTo(ShieldSetupStage.Unconfigured));
+            Assert.That(battle.CurrentTime, Is.SameAs(time));
+            Assert.That(battle.TryRequestShieldConfiguration(time, first.Id, shield.Id,
+                ShieldCoverageMode.Local, GridDirection.Up), Is.True);
+            Assert.That(shield.Shield, Is.SameAs(configured));
+            Assert.That(battle.TryRequestShieldConfiguration(time, first.Id, shield.Id,
+                ShieldCoverageMode.Local, GridDirection.Left), Is.False);
+            Assert.That(shield.Shield, Is.SameAs(configured));
+        }
+
+        [Test]
+        public void InvalidShieldRequestsDoNotChangeInstalledState()
+        {
+            var first = CreateShieldBastion(out var shield);
+            var second = CreateBastion(SecondId);
+            var battle = Create(first, second);
+            var time = battle.CurrentTime;
+            var before = shield.Shield;
+            Assert.That(battle.TryRequestShieldConfiguration(time, second.Id, shield.Id,
+                ShieldCoverageMode.Local, GridDirection.Up), Is.False);
+            Assert.That(battle.TryRequestShieldConfiguration(time, first.Id, shield.Id,
+                ShieldCoverageMode.Global, null), Is.False);
+            Assert.That(battle.TryRequestShieldConfiguration(time, first.Id, shield.Id,
+                ShieldCoverageMode.Local, GridDirection.Right), Is.False);
+            Assert.That(battle.TryRequestShieldConfiguration(time, first.Id, shield.Id,
+                ShieldCoverageMode.Local, (GridDirection)999), Is.False);
+            shield.ApplyDamage(shield.CurrentDurability);
+            Assert.That(battle.TryRequestShieldConfiguration(time, first.Id, shield.Id,
+                ShieldCoverageMode.Local, GridDirection.Up), Is.False);
+            Assert.That(shield.Shield, Is.SameAs(before));
+        }
+
+        [Test]
+        public void ShieldRequestCannotBypassBattleOwnerOrUseStaleTime()
+        {
+            var first = CreateShieldBastion(out var shield, true);
+            var battle = Create(first);
+            var time = battle.CurrentTime;
+            var before = shield.Shield;
+            Assert.Throws<InvalidOperationException>(() => Local(battle, first).TryRequestShieldConfiguration(
+                shield.Id, ShieldCoverageMode.Global, null));
+            Confirm(battle);
+            Assert.Throws<InvalidOperationException>(() => battle.TryRequestShieldConfiguration(
+                time, first.Id, shield.Id, ShieldCoverageMode.Global, null));
+            Assert.Throws<InvalidOperationException>(() => battle.TryRequestShieldConfiguration(
+                battle.CurrentTime, first.Id, shield.Id, ShieldCoverageMode.Global, null));
+            Assert.That(shield.Shield, Is.SameAs(before));
+        }
+
+        [Test]
+        public void StandaloneSessionCanRequestSupportedGlobalModeDuringPlanning()
+        {
+            var first = CreateShieldBastion(out var shield, true);
+            var session = new BastionTurnSession(first.Bastion, Profiles());
+            Assert.That(session.TryRequestShieldConfiguration(shield.Id, ShieldCoverageMode.Global, null), Is.True);
+            Assert.That(shield.Shield.Mode, Is.EqualTo(ShieldCoverageMode.Global));
+            Assert.That(shield.Shield.SetupPhasesRemaining, Is.EqualTo(2));
+        }
+
         [Test]
         public void EachBastionHasOneLocalSessionAndStandaloneUnitHasNone()
         {

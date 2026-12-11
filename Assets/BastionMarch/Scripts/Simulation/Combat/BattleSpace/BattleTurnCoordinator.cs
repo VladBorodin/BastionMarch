@@ -8,6 +8,7 @@ using BastionMarch.Simulation.Turns.Planning;
 using BastionMarch.Simulation.Turns.Resolution;
 using BastionMarch.Simulation.Power;
 using BastionMarch.Simulation.Modules;
+using BastionMarch.Simulation.Bastions;
 
 namespace BastionMarch.Simulation.Combat
 {
@@ -75,6 +76,16 @@ namespace BastionMarch.Simulation.Combat
         public bool TryGetLocalSession(Guid participantId, out BastionTurnSession session)
         {
             return _localSessions.TryGetValue(participantId, out session);
+        }
+
+        /// <summary>Accept a configuration request at the planning boundary.
+        /// Does not advance time, open a power budget or resolve setup.</summary>
+        public bool TryRequestShieldConfiguration(BattleTimeSnapshot expectedTime, Guid participantId,
+            Guid moduleId, ShieldCoverageMode mode, GridDirection? direction)
+        {
+            ValidateBoundary(expectedTime, TurnStage.Planning);
+            return _localSessions.TryGetValue(participantId, out var session) &&
+                session.TryRequestBattleShieldConfiguration(moduleId, mode, direction);
         }
 
         // Explicit opening is a mutation, not part of the read-only fire assessment.

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Power;
 using System.Linq;
 using BastionMarch.Simulation.Combat;
@@ -70,8 +71,24 @@ namespace BastionMarch.Simulation.Modules
         /// <summary>Null for modules without an ammunition-storage feature.</summary>
         public AmmoStorageState AmmoStorage { get; }
 
-        /// <summary>Initial immutable shield snapshot; phase authority will own later updates.</summary>
-        public ShieldModuleState Shield { get; }
+        /// <summary>Current immutable snapshot; only the simulation owner commits changes.</summary>
+        public ShieldModuleState Shield { get; private set; }
+
+        internal bool TryRequestShieldConfiguration(BastionHullMask hull,
+            ShieldCoverageMode mode, GridDirection? direction)
+        {
+            if (Shield == null || TechnicalState == ModuleTechnicalState.Destroyed ||
+                ControlState != ModuleControlState.Friendly)
+                return false;
+            if (direction.HasValue && direction.Value != GridDirection.Left &&
+                direction.Value != GridDirection.Right && direction.Value != GridDirection.Up &&
+                direction.Value != GridDirection.Down)
+                return false;
+            if (!Shield.TryRequestConfiguration(hull, Position, mode, direction, out var next))
+                return false;
+            Shield = next;
+            return true;
+        }
 
         private readonly Dictionary<string, EnergyAccumulatorState>
             _energyAccumulatorsByKey = new Dictionary<string, EnergyAccumulatorState>(

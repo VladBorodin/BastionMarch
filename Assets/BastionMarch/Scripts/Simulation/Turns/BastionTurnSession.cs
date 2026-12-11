@@ -67,6 +67,29 @@ namespace BastionMarch.Simulation.Turns
             return batch.TryExecute(out failure, _profiles, _clockAuthority);
         }
 
+        /// <summary>Planning-boundary configuration, not an Action Phase step.</summary>
+        public bool TryRequestShieldConfiguration(Guid moduleId, ShieldCoverageMode mode,
+            GridDirection? direction)
+        {
+            RequireStandalone();
+            return RequestShieldConfigurationCore(moduleId, mode, direction);
+        }
+
+        internal bool TryRequestBattleShieldConfiguration(Guid moduleId, ShieldCoverageMode mode,
+            GridDirection? direction)
+        {
+            RequireBattleOwnership();
+            return RequestShieldConfigurationCore(moduleId, mode, direction);
+        }
+
+        private bool RequestShieldConfigurationCore(Guid moduleId, ShieldCoverageMode mode,
+            GridDirection? direction)
+        {
+            if (Cycle.Stage != TurnStage.Planning)
+                throw new InvalidOperationException("Shield configuration is only accepted during planning.");
+            return Bastion.TryRequestShieldConfiguration(moduleId, mode, direction, _clockAuthority);
+        }
+
         private void RequireStandalone()
         {
             if (_managedByBattle)

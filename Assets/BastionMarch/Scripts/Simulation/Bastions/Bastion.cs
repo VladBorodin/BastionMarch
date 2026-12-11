@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Collections.Generic;
+using BastionMarch.Simulation.Combat;
 using BastionMarch.Simulation.Combat.Resources;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Modules.Features;
@@ -587,6 +588,16 @@ namespace BastionMarch.Simulation.Bastions
             return _grid.TryGetModule(
                 moduleId,
                 out module);
+        }
+
+        // Resolve the installed module and its actual hull; callers cannot
+        // submit a detached shield snapshot or invent an emitter position.
+        internal bool TryRequestShieldConfiguration(Guid moduleId, ShieldCoverageMode mode,
+            GridDirection? direction, object authority)
+        {
+            RequireTurnSessionAuthority(authority);
+            return TryGetModule(moduleId, out var module) &&
+                module.TryRequestShieldConfiguration(HullMask, mode, direction);
         }
 
         public bool IsHullCell(GridPosition position) => _grid.IsHullCell(position);
