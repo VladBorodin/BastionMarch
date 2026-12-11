@@ -117,6 +117,106 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(budget.TotalSpentEnergyUnits, Is.Zero);
         }
 
+        [TestCase(1L)]
+        [TestCase(4L)]
+        [TestCase(10L)]
+        public void ShieldPayloadProposalEndsOriginalDeliveryWithSeparateAreaComponent(long incoming)
+        {
+            OpenShieldContactPhase(out var participant, out var shield, out var budget);
+            var before = shield.Shield;
+            var delivery = new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 100m, 20m,
+                releasesPayloadOnShieldContact: true);
+            var impact = new WeaponImpactProfile(incoming, 8, 0);
+            var contact = BattleShieldContactQuery.Assess(participant, shield.Id, budget,
+                new BattlePosition(-10m, 55m), new BattlePosition(-10m, 35m), 0,
+                ArmorDirectedImpactKind.Kinetic, incoming, deliveryProfile: delivery);
+            var result = BattleShieldPayloadQuery.Assess(contact, delivery, impact);
+            Assert.That(contact.Status, Is.EqualTo(BattleShieldContactStatus.Assessed));
+            Assert.That(contact.ResidualUnits, Is.EqualTo(Math.Max(0L, incoming - 3)));
+            Assert.That(result.Status, Is.EqualTo(BattleShieldPayloadStatus.PayloadReleased));
+            Assert.That(result.EndsOriginalDelivery, Is.True);
+            Assert.That(result.RemainingDirectedUnits, Is.Zero);
+            Assert.That(result.PayloadPosition, Is.EqualTo(new BattlePosition(-10m, 45m)));
+            Assert.That(result.ReleasedExplosiveUnits, Is.EqualTo(8));
+            Assert.That(shield.Shield, Is.SameAs(before));
+            Assert.That(budget.TotalSpentEnergyUnits, Is.Zero);
+        }
+
+        [Test]
+        public void OrdinaryDeliveryRetainsResidualAndDoesNotReleaseAreaComponent()
+        {
+            OpenShieldContactPhase(out var participant, out var shield, out var budget);
+            var delivery = new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 100m, 20m);
+            var contact = BattleShieldContactQuery.Assess(participant, shield.Id, budget,
+                new BattlePosition(-10m, 55m), new BattlePosition(-10m, 35m), 0,
+                ArmorDirectedImpactKind.Kinetic, 10, deliveryProfile: delivery);
+            var result = BattleShieldPayloadQuery.Assess(contact, delivery, new WeaponImpactProfile(10, 8, 0));
+            Assert.That(delivery.ReleasesPayloadOnShieldContact, Is.False);
+            Assert.That(result.Status, Is.EqualTo(BattleShieldPayloadStatus.ContinueDirected));
+            Assert.That(result.RemainingDirectedUnits, Is.EqualTo(7));
+            Assert.That(result.EndsOriginalDelivery, Is.False);
+            Assert.That(result.PayloadPosition, Is.Null);
+            Assert.That(result.ReleasedExplosiveUnits, Is.Zero);
+        }
+
+        [Test]
+        public void ExemptOrInactiveContactDoesNotReleasePayload()
+        {
+            OpenShieldContactPhase(out var participant, out var shield, out var budget);
+            var delivery = new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 100m, 20m,
+                releasesPayloadOnShieldContact: true);
+            var impact = new WeaponImpactProfile(10, 8, 0);
+            var inside = new BattlePosition(-10m, 35m);
+            var outside = new BattlePosition(-10m, 55m);
+            var own = BattleShieldContactQuery.Assess(participant, shield.Id, budget, inside, outside,
+                0, ArmorDirectedImpactKind.Kinetic, 10, participant.Id, delivery);
+            Assert.That(own.Status, Is.EqualTo(BattleShieldContactStatus.OwnOutgoing));
+            var passed = BattleShieldPayloadQuery.Assess(own, delivery, impact);
+            Assert.That(passed.RemainingDirectedUnits, Is.EqualTo(10));
+            Assert.That(passed.ReleasedExplosiveUnits, Is.Zero);
+            shield.SetPowerMode(ModulePowerMode.Offline);
+            var inactive = BattleShieldContactQuery.Assess(participant, shield.Id, budget, outside, inside,
+                0, ArmorDirectedImpactKind.Kinetic, 10, deliveryProfile: delivery);
+            Assert.That(inactive.Status, Is.EqualTo(BattleShieldContactStatus.Inactive));
+            var result = BattleShieldPayloadQuery.Assess(inactive, delivery, impact);
+            Assert.That(result.Status, Is.EqualTo(BattleShieldPayloadStatus.ContinueDirected));
+            Assert.That(result.ReleasedExplosiveUnits, Is.Zero);
+        }
+
+        [Test]
+        public void UnresolvedContactDoesNotProposePayloadOrFinalRemainder()
+        {
+            OpenShieldContactPhase(out var participant, out var shield, out var budget);
+            var delivery = new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 100m, 20m,
+                releasesPayloadOnShieldContact: true);
+            var contact = BattleShieldContactQuery.Assess(participant, shield.Id, budget,
+                new BattlePosition(10m, 55m), new BattlePosition(10m, 35m), 0,
+                ArmorDirectedImpactKind.Kinetic, 10, deliveryProfile: delivery);
+            Assert.That(contact.Status, Is.EqualTo(BattleShieldContactStatus.NonCrossingContact));
+            var result = BattleShieldPayloadQuery.Assess(contact, delivery, new WeaponImpactProfile(10, 8, 0));
+            Assert.That(result.Status, Is.EqualTo(BattleShieldPayloadStatus.Unresolved));
+            Assert.That(result.RemainingDirectedUnits, Is.Null);
+            Assert.That(result.PayloadPosition, Is.Null);
+            Assert.That(result.ReleasedExplosiveUnits, Is.Zero);
+        }
+
+        [Test]
+        public void ShieldContactPayloadRequiresInteractingProjectileAndAreaComponent()
+        {
+            Assert.Throws<ArgumentException>(() => new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam,
+                100m, releasesPayloadOnShieldContact: true));
+            Assert.Throws<ArgumentException>(() => new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile,
+                100m, 20m, bypassesShields: true, releasesPayloadOnShieldContact: true));
+            OpenShieldContactPhase(out var participant, out var shield, out var budget);
+            var delivery = new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 100m, 20m,
+                releasesPayloadOnShieldContact: true);
+            var contact = BattleShieldContactQuery.Assess(participant, shield.Id, budget,
+                new BattlePosition(-10m, 55m), new BattlePosition(-10m, 35m), 0,
+                ArmorDirectedImpactKind.Kinetic, 10, deliveryProfile: delivery);
+            Assert.Throws<ArgumentException>(() => BattleShieldPayloadQuery.Assess(contact, delivery,
+                new WeaponImpactProfile(10, 0, 0)));
+        }
+
         [TestCase(ArmorDirectedImpactKind.Kinetic)]
         [TestCase(ArmorDirectedImpactKind.Thermal)]
         public void ExplicitDeliveryBypassPreservesEveryActiveLayer(ArmorDirectedImpactKind kind)

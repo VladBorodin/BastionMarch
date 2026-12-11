@@ -20,15 +20,23 @@ namespace BastionMarch.Simulation.Combat
         // A later spawned effect has its own interaction policy.
         public bool BypassesShields { get; }
 
+        // Abstract game event; no physical fuse mechanics or timing.
+        public bool ReleasesPayloadOnShieldContact { get; }
+
         public bool IsInstantaneous => Mode == WeaponDeliveryMode.InstantBeam;
 
         public WeaponDeliveryProfile(WeaponDeliveryMode mode, decimal maximumRange,
-            decimal? travelDistancePerPhase = null, bool bypassesShields = false)
+            decimal? travelDistancePerPhase = null, bool bypassesShields = false,
+            bool releasesPayloadOnShieldContact = false)
         {
             if (!Enum.IsDefined(typeof(WeaponDeliveryMode), mode))
                 throw new ArgumentOutOfRangeException(nameof(mode));
             if (maximumRange <= 0m)
                 throw new ArgumentOutOfRangeException(nameof(maximumRange));
+
+            if (releasesPayloadOnShieldContact && (bypassesShields || mode == WeaponDeliveryMode.InstantBeam))
+                throw new ArgumentException("Shield-contact payload requires an interacting projectile delivery.",
+                    nameof(releasesPayloadOnShieldContact));
 
             if (mode == WeaponDeliveryMode.InstantBeam)
             {
@@ -46,6 +54,7 @@ namespace BastionMarch.Simulation.Combat
             }
 
             BypassesShields = bypassesShields;
+            ReleasesPayloadOnShieldContact = releasesPayloadOnShieldContact;
             Mode = mode;
             MaximumRange = maximumRange;
             TravelDistancePerPhase = travelDistancePerPhase;
