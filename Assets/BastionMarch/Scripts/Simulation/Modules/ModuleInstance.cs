@@ -90,6 +90,27 @@ namespace BastionMarch.Simulation.Modules
             return true;
         }
 
+        // The current phase grant is an upper bound; live shutdown, damage
+        // and loss of control cannot be bypassed by the stored allocation.
+        internal bool HasShieldMaintenancePower(PhaseGridEnergyBudget budget) =>
+            Shield != null && budget != null && !budget.IsClosed &&
+            TechnicalState != ModuleTechnicalState.Destroyed &&
+            ControlState == ModuleControlState.Friendly &&
+            RequestedPowerMode == ModulePowerMode.Active &&
+            EffectivePowerMode == ModulePowerMode.Active &&
+            budget.WasGrantedActivePower(Id);
+
+        // Called only during aggregate phase finalization, before budget close.
+        internal void ResolveShieldPhase(PhaseGridEnergyBudget budget)
+        {
+            if (!HasShieldMaintenancePower(budget))
+                return;
+            var next = Shield.AssessPhase(true, budget.RemainingEnergyUnits, out long spent);
+            if (spent > 0 && !budget.TrySpendForShieldCharging(spent))
+                throw new InvalidOperationException("The phase budget rejected shield charging.");
+            Shield = next;
+        }
+
         private readonly Dictionary<string, EnergyAccumulatorState>
             _energyAccumulatorsByKey = new Dictionary<string, EnergyAccumulatorState>(
                 StringComparer.Ordinal);

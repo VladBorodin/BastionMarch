@@ -1056,8 +1056,8 @@ namespace BastionMarch.Simulation.Bastions
         }
 
         /// <summary>
-        /// Charges installed accumulators from the remaining owned
-        /// phase energy budget and closes the phase budget.
+        /// Charges installed accumulators, advances shields from the same
+        /// remaining phase budget, and closes it. Returns accumulator energy only.
         /// </summary>
         public long ResolveAccumulatorCharging(
             int turnNumber,
@@ -1089,7 +1089,7 @@ namespace BastionMarch.Simulation.Bastions
             bool requiresBudget =
                 IsCurrentGridEnergyPhase(turnNumber, actionPhase) ||
                 Modules.Any(module =>
-                    module.EnergyAccumulators.Count > 0);
+                    module.EnergyAccumulators.Count > 0 || module.Shield != null);
 
             if (requiresBudget)
             {
@@ -1151,6 +1151,12 @@ namespace BastionMarch.Simulation.Bastions
                                 "Accumulator rejected a previously calculated charge.");
                         }
                     }
+
+                    // Preserve existing weapon and accumulator allocations.
+                    // Shields use the remaining surplus in stable priority order.
+                    foreach (var module in Modules.Where(module => module.Shield != null)
+                        .OrderBy(module => module.PowerPriority).ThenBy(module => module.Id))
+                        module.ResolveShieldPhase(budget);
 
                     budget.Close(authority);
                 }

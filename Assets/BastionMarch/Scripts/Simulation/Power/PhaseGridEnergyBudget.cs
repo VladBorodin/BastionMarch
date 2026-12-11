@@ -42,9 +42,11 @@ namespace BastionMarch.Simulation.Power
 
         public long ChargingSpentEnergyUnits { get; private set; }
 
+        public long ShieldChargingSpentEnergyUnits { get; private set; }
+
         public long TotalSpentEnergyUnits =>
             DirectGridSpentEnergyUnits +
-            ChargingSpentEnergyUnits;
+            ChargingSpentEnergyUnits + ShieldChargingSpentEnergyUnits;
 
         public long RemainingEnergyUnits =>
             InitialEnergyUnits - TotalSpentEnergyUnits;
@@ -145,6 +147,15 @@ namespace BastionMarch.Simulation.Power
 
             ChargingSpentEnergyUnits += energyUnits;
 
+            return true;
+        }
+
+        internal bool TrySpendForShieldCharging(long energyUnits)
+        {
+            ValidateEnergyAmount(energyUnits);
+            if (IsClosed || energyUnits > RemainingEnergyUnits)
+                return false;
+            ShieldChargingSpentEnergyUnits += energyUnits;
             return true;
         }
 

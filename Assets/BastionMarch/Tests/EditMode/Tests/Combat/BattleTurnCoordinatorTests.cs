@@ -40,6 +40,80 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 new BattleGeometry(40m, 40m, BattleFacing.Right));
         }
 
+        private static ModuleInstance InstallShieldTestGenerator(Bastion bastion)
+        {
+            var sample = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            var definition = new ModuleDefinition("test.shield.generator", "test.shield.generator.name",
+                sample.Category, sample.Type, new GridSize(1, 1), 1, 1, 10, 5, 2, 0, 0, 0,
+                new CrewRequirement(0, 0, 0), new IModuleFeatureDefinition[]
+                { new PowerGenerationFeatureDefinition(21, 0) });
+            var placement = bastion.TryInstallModule(definition, new GridPosition(0, 0));
+            Assert.That(placement.IsSuccess, Is.True);
+            placement.Module.SetPowerMode(ModulePowerMode.Active);
+            return placement.Module;
+        }
+
+        [Test]
+        public void ShieldSetupAndRecoveryUseSuccessfulPhasesAndSharedBudget()
+        {
+            var first = CreateShieldBastion(out var shield);
+            InstallShieldTestGenerator(first.Bastion);
+            shield.SetPowerMode(ModulePowerMode.Active);
+            var battle = new BattleTurnCoordinator(new BattleSpace(new[] { first }), Profiles(), 4);
+            Assert.That(battle.TryRequestShieldConfiguration(battle.CurrentTime, first.Id, shield.Id,
+                ShieldCoverageMode.Local, GridDirection.Up), Is.True);
+            Confirm(battle);
+            var firstTime = battle.CurrentTime;
+            Assert.That(battle.TryOpenPhaseGridEnergyBudget(firstTime, first.Id, out var firstBudget), Is.True);
+            Assert.That(shield.Shield.SetupPhasesRemaining, Is.EqualTo(2));
+            Assert.That(battle.TryResolvePhase(firstTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            Assert.That(shield.Shield.SetupPhasesRemaining, Is.EqualTo(1));
+            Assert.That(firstBudget.ShieldChargingSpentEnergyUnits, Is.Zero);
+            Assert.That(firstBudget.IsClosed, Is.True);
+            Assert.Throws<InvalidOperationException>(() => battle.TryResolvePhase(firstTime, Array.Empty<BattleMoveRequest>()));
+            Assert.That(shield.Shield.SetupPhasesRemaining, Is.EqualTo(1));
+            Assert.That(battle.TryResolvePhase(battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            Assert.That(shield.Shield.Stage, Is.EqualTo(ShieldSetupStage.Charging));
+            Assert.That(shield.Shield.Field.CurrentCharge, Is.Zero);
+            Assert.That(battle.TryOpenPhaseGridEnergyBudget(battle.CurrentTime, first.Id, out var budget), Is.True);
+            Assert.That(budget.RemainingEnergyUnits, Is.EqualTo(20));
+            Assert.That(budget.TrySpendForDirectGrid(17), Is.True);
+            Assert.That(battle.TryResolvePhase(battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            Assert.That(shield.Shield.Field.CurrentCharge, Is.EqualTo(3));
+            Assert.That(budget.ShieldChargingSpentEnergyUnits, Is.EqualTo(3));
+            Assert.That(budget.TotalSpentEnergyUnits, Is.EqualTo(20));
+            Assert.That(budget.RemainingEnergyUnits, Is.Zero);
+            Assert.That(budget.IsClosed, Is.True);
+            Assert.That(battle.TryResolvePhase(battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            Assert.That(shield.Shield.Field.CurrentCharge, Is.EqualTo(13));
+            Assert.That(shield.Shield.Stage, Is.EqualTo(ShieldSetupStage.Ready));
+        }
+
+        [Test]
+        public void MissingPowerAndDestroyedModuleDoNotAdvanceShieldSetup()
+        {
+            var first = CreateShieldBastion(out var shield);
+            var generator = InstallShieldTestGenerator(first.Bastion);
+            generator.SetPowerMode(ModulePowerMode.Offline);
+            shield.SetPowerMode(ModulePowerMode.Active);
+            var battle = new BattleTurnCoordinator(new BattleSpace(new[] { first }), Profiles(), 4);
+            Assert.That(battle.TryRequestShieldConfiguration(battle.CurrentTime, first.Id, shield.Id,
+                ShieldCoverageMode.Local, GridDirection.Up), Is.True);
+            Confirm(battle);
+            var initial = shield.Shield;
+            Assert.That(battle.TryResolvePhase(battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            Assert.That(shield.Shield, Is.SameAs(initial));
+            generator.SetPowerMode(ModulePowerMode.Active);
+            Assert.That(battle.TryResolvePhase(battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            Assert.That(shield.Shield.SetupPhasesRemaining, Is.EqualTo(1));
+            var beforeDamage = shield.Shield;
+            Assert.That(battle.TryOpenPhaseGridEnergyBudget(battle.CurrentTime, first.Id, out var budget), Is.True);
+            shield.ApplyDamage(shield.CurrentDurability);
+            Assert.That(battle.TryResolvePhase(battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            Assert.That(shield.Shield, Is.SameAs(beforeDamage));
+            Assert.That(budget.ShieldChargingSpentEnergyUnits, Is.Zero);
+        }
+
         [Test]
         public void ShieldPlanningRequestCommitsOnlySelectedModuleWithoutAdvancingTime()
         {
