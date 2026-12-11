@@ -53,6 +53,113 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             return placement.Module;
         }
 
+        private static BattleTurnCoordinator OpenShieldContactPhase(out BattleParticipant participant,
+            out ModuleInstance shield, out PhaseGridEnergyBudget budget, int completedPhases = 3,
+            bool global = false)
+        {
+            participant = CreateShieldBastion(out shield, global);
+            InstallShieldTestGenerator(participant.Bastion);
+            shield.SetPowerMode(ModulePowerMode.Active);
+            var battle = new BattleTurnCoordinator(new BattleSpace(new[] { participant }), Profiles(), 5);
+            Assert.That(battle.TryRequestShieldConfiguration(battle.CurrentTime, participant.Id, shield.Id,
+                global ? ShieldCoverageMode.Global : ShieldCoverageMode.Local,
+                global ? (GridDirection?)null : GridDirection.Up), Is.True);
+            Confirm(battle);
+            for (int i = 0; i < completedPhases; i++)
+                Assert.That(battle.TryResolvePhase(battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            Assert.That(battle.TryOpenPhaseGridEnergyBudget(battle.CurrentTime, participant.Id, out budget), Is.True);
+            return battle;
+        }
+
+        [TestCase(ArmorDirectedImpactKind.Kinetic, 3L, 9L, 7L)]
+        [TestCase(ArmorDirectedImpactKind.Thermal, 10L, 10L, 0L)]
+        public void ShieldContactUsesActiveChargeWithoutMutatingPreview(ArmorDirectedImpactKind kind,
+            long absorbed, long chargeSpent, long residual)
+        {
+            OpenShieldContactPhase(out var participant, out var shield, out var budget);
+            var before = shield.Shield;
+            var result = BattleShieldContactQuery.Assess(participant, shield.Id, budget,
+                new BattlePosition(-10m, 55m), new BattlePosition(-10m, 35m), 0, kind, 10);
+            Assert.That(result.Status, Is.EqualTo(BattleShieldContactStatus.Assessed));
+            Assert.That(result.Protection.AbsorbedUnits, Is.EqualTo(absorbed));
+            Assert.That(result.Protection.ChargeSpent, Is.EqualTo(chargeSpent));
+            Assert.That(result.ResidualUnits, Is.EqualTo(residual));
+            Assert.That(result.Geometry.Shield, Is.SameAs(before));
+            Assert.That(shield.Shield, Is.SameAs(before));
+            Assert.That(shield.Shield.Field.CurrentCharge, Is.EqualTo(10));
+            Assert.That(budget.TotalSpentEnergyUnits, Is.Zero);
+        }
+
+        [Test]
+        public void OnlyOwnOutwardCrossingIgnoresActiveField()
+        {
+            OpenShieldContactPhase(out var participant, out var shield, out var budget, global: true);
+            var inside = new BattlePosition(0m, 20m);
+            var outside = new BattlePosition(35m, 20m);
+            var own = BattleShieldContactQuery.Assess(participant, shield.Id, budget, inside, outside,
+                1, ArmorDirectedImpactKind.Thermal, 4, participant.Id);
+            Assert.That(own.Status, Is.EqualTo(BattleShieldContactStatus.OwnOutgoing));
+            Assert.That(own.ResidualUnits, Is.EqualTo(4));
+            Assert.That(own.Protection, Is.Null);
+            var incoming = BattleShieldContactQuery.Assess(participant, shield.Id, budget, outside, inside,
+                1, ArmorDirectedImpactKind.Thermal, 4, participant.Id);
+            Assert.That(incoming.Status, Is.EqualTo(BattleShieldContactStatus.Assessed));
+            Assert.That(incoming.ResidualUnits, Is.Zero);
+            var foreign = BattleShieldContactQuery.Assess(participant, shield.Id, budget, inside, outside,
+                1, ArmorDirectedImpactKind.Thermal, 4, Guid.NewGuid());
+            Assert.That(foreign.Status, Is.EqualTo(BattleShieldContactStatus.Assessed));
+        }
+
+        [Test]
+        public void SetupAndLiveShutdownDoNotIntercept()
+        {
+            OpenShieldContactPhase(out var participant, out var shield, out var budget, 1);
+            var result = BattleShieldContactQuery.Assess(participant, shield.Id, budget,
+                new BattlePosition(-10m, 55m), new BattlePosition(-10m, 35m), 0, ArmorDirectedImpactKind.Thermal, 7);
+            Assert.That(result.Status, Is.EqualTo(BattleShieldContactStatus.Inactive));
+            Assert.That(result.ResidualUnits, Is.EqualTo(7));
+            OpenShieldContactPhase(out participant, out shield, out budget);
+            shield.SetPowerMode(ModulePowerMode.Offline);
+            result = BattleShieldContactQuery.Assess(participant, shield.Id, budget,
+                new BattlePosition(-10m, 55m), new BattlePosition(-10m, 35m), 0, ArmorDirectedImpactKind.Thermal, 7);
+            Assert.That(result.Status, Is.EqualTo(BattleShieldContactStatus.Inactive));
+            Assert.That(result.ResidualUnits, Is.EqualTo(7));
+            Assert.That(shield.Shield.Field.CurrentCharge, Is.EqualTo(10));
+        }
+
+        [Test]
+        public void DetachedOrClosedBudgetCannotAuthorizeInterception()
+        {
+            var battle = OpenShieldContactPhase(out var participant, out var shield, out var budget);
+            var detached = new PhaseGridEnergyBudget(budget.PowerDistribution, budget.TurnNumber,
+                budget.ActionPhase, budget.EnergyUnitsPerPowerUnitPerPhase);
+            var start = new BattlePosition(-10m, 55m);
+            var end = new BattlePosition(-10m, 35m);
+            var result = BattleShieldContactQuery.Assess(participant, shield.Id, detached, start, end,
+                0, ArmorDirectedImpactKind.Thermal, 7);
+            Assert.That(result.Status, Is.EqualTo(BattleShieldContactStatus.BudgetUnavailable));
+            Assert.That(result.ResidualUnits, Is.Null);
+            Assert.That(battle.TryResolvePhase(battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            result = BattleShieldContactQuery.Assess(participant, shield.Id, budget, start, end,
+                0, ArmorDirectedImpactKind.Thermal, 7);
+            Assert.That(result.Status, Is.EqualTo(BattleShieldContactStatus.BudgetUnavailable));
+            Assert.That(result.ResidualUnits, Is.Null);
+        }
+
+        [Test]
+        public void ActiveFieldMissAndEdgeTouchAreDistinct()
+        {
+            OpenShieldContactPhase(out var participant, out var shield, out var budget);
+            var miss = BattleShieldContactQuery.Assess(participant, shield.Id, budget,
+                new BattlePosition(15m, 55m), new BattlePosition(15m, 35m), 0, ArmorDirectedImpactKind.Thermal, 7);
+            Assert.That(miss.Status, Is.EqualTo(BattleShieldContactStatus.NoContact));
+            Assert.That(miss.ResidualUnits, Is.EqualTo(7));
+            var edge = BattleShieldContactQuery.Assess(participant, shield.Id, budget,
+                new BattlePosition(10m, 55m), new BattlePosition(10m, 35m), 0, ArmorDirectedImpactKind.Thermal, 7);
+            Assert.That(edge.Status, Is.EqualTo(BattleShieldContactStatus.NonCrossingContact));
+            Assert.That(edge.ResidualUnits, Is.Null);
+        }
+
         [Test]
         public void ShieldSetupAndRecoveryUseSuccessfulPhasesAndSharedBudget()
         {
