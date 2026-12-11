@@ -70,6 +70,9 @@ namespace BastionMarch.Simulation.Modules
         /// <summary>Null for modules without an ammunition-storage feature.</summary>
         public AmmoStorageState AmmoStorage { get; }
 
+        /// <summary>Initial immutable shield snapshot; phase authority will own later updates.</summary>
+        public ShieldModuleState Shield { get; }
+
         private readonly Dictionary<string, EnergyAccumulatorState>
             _energyAccumulatorsByKey = new Dictionary<string, EnergyAccumulatorState>(
                 StringComparer.Ordinal);
@@ -140,6 +143,9 @@ namespace BastionMarch.Simulation.Modules
             RequestedPowerMode = ModulePowerMode.Standby;
             EffectivePowerMode = ModulePowerMode.Standby;
             PowerPriority = PowerPriority.Normal;
+
+            if (definition.TryGetFeature<ShieldModuleFeatureDefinition>(out var shield))
+                Shield = new ShieldModuleState(shield);
 
             AmmoStorageFeatureDefinition[] storageFeatures =
                 definition.GetFeatures<AmmoStorageFeatureDefinition>().ToArray();

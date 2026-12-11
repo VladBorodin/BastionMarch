@@ -11,10 +11,15 @@ namespace BastionMarch.Simulation.Modules.Features
         public GridPosition? LocalEmitterOffset { get; }
         public int SetupActionPhases { get; }
         public long ActivationCharge { get; }
+        public int ReconfigurationLossPercent { get; }
+        // Round up fractional charge units without overflowing even for long.MaxValue.
+        public long ReconfigurationChargeLoss => Field.MaxCharge / 100 * ReconfigurationLossPercent +
+            (Field.MaxCharge % 100 * ReconfigurationLossPercent + 99) / 100;
         public bool SupportsLocal => LocalEmitterOffset.HasValue;
 
         public ShieldModuleFeatureDefinition(ShieldFieldDefinition field, bool supportsGlobal,
-            GridPosition? localEmitterOffset, int setupActionPhases, long activationCharge)
+            GridPosition? localEmitterOffset, int setupActionPhases, long activationCharge,
+            int reconfigurationLossPercent = 25)
         {
             Field = field ?? throw new ArgumentNullException(nameof(field));
             if (!supportsGlobal && !localEmitterOffset.HasValue)
@@ -26,6 +31,9 @@ namespace BastionMarch.Simulation.Modules.Features
                 throw new ArgumentOutOfRangeException(nameof(setupActionPhases));
             if (activationCharge <= 0 || activationCharge > field.MaxCharge)
                 throw new ArgumentOutOfRangeException(nameof(activationCharge));
+            if (reconfigurationLossPercent < 0 || reconfigurationLossPercent > 100)
+                throw new ArgumentOutOfRangeException(nameof(reconfigurationLossPercent));
+            ReconfigurationLossPercent = reconfigurationLossPercent;
             SupportsGlobal = supportsGlobal;
             LocalEmitterOffset = localEmitterOffset;
             SetupActionPhases = setupActionPhases;
