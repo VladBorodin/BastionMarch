@@ -303,6 +303,8 @@ namespace BastionMarch.Simulation.Combat
                     throw new InvalidOperationException("Prepared battle planning could not be confirmed.");
 
                 ValidateAlignment();
+                foreach (var session in _localSessions.Values)
+                    session.ApplyBattleShieldOrdersForEnteredPhase();
                 return true;
             }
             catch
@@ -1005,6 +1007,10 @@ namespace BastionMarch.Simulation.Combat
                 _battle.CommitPreparedMovementPhase(expectedTime, BattleMovementResult.Approved(roster.Space));
                 ValidateAlignment();
                 CollectExternalBrigades();
+                // Apply the new phase's commands after all previous-phase world
+                // operations and clock transitions, before exposing the new phase.
+                foreach (var session in _localSessions.Values)
+                    session.ApplyBattleShieldOrdersForEnteredPhase();
                 var result = new BattleSpatialPhaseResult(Space, movement, roster, externalEncounters: encounterResults.ToArray(),
                     fireAssessment: fire, fireExecutions: executions.ToArray(), directFlightSteps: flightSteps,
                     instantBeamSteps: beamSteps, envelopeContacts: envelopeContacts);

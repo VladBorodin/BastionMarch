@@ -61,6 +61,12 @@ namespace BastionMarch.Simulation.Turns
         public IReadOnlyList<ShieldConfigurationOrder> ConfirmedShieldConfigurationOrders { get; private set; } =
             Array.Empty<ShieldConfigurationOrder>();
 
+        private readonly List<ShieldConfigurationExecution> _shieldConfigurationJournal =
+            new List<ShieldConfigurationExecution>();
+
+        public IReadOnlyList<ShieldConfigurationExecution> ShieldConfigurationJournal =>
+            Array.AsReadOnly(_shieldConfigurationJournal.ToArray());
+
         internal void BindToBattle()
         {
             if (_managedByBattle)
@@ -157,6 +163,40 @@ namespace BastionMarch.Simulation.Turns
         {
             if (Cycle.Stage != TurnStage.Planning)
                 throw new InvalidOperationException("Shield orders can only be edited during planning.");
+        }
+
+        // Managed sessions enter a phase only after the battle and ALL local
+        // clocks agree. No preview or explicit budget opening executes orders.
+        internal void ApplyBattleShieldOrdersForEnteredPhase()
+        {
+            RequireBattleOwnership();
+            ApplyShieldOrdersForEnteredPhase();
+        }
+
+        private void ApplyShieldOrdersForEnteredPhase()
+        {
+            Bastion.RequireTurnSessionAuthority(_clockAuthority);
+            if (Cycle.Stage != TurnStage.ActionResolution || !Cycle.CurrentActionPhase.HasValue)
+                return;
+
+            foreach (var order in ConfirmedShieldConfigurationOrders)
+            {
+                if (order.TurnNumber != Cycle.TurnNumber || order.ActionPhase != Cycle.CurrentActionPhase.Value ||
+                    _shieldConfigurationJournal.Any(entry => ReferenceEquals(entry.Order, order)))
+                    continue;
+
+                Bastion.TryGetModule(order.ModuleId, out var module);
+                var before = module?.Shield;
+                // Recheck the live module, geometry and setup progress using the
+                // same authoritative configuration operation as immediate requests.
+                bool accepted = Bastion.TryRequestShieldConfiguration(order.ModuleId, order.Mode,
+                    order.Direction, _clockAuthority);
+                var after = module?.Shield;
+                var status = !accepted ? ShieldConfigurationExecutionStatus.Rejected :
+                    ReferenceEquals(before, after) ? ShieldConfigurationExecutionStatus.Unchanged :
+                    ShieldConfigurationExecutionStatus.Applied;
+                _shieldConfigurationJournal.Add(new ShieldConfigurationExecution(order, status, before, after));
+            }
         }
 
         // Synchronous owner operation for a single new contact, not a phase
@@ -791,6 +831,9 @@ namespace BastionMarch.Simulation.Turns
                 Bastion,
                 _profiles);
 
+            if (!_managedByBattle)
+                ApplyShieldOrdersForEnteredPhase();
+
             return result;
         }
 
@@ -953,6 +996,10 @@ namespace BastionMarch.Simulation.Turns
                     _clockAuthority);
 
             LastPhaseResult = result;
+            // Old-phase recharge/closure is complete. Only now may a new
+            // configuration begin, so it cannot consume a setup phase early.
+            if (!_managedByBattle)
+                ApplyShieldOrdersForEnteredPhase();
 
             return result;
         }
@@ -983,6 +1030,7 @@ namespace BastionMarch.Simulation.Turns
             ConfirmedPlan = null;
             _plannedShieldOrders.Clear();
             ConfirmedShieldConfigurationOrders = Array.Empty<ShieldConfigurationOrder>();
+            _shieldConfigurationJournal.Clear();
             LastPhaseResult = null;
             LastChargedEnergyUnits = 0;
             LastAmmoFeedPhaseEntries = Array.Empty<AmmoFeedPhaseEntry>();

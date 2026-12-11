@@ -91,6 +91,116 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         [Test]
+        public void ScheduledShieldChangeStartsAtEntryAndSpendsChargeOnlyOnce()
+        {
+            var participant = CreateShieldBastion(out var shield);
+            InstallShieldTestGenerator(participant.Bastion);
+            shield.SetPowerMode(ModulePowerMode.Active);
+            var battle = new BattleTurnCoordinator(new BattleSpace(new[] { participant }), Profiles(), 8);
+            var local = Local(battle, participant);
+            Assert.That(battle.TryRequestShieldConfiguration(battle.CurrentTime, participant.Id, shield.Id,
+                ShieldCoverageMode.Local, GridDirection.Up), Is.True);
+            Assert.That(battle.TryScheduleShieldConfiguration(battle.CurrentTime, participant.Id, shield.Id, 6,
+                ShieldCoverageMode.Local, GridDirection.Left), Is.True);
+            Confirm(battle);
+            for (int i = 0; i < 4; i++)
+                Assert.That(battle.TryResolvePhase(battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            Assert.That(shield.Shield.Direction, Is.EqualTo(GridDirection.Up));
+            Assert.That(shield.Shield.Stage, Is.EqualTo(ShieldSetupStage.Ready));
+            Assert.That(shield.Shield.Field.CurrentCharge, Is.EqualTo(20));
+            Assert.That(local.ShieldConfigurationJournal, Is.Empty);
+            Assert.That(battle.TryResolvePhase(battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            var entry = local.ShieldConfigurationJournal.Single();
+            Assert.That(entry.Status, Is.EqualTo(ShieldConfigurationExecutionStatus.Applied));
+            Assert.That(entry.Order.ActionPhase, Is.EqualTo(6));
+            Assert.That(entry.Before.Field.CurrentCharge, Is.EqualTo(30));
+            Assert.That(entry.After, Is.SameAs(shield.Shield));
+            Assert.That(shield.Shield.Field.CurrentCharge, Is.EqualTo(5));
+            Assert.That(shield.Shield.Direction, Is.EqualTo(GridDirection.Left));
+            Assert.That(shield.Shield.SetupPhasesRemaining, Is.EqualTo(2));
+            var time = battle.CurrentTime;
+            Assert.That(battle.TryOpenPhaseGridEnergyBudget(time, participant.Id, out var budget), Is.True);
+            Assert.That(battle.TryOpenPhaseGridEnergyBudget(time, participant.Id, out var again), Is.True);
+            Assert.That(again, Is.SameAs(budget));
+            Assert.That(shield.Shield, Is.SameAs(entry.After));
+            Assert.That(battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            Assert.That(shield.Shield.SetupPhasesRemaining, Is.EqualTo(1));
+            Assert.That(battle.TryResolvePhase(battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            Assert.That(shield.Shield.Stage, Is.EqualTo(ShieldSetupStage.Charging));
+            Assert.That(shield.Shield.Field.CurrentCharge, Is.EqualTo(5));
+            Assert.That(battle.TryResolvePhase(battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            Assert.That(shield.Shield.Stage, Is.EqualTo(ShieldSetupStage.Ready));
+            Assert.That(shield.Shield.Field.CurrentCharge, Is.EqualTo(15));
+            Assert.That(local.ShieldConfigurationJournal.Count, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ScheduledOrderIsRejectedIfModuleDestroyedBeforePhaseEntry()
+        {
+            var participant = CreateShieldBastion(out var shield);
+            var battle = new BattleTurnCoordinator(new BattleSpace(new[] { participant }), Profiles(), 3);
+            Assert.That(battle.TryScheduleShieldConfiguration(battle.CurrentTime, participant.Id, shield.Id, 2,
+                ShieldCoverageMode.Local, GridDirection.Up), Is.True);
+            Confirm(battle);
+            var before = shield.Shield;
+            shield.ApplyDamage(shield.CurrentDurability);
+            Assert.That(battle.TryResolvePhase(battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            var local = Local(battle, participant);
+            var entry = local.ShieldConfigurationJournal.Single();
+            Assert.That(entry.Status, Is.EqualTo(ShieldConfigurationExecutionStatus.Rejected));
+            Assert.That(entry.Before, Is.SameAs(before));
+            Assert.That(entry.After, Is.SameAs(before));
+            Assert.That(battle.TryResolvePhase(battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            Assert.That(local.ShieldConfigurationJournal.Count, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ScheduledSameConfigurationDoesNotRestartSetupOrSpendCharge()
+        {
+            var participant = CreateShieldBastion(out var shield);
+            InstallShieldTestGenerator(participant.Bastion);
+            shield.SetPowerMode(ModulePowerMode.Active);
+            var battle = new BattleTurnCoordinator(new BattleSpace(new[] { participant }), Profiles(), 4);
+            Assert.That(battle.TryRequestShieldConfiguration(battle.CurrentTime, participant.Id, shield.Id,
+                ShieldCoverageMode.Local, GridDirection.Up), Is.True);
+            Assert.That(battle.TryScheduleShieldConfiguration(battle.CurrentTime, participant.Id, shield.Id, 4,
+                ShieldCoverageMode.Local, GridDirection.Up), Is.True);
+            Confirm(battle);
+            for (int i = 0; i < 3; i++)
+                Assert.That(battle.TryResolvePhase(battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            var entry = Local(battle, participant).ShieldConfigurationJournal.Single();
+            Assert.That(entry.Status, Is.EqualTo(ShieldConfigurationExecutionStatus.Unchanged));
+            Assert.That(entry.Before, Is.SameAs(entry.After));
+            Assert.That(shield.Shield.Stage, Is.EqualTo(ShieldSetupStage.Ready));
+            Assert.That(shield.Shield.Field.CurrentCharge, Is.EqualTo(10));
+        }
+
+        [Test]
+        public void StandaloneFirstPhaseOrderExecutesAndSetupSurvivesTurnBoundary()
+        {
+            var participant = CreateShieldBastion(out var shield);
+            InstallShieldTestGenerator(participant.Bastion);
+            shield.SetPowerMode(ModulePowerMode.Active);
+            var session = new BastionTurnSession(participant.Bastion, Profiles(), 1);
+            Assert.That(session.TryScheduleShieldConfiguration(shield.Id, 1,
+                ShieldCoverageMode.Local, GridDirection.Up), Is.True);
+            Assert.That(shield.Shield.Mode, Is.EqualTo(ShieldCoverageMode.Unconfigured));
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.ShieldConfigurationJournal.Single().Status,
+                Is.EqualTo(ShieldConfigurationExecutionStatus.Applied));
+            Assert.That(shield.Shield.SetupPhasesRemaining, Is.EqualTo(2));
+            session.ResolveCurrentPhase();
+            Assert.That(shield.Shield.SetupPhasesRemaining, Is.EqualTo(1));
+            Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+            Assert.That(session.ShieldConfigurationJournal, Is.Empty);
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(shield.Shield.SetupPhasesRemaining, Is.EqualTo(1));
+            session.ResolveCurrentPhase();
+            Assert.That(shield.Shield.Stage, Is.EqualTo(ShieldSetupStage.Charging));
+            Assert.That(session.ShieldConfigurationJournal, Is.Empty);
+        }
+
+        [Test]
         public void ShieldSchedulingRejectsInvalidOwnershipPhaseAndCapability()
         {
             var participant = CreateShieldBastion(out var shield);
