@@ -123,7 +123,7 @@ namespace BastionMarch.Simulation.Turns
         internal BattleShieldPathResolution ResolveBattleShieldPath(BattleParticipant participant,
             PhaseGridEnergyBudget budget, BattlePosition start, BattlePosition end,
             ArmorDirectedImpactKind kind, long incomingUnits, Guid? sourceParticipantId = null,
-            WeaponDeliveryProfile deliveryProfile = null)
+            WeaponDeliveryProfile deliveryProfile = null, WeaponImpactProfile impactProfile = null)
         {
             RequireBattleOwnership();
             Bastion.RequireTurnSessionAuthority(_clockAuthority);
@@ -135,6 +135,9 @@ namespace BastionMarch.Simulation.Turns
                 throw new ArgumentOutOfRangeException(nameof(kind));
             if (incomingUnits < 0)
                 throw new ArgumentOutOfRangeException(nameof(incomingUnits));
+
+            // Reject invalid payload definitions before any contact can spend charge.
+            BattleShieldPayloadQuery.ValidateProfiles(deliveryProfile, impactProfile);
 
             var geometry = BattleShieldPathQuery.Assess(participant, start, end);
             var contacts = new List<BattleShieldContactAssessment>();
@@ -169,7 +172,15 @@ namespace BastionMarch.Simulation.Turns
                     return new BattleShieldPathResolution(geometry, BattleShieldPathResolutionStatus.UnresolvedContact,
                         kind, incomingUnits, remaining, contacts, candidate);
                 contacts.Add(assessment);
-                remaining = assessment.ResidualUnits.Value;
+                var reaction = BattleShieldPayloadQuery.Assess(assessment, deliveryProfile, impactProfile);
+                remaining = reaction.RemainingDirectedUnits.Value;
+                if (reaction.Status == BattleShieldPayloadStatus.PayloadReleased)
+                {
+                    // The original directed path is finished. The separate area
+                    // effect belongs to a later delivery owner, not to this loop.
+                    return new BattleShieldPathResolution(geometry, BattleShieldPathResolutionStatus.PayloadReleased,
+                        kind, incomingUnits, remaining, contacts, releasedPayload: reaction);
+                }
             }
             var status = remaining == 0 ? BattleShieldPathResolutionStatus.Stopped : BattleShieldPathResolutionStatus.Completed;
             return new BattleShieldPathResolution(geometry, status, kind, incomingUnits, remaining, contacts);

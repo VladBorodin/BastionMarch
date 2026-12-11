@@ -41,16 +41,22 @@ namespace BastionMarch.Simulation.Combat
     /// Never submit this proposal as an authorization to mutate simulation state.</summary>
     public static class BattleShieldPayloadQuery
     {
+        internal static void ValidateProfiles(WeaponDeliveryProfile deliveryProfile, WeaponImpactProfile impactProfile)
+        {
+            if (deliveryProfile?.ReleasesPayloadOnShieldContact == true &&
+                (impactProfile == null || impactProfile.ExplosiveUnits == 0))
+                throw new ArgumentException("Shield-contact payload requires a positive explosive game component.",
+                    nameof(impactProfile));
+        }
+
         public static BattleShieldPayloadAssessment Assess(BattleShieldContactAssessment contact,
             WeaponDeliveryProfile deliveryProfile, WeaponImpactProfile impactProfile)
         {
             if (contact == null)
                 throw new ArgumentNullException(nameof(contact));
 
+            ValidateProfiles(deliveryProfile, impactProfile);
             bool releaseOnContact = deliveryProfile?.ReleasesPayloadOnShieldContact == true;
-            if (releaseOnContact && (impactProfile == null || impactProfile.ExplosiveUnits == 0))
-                throw new ArgumentException("Shield-contact payload requires a positive explosive game component.",
-                    nameof(impactProfile));
 
             if (!contact.IsResolved)
                 return new BattleShieldPayloadAssessment(contact, BattleShieldPayloadStatus.Unresolved, null);

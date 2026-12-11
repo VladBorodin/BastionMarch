@@ -118,6 +118,85 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         [TestCase(1L)]
+        [TestCase(100L)]
+        public void LayeredPathReleasesPayloadOnceAndStopsOriginalDirectedRemainder(long incoming)
+        {
+            var battle = OpenLayeredShieldPhase(out var participant, out var first, out var second, out var budget);
+            var ordered = new[] { first, second }.OrderBy(module => module.Id).ToArray();
+            long before = ordered[0].Shield.Field.CurrentCharge;
+            var later = ordered[1].Shield;
+            var delivery = new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 100m, 20m,
+                releasesPayloadOnShieldContact: true);
+            var result = battle.ResolveScenarioShieldPath(battle.CurrentTime, participant.Id, budget,
+                new BattlePosition(0m, 55m), new BattlePosition(0m, 42m),
+                ArmorDirectedImpactKind.Kinetic, incoming, delivery, new WeaponImpactProfile(incoming, 8, 0));
+            long absorbed = Math.Min(incoming, before / 3);
+            Assert.That(result.Status, Is.EqualTo(BattleShieldPathResolutionStatus.PayloadReleased));
+            Assert.That(result.IsResolved, Is.True);
+            Assert.That(result.ResidualUnits, Is.Zero);
+            Assert.That(result.ResolvedContacts.Count, Is.EqualTo(1));
+            Assert.That(result.ReleasedPayload.Contact, Is.SameAs(result.ResolvedContacts[0]));
+            Assert.That(result.ReleasedPayload.Contact.ResidualUnits, Is.EqualTo(incoming - absorbed));
+            Assert.That(result.ReleasedPayload.PayloadPosition, Is.EqualTo(new BattlePosition(0m, 45m)));
+            Assert.That(result.ReleasedPayload.ReleasedExplosiveUnits, Is.EqualTo(8));
+            Assert.That(ordered[0].Shield.Field.CurrentCharge, Is.EqualTo(before - absorbed * 3));
+            Assert.That(ordered[1].Shield, Is.SameAs(later));
+            Assert.That(budget.TotalSpentEnergyUnits, Is.Zero);
+        }
+
+        [Test]
+        public void InactiveFirstLayerDoesNotReleasePayloadButNextActiveLayerDoes()
+        {
+            var battle = OpenLayeredShieldPhase(out var participant, out var first, out var second, out var budget);
+            var ordered = new[] { first, second }.OrderBy(module => module.Id).ToArray();
+            var before = ordered[0].Shield;
+            ordered[0].SetPowerMode(ModulePowerMode.Offline);
+            var delivery = new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 100m, 20m,
+                releasesPayloadOnShieldContact: true);
+            var result = battle.ResolveScenarioShieldPath(battle.CurrentTime, participant.Id, budget,
+                new BattlePosition(0m, 55m), new BattlePosition(0m, 42m),
+                ArmorDirectedImpactKind.Kinetic, 1, delivery, new WeaponImpactProfile(1, 8, 0));
+            Assert.That(result.Status, Is.EqualTo(BattleShieldPathResolutionStatus.PayloadReleased));
+            Assert.That(result.ResolvedContacts.Count, Is.EqualTo(2));
+            Assert.That(result.ResolvedContacts[0].Status, Is.EqualTo(BattleShieldContactStatus.Inactive));
+            Assert.That(result.ReleasedPayload.Contact.Geometry.ModuleId, Is.EqualTo(ordered[1].Id));
+            Assert.That(ordered[0].Shield, Is.SameAs(before));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void InvalidPayloadProfileRejectsPathBeforeAnyChargeLoss(bool missingImpact)
+        {
+            var battle = OpenLayeredShieldPhase(out var participant, out var first, out var second, out var budget);
+            var firstBefore = first.Shield;
+            var secondBefore = second.Shield;
+            var delivery = new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 100m, 20m,
+                releasesPayloadOnShieldContact: true);
+            var impact = missingImpact ? null : new WeaponImpactProfile(1, 0, 0);
+            Assert.Throws<ArgumentException>(() => battle.ResolveScenarioShieldPath(battle.CurrentTime,
+                participant.Id, budget, new BattlePosition(0m, 55m), new BattlePosition(0m, 42m),
+                ArmorDirectedImpactKind.Kinetic, 1, delivery, impact));
+            Assert.That(first.Shield, Is.SameAs(firstBefore));
+            Assert.That(second.Shield, Is.SameAs(secondBefore));
+            Assert.That(budget.TotalSpentEnergyUnits, Is.Zero);
+        }
+
+        [Test]
+        public void PayloadPathWithoutContactDoesNotReleaseAreaEffect()
+        {
+            var battle = OpenLayeredShieldPhase(out var participant, out var first, out var second, out var budget);
+            var delivery = new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 100m, 20m,
+                releasesPayloadOnShieldContact: true);
+            var result = battle.ResolveScenarioShieldPath(battle.CurrentTime, participant.Id, budget,
+                new BattlePosition(0m, 55m), new BattlePosition(0m, 50m),
+                ArmorDirectedImpactKind.Kinetic, 1, delivery, new WeaponImpactProfile(1, 8, 0));
+            Assert.That(result.Status, Is.EqualTo(BattleShieldPathResolutionStatus.Completed));
+            Assert.That(result.ResidualUnits, Is.EqualTo(1));
+            Assert.That(result.ResolvedContacts, Is.Empty);
+            Assert.That(result.ReleasedPayload, Is.Null);
+        }
+
+        [TestCase(1L)]
         [TestCase(4L)]
         [TestCase(10L)]
         public void ShieldPayloadProposalEndsOriginalDeliveryWithSeparateAreaComponent(long incoming)
