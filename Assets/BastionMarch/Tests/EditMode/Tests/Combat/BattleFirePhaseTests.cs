@@ -1924,6 +1924,52 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.IsFaulted, Is.False);
         }
 
+        [TestCase(7L, false)]
+        [TestCase(12L, true)]
+        public void ConfirmedInteriorEntryFollowsSurvivingPartitionCrossing(long units, bool passesPartition)
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 204m, 204m),
+                impactProfile: new WeaponImpactProfile(units, 0L, 0L),
+                accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
+            var defender = _second.Participant.Bastion;
+            Assert.That(defender.TryConfigureBaseArmor(new ArmorLayerDefinition("test.interior.hull", 100L, 5L, 5L, 1)), Is.True);
+            Assert.That(defender.TryConfigurePartitionArmor(new ArmorLayerDefinition("test.interior.partition", 100L, 3L, 3L, 1)), Is.True);
+            StartPlanning();
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(294m, 5m)))));
+            OpenBudgets();
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            var impact = phase.DeliveryImpactResolutions.Single();
+            var path = impact.DirectedPath;
+            Assert.That(path.Status, Is.EqualTo(passesPartition ? BattleDirectedPathStatus.Completed : BattleDirectedPathStatus.Stopped));
+            Assert.That(path.Entries.Count, Is.EqualTo(2));
+            var hull = path.Entries[0];
+            var partition = path.Entries[1];
+            Assert.That(hull.Armor.ExteriorFace.HasValue, Is.True);
+            Assert.That(partition.Armor.Partition.HasValue, Is.True);
+            var geometry = BattleInteriorVolumeQuery.Assess(_second.Participant, impact.Order.Geometry.Start, impact.Order.Geometry.End);
+            Assert.That(geometry.Contacts.Count(item => item.Kind == BattleInteriorContactKind.InteriorSpan), Is.EqualTo(2));
+            var access = BattleInteriorEntryQuery.Assess(geometry, impact);
+            Assert.That(access.Status, Is.EqualTo(BattleInteriorEntryStatus.Assessed));
+            Assert.That(access.Entries.Count, Is.EqualTo(passesPartition ? 2 : 1));
+            var first = access.Entries[0];
+            Assert.That(first.Boundary, Is.SameAs(hull));
+            Assert.That(first.PreviousVolume, Is.Null);
+            Assert.That(first.EnteringUnits, Is.EqualTo(units - 5L));
+            if (passesPartition)
+            {
+                var second = access.Entries[1];
+                Assert.That(second.Boundary, Is.SameAs(partition));
+                Assert.That(second.PreviousVolume, Is.SameAs(first.Volume));
+                Assert.That(second.Volume, Is.Not.SameAs(first.Volume));
+                Assert.That(second.EnteringUnits, Is.EqualTo(units - 8L));
+                Assert.That(second.PenetratedResistance, Is.True);
+            }
+            else
+                Assert.That(impact.ResolvedEnd.Value.X, Is.EqualTo(290m));
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void ReciprocalGroupAndBeamResolveInOnePhaseWithoutReplay(bool arrivingFromPreviousPhase)

@@ -19,6 +19,9 @@ namespace BastionMarch.Simulation.Combat
     public sealed class BattleInteriorEntry
     {
         public BattleInteriorVolumeContact Volume { get; }
+        // Null for a confirmed exterior entry; a partition entry records the
+        // previously reached volume on the other side of the same crossing.
+        public BattleInteriorVolumeContact PreviousVolume { get; }
         public BattleDirectedPathEntry Boundary { get; }
         public ArmorDirectedImpactKind Kind => Boundary.Kind;
         public long EnteringUnits => Boundary.ResidualUnits;
@@ -29,9 +32,11 @@ namespace BastionMarch.Simulation.Combat
         public bool PenetratedResistance => Boundary.Armor.Protection.Contacts.Any(item =>
             item.Contact.Outcome == ArmorDirectedContactOutcome.Penetrated && item.Contact.EffectiveResistance > 0L);
 
-        internal BattleInteriorEntry(BattleInteriorVolumeContact volume, BattleDirectedPathEntry boundary)
+        internal BattleInteriorEntry(BattleInteriorVolumeContact volume, BattleDirectedPathEntry boundary,
+            BattleInteriorVolumeContact previousVolume = null)
         {
             Volume = volume;
+            PreviousVolume = previousVolume;
             Boundary = boundary;
         }
     }
@@ -54,10 +59,10 @@ namespace BastionMarch.Simulation.Combat
         }
     }
 
-    /// <summary>Read-only projection of actual exterior entries from a committed
+    /// <summary>Read-only projection of actual exterior and partition entries from a committed
     /// delivery and geometry captured in the same pose. Does not reread armor,
     /// infer entry from a selected target, mutate damage, or authorize replay.
-    /// Continuation inside a volume and partition entry require later policy.</summary>
+    /// Continuation from a previous segment requires later policy.</summary>
     public static class BattleInteriorEntryQuery
     {
         public static BattleInteriorEntryAssessment Assess(BattleInteriorVolumeGeometry geometry,
@@ -86,24 +91,52 @@ namespace BastionMarch.Simulation.Combat
             {
                 var armor = boundary.Armor;
                 if (armor == null || armor.ParticipantId != geometry.ParticipantId ||
-                    !armor.ExteriorFace.HasValue || !armor.IsResolved || boundary.ResidualUnits <= 0L ||
-                    armor.Geometry.ExteriorDirection != ArmorExteriorContactDirection.Inward ||
-                    !armor.Geometry.Contact.HasValue)
+                    !armor.IsResolved || boundary.ResidualUnits <= 0L || !armor.Geometry.Contact.HasValue)
                     continue;
                 var crossing = armor.Geometry.Contact.Value;
                 if (crossing.Kind != BattleBoundaryContactKind.Crossing ||
                     crossing.EntryFraction >= impact.ResolvedEndFraction.Value)
                     continue;
 
-                // Match the exact crossing fraction and the local hull cell,
-                // not the bounding envelope or an arbitrary nearby compartment.
-                var cell = armor.ExteriorFace.Value.Cell;
-                var candidates = geometry.Contacts.Where(item => item.Kind == BattleInteriorContactKind.InteriorSpan &&
-                    item.EntryFraction == crossing.EntryFraction && ContainsCell(item, cell) &&
-                    item.Bounds.Contains(crossing.EntryPoint)).ToArray();
-                if (candidates.Length != 1)
-                    return Empty(BattleInteriorEntryStatus.BoundaryMismatch);
-                entries.Add(new BattleInteriorEntry(candidates[0], boundary));
+                bool Matches(BattleInteriorVolumeContact item) =>
+                    item.Kind == BattleInteriorContactKind.InteriorSpan && item.Bounds.Contains(crossing.EntryPoint);
+                var incoming = geometry.Contacts.Where(item => Matches(item) &&
+                    item.EntryFraction == crossing.EntryFraction);
+                if (armor.ExteriorFace.HasValue)
+                {
+                    if (armor.Geometry.ExteriorDirection != ArmorExteriorContactDirection.Inward)
+                        continue;
+                    var cell = armor.ExteriorFace.Value.Cell;
+                    var candidates = incoming.Where(item => ContainsCell(item, cell)).ToArray();
+                    if (candidates.Length != 1)
+                        return Empty(BattleInteriorEntryStatus.BoundaryMismatch);
+                    entries.Add(new BattleInteriorEntry(candidates[0], boundary));
+                }
+                else if (armor.Partition.HasValue)
+                {
+                    var partition = armor.Partition.Value;
+                    var previous = entries.Where(item => item.Kind == boundary.Kind &&
+                        item.Volume.ExitFraction == crossing.EntryFraction && Matches(item.Volume) &&
+                        (ContainsCell(item.Volume, partition.CellA) || ContainsCell(item.Volume, partition.CellB))).ToArray();
+                    // A partition crossing alone cannot establish that the
+                    // preceding compartment was accessible. In particular a
+                    // phase beginning inside has no proof in this projection.
+                    if (previous.Length == 0)
+                        continue;
+                    if (previous.Length != 1)
+                        return Empty(BattleInteriorEntryStatus.BoundaryMismatch);
+                    var from = previous[0].Volume;
+                    bool fromA = ContainsCell(from, partition.CellA);
+                    bool fromB = ContainsCell(from, partition.CellB);
+                    if (fromA == fromB)
+                        return Empty(BattleInteriorEntryStatus.BoundaryMismatch);
+                    var nextCell = fromA ? partition.CellB : partition.CellA;
+                    var candidates = incoming.Where(item => !ReferenceEquals(item, from) &&
+                        ContainsCell(item, nextCell)).ToArray();
+                    if (candidates.Length != 1)
+                        return Empty(BattleInteriorEntryStatus.BoundaryMismatch);
+                    entries.Add(new BattleInteriorEntry(candidates[0], boundary, from));
+                }
             }
             return new BattleInteriorEntryAssessment(geometry, impact, BattleInteriorEntryStatus.Assessed, entries);
         }
