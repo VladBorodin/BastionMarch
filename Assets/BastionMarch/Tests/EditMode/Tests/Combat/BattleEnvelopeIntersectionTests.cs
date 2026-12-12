@@ -27,6 +27,20 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(exit, Is.EqualTo(expectedExit).Within(1e-12));
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void EnvelopeFractionsUseSameOrderingKeysAsStructuralBoundaries(bool reverse)
+        {
+            var start = new BattlePosition(reverse ? 30m : 0m, 15m);
+            var end = new BattlePosition(reverse ? 0m : 30m, 15m);
+            Assert.That(BattleEnvelopeIntersection.TryIntersect(start, end, Bounds,
+                out double entry, out double exit), Is.True);
+            // The common keys must agree exactly, not only within a tolerance.
+            // Non-terminating ratios can differ by one ULP on some runtimes.
+            Assert.That(entry, Is.EqualTo((double)(10m / 30m)));
+            Assert.That(exit, Is.EqualTo((double)(20m / 30m)));
+        }
+
         [TestCase(0, 9, 40, 9)]
         [TestCase(0, 15, 9, 15)]
         [TestCase(0, 15, 15, 0)]

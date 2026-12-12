@@ -38,17 +38,41 @@ namespace BastionMarch.Simulation.Combat
             if (start == end)
                 return true;
 
-            double delta = Difference(end, start);
             if (start < min)
-                entry = Math.Max(entry, Difference(min, start) / delta);
+                entry = Math.Max(entry, Fraction(start, end, min));
             else if (start > max)
-                entry = Math.Max(entry, Difference(max, start) / delta);
+                entry = Math.Max(entry, Fraction(start, end, max));
             if (end < min)
-                exit = Math.Min(exit, Difference(min, start) / delta);
+                exit = Math.Min(exit, Fraction(start, end, min));
             else if (end > max)
-                exit = Math.Min(exit, Difference(max, start) / delta);
+                exit = Math.Min(exit, Fraction(start, end, max));
 
             return entry <= exit;
+        }
+
+        private static double Fraction(decimal start, decimal end, decimal coordinate)
+        {
+            if (coordinate == start) return 0d;
+            if (coordinate == end) return 1d;
+
+            // Match BattleBoundaryIntersection's decimal ratio before converting
+            // to the common double ordering key. A direct double division can
+            // round a coincident boundary and envelope contact differently.
+            try
+            {
+                decimal fraction = (coordinate - start) / (end - start);
+                if (fraction > 0m && fraction < 1m)
+                    return (double)fraction;
+            }
+            catch (OverflowException)
+            {
+                // Preserve the existing approximate envelope contract for
+                // extreme coordinates that cannot use a decimal difference.
+            }
+
+            // Also preserve that contract when decimal rounds an interior
+            // fraction to an endpoint. This does not certify a narrow-phase hit.
+            return Difference(coordinate, start) / Difference(end, start);
         }
 
         private static double Difference(decimal left, decimal right)
