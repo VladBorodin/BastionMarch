@@ -52,9 +52,15 @@ namespace BastionMarch.Simulation.Combat
         {
             int count = launch.Action.RoundsSpent;
             var profile = launch.Action.ImpactProfile;
-            if (count < 2 || count > MaximumExpandedImpactCount || profile == null ||
-                profile.ExplosiveUnits != 0L || launch.Action.DeliveryProfile == null ||
-                launch.Action.DeliveryProfile.ReleasesPayloadOnShieldContact || launch.AimDirection == null)
+            var delivery = launch.Action.DeliveryProfile;
+            // Same supported profile boundary as actual single-impact resolution.
+            // A release belongs to one individual, never the whole firing action.
+            bool supported = profile != null && delivery != null &&
+                (profile.KineticUnits > 0L || profile.ThermalUnits > 0L) &&
+                (delivery.ReleasesPayloadOnShieldContact
+                    ? delivery.Mode == WeaponDeliveryMode.DirectProjectile && profile.ExplosiveUnits > 0L
+                    : profile.ExplosiveUnits == 0L);
+            if (count < 2 || count > MaximumExpandedImpactCount || !supported || launch.AimDirection == null)
             {
                 yield return null;
                 yield break;

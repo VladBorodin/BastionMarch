@@ -135,12 +135,13 @@ namespace BastionMarch.Simulation.Combat
 
     /// <summary>One committed release of an independent game area effect.
     /// This is a historical event, not an area damage result or a replay token.
-    /// The original segment and launch identify the source of the release.
+    /// The frozen launch and individual index identify the source of the release.
     /// No delivery bypass or directed remainder is inherited by the area effect.</summary>
     public sealed class BattleReleasedAreaEffect
     {
         public BattleDeliverySegment Segment { get; }
         public BattleFireExecutionRecord Launch => Segment.Launch;
+        public int IndividualIndex => Segment.ImpactBefore.IndividualIndex.Value;
         public BattlePosition Position { get; }
         public long ExplosiveUnits { get; }
         public decimal? Radius => Launch.Action.ImpactProfile.ExplosiveRadius;
@@ -150,7 +151,9 @@ namespace BastionMarch.Simulation.Combat
         {
             if (segment == null || trigger == null || trigger.Status != BattleShieldPayloadStatus.PayloadReleased ||
                 !trigger.PayloadPosition.HasValue || trigger.ReleasedExplosiveUnits <= 0L ||
-                segment.ImpactBefore == null || segment.ImpactBefore.ExplosiveUnits != trigger.ReleasedExplosiveUnits)
+                segment.ImpactBefore == null || !segment.ImpactBefore.CanResolveIndividually ||
+                !segment.ImpactBefore.IndividualIndex.HasValue ||
+                segment.ImpactBefore.ExplosiveUnits != trigger.ReleasedExplosiveUnits)
                 throw new InvalidOperationException("Invalid actual area-effect release.");
             Segment = segment;
             Trigger = trigger;
