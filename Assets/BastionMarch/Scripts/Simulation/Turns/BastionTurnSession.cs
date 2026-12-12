@@ -861,16 +861,20 @@ namespace BastionMarch.Simulation.Turns
         public PhaseResolutionResult ResolveCurrentPhase()
         {
             RequireStandalone();
-            return PrepareCurrentPhaseCore().Invoke();
+            var prepared = PrepareCurrentPhaseCore();
+            prepared.CommitWorld();
+            return prepared.Complete();
         }
 
-        internal Func<PhaseResolutionResult> PrepareCurrentPhaseForBattle(IReadOnlyCollection<WeaponActionResourceRequest> fireRequests)
+        internal (Action CommitWorld, Func<PhaseResolutionResult> Complete) PrepareCurrentPhaseForBattle(
+            IReadOnlyCollection<WeaponActionResourceRequest> fireRequests)
         {
             RequireBattleOwnership();
             return PrepareCurrentPhaseCore(fireRequests);
         }
 
-        private Func<PhaseResolutionResult> PrepareCurrentPhaseCore(IReadOnlyCollection<WeaponActionResourceRequest> fireRequests = null)
+        private (Action CommitWorld, Func<PhaseResolutionResult> Complete) PrepareCurrentPhaseCore(
+            IReadOnlyCollection<WeaponActionResourceRequest> fireRequests = null)
         {
             if (_resolver == null ||
                 Cycle.Stage != TurnStage.ActionResolution ||
@@ -892,14 +896,19 @@ namespace BastionMarch.Simulation.Turns
 
             var prepared = _resolver.PreparePhase(resolvedActionPhase, fireRequests, _clockAuthority);
             ValidatePreparedRouteProgress(prepared.Result);
-            return () =>
+            return (CommitWorld, Complete);
+
+            void CommitWorld()
             {
                 if (distribution != null)
                     Bastion.CommitPreparedPhasePower(resolvedTurn, resolvedActionPhase,
                         DefaultEnergyUnitsPerPowerUnitPerPhase, distribution);
 
-                return CompletePreparedPhase(prepared.Commit(), resolvedTurn, resolvedActionPhase);
-            };
+                prepared.CommitWorld();
+            }
+
+            PhaseResolutionResult Complete() =>
+                CompletePreparedPhase(prepared.Complete(), resolvedTurn, resolvedActionPhase);
         }
 
         // Route bookkeeping must agree with the already prepared movement journal

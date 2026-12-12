@@ -1026,7 +1026,8 @@ namespace BastionMarch.Simulation.Combat
 
             // Prepare every local journal and action before committing power, fire or any local phase.
             // Preparation errors are not commit failures: no participant has been advanced.
-            var preparedLocalPhases = new SortedDictionary<Guid, Func<PhaseResolutionResult>>();
+            var preparedLocalPhases = new SortedDictionary<Guid,
+                (Action CommitWorld, Func<PhaseResolutionResult> Complete)>();
             foreach (var item in _localSessions)
             {
                 var fireRequests = requestsBySource.TryGetValue(item.Key, out var intended) ? intended : Array.Empty<WeaponActionResourceRequest>();
@@ -1078,9 +1079,20 @@ namespace BastionMarch.Simulation.Combat
                             Space, movement.Space, _random));
                 }
 
+                // Every committed launch and local world action precedes the
+                // future impact boundary. None of the old budgets or local
+                // clocks have been closed/advanced yet.
+                foreach (var item in preparedLocalPhases)
+                    item.Value.CommitWorld();
+
+                // Stage 19.3c.1 establishes this synchronous boundary only.
+                // The actual delivery traversal will be connected here before
+                // any local phase completion/recovery. No public split API.
+                ValidateAlignment();
+
                 foreach (var item in preparedLocalPhases)
                 {
-                    var localResult = item.Value();
+                    var localResult = item.Value.Complete();
 
                     if (localResult.TurnNumber != expectedTime.TurnNumber || localResult.ActionPhase != expectedTime.CurrentActionPhase)
                         throw new InvalidOperationException("Local phase result does not match battle time.");

@@ -498,9 +498,9 @@ namespace BastionMarch.Simulation.Turns.Resolution
             if (movesToCommit.Count > 0 || workStarts.Count > 0)
                 _bastion.PrepareBrigadePhaseActions(movesToCommit, workStarts);
 
-            return new PreparedPhase(result, Commit);
+            return new PreparedPhase(result, CommitWorld, Complete);
 
-            PhaseResolutionResult Commit()
+            void RequirePreparedPhase()
             {
                 _bastion?.RequireTurnSessionAuthority(authority);
                 _cycle.RequireTransitionAuthority(authority);
@@ -508,6 +508,11 @@ namespace BastionMarch.Simulation.Turns.Resolution
                 ValidateCycleAndPlan();
                 if (_cycle.TurnNumber != context.TurnNumber || _cycle.CurrentActionPhase != phase)
                     throw new InvalidOperationException("Prepared local phase is no longer active.");
+            }
+
+            void CommitWorld()
+            {
+                RequirePreparedPhase();
 
                 if (movesToCommit.Count > 0 || workStarts.Count > 0)
                 {
@@ -551,6 +556,13 @@ namespace BastionMarch.Simulation.Turns.Resolution
                     mount.TryAdvancePassiveCooldownPhase();
                 }
 
+            }
+
+            PhaseResolutionResult Complete()
+            {
+                // The battle owner may resolve impacts after all local world
+                // actions, while the old phase and its budgets are still active.
+                RequirePreparedPhase();
                 TurnTransitionResult actualTransition = _cycle.TryAdvanceActionPhase(authority);
 
                 if (!actualTransition.IsSuccess)
@@ -570,22 +582,44 @@ namespace BastionMarch.Simulation.Turns.Resolution
         // Internal, single-use commit handle. Never expose a staged mutation to Presentation.
         internal sealed class PreparedPhase
         {
-            private Func<PhaseResolutionResult> _commit;
+            private Action _commitWorld;
+            private Func<PhaseResolutionResult> _complete;
+            private bool _worldCommitted;
 
             // Immutable preview of the journal, not a published phase result.
             internal PhaseResolutionResult Result { get; }
 
-            internal PreparedPhase(PhaseResolutionResult result, Func<PhaseResolutionResult> commit)
+            internal PreparedPhase(PhaseResolutionResult result, Action commitWorld,
+                Func<PhaseResolutionResult> complete)
             {
                 Result = result ?? throw new ArgumentNullException(nameof(result));
-                _commit = commit ?? throw new ArgumentNullException(nameof(commit));
+                _commitWorld = commitWorld ?? throw new ArgumentNullException(nameof(commitWorld));
+                _complete = complete ?? throw new ArgumentNullException(nameof(complete));
             }
 
+            internal void CommitWorld()
+            {
+                var commit = _commitWorld ?? throw new InvalidOperationException("Prepared local world actions were already attempted.");
+                // A failed partial mutation is not replayable.
+                _commitWorld = null;
+                commit();
+                _worldCommitted = true;
+            }
+
+            internal PhaseResolutionResult Complete()
+            {
+                if (!_worldCommitted)
+                    throw new InvalidOperationException("Prepared local world actions have not completed.");
+                var complete = _complete ?? throw new InvalidOperationException("Prepared local phase completion was already attempted.");
+                _complete = null;
+                return complete();
+            }
+
+            // Standalone resolution retains its original synchronous contract.
             internal PhaseResolutionResult Commit()
             {
-                var commit = _commit ?? throw new InvalidOperationException("Prepared local phase was already used.");
-                _commit = null;
-                return commit();
+                CommitWorld();
+                return Complete();
             }
         }
 
