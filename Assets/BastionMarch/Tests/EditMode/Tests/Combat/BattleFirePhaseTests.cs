@@ -1871,6 +1871,23 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(path.ResidualUnits, Is.EqualTo(expectedArmorInput - 5L));
             Assert.That(result.ResolvedEnd, Is.EqualTo(result.Order.Geometry.End));
             Assert.That(result.ResolvedEndFraction, Is.EqualTo(1m));
+            var volumes = BattleInteriorVolumeQuery.Assess(_second.Participant,
+                result.Order.Geometry.Start, result.Order.Geometry.End);
+            var access = BattleInteriorEntryQuery.Assess(volumes, result);
+            Assert.That(access.Status, Is.EqualTo(BattleInteriorEntryStatus.Assessed));
+            var entered = access.Entries.Single();
+            Assert.That(entered.Volume.Anchor, Is.EqualTo(armor.ExteriorFace.Value.Cell));
+            Assert.That(entered.Volume.IsEmptyCell, Is.True);
+            Assert.That(entered.Kind, Is.EqualTo(path.Kind));
+            Assert.That(entered.EnteringUnits, Is.EqualTo(expectedArmorInput - 5L));
+            Assert.That(entered.PenetratedResistance, Is.True);
+            Assert.That(entered.Boundary, Is.SameAs(path.Entries.Last()));
+            Assert.That(entered.EntryFraction, Is.EqualTo(entered.Volume.EntryFraction));
+            Assert.That(entered.EntryPosition.X, Is.EqualTo(280m));
+            Assert.Throws<NotSupportedException>(() => ((IList<BattleInteriorEntry>)access.Entries).Clear());
+            var wrongPath = BattleInteriorVolumeQuery.Assess(_second.Participant,
+                result.Order.Geometry.End, result.Order.Geometry.Start);
+            Assert.Throws<ArgumentException>(() => BattleInteriorEntryQuery.Assess(wrongPath, result));
             Assert.That(_second.Budget.IsClosed, Is.True);
             Assert.That(_battle.LastDeliveryImpactResolutions, Is.SameAs(phase.DeliveryImpactResolutions));
             Assert.Throws<InvalidOperationException>(() => _battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()));
@@ -1892,6 +1909,11 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 Assert.That(next.DeliveryContactOrders.Single().Geometry.SourceContacts.PermittedLaunchContacts, Is.Empty);
                 Assert.That(next.DeliveryImpactResolutions.Single().DirectedPath.IncomingUnits, Is.EqualTo(path.ResidualUnits.Value));
                 Assert.That(next.DeliveryImpactResolutions.Single().DirectedPath.Entries, Is.Empty);
+                var continuedImpact = next.DeliveryImpactResolutions.Single();
+                var continuedVolumes = BattleInteriorVolumeQuery.Assess(_second.Participant,
+                    continuedImpact.Order.Geometry.Start, continuedImpact.Order.Geometry.End);
+                Assert.That(continuedVolumes.Contacts.Any(item => item.Kind == BattleInteriorContactKind.InteriorSpan), Is.True);
+                Assert.That(BattleInteriorEntryQuery.Assess(continuedVolumes, continuedImpact).Entries, Is.Empty);
                 Assert.That(_battle.ActiveDirectFlights, Is.Empty);
             }
             else
@@ -2181,6 +2203,12 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(effect.ExplosiveUnits, Is.EqualTo(40L));
             Assert.That(effect.Position, Is.EqualTo(result.ResolvedEnd.Value));
             Assert.That(effect.Position.X, Is.EqualTo(275m));
+            var proposedVolumes = BattleInteriorVolumeQuery.Assess(_second.Participant,
+                result.Order.Geometry.Start, result.Order.Geometry.End);
+            Assert.That(proposedVolumes.Contacts.Any(item => item.Kind == BattleInteriorContactKind.InteriorSpan), Is.True);
+            var access = BattleInteriorEntryQuery.Assess(proposedVolumes, result);
+            Assert.That(access.Status, Is.EqualTo(BattleInteriorEntryStatus.Assessed));
+            Assert.That(access.Entries, Is.Empty);
             var area = phase.AreaEffectGeometries.Single();
             Assert.That(area.Effect, Is.SameAs(effect));
             Assert.That(_battle.LastAreaEffectGeometries, Is.SameAs(phase.AreaEffectGeometries));
@@ -2404,6 +2432,14 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(defender.TryGetBaseArmor(face, out var damaged), Is.True);
             Assert.That(damaged.CurrentIntegrity, Is.EqualTo(100L - Math.Min(kineticArmor.IncomingUnits, 5L) -
                 Math.Min(thermalArmor.IncomingUnits, 5L)));
+            var volumes = BattleInteriorVolumeQuery.Assess(_second.Participant,
+                impact.Order.Geometry.Start, impact.Order.Geometry.End);
+            var access = BattleInteriorEntryQuery.Assess(volumes, impact);
+            Assert.That(access.Status, Is.EqualTo(BattleInteriorEntryStatus.Assessed));
+            CollectionAssert.AreEqual(new[] { remainingKinetic, remainingThermal }.Where(units => units > 0L),
+                access.Entries.Select(item => item.EnteringUnits));
+            CollectionAssert.AreEqual(new[] { kineticArmor, thermalArmor }.Where(item => item.ResidualUnits > 0L),
+                access.Entries.Select(item => item.Boundary));
             Assert.Throws<InvalidOperationException>(() => _battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()));
             Assert.That(_battle.LastDeliveryImpactResolutions, Is.SameAs(phase.DeliveryImpactResolutions));
             if (projectile)
@@ -2541,6 +2577,13 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             var face = impacts[0].DirectedPath.Entries.Single().Armor.ExteriorFace.Value;
             Assert.That(defender.TryGetBaseArmor(face, out var destroyed), Is.True);
             Assert.That(destroyed.CurrentIntegrity, Is.Zero);
+            var access = impacts.Select(item => BattleInteriorEntryQuery.Assess(
+                BattleInteriorVolumeQuery.Assess(_second.Participant, item.Order.Geometry.Start, item.Order.Geometry.End), item)).ToArray();
+            CollectionAssert.AreEqual(new[] { 0, 0, 1 }, access.Select(item => item.Entries.Count));
+            Assert.That(access.All(item => item.Status == BattleInteriorEntryStatus.Assessed), Is.True);
+            var throughDestroyedLayer = access[2].Entries.Single();
+            Assert.That(throughDestroyedLayer.EnteringUnits, Is.EqualTo(2L));
+            Assert.That(throughDestroyedLayer.PenetratedResistance, Is.False);
             Assert.Throws<InvalidOperationException>(() => _battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()));
             Assert.That(_battle.LastDeliveryImpactResolutions, Is.SameAs(impacts));
             if (projectile)
@@ -2730,6 +2773,11 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(impact.DirectedPath.Entries, Is.Empty);
             Assert.That(impact.ResolvedEnd, Is.Null);
             Assert.That(impact.ResolvedEndFraction, Is.Null);
+            var volumes = BattleInteriorVolumeQuery.Assess(_second.Participant,
+                impact.Order.Geometry.Start, impact.Order.Geometry.End);
+            var access = BattleInteriorEntryQuery.Assess(volumes, impact);
+            Assert.That(access.Status, Is.EqualTo(BattleInteriorEntryStatus.ImpactUnavailable));
+            Assert.That(access.Entries, Is.Empty);
             Assert.That(step.After.HasResolvedPosition, Is.False);
             Assert.That(step.After.IsTerminatedByImpact, Is.True);
             Assert.That(step.After.IsExhausted, Is.False);
