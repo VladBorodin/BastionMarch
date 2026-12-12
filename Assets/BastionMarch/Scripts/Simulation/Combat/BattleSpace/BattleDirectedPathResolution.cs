@@ -106,12 +106,16 @@ namespace BastionMarch.Simulation.Combat
     /// <summary>One actual segment's outcome at the phase impact boundary.
     /// A skipped profile has no applied contacts. DirectedPathProcessed can
     /// contain an unresolved path, not necessarily a successful impact.
-    /// EndsFlight prevents continuation/replay, not an exact stop position.</summary>
+    /// ResolvedEnd describes only a confirmed traversal or termination. It is
+    /// null for unsupported or unresolved impacts, even with a committed prefix.</summary>
     public sealed class BattleDeliveryImpactResolution
     {
         public BattleDeliveryContactOrder Order { get; }
         public BattleDeliveryImpactStatus Status { get; }
         public BattleDirectedPathResolution DirectedPath { get; }
+        // Decimal boundary geometry, never a reconstructed double ordering key.
+        public BattlePosition? ResolvedEnd { get; }
+        public decimal? ResolvedEndFraction { get; }
         public bool EndsFlight => Status == BattleDeliveryImpactStatus.ImpactDepleted ||
             (DirectedPath != null && DirectedPath.Status != BattleDirectedPathStatus.Completed);
 
@@ -121,6 +125,29 @@ namespace BastionMarch.Simulation.Combat
             Order = order;
             Status = status;
             DirectedPath = directedPath;
+            if (status == BattleDeliveryImpactStatus.ImpactDepleted ||
+                (directedPath?.Status == BattleDirectedPathStatus.Stopped && directedPath.IncomingUnits == 0))
+            {
+                ResolvedEnd = order.Geometry.Start;
+                ResolvedEndFraction = 0m;
+            }
+            else if (directedPath?.Status == BattleDirectedPathStatus.Completed)
+            {
+                ResolvedEnd = order.Geometry.End;
+                ResolvedEndFraction = 1m;
+            }
+            else if (directedPath?.Status == BattleDirectedPathStatus.Stopped ||
+                directedPath?.Status == BattleDirectedPathStatus.PayloadReleased)
+            {
+                var entry = directedPath.Entries.LastOrDefault();
+                var boundary = entry?.ShieldReaction?.Contact?.BoundaryContact?.Contact ??
+                    entry?.Contact.ProtectionContact?.BastionContact?.BoundaryContact?.Contact;
+                if (boundary.HasValue)
+                {
+                    ResolvedEnd = boundary.Value.EntryPoint;
+                    ResolvedEndFraction = boundary.Value.EntryFraction;
+                }
+            }
         }
     }
 }

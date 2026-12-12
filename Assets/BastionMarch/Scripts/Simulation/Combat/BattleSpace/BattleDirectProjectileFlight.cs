@@ -16,7 +16,8 @@ namespace BastionMarch.Simulation.Combat
         Advanced,
         RangeExhausted,
         CoordinateOverflow,
-        DistancePrecisionLimit
+        DistancePrecisionLimit,
+        ImpactTerminated
     }
 
     /// <summary>
@@ -34,7 +35,10 @@ namespace BastionMarch.Simulation.Combat
         public Guid SourceParticipantId => Launch.SourceParticipantId;
         public Guid OrderId => Launch.OrderId;
         public BattlePosition Origin => Launch.Spatial.LaunchPosition.Value;
+        // An unresolved terminal snapshot retains proposed geometry only.
         public BattlePosition Position { get; }
+        public bool IsTerminatedByImpact { get; }
+        public bool HasResolvedPosition { get; }
         public decimal TravelledDistance { get; }
         public BattleSourcePortExitHistory PortExitHistory { get; }
         // Null means the launch did not define impact. Distance and impact
@@ -45,7 +49,8 @@ namespace BastionMarch.Simulation.Combat
 
         private BattleDirectProjectileFlight(BattleFireExecutionRecord launch,
             decimal directionX, decimal directionY, decimal travelledDistance, BattlePosition position,
-            BattleDeliveryImpactState remainingImpact, BattleSourcePortExitHistory portExitHistory = null)
+            BattleDeliveryImpactState remainingImpact, BattleSourcePortExitHistory portExitHistory = null,
+            bool terminatedByImpact = false, bool hasResolvedPosition = true)
         {
             Launch = launch;
             _directionX = directionX;
@@ -54,6 +59,8 @@ namespace BastionMarch.Simulation.Combat
             Position = position;
             PortExitHistory = portExitHistory;
             RemainingImpact = remainingImpact;
+            IsTerminatedByImpact = terminatedByImpact;
+            HasResolvedPosition = hasResolvedPosition;
         }
 
         public static BattleDirectFlightCreationStatus Create(BattleFireExecutionRecord launch,
@@ -93,6 +100,8 @@ namespace BastionMarch.Simulation.Combat
         public BattleDirectFlightAdvanceStatus Advance(out BattleDirectProjectileFlight next)
         {
             next = this;
+            if (IsTerminatedByImpact)
+                return BattleDirectFlightAdvanceStatus.ImpactTerminated;
             if (IsExhausted)
                 return BattleDirectFlightAdvanceStatus.RangeExhausted;
 
@@ -123,7 +132,8 @@ namespace BastionMarch.Simulation.Combat
         // the classification for the segment it actually assessed.
         internal BattleDirectProjectileFlight WithPortExitHistory(BattleSourcePortExitHistory history) =>
             ReferenceEquals(PortExitHistory, history) ? this : new BattleDirectProjectileFlight(
-                Launch, _directionX, _directionY, TravelledDistance, Position, RemainingImpact, history);
+                Launch, _directionX, _directionY, TravelledDistance, Position, RemainingImpact, history,
+                IsTerminatedByImpact, HasResolvedPosition);
 
         /// <summary>Pure snapshot reduction, not a contact, damage application or
         /// authority to publish a flight. No component can be restored or invented.</summary>
@@ -133,7 +143,26 @@ namespace BastionMarch.Simulation.Combat
                 throw new InvalidOperationException("The launch has no impact profile.");
             var remaining = RemainingImpact.WithRemainingUnits(kineticUnits, explosiveUnits, thermalUnits);
             return ReferenceEquals(remaining, RemainingImpact) ? this : new BattleDirectProjectileFlight(
-                Launch, _directionX, _directionY, TravelledDistance, Position, remaining, PortExitHistory);
+                Launch, _directionX, _directionY, TravelledDistance, Position, remaining, PortExitHistory,
+                IsTerminatedByImpact, HasResolvedPosition);
+        }
+
+        // The phase owner retains the proposed segment separately. For a known
+        // terminal crossing, use the captured point and its decimal fraction.
+        // An unknown stop never acquires an invented position or a replay path.
+        internal BattleDirectProjectileFlight WithTerminalImpact(BattleDirectProjectileFlight before,
+            BattleDeliveryImpactResolution impact)
+        {
+            if (before == null || !ReferenceEquals(before.Launch, Launch) || !impact.EndsFlight ||
+                before.TravelledDistance > TravelledDistance)
+                throw new InvalidOperationException("Invalid terminal flight step.");
+            decimal distance = TravelledDistance;
+            if (impact.ResolvedEndFraction.HasValue)
+                distance = before.TravelledDistance +
+                    (TravelledDistance - before.TravelledDistance) * impact.ResolvedEndFraction.Value;
+            return new BattleDirectProjectileFlight(Launch, _directionX, _directionY, distance,
+                impact.ResolvedEnd ?? Position, RemainingImpact, PortExitHistory, true,
+                impact.ResolvedEnd.HasValue);
         }
 
         private BattlePosition PositionAt(decimal distance)

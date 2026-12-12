@@ -1737,6 +1737,8 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(defender.TryGetBaseArmor(armor.ExteriorFace.Value, out var damaged), Is.True);
             Assert.That(damaged.CurrentIntegrity, Is.LessThan(100L));
             Assert.That(path.ResidualUnits, Is.EqualTo(expectedArmorInput - 5L));
+            Assert.That(result.ResolvedEnd, Is.EqualTo(result.Order.Geometry.End));
+            Assert.That(result.ResolvedEndFraction, Is.EqualTo(1m));
             Assert.That(_second.Budget.IsClosed, Is.True);
             Assert.That(_battle.LastDeliveryImpactResolutions, Is.SameAs(phase.DeliveryImpactResolutions));
             Assert.Throws<InvalidOperationException>(() => _battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()));
@@ -1761,7 +1763,10 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 Assert.That(_battle.ActiveDirectFlights, Is.Empty);
             }
             else
+            {
+                Assert.That(phase.InstantBeamSteps.Single().ImpactResolution, Is.SameAs(result));
                 Assert.That(_battle.ActiveDirectFlights, Is.Empty);
+            }
             Assert.That(_battle.IsFaulted, Is.False);
         }
 
@@ -1783,6 +1788,18 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(step.ImpactResolution.DirectedPath.Status, Is.EqualTo(BattleDirectedPathStatus.Stopped));
             Assert.That(step.ImpactResolution.DirectedPath.Entries.Count, Is.EqualTo(1));
             Assert.That(step.After.RemainingImpact.IsDepleted, Is.True);
+            var impact = step.ImpactResolution;
+            var crossing = impact.DirectedPath.Entries.Single().Contact.ProtectionContact.BastionContact.BoundaryContact.Contact;
+            Assert.That(impact.ResolvedEnd, Is.EqualTo(crossing.EntryPoint));
+            Assert.That(impact.ResolvedEndFraction, Is.EqualTo(crossing.EntryFraction));
+            Assert.That(step.After.Position, Is.EqualTo(crossing.EntryPoint));
+            Assert.That(step.After.Position.X, Is.EqualTo(280m));
+            Assert.That(step.After.Position, Is.Not.EqualTo(step.Segment.End));
+            Assert.That(step.After.TravelledDistance, Is.EqualTo(190m * crossing.EntryFraction));
+            Assert.That(step.After.HasResolvedPosition, Is.True);
+            Assert.That(step.After.IsTerminatedByImpact, Is.True);
+            Assert.That(step.After.Advance(out var unchanged), Is.EqualTo(BattleDirectFlightAdvanceStatus.ImpactTerminated));
+            Assert.That(unchanged, Is.SameAs(step.After));
             Assert.That(step.After.IsExhausted, Is.False);
             Assert.That(step.IsActive, Is.False);
             Assert.That(_battle.ActiveDirectFlights, Is.Empty);
@@ -1791,6 +1808,73 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(next.DirectFlightSteps, Is.Empty);
             Assert.That(next.DeliveryImpactResolutions, Is.Empty);
             Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ActualDirectedProjectileWithUnclassifiedSourceHasNoResolvedEndpoint()
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 450m, 200m),
+                impactProfile: new WeaponImpactProfile(2, 0, 0), accuracyProfile: new WeaponAccuracyProfile(0m));
+            StartPlanning();
+            ConfirmFire(Entry(_first));
+            OpenBudgets();
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            var step = phase.DirectFlightSteps.Single();
+            var impact = step.ImpactResolution;
+            Assert.That(impact.DirectedPath.Status, Is.EqualTo(BattleDirectedPathStatus.ContactOrderUnavailable));
+            Assert.That(impact.DirectedPath.Entries, Is.Empty);
+            Assert.That(impact.ResolvedEnd, Is.Null);
+            Assert.That(impact.ResolvedEndFraction, Is.Null);
+            Assert.That(step.After.HasResolvedPosition, Is.False);
+            Assert.That(step.After.IsTerminatedByImpact, Is.True);
+            Assert.That(step.After.IsExhausted, Is.False);
+            Assert.That(step.After.Advance(out var unchanged), Is.EqualTo(BattleDirectFlightAdvanceStatus.ImpactTerminated));
+            Assert.That(unchanged, Is.SameAs(step.After));
+            Assert.That(step.IsActive, Is.False);
+            Assert.That(_battle.ActiveDirectFlights, Is.Empty);
+            Assert.That(ResolveFire().DirectFlightSteps, Is.Empty);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ActualDirectedBeamStopsAtResolvedProtection(bool shielded)
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 193m),
+                impactProfile: new WeaponImpactProfile(0, 0, 2), accuracyProfile: new WeaponAccuracyProfile(0m),
+                exteriorWeapon: true);
+            var defender = _second.Participant.Bastion;
+            Assert.That(defender.TryConfigureBaseArmor(new ArmorLayerDefinition("test.beam.stop", 100L, 5L, 5L, 1)), Is.True);
+            if (shielded)
+                Install(defender, 2, new ShieldModuleFeatureDefinition(
+                    new ShieldFieldDefinition(100, 10, 1, 3, 1), true, null, 1, 10));
+            StartPlanning(actionPhaseCount: 4);
+            if (shielded)
+            {
+                var shield = defender.Modules.Single(item => item.Shield != null);
+                Assert.That(_battle.TryRequestShieldConfiguration(_battle.CurrentTime, _second.Participant.Id,
+                    shield.Id, ShieldCoverageMode.Global, null), Is.True);
+            }
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(284m, 5m)), phase: 3)));
+            Assert.That(ResolveFire().IsSuccess, Is.True);
+            Assert.That(ResolveFire().IsSuccess, Is.True);
+            OpenBudgets();
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            var step = phase.InstantBeamSteps.Single();
+            var result = phase.DeliveryImpactResolutions.Single();
+            Assert.That(step.ImpactResolution, Is.SameAs(result));
+            Assert.That(result.DirectedPath.Status, Is.EqualTo(BattleDirectedPathStatus.Stopped));
+            var entry = result.DirectedPath.Entries.Single();
+            var crossing = shielded ? entry.ShieldReaction.Contact.BoundaryContact.Contact :
+                entry.Contact.ProtectionContact.BastionContact.BoundaryContact.Contact;
+            Assert.That(result.ResolvedEnd, Is.EqualTo(crossing.EntryPoint));
+            Assert.That(result.ResolvedEndFraction, Is.EqualTo(crossing.EntryFraction));
+            Assert.That(result.ResolvedEnd.Value.X, Is.EqualTo(shielded ? 275m : 280m));
+            Assert.That(result.ResolvedEnd, Is.Not.EqualTo(step.Segment.End));
+            Assert.That(_battle.ActiveDirectFlights, Is.Empty);
         }
 
         [TestCase(false)]

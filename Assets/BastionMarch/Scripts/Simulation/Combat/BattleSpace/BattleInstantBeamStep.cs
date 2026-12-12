@@ -11,19 +11,30 @@ namespace BastionMarch.Simulation.Combat
         CoordinateOverflow
     }
 
-    /// <summary>One instantaneous, unobstructed beam path in its launch phase.</summary>
+    /// <summary>One instantaneous beam proposal and its phase impact outcome.</summary>
     public sealed class BattleInstantBeamStep
     {
         public BattleFireExecutionRecord Launch { get; }
         public BattleInstantBeamStatus Status { get; }
         public BattleDeliverySegment Segment { get; }
+        public BattleDeliveryImpactResolution ImpactResolution { get; }
 
         private BattleInstantBeamStep(BattleFireExecutionRecord launch, BattleInstantBeamStatus status,
-            BattleDeliverySegment segment = null)
+            BattleDeliverySegment segment = null, BattleDeliveryImpactResolution impactResolution = null)
         {
             Launch = launch;
             Status = status;
             Segment = segment;
+            ImpactResolution = impactResolution;
+        }
+
+        internal BattleInstantBeamStep WithImpactResolution(BattleDeliveryImpactResolution impact)
+        {
+            if (Segment == null || impact == null || !ReferenceEquals(impact.Order.Geometry.Segment, Segment))
+                throw new ArgumentException("Impact must belong to this beam's segment.", nameof(impact));
+            if (ImpactResolution != null)
+                throw new InvalidOperationException("Beam impact was already assigned.");
+            return new BattleInstantBeamStep(Launch, Status, Segment, impact);
         }
 
         internal static BattleInstantBeamStep Resolve(BattleFireExecutionRecord launch)

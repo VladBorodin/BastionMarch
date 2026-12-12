@@ -2,7 +2,8 @@ using System;
 
 namespace BastionMarch.Simulation.Combat
 {
-    /// <summary>One phase of an unobstructed direct flight, including terminal or failed steps.</summary>
+    /// <summary>One direct-flight phase, retaining its proposed segment and
+    /// separately the committed outcome, including terminal or failed steps.</summary>
     public sealed class BattleDirectFlightStep
     {
         public BattleFireExecutionRecord Launch { get; }
@@ -12,8 +13,8 @@ namespace BastionMarch.Simulation.Combat
         public BattleDirectProjectileFlight Before { get; }
         public BattleDirectProjectileFlight After { get; }
         public BattleDeliverySegment Segment { get; }
-        // The proposed geometry (including After.Position) is retained even
-        // when the impact boundary terminates the flight. Exact clipping is separate.
+        // Segment retains the proposed geometry. After is clipped only when a
+        // terminal point is resolved; check After.HasResolvedPosition otherwise.
         public BattleDeliveryImpactResolution ImpactResolution { get; }
         public bool IsActive => AdvanceStatus == BattleDirectFlightAdvanceStatus.Advanced && !After.IsExhausted &&
             ImpactResolution?.EndsFlight != true;
@@ -60,6 +61,8 @@ namespace BastionMarch.Simulation.Combat
                     path.Kind == ArmorDirectedImpactKind.Kinetic ? remaining : 0L,
                     0L, path.Kind == ArmorDirectedImpactKind.Thermal ? remaining : 0L);
             }
+            if (impact.EndsFlight)
+                after = after.WithTerminalImpact(Before, impact);
             return new BattleDirectFlightStep(Launch, CreationStatus, AdvanceStatus, Before, after, Segment, impact);
         }
 

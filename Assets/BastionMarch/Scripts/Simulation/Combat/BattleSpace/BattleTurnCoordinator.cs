@@ -1163,6 +1163,8 @@ namespace BastionMarch.Simulation.Combat
                         item.WithSourceContacts(contactsBySegment[item.Segment].SourceContacts);
                     return classified.WithImpactResolution(impact);
                 }).ToArray();
+                beamSteps = beamSteps.Select(item => item.Segment == null ? item :
+                    item.WithImpactResolution(impactsBySegment[item.Segment])).ToArray();
                 var nextFlights = Array.AsReadOnly(flightSteps.Where(item => item.IsActive)
                     .Select(item => item.After).ToArray());
                 var nextJournal = executions.Count == 0 ? FireJournal : Array.AsReadOnly(FireJournal.Concat(executions).ToArray());
