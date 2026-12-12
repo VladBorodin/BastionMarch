@@ -54,10 +54,10 @@ namespace BastionMarch.Simulation.Combat
             var path = impact.DirectedComponents;
             if (path != null)
             {
-                // Both remainders survive independently. Unresolved prefix units
-                // are diagnostic only; the termination contract still applies.
+                // All unspent components survive independently. A released
+                // payload is consumed; a terminal unspent payload is diagnostic.
                 after = after.WithRemainingImpact(path.RemainingKineticUnits,
-                    0L, path.RemainingThermalUnits);
+                    impact.RemainingExplosiveUnits.Value, path.RemainingThermalUnits);
             }
             if (impact.EndsFlight)
                 after = after.WithTerminalImpact(Before, impact);

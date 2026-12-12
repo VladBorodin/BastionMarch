@@ -133,6 +133,31 @@ namespace BastionMarch.Simulation.Combat
         ImpactDepleted
     }
 
+    /// <summary>One committed release of an independent game area effect.
+    /// This is a historical event, not an area damage result or a replay token.
+    /// The original segment and launch identify the source of the release.
+    /// No delivery bypass or directed remainder is inherited by the area effect.</summary>
+    public sealed class BattleReleasedAreaEffect
+    {
+        public BattleDeliverySegment Segment { get; }
+        public BattleFireExecutionRecord Launch => Segment.Launch;
+        public BattlePosition Position { get; }
+        public long ExplosiveUnits { get; }
+        public BattleShieldPayloadAssessment Trigger { get; }
+
+        internal BattleReleasedAreaEffect(BattleDeliverySegment segment, BattleShieldPayloadAssessment trigger)
+        {
+            if (segment == null || trigger == null || trigger.Status != BattleShieldPayloadStatus.PayloadReleased ||
+                !trigger.PayloadPosition.HasValue || trigger.ReleasedExplosiveUnits <= 0L ||
+                segment.ImpactBefore == null || segment.ImpactBefore.ExplosiveUnits != trigger.ReleasedExplosiveUnits)
+                throw new InvalidOperationException("Invalid actual area-effect release.");
+            Segment = segment;
+            Trigger = trigger;
+            Position = trigger.PayloadPosition.Value;
+            ExplosiveUnits = trigger.ReleasedExplosiveUnits;
+        }
+    }
+
     /// <summary>One actual segment's outcome at the phase impact boundary.
     /// A skipped profile has no applied contacts. DirectedPathProcessed can
     /// contain an unresolved path, not necessarily a successful impact.
@@ -145,6 +170,10 @@ namespace BastionMarch.Simulation.Combat
         // Single-channel compatibility view; null for an actual mixed traversal.
         public BattleDirectedPathResolution DirectedPath => DirectedComponents as BattleDirectedPathResolution;
         public BattleDirectedComponentsResolution DirectedComponents { get; }
+        public BattleReleasedAreaEffect ReleasedAreaEffect { get; }
+        // Null for a skipped profile; an unspent payload at a terminal or
+        // unresolved contact is diagnostic, not permission to resume/release.
+        public long? RemainingExplosiveUnits { get; }
         // Decimal boundary geometry, never a reconstructed double ordering key.
         public BattlePosition? ResolvedEnd { get; }
         public decimal? ResolvedEndFraction { get; }
@@ -157,6 +186,16 @@ namespace BastionMarch.Simulation.Combat
             Order = order;
             Status = status;
             DirectedComponents = directedPath;
+            if (directedPath != null)
+            {
+                if (directedPath.Status == BattleDirectedPathStatus.PayloadReleased)
+                {
+                    ReleasedAreaEffect = new BattleReleasedAreaEffect(order.Geometry.Segment, directedPath.ReleasedPayload);
+                    RemainingExplosiveUnits = 0L;
+                }
+                else
+                    RemainingExplosiveUnits = order.Geometry.Segment.ImpactBefore.ExplosiveUnits;
+            }
             if (status == BattleDeliveryImpactStatus.ImpactDepleted ||
                 (directedPath?.Status == BattleDirectedPathStatus.Stopped &&
                     directedPath.IncomingKineticUnits == 0L && directedPath.IncomingThermalUnits == 0L))

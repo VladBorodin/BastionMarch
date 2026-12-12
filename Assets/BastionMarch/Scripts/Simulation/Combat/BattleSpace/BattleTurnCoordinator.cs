@@ -182,8 +182,12 @@ namespace BastionMarch.Simulation.Combat
             if (impact.IsDepleted)
                 return new BattleDeliveryImpactResolution(order, BattleDeliveryImpactStatus.ImpactDepleted);
             var delivery = segment.Launch.Action.DeliveryProfile;
-            if (impact.ExplosiveUnits != 0 ||
-                delivery?.ReleasesPayloadOnShieldContact == true)
+            bool releasesOnShield = delivery?.ReleasesPayloadOnShieldContact == true;
+            // Only the already defined shield-contact release policy is supported.
+            // Other explosive profiles and payload-only delivery stay diagnostic.
+            if ((!releasesOnShield && impact.ExplosiveUnits != 0L) ||
+                (releasesOnShield && (impact.ExplosiveUnits == 0L ||
+                    (impact.KineticUnits == 0L && impact.ThermalUnits == 0L))))
                 return new BattleDeliveryImpactResolution(order, BattleDeliveryImpactStatus.ComponentsUnsupported);
 
             var kind = impact.KineticUnits > 0 ? ArmorDirectedImpactKind.Kinetic : ArmorDirectedImpactKind.Thermal;
@@ -296,7 +300,14 @@ namespace BastionMarch.Simulation.Combat
                             entries.Add(new BattleDirectedPathEntry(contact, reaction));
                             SetRemaining(kind, reaction.RemainingDirectedUnits.Value);
                             if (reaction.Status == BattleShieldPayloadStatus.PayloadReleased)
+                            {
+                                // Release consumes the original delivery, not merely
+                                // the channel that triggered the reaction. No further
+                                // directed channel or subsequent contact is applied.
+                                kinetic = 0L;
+                                thermal = 0L;
                                 return Result(BattleDirectedPathStatus.PayloadReleased, payload: reaction);
+                            }
                         }
                         else if (boundary != null)
                         {

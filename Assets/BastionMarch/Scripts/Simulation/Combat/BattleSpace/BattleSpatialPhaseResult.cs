@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace BastionMarch.Simulation.Combat
 {
@@ -26,6 +27,8 @@ namespace BastionMarch.Simulation.Combat
         // Diagnostic geometry only; no impact or flight termination is implied.
         public IReadOnlyList<BattleDeliveryContactOrder> DeliveryContactOrders { get; }
         public IReadOnlyList<BattleDeliveryImpactResolution> DeliveryImpactResolutions { get; }
+        // Releases committed in this phase only. The effects are not resolved here.
+        public IReadOnlyList<BattleReleasedAreaEffect> ReleasedAreaEffects { get; }
         public bool IsSuccess => (FireAssessment == null || FireAssessment.IsReady) && PreparedMovement.IsSuccess && RosterChange != null && RosterChange.IsSuccess &&
             TransferFailureReason == BattleBrigadeTransferFailureReason.None && EncounterFailureReason == BattleExternalEncounterFailureReason.None;
 
@@ -59,6 +62,8 @@ namespace BastionMarch.Simulation.Combat
                 (BattleDeliveryContactOrder[])deliveryContactOrders.Clone());
             DeliveryImpactResolutions = Array.AsReadOnly(deliveryImpactResolutions == null ? Array.Empty<BattleDeliveryImpactResolution>() :
                 (BattleDeliveryImpactResolution[])deliveryImpactResolutions.Clone());
+            ReleasedAreaEffects = Array.AsReadOnly(DeliveryImpactResolutions.Select(item => item.ReleasedAreaEffect)
+                .Where(item => item != null).ToArray());
             ExternalEncounters = Array.AsReadOnly(externalEncounters == null ? Array.Empty<BattleExternalEncounterResult>() :
                 (BattleExternalEncounterResult[])externalEncounters.Clone());
         }
