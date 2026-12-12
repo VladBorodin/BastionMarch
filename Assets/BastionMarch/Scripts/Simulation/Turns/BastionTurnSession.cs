@@ -204,7 +204,7 @@ namespace BastionMarch.Simulation.Turns
         internal BattleShieldContactAssessment ResolveBattleShieldContact(BattleParticipant participant,
             Guid moduleId, PhaseGridEnergyBudget budget, BattlePosition start, BattlePosition end,
             int boundaryIndex, ArmorDirectedImpactKind kind, long incomingUnits, Guid? sourceParticipantId = null,
-            WeaponDeliveryProfile deliveryProfile = null)
+            WeaponDeliveryProfile deliveryProfile = null, bool areaSample = false)
         {
             RequireBattleOwnership();
             Bastion.RequireTurnSessionAuthority(_clockAuthority);
@@ -216,8 +216,10 @@ namespace BastionMarch.Simulation.Turns
             if (budget != null && (budget.TurnNumber != Cycle.TurnNumber ||
                 budget.ActionPhase != Cycle.CurrentActionPhase.Value))
                 throw new InvalidOperationException("Shield contact budget belongs to a different phase.");
-            var assessment = BattleShieldContactQuery.Assess(participant, moduleId, budget, start, end,
-                boundaryIndex, kind, incomingUnits, sourceParticipantId, deliveryProfile);
+            var assessment = areaSample
+                ? BattleShieldContactQuery.AssessArea(participant, moduleId, budget, start, end, boundaryIndex, incomingUnits)
+                : BattleShieldContactQuery.Assess(participant, moduleId, budget, start, end,
+                    boundaryIndex, kind, incomingUnits, sourceParticipantId, deliveryProfile);
             if (assessment.Status == BattleShieldContactStatus.Assessed)
             {
                 if (!Bastion.TryGetModule(moduleId, out var module))

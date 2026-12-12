@@ -54,7 +54,21 @@ namespace BastionMarch.Simulation.Combat
         public static BattleShieldContactAssessment Assess(BattleParticipant participant, Guid moduleId,
             PhaseGridEnergyBudget budget, BattlePosition start, BattlePosition end, int boundaryIndex,
             ArmorDirectedImpactKind kind, long incomingUnits, Guid? sourceParticipantId = null,
-            WeaponDeliveryProfile deliveryProfile = null)
+            WeaponDeliveryProfile deliveryProfile = null) =>
+            AssessCore(participant, moduleId, budget, start, end, boundaryIndex, kind, incomingUnits,
+                sourceParticipantId, deliveryProfile, false);
+
+        // Area samples have no launch exemptions or payload reaction. For the
+        // first slice they use the existing kinetic charge price as a game rule.
+        internal static BattleShieldContactAssessment AssessArea(BattleParticipant participant, Guid moduleId,
+            PhaseGridEnergyBudget budget, BattlePosition start, BattlePosition end, int boundaryIndex,
+            long incomingUnits) => AssessCore(participant, moduleId, budget, start, end, boundaryIndex,
+                ArmorDirectedImpactKind.Kinetic, incomingUnits, null, null, true);
+
+        private static BattleShieldContactAssessment AssessCore(BattleParticipant participant, Guid moduleId,
+            PhaseGridEnergyBudget budget, BattlePosition start, BattlePosition end, int boundaryIndex,
+            ArmorDirectedImpactKind kind, long incomingUnits, Guid? sourceParticipantId,
+            WeaponDeliveryProfile deliveryProfile, bool areaSample)
         {
             if (kind != ArmorDirectedImpactKind.Kinetic && kind != ArmorDirectedImpactKind.Thermal)
                 throw new ArgumentOutOfRangeException(nameof(kind));
@@ -81,7 +95,12 @@ namespace BastionMarch.Simulation.Combat
             // never needs to resolve an ambiguous edge into an absorbing hit.
             if (deliveryProfile?.BypassesShields == true)
                 return Result(geometry, BattleShieldContactStatus.Bypassed, contact, kind, incomingUnits);
-            if (contact.Contact.Kind != BattleBoundaryContactKind.Crossing)
+            // An area sample can start or end on one field boundary. A corner
+            // or collinear interval is not silently converted to a single hit.
+            bool areaEndpoint = areaSample && contact.Contact.Kind == BattleBoundaryContactKind.Touch &&
+                (contact.Contact.EntryFraction == 0m || contact.Contact.EntryFraction == 1m) &&
+                geometry.Contacts.Count(item => item.Contact.EntryFraction == contact.Contact.EntryFraction) == 1;
+            if (contact.Contact.Kind != BattleBoundaryContactKind.Crossing && !areaEndpoint)
                 return Result(geometry, BattleShieldContactStatus.NonCrossingContact, contact, kind, incomingUnits);
 
             if (sourceParticipantId == participant.Id && IsOutward(participant, geometry.Shield, boundaryIndex, start, end))

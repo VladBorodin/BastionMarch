@@ -38,6 +38,7 @@ namespace BastionMarch.Simulation.Combat
         public IReadOnlyList<BattleDeliveryImpactResolution> LastDeliveryImpactResolutions { get; private set; } = Array.Empty<BattleDeliveryImpactResolution>();
         public IReadOnlyList<BattleAreaEffectGeometry> LastAreaEffectGeometries { get; private set; } = Array.Empty<BattleAreaEffectGeometry>();
         public IReadOnlyList<BattleAreaPropagationPlan> LastAreaPropagationPlans { get; private set; } = Array.Empty<BattleAreaPropagationPlan>();
+        public IReadOnlyList<BattleAreaProtectionResolution> LastAreaProtectionResolutions { get; private set; } = Array.Empty<BattleAreaProtectionResolution>();
 
         public BattleTurnCoordinator(BattleSpace space, BrigadeWorkProfileCatalog profiles,
             int actionPhaseCount = TurnCycle.DefaultActionPhaseCount, ulong randomSeed = 0UL)
@@ -1212,6 +1213,9 @@ namespace BastionMarch.Simulation.Combat
                 // Plan the independent area budget and candidate paths once in the same pose.
                 var areaPropagationPlans = areaEffectGeometries.Select(item =>
                     BattleAreaPropagationQuery.Assess(movement.Space, item)).ToArray();
+                // Resolve independent area shares after directed impacts, before recovery.
+                var areaProtectionResolutions = areaPropagationPlans.Select(item =>
+                    BattleAreaProtectionResolver.Resolve(item, movement.Space, expectedTime, impactBudgets, _localSessions)).ToArray();
                 var impactsBySegment = impactResolutions.ToDictionary(item => item.Order.Geometry.Segment);
                 var contactsBySegment = envelopeContacts.ToDictionary(item => item.Segment);
                 flightSteps = flightSteps.Select(item =>
@@ -1264,7 +1268,7 @@ namespace BastionMarch.Simulation.Combat
                     fireAssessment: fire, fireExecutions: executions.ToArray(), directFlightSteps: flightSteps,
                     instantBeamSteps: beamSteps, envelopeContacts: envelopeContacts, deliveryContactOrders: deliveryContactOrders,
                     deliveryImpactResolutions: impactResolutions, areaEffectGeometries: areaEffectGeometries,
-                    areaPropagationPlans: areaPropagationPlans);
+                    areaPropagationPlans: areaPropagationPlans, areaProtectionResolutions: areaProtectionResolutions);
                 FireJournal = nextJournal;
                 ActiveDirectFlights = nextFlights;
                 LastDirectFlightSteps = result.DirectFlightSteps;
@@ -1274,6 +1278,7 @@ namespace BastionMarch.Simulation.Combat
                 LastDeliveryImpactResolutions = result.DeliveryImpactResolutions;
                 LastAreaEffectGeometries = result.AreaEffectGeometries;
                 LastAreaPropagationPlans = result.AreaPropagationPlans;
+                LastAreaProtectionResolutions = result.AreaProtectionResolutions;
                 return result;
             }
             catch

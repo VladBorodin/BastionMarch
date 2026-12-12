@@ -1902,6 +1902,60 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.IsFaulted, Is.False);
         }
 
+        [TestCase(1L, 4, 2L)]
+        [TestCase(2L, 4, 1L)]
+        [TestCase(20L, 4, 0L)]
+        [TestCase(1L, 5, 2L)]
+        public void AreaSharesUseRemainingShieldChargeBeforeRecovery(long kinetic, int radius, long absorbed)
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 193m, 190m,
+                    releasesPayloadOnShieldContact: true),
+                impactProfile: new WeaponImpactProfile(kinetic, 40L, 0L, radius),
+                accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
+            var defender = _second.Participant.Bastion;
+            Assert.That(defender.TryConfigureBaseArmor(new ArmorLayerDefinition("test.area.base", 100L, 5L, 5L, 1)), Is.True);
+            var shield = Install(defender, 2, new ShieldModuleFeatureDefinition(
+                new ShieldFieldDefinition(100, 10, 1, 3, 1), true, null, 1, 10));
+            StartPlanning(actionPhaseCount: 5);
+            Assert.That(_battle.TryRequestShieldConfiguration(_battle.CurrentTime, _second.Participant.Id,
+                shield.Id, ShieldCoverageMode.Global, null), Is.True);
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(284m, 5m)), phase: 3)));
+            Assert.That(ResolveFire().IsSuccess, Is.True);
+            Assert.That(ResolveFire().IsSuccess, Is.True);
+            Assert.That(shield.Shield.Field.CurrentCharge, Is.EqualTo(10L));
+            OpenBudgets();
+            var time = _battle.CurrentTime;
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            var result = phase.AreaProtectionResolutions.Single();
+            Assert.That(result.Plan, Is.SameAs(phase.AreaPropagationPlans.Single()));
+            Assert.That(result.AbsorbedUnits, Is.EqualTo(absorbed));
+            Assert.That(result.UnresolvedUnits, Is.EqualTo(40L - absorbed));
+            Assert.That(result.Samples.Sum(item => item.RemainingUnits) + result.Plan.UnassignedUnits + result.AbsorbedUnits,
+                Is.EqualTo(40L));
+            var origin = result.Samples.Single(item => item.Sample.IsAtOrigin);
+            Assert.That(origin.ShieldContacts.Single().Status, Is.EqualTo(BattleShieldContactStatus.Assessed));
+            Assert.That(origin.ShieldContacts.Single().Protection.ChargeSpent, Is.EqualTo(absorbed * 3L));
+            Assert.That(origin.ShieldContacts.Single().BoundaryContact.Contact.EntryPoint, Is.EqualTo(result.Plan.Geometry.Effect.Position));
+            Assert.That(origin.Status, Is.EqualTo(BattleAreaSampleStatus.ResidualUnresolved));
+            if (radius == 5)
+            {
+                var hullSample = result.Samples.Single(item => !item.Sample.IsAtOrigin);
+                Assert.That(hullSample.Status, Is.EqualTo(BattleAreaSampleStatus.UnsupportedContact));
+                Assert.That(hullSample.BlockedContact.ProtectionContact.BastionContact.BoundaryContact, Is.Not.Null);
+                Assert.That(hullSample.AbsorbedUnits, Is.Zero);
+                Assert.That(defender.TryGetBaseArmor(hullSample.BlockedContact.ProtectionContact.BastionContact.BoundaryContact.ExteriorFace.Value,
+                    out var armor), Is.True);
+                Assert.That(armor.CurrentIntegrity, Is.EqualTo(100L));
+            }
+            Assert.That(_battle.LastAreaProtectionResolutions, Is.SameAs(phase.AreaProtectionResolutions));
+            Assert.Throws<InvalidOperationException>(() => _battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()));
+            Assert.That(_battle.LastAreaProtectionResolutions, Is.SameAs(phase.AreaProtectionResolutions));
+            Assert.That(ResolveFire().AreaProtectionResolutions, Is.Empty);
+            Assert.That(result.AbsorbedUnits, Is.EqualTo(absorbed));
+        }
+
         [Test]
         public void ExplosiveRadiusIsExplicitAndIndependentOfUnits()
         {
