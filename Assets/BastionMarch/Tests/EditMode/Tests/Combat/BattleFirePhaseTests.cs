@@ -1944,6 +1944,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             {
                 Assert.That(phase.ReleasedAreaEffects, Is.Empty);
                 Assert.That(phase.AreaEffectGeometries, Is.Empty);
+                Assert.That(phase.AreaPropagationPlans, Is.Empty);
                 var flight = phase.DirectFlightSteps.Single();
                 Assert.That(flight.IsActive, Is.True);
                 Assert.That(flight.After.RemainingImpact.ExplosiveUnits, Is.EqualTo(40L));
@@ -1976,11 +1977,18 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             var area = phase.AreaEffectGeometries.Single();
             Assert.That(area.Effect, Is.SameAs(effect));
             Assert.That(_battle.LastAreaEffectGeometries, Is.SameAs(phase.AreaEffectGeometries));
+            var plan = phase.AreaPropagationPlans.Single();
+            Assert.That(plan.Geometry, Is.SameAs(area));
+            Assert.That(_battle.LastAreaPropagationPlans, Is.SameAs(phase.AreaPropagationPlans));
+            Assert.That(plan.AssignedUnits + plan.UnassignedUnits, Is.EqualTo(effect.ExplosiveUnits));
             if (radius == 0)
             {
                 Assert.That(effect.Radius, Is.Null);
                 Assert.That(area.Status, Is.EqualTo(BattleAreaGeometryStatus.RadiusMissing));
                 Assert.That(area.Candidates, Is.Empty);
+                Assert.That(plan.Status, Is.EqualTo(BattleAreaPropagationStatus.RadiusMissing));
+                Assert.That(plan.Samples, Is.Empty);
+                Assert.That(plan.UnassignedUnits, Is.EqualTo(40L));
             }
             else
             {
@@ -1988,6 +1996,19 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 Assert.That(area.IsComplete, Is.True);
                 Assert.That(area.UnresolvedParticipantIds, Is.Empty);
                 Assert.That(area.Candidates.All(item => item.ParticipantId == _second.Participant.Id), Is.True);
+                Assert.That(plan.Status, Is.EqualTo(BattleAreaPropagationStatus.Planned));
+                Assert.That(plan.Samples.Count, Is.EqualTo(area.Candidates.Select(item => item.ClosestPoint).Distinct().Count()));
+                CollectionAssert.AreEquivalent(area.Candidates, plan.Samples.SelectMany(item => item.Candidates));
+                Assert.That(plan.Samples.Sum(item => item.AllocatedUnits), Is.EqualTo(plan.AssignedUnits));
+                var origin = plan.Samples.Single(item => item.IsAtOrigin);
+                Assert.That(origin.Position, Is.EqualTo(effect.Position));
+                Assert.That(origin.PathOrder, Is.Null);
+                foreach (var sample in plan.Samples.Where(item => !item.IsAtOrigin))
+                {
+                    Assert.That(sample.PathOrder.Geometry.Segment, Is.Null);
+                    Assert.That(sample.PathOrder.Geometry.Start, Is.EqualTo(effect.Position));
+                    Assert.That(sample.PathOrder.Geometry.End, Is.EqualTo(sample.Position));
+                }
                 var field = area.Candidates.First(item => item.ShieldModuleId == shield.Id);
                 Assert.That(field.Kind, Is.EqualTo(BattleAreaCandidateKind.ShieldBoundary));
                 Assert.That(field.Distance, Is.Zero);
@@ -2015,6 +2036,31 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 Assert.That(candidate.ParticipantId, Is.EqualTo(nearby.Id));
                 Assert.That(candidate.Kind, Is.EqualTo(BattleAreaCandidateKind.SmallParticipantEnvelope));
                 Assert.That(candidate.Distance, Is.Zero);
+                var incomplete = BattleAreaPropagationQuery.Assess(new BattleSpace(new[] { nearby, unknown }), diagnostic);
+                Assert.That(incomplete.Status, Is.EqualTo(BattleAreaPropagationStatus.GeometryUnavailable));
+                Assert.That(incomplete.Samples, Is.Empty);
+                Assert.That(incomplete.UnassignedUnits, Is.EqualTo(40L));
+
+                // Two coincident candidates share one sample; three distinct
+                // points divide 40 units into 13 each and retain one unit.
+                BattleParticipant SmallAt(decimal x) => new BattleParticipant(Guid.NewGuid(),
+                    _first.Participant.SideId, "Sample unit", new BattlePosition(effect.Position.X + x,
+                        effect.Position.Y - 1m), new BattleGeometry(2m, 2m, BattleFacing.Right));
+                var far = SmallAt(100m);
+                var sampleSpace = new BattleSpace(new[] { nearby, SmallAt(0m), SmallAt(2m), SmallAt(3m), far });
+                var sampleGeometry = BattleAreaGeometryQuery.Assess(sampleSpace, effect);
+                var samplePlan = BattleAreaPropagationQuery.Assess(sampleSpace, sampleGeometry);
+                Assert.That(samplePlan.Status, Is.EqualTo(BattleAreaPropagationStatus.Planned));
+                Assert.That(samplePlan.Samples.Count, Is.EqualTo(3));
+                Assert.That(samplePlan.Samples.Single(item => item.IsAtOrigin).Candidates.Count, Is.EqualTo(2));
+                Assert.That(samplePlan.Samples.All(item => item.AllocatedUnits == 13L), Is.True);
+                Assert.That(samplePlan.AssignedUnits, Is.EqualTo(39L));
+                Assert.That(samplePlan.UnassignedUnits, Is.EqualTo(1L));
+                var farSpace = new BattleSpace(new[] { far });
+                var empty = BattleAreaPropagationQuery.Assess(farSpace, BattleAreaGeometryQuery.Assess(farSpace, effect));
+                Assert.That(empty.Status, Is.EqualTo(BattleAreaPropagationStatus.NoCandidates));
+                Assert.That(empty.Samples, Is.Empty);
+                Assert.That(empty.UnassignedUnits, Is.EqualTo(40L));
             }
             Assert.That(step.After.Position, Is.EqualTo(effect.Position));
             Assert.That(step.After.RemainingImpact.IsDepleted, Is.True);
@@ -2031,6 +2077,9 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(next.IsSuccess, Is.True);
             Assert.That(next.ReleasedAreaEffects, Is.Empty);
             Assert.That(next.AreaEffectGeometries, Is.Empty);
+            Assert.That(next.AreaPropagationPlans, Is.Empty);
+            Assert.That(_battle.LastAreaPropagationPlans, Is.SameAs(next.AreaPropagationPlans));
+            Assert.That(phase.AreaPropagationPlans.Single(), Is.SameAs(plan));
             Assert.That(_battle.LastAreaEffectGeometries, Is.SameAs(next.AreaEffectGeometries));
             Assert.That(phase.AreaEffectGeometries.Single(), Is.SameAs(area));
             Assert.That(next.DirectFlightSteps, Is.Empty);

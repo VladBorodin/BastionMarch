@@ -30,6 +30,7 @@ namespace BastionMarch.Simulation.Combat
         // Releases committed in this phase only. The effects are not resolved here.
         public IReadOnlyList<BattleReleasedAreaEffect> ReleasedAreaEffects { get; }
         public IReadOnlyList<BattleAreaEffectGeometry> AreaEffectGeometries { get; }
+        public IReadOnlyList<BattleAreaPropagationPlan> AreaPropagationPlans { get; }
         public bool IsSuccess => (FireAssessment == null || FireAssessment.IsReady) && PreparedMovement.IsSuccess && RosterChange != null && RosterChange.IsSuccess &&
             TransferFailureReason == BattleBrigadeTransferFailureReason.None && EncounterFailureReason == BattleExternalEncounterFailureReason.None;
 
@@ -41,7 +42,8 @@ namespace BastionMarch.Simulation.Combat
             BattleFirePhaseResult fireAssessment = null, BattleFireExecutionRecord[] fireExecutions = null,
             BattleDirectFlightStep[] directFlightSteps = null, BattleInstantBeamStep[] instantBeamSteps = null,
             BattleEnvelopeContactResult[] envelopeContacts = null, BattleDeliveryContactOrder[] deliveryContactOrders = null,
-            BattleDeliveryImpactResolution[] deliveryImpactResolutions = null, BattleAreaEffectGeometry[] areaEffectGeometries = null)
+            BattleDeliveryImpactResolution[] deliveryImpactResolutions = null, BattleAreaEffectGeometry[] areaEffectGeometries = null,
+            BattleAreaPropagationPlan[] areaPropagationPlans = null)
         {
             Space = space;
             PreparedMovement = preparedMovement;
@@ -67,6 +69,8 @@ namespace BastionMarch.Simulation.Combat
                 .Where(item => item != null).ToArray());
             AreaEffectGeometries = Array.AsReadOnly(areaEffectGeometries == null ? Array.Empty<BattleAreaEffectGeometry>() :
                 (BattleAreaEffectGeometry[])areaEffectGeometries.Clone());
+            AreaPropagationPlans = Array.AsReadOnly(areaPropagationPlans == null ? Array.Empty<BattleAreaPropagationPlan>() :
+                (BattleAreaPropagationPlan[])areaPropagationPlans.Clone());
             ExternalEncounters = Array.AsReadOnly(externalEncounters == null ? Array.Empty<BattleExternalEncounterResult>() :
                 (BattleExternalEncounterResult[])externalEncounters.Clone());
         }
