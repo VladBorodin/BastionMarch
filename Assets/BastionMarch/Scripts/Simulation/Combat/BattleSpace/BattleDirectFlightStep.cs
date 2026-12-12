@@ -26,7 +26,7 @@ namespace BastionMarch.Simulation.Combat
             After = after;
             if (advanceStatus == BattleDirectFlightAdvanceStatus.Advanced)
                 Segment = segment ?? new BattleDeliverySegment(launch, before.Position, after.Position,
-                    creationStatus == BattleDirectFlightCreationStatus.Created, before.PortExitHistory);
+                    creationStatus == BattleDirectFlightCreationStatus.Created, before.PortExitHistory, before.RemainingImpact);
         }
 
         internal BattleDirectFlightStep WithSourceContacts(BattleSourceContactResult contacts)

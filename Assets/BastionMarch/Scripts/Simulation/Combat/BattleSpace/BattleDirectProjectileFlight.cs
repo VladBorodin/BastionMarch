@@ -37,12 +37,15 @@ namespace BastionMarch.Simulation.Combat
         public BattlePosition Position { get; }
         public decimal TravelledDistance { get; }
         public BattleSourcePortExitHistory PortExitHistory { get; }
+        // Null means the launch did not define impact. Distance and impact
+        // exhaustion are independent; the phase owner decides termination.
+        public BattleDeliveryImpactState RemainingImpact { get; }
         public decimal RemainingDistance => Launch.Action.DeliveryProfile.MaximumRange - TravelledDistance;
         public bool IsExhausted => RemainingDistance == 0m;
 
         private BattleDirectProjectileFlight(BattleFireExecutionRecord launch,
             decimal directionX, decimal directionY, decimal travelledDistance, BattlePosition position,
-            BattleSourcePortExitHistory portExitHistory = null)
+            BattleDeliveryImpactState remainingImpact, BattleSourcePortExitHistory portExitHistory = null)
         {
             Launch = launch;
             _directionX = directionX;
@@ -50,6 +53,7 @@ namespace BastionMarch.Simulation.Combat
             TravelledDistance = travelledDistance;
             Position = position;
             PortExitHistory = portExitHistory;
+            RemainingImpact = remainingImpact;
         }
 
         public static BattleDirectFlightCreationStatus Create(BattleFireExecutionRecord launch,
@@ -71,7 +75,7 @@ namespace BastionMarch.Simulation.Combat
                 out var x, out var y);
 
             flight = new BattleDirectProjectileFlight(launch, x, y, 0m,
-                launch.Spatial.LaunchPosition.Value);
+                launch.Spatial.LaunchPosition.Value, BattleDeliveryImpactState.FromLaunch(launch));
             try
             {
                 // Reject an unrepresentable full-range endpoint explicitly.
@@ -111,7 +115,7 @@ namespace BastionMarch.Simulation.Combat
                 return BattleDirectFlightAdvanceStatus.CoordinateOverflow;
             }
 
-            next = new BattleDirectProjectileFlight(Launch, _directionX, _directionY, distance, point);
+            next = new BattleDirectProjectileFlight(Launch, _directionX, _directionY, distance, point, RemainingImpact);
             return BattleDirectFlightAdvanceStatus.Advanced;
         }
 
@@ -119,7 +123,18 @@ namespace BastionMarch.Simulation.Combat
         // the classification for the segment it actually assessed.
         internal BattleDirectProjectileFlight WithPortExitHistory(BattleSourcePortExitHistory history) =>
             ReferenceEquals(PortExitHistory, history) ? this : new BattleDirectProjectileFlight(
-                Launch, _directionX, _directionY, TravelledDistance, Position, history);
+                Launch, _directionX, _directionY, TravelledDistance, Position, RemainingImpact, history);
+
+        /// <summary>Pure snapshot reduction, not a contact, damage application or
+        /// authority to publish a flight. No component can be restored or invented.</summary>
+        public BattleDirectProjectileFlight WithRemainingImpact(long kineticUnits, long explosiveUnits, long thermalUnits)
+        {
+            if (RemainingImpact == null)
+                throw new InvalidOperationException("The launch has no impact profile.");
+            var remaining = RemainingImpact.WithRemainingUnits(kineticUnits, explosiveUnits, thermalUnits);
+            return ReferenceEquals(remaining, RemainingImpact) ? this : new BattleDirectProjectileFlight(
+                Launch, _directionX, _directionY, TravelledDistance, Position, remaining, PortExitHistory);
+        }
 
         private BattlePosition PositionAt(decimal distance)
         {

@@ -952,6 +952,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         {
             _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
                 deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 100m, 5m),
+                impactProfile: new WeaponImpactProfile(12, 24, 0),
                 accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true, portWeapon: true);
             StartPlanning();
             ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(95m, 40m)))));
@@ -975,8 +976,13 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(pendingOrder.OrderedPrefix, Is.Empty);
             Assert.That(pendingOrder.Geometry.SourceContacts.PortExitHistoryAfter.State, Is.EqualTo(BattleSourcePortExitState.AtPort));
             Assert.That(_battle.ActiveDirectFlights.Single().PortExitHistory, Is.SameAs(source.PortExitHistoryAfter));
+            var impact = source.Segment.ImpactBefore;
+            Assert.That(impact.KineticUnits, Is.EqualTo(12));
+            Assert.That(_battle.ActiveDirectFlights.Single().RemainingImpact, Is.SameAs(impact));
             Assert.That(_battle.TryResolvePhase(_battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
             var next = _battle.LastEnvelopeContacts.Single().SourceContacts;
+            Assert.That(next.Segment.ImpactBefore, Is.SameAs(impact));
+            Assert.That(_battle.ActiveDirectFlights.Single().RemainingImpact, Is.SameAs(impact));
             Assert.That(next.Segment.IsLaunchSegment, Is.False);
             Assert.That(next.LaunchPolicyStatus, Is.EqualTo(BattleSourceLaunchPolicyStatus.ContinuationClassified));
             Assert.That(next.Segment.PortExitHistory, Is.SameAs(source.PortExitHistoryAfter));
@@ -1679,7 +1685,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         {
             _first = CreateShooter(_first.Participant.Id, 100m, reverse ? BattleFacing.Left : BattleFacing.Right,
                 deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 450m),
-                accuracyProfile: new WeaponAccuracyProfile(0m));
+                impactProfile: new WeaponImpactProfile(0, 0, 18), accuracyProfile: new WeaponAccuracyProfile(0m));
             var target = BattleAimTarget.AtWorldPoint(new BattlePosition(reverse ? -200m : 300m, 5m));
             StartPlanning();
             ConfirmFire(Entry(_first, Order(_first, aim: target)));
@@ -1697,6 +1703,10 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(step.Segment.Start, Is.EqualTo(origin));
             Assert.That(step.Segment.End, Is.EqualTo(new BattlePosition(origin.X + (reverse ? -450m : 450m), origin.Y)));
             Assert.That(step.Segment.Launch, Is.SameAs(phase.FireExecutions.Single()));
+            Assert.That(step.Segment.ImpactBefore.CanResolveIndividually, Is.True);
+            Assert.That(step.Segment.ImpactBefore.ThermalUnits, Is.EqualTo(18));
+            Assert.That(step.Segment.ImpactBefore.KineticUnits, Is.Zero);
+            Assert.That(step.Segment.ImpactBefore.ExplosiveUnits, Is.Zero);
             Assert.That(_battle.ActiveDirectFlights, Is.Empty);
             Assert.That(_battle.LastInstantBeamSteps, Is.SameAs(phase.InstantBeamSteps));
             Assert.Throws<InvalidOperationException>(() => _battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()));
@@ -1777,7 +1787,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         {
             _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
                 deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 450m, 200m),
-                accuracyProfile: new WeaponAccuracyProfile(0m));
+                impactProfile: new WeaponImpactProfile(12, 24, 3), accuracyProfile: new WeaponAccuracyProfile(0m));
             StartPlanning();
             ConfirmFire(Entry(_first));
             OpenBudgets();
@@ -1792,6 +1802,13 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(firstStep.CreationStatus, Is.EqualTo(BattleDirectFlightCreationStatus.Created));
             Assert.That(firstStep.Before.TravelledDistance, Is.Zero);
             Assert.That(firstStep.After.TravelledDistance, Is.EqualTo(200m));
+            var impact = firstStep.Before.RemainingImpact;
+            Assert.That(impact.CanResolveIndividually, Is.True);
+            Assert.That(impact.KineticUnits, Is.EqualTo(12));
+            Assert.That(impact.ExplosiveUnits, Is.EqualTo(24));
+            Assert.That(impact.ThermalUnits, Is.EqualTo(3));
+            Assert.That(firstStep.Segment.ImpactBefore, Is.SameAs(impact));
+            Assert.That(firstStep.After.RemainingImpact, Is.SameAs(impact));
             var snapshot = _battle.ActiveDirectFlights;
             Assert.That(snapshot.Single(), Is.SameAs(firstStep.After));
             Assert.Throws<InvalidOperationException>(() => _battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()));
@@ -1810,6 +1827,8 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(second.TravelledDistance, Is.EqualTo(400m));
             Assert.That(second.Position, Is.EqualTo(new BattlePosition(495m, 5m)));
             Assert.That(second.Launch, Is.SameAs(firstStep.Launch));
+            Assert.That(second.RemainingImpact, Is.SameAs(impact));
+            Assert.That(_battle.LastDirectFlightSteps.Single().Segment.ImpactBefore, Is.SameAs(impact));
             Assert.That(snapshot.Single().TravelledDistance, Is.EqualTo(200m));
             _battle.BeginNextTurn(_battle.CurrentTime);
             Assert.That(_battle.ActiveDirectFlights.Single(), Is.SameAs(second));
@@ -1822,6 +1841,8 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(terminal.Before, Is.SameAs(second));
             Assert.That(terminal.After.TravelledDistance, Is.EqualTo(450m));
             Assert.That(terminal.After.IsExhausted, Is.True);
+            Assert.That(terminal.Segment.ImpactBefore, Is.SameAs(impact));
+            Assert.That(terminal.After.RemainingImpact, Is.SameAs(impact));
             Assert.That(terminal.IsActive, Is.False);
             Assert.That(_battle.ActiveDirectFlights, Is.Empty);
             Assert.That(ResolveFire().DirectFlightSteps, Is.Empty);
@@ -1843,6 +1864,10 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             var step = phase.DirectFlightSteps.Single();
             Assert.That(step.Before.TravelledDistance, Is.Zero);
             Assert.That(step.After.TravelledDistance, Is.EqualTo(400m));
+            Assert.That(step.Before.RemainingImpact, Is.Null);
+            Assert.That(step.Segment.ImpactBefore, Is.Null);
+            Assert.That(step.After.RemainingImpact, Is.Null);
+            Assert.Throws<InvalidOperationException>(() => step.After.WithRemainingImpact(0, 0, 0));
             Assert.That(step.AdvanceStatus, Is.EqualTo(BattleDirectFlightAdvanceStatus.Advanced));
             Assert.That(step.After.IsExhausted, Is.True);
             Assert.That(_battle.ActiveDirectFlights, Is.Empty);
@@ -1895,6 +1920,12 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(flight.Position, Is.EqualTo(origin));
             Assert.That(flight.TravelledDistance, Is.Zero);
             Assert.That(flight.RemainingDistance, Is.EqualTo(450m));
+            var grouped = flight.RemainingImpact;
+            Assert.That(grouped.RepresentedImpactCount, Is.EqualTo(100));
+            Assert.That(grouped.CanResolveIndividually, Is.False);
+            Assert.That(grouped.KineticUnits, Is.EqualTo(12));
+            Assert.That(grouped.ExplosiveUnits, Is.EqualTo(24));
+            Assert.Throws<InvalidOperationException>(() => flight.WithRemainingImpact(1, 1, 0));
             Assert.That(flight.Advance(out var first), Is.EqualTo(BattleDirectFlightAdvanceStatus.Advanced));
             Assert.That(first.Position, Is.EqualTo(new BattlePosition(origin.X + sign * 200m, origin.Y)));
             Assert.That(first.Advance(out var second), Is.EqualTo(BattleDirectFlightAdvanceStatus.Advanced));
@@ -1916,6 +1947,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(last.Launch, Is.SameAs(shot));
             Assert.That(last.Launch.Action.ImpactProfile, Is.SameAs(impact));
             Assert.That(last.Launch.Action.RoundsSpent, Is.EqualTo(100));
+            Assert.That(last.RemainingImpact, Is.SameAs(grouped));
             Assert.That(last.SourceParticipantId, Is.EqualTo(_first.Participant.Id));
             Assert.That(last.OrderId, Is.EqualTo(shot.OrderId));
             Assert.That(last.Advance(out var unchanged), Is.EqualTo(BattleDirectFlightAdvanceStatus.RangeExhausted));
@@ -1924,6 +1956,51 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(first.TravelledDistance, Is.EqualTo(200m));
             Assert.That(flight.Advance(out var repeated), Is.EqualTo(BattleDirectFlightAdvanceStatus.Advanced));
             Assert.That(repeated.Position, Is.EqualTo(first.Position));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void RemainingImpactIsIndependentOfRangeAndCannotRegenerate(bool magazine)
+        {
+            var profile = new WeaponImpactProfile(12, 24, 3);
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right, magazine: magazine,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 450m, 200m),
+                impactProfile: profile, accuracyProfile: new WeaponAccuracyProfile(0m), roundsPerShot: 1);
+            StartPlanning();
+            ConfirmFire(Entry(_first));
+            OpenBudgets();
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            var original = phase.DirectFlightSteps.Single().After;
+            Assert.That(original.RemainingImpact.RepresentedImpactCount, Is.EqualTo(1));
+            Assert.That(original.RemainingImpact.CanResolveIndividually, Is.True);
+            var reduced = original.WithRemainingImpact(5, 24, 1);
+            Assert.That(reduced.Position, Is.EqualTo(original.Position));
+            Assert.That(reduced.TravelledDistance, Is.EqualTo(original.TravelledDistance));
+            Assert.That(reduced.PortExitHistory, Is.SameAs(original.PortExitHistory));
+            Assert.That(reduced.Launch.Action.ImpactProfile, Is.SameAs(profile));
+            Assert.That(reduced.WithRemainingImpact(5, 24, 1), Is.SameAs(reduced));
+            Assert.Throws<ArgumentOutOfRangeException>(() => reduced.WithRemainingImpact(6, 24, 1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => reduced.WithRemainingImpact(5, 25, 1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => reduced.WithRemainingImpact(5, 24, 2));
+            Assert.Throws<ArgumentOutOfRangeException>(() => reduced.WithRemainingImpact(-1, 0, 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => reduced.WithRemainingImpact(0, -1, 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => reduced.WithRemainingImpact(0, 0, -1));
+            Assert.That(reduced.Advance(out var next), Is.EqualTo(BattleDirectFlightAdvanceStatus.Advanced));
+            Assert.That(next.RemainingImpact, Is.SameAs(reduced.RemainingImpact));
+            Assert.That(next.RemainingImpact.KineticUnits, Is.EqualTo(5));
+            Assert.That(next.RemainingImpact.ExplosiveUnits, Is.EqualTo(24));
+            Assert.That(next.RemainingImpact.ThermalUnits, Is.EqualTo(1));
+            var depleted = reduced.WithRemainingImpact(0, 0, 0);
+            Assert.That(depleted.RemainingImpact.IsDepleted, Is.True);
+            Assert.That(depleted.IsExhausted, Is.False); // Range termination is independent.
+            Assert.That(depleted.Advance(out var depletedNext), Is.EqualTo(BattleDirectFlightAdvanceStatus.Advanced));
+            Assert.That(depletedNext.RemainingImpact, Is.SameAs(depleted.RemainingImpact));
+            Assert.Throws<ArgumentOutOfRangeException>(() => depleted.WithRemainingImpact(1, 0, 0));
+            Assert.That(original.RemainingImpact.KineticUnits, Is.EqualTo(12));
+            Assert.That(original.RemainingImpact.ExplosiveUnits, Is.EqualTo(24));
+            Assert.That(original.RemainingImpact.ThermalUnits, Is.EqualTo(3));
+            Assert.That(_battle.ActiveDirectFlights.Single(), Is.SameAs(original));
         }
 
         [Test]
@@ -3890,13 +3967,13 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             WeaponImpactProfile impactProfile = null, WeaponAimSector aimSector = null,
             WeaponAimModes aimModes = WeaponAimModes.PointAndArea, int aimingPhases = 0,
             WeaponAccuracyProfile accuracyProfile = null, bool exteriorWeapon = false, bool configureAnchor = true,
-            bool portWeapon = false)
+            bool portWeapon = false, int roundsPerShot = 100)
         {
             var bastion = new Bastion(id, "Shooter", 4, 1);
             Install(bastion, 0, new PowerGenerationFeatureDefinition(300, 0));
             var weapon = new WeaponMountFeatureDefinition("main", "test.weapon",
                 deliveryProfile?.Mode ?? deliveryMode, 5, 0, aimingPhases, 1, 1, 100,
-                magazine: magazine ? new WeaponMagazineDefinition("caliber.test", "test-box", 2000, 100) : null,
+                magazine: magazine ? new WeaponMagazineDefinition("caliber.test", "test-box", 2000, roundsPerShot) : null,
                 energySupplyMode: WeaponEnergySupplyMode.DirectGrid, deliveryProfile: deliveryProfile,
                 impactProfile: impactProfile, aimSector: aimSector, aimModes: aimModes,
                 accuracyProfile: accuracyProfile);
