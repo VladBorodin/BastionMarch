@@ -1181,13 +1181,16 @@ namespace BastionMarch.Simulation.Combat
 
                 ValidateAlignment();
 
-                // Each existing flight and each committed direct launch gets one step.
-                // Retain every proposed segment, including the final one.
+                // Each existing flight gets one step. A supported committed group
+                // expands into individual deliveries in index order, not new fire actions.
+                // All use the recorded direction; no new random draws or resource costs.
                 var flightSteps = ActiveDirectFlights.Select(item => BattleDirectFlightStep.Advance(item))
                     .Concat(executions.Where(item => item.Spatial.DeliveryMode == WeaponDeliveryMode.DirectProjectile)
-                        .Select(BattleDirectFlightStep.Start)).ToArray();
+                        .SelectMany(item => BattleDeliveryImpactState.PhaseImpactIndices(item)
+                            .Select(index => BattleDirectFlightStep.Start(item, index)))).ToArray();
                 var beamSteps = executions.Where(item => item.Spatial.DeliveryMode == WeaponDeliveryMode.InstantBeam)
-                    .Select(BattleInstantBeamStep.Resolve).ToArray();
+                    .SelectMany(item => BattleDeliveryImpactState.PhaseImpactIndices(item)
+                        .Select(index => BattleInstantBeamStep.Resolve(item, index))).ToArray();
                 // Contact candidates only: use one post-movement, pre-roster-change geometry snapshot.
                 // Arrivals enter after this phase; departures may complete a final movement.
                 var envelopeContacts = flightSteps.Select(item => item.Segment)

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace BastionMarch.Simulation.Combat
 {
@@ -8,6 +9,10 @@ namespace BastionMarch.Simulation.Combat
     /// Null at the carrier denotes a missing profile, not zero impact.</summary>
     public sealed class BattleDeliveryImpactState
     {
+        // The pair of frozen launch and zero-based index identifies one game
+        // impact within a firing action. Null denotes an unresolved aggregate.
+        public BattleFireExecutionRecord Launch { get; }
+        public int? IndividualIndex { get; }
         public int RepresentedImpactCount { get; }
         public bool CanResolveIndividually => RepresentedImpactCount == 1;
         public long KineticUnits { get; }
@@ -15,21 +20,47 @@ namespace BastionMarch.Simulation.Combat
         public long ThermalUnits { get; }
         public bool IsDepleted => KineticUnits == 0 && ExplosiveUnits == 0 && ThermalUnits == 0;
 
-        private BattleDeliveryImpactState(int count, long kineticUnits, long explosiveUnits, long thermalUnits)
+        private BattleDeliveryImpactState(BattleFireExecutionRecord launch, int? individualIndex,
+            int count, long kineticUnits, long explosiveUnits, long thermalUnits)
         {
+            Launch = launch;
+            IndividualIndex = individualIndex;
             RepresentedImpactCount = count;
             KineticUnits = kineticUnits;
             ExplosiveUnits = explosiveUnits;
             ThermalUnits = thermalUnits;
         }
 
-        internal static BattleDeliveryImpactState FromLaunch(BattleFireExecutionRecord launch)
+        internal static BattleDeliveryImpactState FromLaunch(BattleFireExecutionRecord launch, int? individualIndex = null)
         {
+            int count = Math.Max(1, launch.Action.RoundsSpent);
+            if (individualIndex.HasValue && (individualIndex.Value < 0 || individualIndex.Value >= count))
+                throw new ArgumentOutOfRangeException(nameof(individualIndex));
             var profile = launch.Action.ImpactProfile;
             if (profile == null)
                 return null;
-            return new BattleDeliveryImpactState(Math.Max(1, launch.Action.RoundsSpent),
-                profile.KineticUnits, profile.ExplosiveUnits, profile.ThermalUnits);
+            return new BattleDeliveryImpactState(launch, individualIndex ?? (count == 1 ? (int?)0 : null),
+                individualIndex.HasValue ? 1 : count, profile.KineticUnits, profile.ExplosiveUnits, profile.ThermalUnits);
+        }
+
+        // Bound the provisional explicit per-impact expansion. A larger or
+        // unsupported group remains an aggregate with an explicit unsupported
+        // result; do not resolve a partial group or silently drop its rounds.
+        public const int MaximumExpandedImpactCount = 256;
+
+        internal static IEnumerable<int?> PhaseImpactIndices(BattleFireExecutionRecord launch)
+        {
+            int count = launch.Action.RoundsSpent;
+            var profile = launch.Action.ImpactProfile;
+            if (count < 2 || count > MaximumExpandedImpactCount || profile == null ||
+                profile.ExplosiveUnits != 0L || launch.Action.DeliveryProfile == null ||
+                launch.Action.DeliveryProfile.ReleasesPayloadOnShieldContact || launch.AimDirection == null)
+            {
+                yield return null;
+                yield break;
+            }
+            for (int index = 0; index < count; index++)
+                yield return index;
         }
 
         internal BattleDeliveryImpactState WithRemainingUnits(long kineticUnits, long explosiveUnits, long thermalUnits)
@@ -43,7 +74,8 @@ namespace BastionMarch.Simulation.Combat
             if (thermalUnits < 0 || thermalUnits > ThermalUnits)
                 throw new ArgumentOutOfRangeException(nameof(thermalUnits));
             return kineticUnits == KineticUnits && explosiveUnits == ExplosiveUnits && thermalUnits == ThermalUnits
-                ? this : new BattleDeliveryImpactState(RepresentedImpactCount, kineticUnits, explosiveUnits, thermalUnits);
+                ? this : new BattleDeliveryImpactState(Launch, IndividualIndex, RepresentedImpactCount,
+                    kineticUnits, explosiveUnits, thermalUnits);
         }
     }
 
@@ -66,6 +98,8 @@ namespace BastionMarch.Simulation.Combat
             End = end;
             IsLaunchSegment = isLaunchSegment;
             PortExitHistory = portExitHistory;
+            if (impactBefore != null && !ReferenceEquals(impactBefore.Launch, launch))
+                throw new ArgumentException("Impact state must belong to this launch.", nameof(impactBefore));
             ImpactBefore = impactBefore ?? (isLaunchSegment ? BattleDeliveryImpactState.FromLaunch(launch) : null);
         }
 

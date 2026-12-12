@@ -2341,6 +2341,93 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.IsFaulted, Is.False);
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void DirectedGroupResolvesIndividualImpactsAgainstFreshArmor(bool projectile)
+        {
+            var delivery = projectile
+                ? new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 193m, 190m)
+                : new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 193m);
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                magazine: true, roundsPerShot: 3, deliveryProfile: delivery,
+                impactProfile: new WeaponImpactProfile(2L, 0L, 0L),
+                accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
+            var defender = _second.Participant.Bastion;
+            Assert.That(defender.TryConfigureBaseArmor(new ArmorLayerDefinition("test.group.base", 3L, 2L, 2L, 1)), Is.True);
+            StartPlanning();
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(284m, 5m)))));
+            OpenBudgets();
+            var time = _battle.CurrentTime;
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            var launch = phase.FireExecutions.Single();
+            Assert.That(launch.Action.RoundsSpent, Is.EqualTo(3));
+            Assert.That(launch.Action.EnergySpent, Is.EqualTo(100L));
+            Assert.That(_battle.FireJournal.Single(), Is.SameAs(launch));
+            Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(1997));
+            var impacts = phase.DeliveryImpactResolutions;
+            Assert.That(impacts.Count, Is.EqualTo(3));
+            CollectionAssert.AreEqual(new int?[] { 0, 1, 2 },
+                impacts.Select(item => item.Order.Geometry.Segment.ImpactBefore.IndividualIndex));
+            Assert.That(impacts.All(item => item.Order.Geometry.Segment.ImpactBefore.CanResolveIndividually &&
+                ReferenceEquals(item.Order.Geometry.Segment.Launch, launch) &&
+                ReferenceEquals(item.Order.Geometry.Segment.ImpactBefore.Launch, launch)), Is.True);
+            CollectionAssert.AreEqual(new[] { 0L, 0L, 2L },
+                impacts.Select(item => item.DirectedPath.ResidualUnits.Value));
+            CollectionAssert.AreEqual(new[] { BattleDirectedPathStatus.Stopped, BattleDirectedPathStatus.Stopped,
+                BattleDirectedPathStatus.Completed }, impacts.Select(item => item.DirectedPath.Status));
+            var face = impacts[0].DirectedPath.Entries.Single().Armor.ExteriorFace.Value;
+            Assert.That(defender.TryGetBaseArmor(face, out var destroyed), Is.True);
+            Assert.That(destroyed.CurrentIntegrity, Is.Zero);
+            Assert.Throws<InvalidOperationException>(() => _battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()));
+            Assert.That(_battle.LastDeliveryImpactResolutions, Is.SameAs(impacts));
+            if (projectile)
+            {
+                Assert.That(phase.DirectFlightSteps.Count, Is.EqualTo(3));
+                Assert.That(phase.DirectFlightSteps.Take(2).All(item => !item.IsActive && item.After.IsTerminatedByImpact), Is.True);
+                var survivor = _battle.ActiveDirectFlights.Single();
+                Assert.That(survivor.RemainingImpact.IndividualIndex, Is.EqualTo(2));
+                Assert.That(survivor.RemainingImpact.KineticUnits, Is.EqualTo(2L));
+                var next = ResolveFire();
+                Assert.That(next.IsSuccess, Is.True);
+                var continued = next.DirectFlightSteps.Single();
+                Assert.That(continued.Segment.ImpactBefore, Is.SameAs(survivor.RemainingImpact));
+                Assert.That(continued.After.RemainingImpact.IndividualIndex, Is.EqualTo(2));
+                Assert.That(_battle.ActiveDirectFlights, Is.Empty);
+            }
+            else
+            {
+                Assert.That(phase.InstantBeamSteps.Count, Is.EqualTo(3));
+                Assert.That(_battle.ActiveDirectFlights, Is.Empty);
+            }
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+        }
+
+        [TestCase(257, 0L)]
+        [TestCase(3, 10L)]
+        public void UnsupportedDirectedGroupsRemainExplicitAggregates(int rounds, long explosive)
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                magazine: true, roundsPerShot: rounds,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 193m, 190m),
+                impactProfile: new WeaponImpactProfile(2L, explosive, 0L),
+                accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
+            var defender = _second.Participant.Bastion;
+            Assert.That(defender.TryConfigureBaseArmor(new ArmorLayerDefinition("test.group.unsupported", 100L, 2L, 2L, 1)), Is.True);
+            StartPlanning();
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(284m, 5m)))));
+            OpenBudgets();
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            var result = phase.DeliveryImpactResolutions.Single();
+            Assert.That(result.Status, Is.EqualTo(BattleDeliveryImpactStatus.GroupedImpactUnsupported));
+            Assert.That(result.Order.Geometry.Segment.ImpactBefore.RepresentedImpactCount, Is.EqualTo(rounds));
+            Assert.That(result.Order.Geometry.Segment.ImpactBefore.IndividualIndex, Is.Null);
+            Assert.That(result.DirectedComponents, Is.Null);
+            Assert.That(phase.FireExecutions.Single().Action.RoundsSpent, Is.EqualTo(rounds));
+            Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(2000 - rounds));
+        }
+
         [Test]
         public void ActualDirectedProjectileStoppedByArmorDoesNotAdvanceAgain()
         {

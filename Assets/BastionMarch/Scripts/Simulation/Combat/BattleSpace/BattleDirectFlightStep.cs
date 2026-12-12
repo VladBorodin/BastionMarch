@@ -64,9 +64,9 @@ namespace BastionMarch.Simulation.Combat
             return new BattleDirectFlightStep(Launch, CreationStatus, AdvanceStatus, Before, after, Segment, impact);
         }
 
-        internal static BattleDirectFlightStep Start(BattleFireExecutionRecord launch)
+        internal static BattleDirectFlightStep Start(BattleFireExecutionRecord launch, int? individualIndex = null)
         {
-            var status = BattleDirectProjectileFlight.Create(launch, out var flight);
+            var status = BattleDirectProjectileFlight.Create(launch, individualIndex, out var flight);
             if (status != BattleDirectFlightCreationStatus.Created)
                 return new BattleDirectFlightStep(launch, status, null, null, null);
 

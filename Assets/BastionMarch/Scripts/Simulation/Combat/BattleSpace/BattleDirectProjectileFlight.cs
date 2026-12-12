@@ -64,7 +64,10 @@ namespace BastionMarch.Simulation.Combat
         }
 
         public static BattleDirectFlightCreationStatus Create(BattleFireExecutionRecord launch,
-            out BattleDirectProjectileFlight flight)
+            out BattleDirectProjectileFlight flight) => Create(launch, null, out flight);
+
+        internal static BattleDirectFlightCreationStatus Create(BattleFireExecutionRecord launch,
+            int? individualIndex, out BattleDirectProjectileFlight flight)
         {
             if (launch == null)
                 throw new ArgumentNullException(nameof(launch));
@@ -82,7 +85,7 @@ namespace BastionMarch.Simulation.Combat
                 out var x, out var y);
 
             flight = new BattleDirectProjectileFlight(launch, x, y, 0m,
-                launch.Spatial.LaunchPosition.Value, BattleDeliveryImpactState.FromLaunch(launch));
+                launch.Spatial.LaunchPosition.Value, BattleDeliveryImpactState.FromLaunch(launch, individualIndex));
             try
             {
                 // Reject an unrepresentable full-range endpoint explicitly.
@@ -154,6 +157,8 @@ namespace BastionMarch.Simulation.Combat
             BattleDeliveryImpactResolution impact)
         {
             if (before == null || !ReferenceEquals(before.Launch, Launch) || !impact.EndsFlight ||
+                before.RemainingImpact?.IndividualIndex != RemainingImpact?.IndividualIndex ||
+                !ReferenceEquals(before.RemainingImpact, impact.Order.Geometry.Segment.ImpactBefore) ||
                 before.TravelledDistance > TravelledDistance)
                 throw new InvalidOperationException("Invalid terminal flight step.");
             decimal distance = TravelledDistance;

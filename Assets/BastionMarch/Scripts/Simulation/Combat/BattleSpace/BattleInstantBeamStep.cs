@@ -37,7 +37,7 @@ namespace BastionMarch.Simulation.Combat
             return new BattleInstantBeamStep(Launch, Status, Segment, impact);
         }
 
-        internal static BattleInstantBeamStep Resolve(BattleFireExecutionRecord launch)
+        internal static BattleInstantBeamStep Resolve(BattleFireExecutionRecord launch, int? individualIndex = null)
         {
             if (launch == null)
                 throw new ArgumentNullException(nameof(launch));
@@ -56,7 +56,8 @@ namespace BastionMarch.Simulation.Combat
             {
                 var end = BattleDeliverySegment.PositionAt(origin, x, y, profile.MaximumRange);
                 return new BattleInstantBeamStep(launch, BattleInstantBeamStatus.Resolved,
-                    new BattleDeliverySegment(launch, origin, end, true));
+                    new BattleDeliverySegment(launch, origin, end, true,
+                        impactBefore: BattleDeliveryImpactState.FromLaunch(launch, individualIndex)));
             }
             catch (OverflowException)
             {
