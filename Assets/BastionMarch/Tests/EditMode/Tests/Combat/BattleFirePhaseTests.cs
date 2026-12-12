@@ -1970,6 +1970,62 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 Assert.That(impact.ResolvedEnd.Value.X, Is.EqualTo(290m));
         }
 
+        [TestCase(7L, false)]
+        [TestCase(12L, true)]
+        public void InteriorAccessContinuesAcrossCommittedFlightSteps(long units, bool passesPartition)
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 204m, 190m),
+                impactProfile: new WeaponImpactProfile(units, 0L, 0L),
+                accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
+            var defender = _second.Participant.Bastion;
+            Assert.That(defender.TryConfigureBaseArmor(new ArmorLayerDefinition("test.continuation.hull", 100L, 5L, 5L, 1)), Is.True);
+            Assert.That(defender.TryConfigurePartitionArmor(new ArmorLayerDefinition("test.continuation.partition", 100L, 3L, 3L, 1)), Is.True);
+            StartPlanning();
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(294m, 5m)))));
+            OpenBudgets();
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            var first = phase.DirectFlightSteps.Single();
+            Assert.That(first.IsActive, Is.True);
+            var previous = BattleInteriorEntryQuery.Assess(BattleInteriorVolumeQuery.Assess(_second.Participant,
+                first.Segment.Start, first.Segment.End), first.ImpactResolution);
+            Assert.That(previous.Status, Is.EqualTo(BattleInteriorEntryStatus.Assessed));
+            Assert.That(previous.Continuations, Is.Empty);
+            var entry = previous.Entries.Single();
+            Assert.That(entry.EnteringUnits, Is.EqualTo(units - 5L));
+            Assert.That(entry.Volume.ExitFraction, Is.EqualTo(1m));
+            var next = ResolveFire();
+            Assert.That(next.IsSuccess, Is.True);
+            var second = next.DirectFlightSteps.Single();
+            Assert.That(second.Before, Is.SameAs(first.After));
+            var geometry = BattleInteriorVolumeQuery.Assess(_second.Participant, second.Segment.Start, second.Segment.End);
+            var withoutHistory = BattleInteriorEntryQuery.Assess(geometry, second.ImpactResolution);
+            Assert.That(withoutHistory.Status, Is.EqualTo(BattleInteriorEntryStatus.Assessed));
+            Assert.That(withoutHistory.Entries, Is.Empty);
+            Assert.That(withoutHistory.Continuations, Is.Empty);
+            var access = BattleInteriorEntryQuery.AssessContinuation(geometry, first, second, previous);
+            Assert.That(access.Status, Is.EqualTo(BattleInteriorEntryStatus.Assessed));
+            var continued = access.Continuations.Single();
+            Assert.That(continued.Volume.Anchor, Is.EqualTo(entry.Volume.Anchor));
+            Assert.That(continued.Volume.EntryFraction, Is.Zero);
+            Assert.That(continued.StartingUnits, Is.EqualTo(units - 5L));
+            Assert.That(continued.Kind, Is.EqualTo(entry.Kind));
+            Assert.That(access.Entries.Count, Is.EqualTo(passesPartition ? 1 : 0));
+            if (passesPartition)
+            {
+                Assert.That(access.Entries[0].PreviousVolume, Is.SameAs(continued.Volume));
+                Assert.That(access.Entries[0].EnteringUnits, Is.EqualTo(units - 8L));
+            }
+            else
+                Assert.That(second.ImpactResolution.ResolvedEnd.Value.X, Is.EqualTo(290m));
+            Assert.Throws<ArgumentException>(() => BattleInteriorEntryQuery.AssessContinuation(geometry, first, first, previous));
+            Assert.Throws<NotSupportedException>(() => ((IList<BattleInteriorContinuation>)access.Continuations).Clear());
+            Assert.That(_battle.ActiveDirectFlights, Is.Empty);
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+            Assert.That(previous.Entries.Single(), Is.SameAs(entry));
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void ReciprocalGroupAndBeamResolveInOnePhaseWithoutReplay(bool arrivingFromPreviousPhase)

@@ -41,32 +41,75 @@ namespace BastionMarch.Simulation.Combat
         }
     }
 
+    /// <summary>A previously confirmed volume at the start of the next actual
+    /// segment. This is not a new entry or an additional damage budget.</summary>
+    public sealed class BattleInteriorContinuation
+    {
+        public BattleInteriorVolumeContact Volume { get; }
+        public ArmorDirectedImpactKind Kind { get; }
+        public long StartingUnits { get; }
+
+        internal BattleInteriorContinuation(BattleInteriorVolumeContact volume,
+            ArmorDirectedImpactKind kind, long startingUnits)
+        {
+            Volume = volume;
+            Kind = kind;
+            StartingUnits = startingUnits;
+        }
+    }
+
     public sealed class BattleInteriorEntryAssessment
     {
         public BattleInteriorVolumeGeometry Geometry { get; }
         public BattleDeliveryImpactResolution Impact { get; }
         public BattleInteriorEntryStatus Status { get; }
         public IReadOnlyList<BattleInteriorEntry> Entries { get; }
+        public IReadOnlyList<BattleInteriorContinuation> Continuations { get; }
 
         internal BattleInteriorEntryAssessment(BattleInteriorVolumeGeometry geometry,
             BattleDeliveryImpactResolution impact, BattleInteriorEntryStatus status,
-            IEnumerable<BattleInteriorEntry> entries)
+            IEnumerable<BattleInteriorEntry> entries,
+            IEnumerable<BattleInteriorContinuation> continuations = null)
         {
             Geometry = geometry;
             Impact = impact;
             Status = status;
             Entries = Array.AsReadOnly(entries.ToArray());
+            Continuations = Array.AsReadOnly((continuations ?? Array.Empty<BattleInteriorContinuation>()).ToArray());
         }
     }
 
     /// <summary>Read-only projection of actual exterior and partition entries from a committed
     /// delivery and geometry captured in the same pose. Does not reread armor,
     /// infer entry from a selected target, mutate damage, or authorize replay.
-    /// Continuation from a previous segment requires later policy.</summary>
+    /// Continuation requires the immediately preceding committed flight step.</summary>
     public static class BattleInteriorEntryQuery
     {
         public static BattleInteriorEntryAssessment Assess(BattleInteriorVolumeGeometry geometry,
-            BattleDeliveryImpactResolution impact)
+            BattleDeliveryImpactResolution impact) => AssessCore(geometry, impact, null);
+
+        /// <summary>Project access across adjacent committed flight snapshots.
+        /// The phase owner must supply geometry from the actual current pose.
+        /// No access is inferred merely from beginning inside a hull.</summary>
+        public static BattleInteriorEntryAssessment AssessContinuation(BattleInteriorVolumeGeometry geometry,
+            BattleDirectFlightStep previousStep, BattleDirectFlightStep currentStep,
+            BattleInteriorEntryAssessment previousAssessment)
+        {
+            if (geometry == null)
+                throw new ArgumentNullException(nameof(geometry));
+            if (previousStep == null || currentStep == null || previousAssessment == null ||
+                !previousStep.IsActive || previousStep.ImpactResolution == null ||
+                currentStep.ImpactResolution == null || previousStep.Segment == null || currentStep.Segment == null ||
+                !ReferenceEquals(previousStep.After, currentStep.Before) ||
+                !ReferenceEquals(previousAssessment.Impact, previousStep.ImpactResolution) ||
+                previousAssessment.Geometry.ParticipantId != geometry.ParticipantId ||
+                currentStep.Segment.IsLaunchSegment || previousStep.Segment.End != currentStep.Segment.Start)
+                throw new ArgumentException("Continuation requires adjacent committed steps of the same individual flight.");
+            return AssessCore(geometry, currentStep.ImpactResolution, previousAssessment);
+        }
+
+        private static BattleInteriorEntryAssessment AssessCore(BattleInteriorVolumeGeometry geometry,
+            BattleDeliveryImpactResolution impact, BattleInteriorEntryAssessment previousAssessment)
         {
             if (geometry == null)
                 throw new ArgumentNullException(nameof(geometry));
@@ -87,6 +130,34 @@ namespace BastionMarch.Simulation.Combat
                 return Empty(BattleInteriorEntryStatus.ImpactUnavailable);
 
             var entries = new List<BattleInteriorEntry>();
+            var continuations = new List<BattleInteriorContinuation>();
+            if (previousAssessment?.Status == BattleInteriorEntryStatus.Assessed &&
+                previousAssessment.Impact.ResolvedEndFraction == 1m && impact.ResolvedEndFraction.Value > 0m)
+            {
+                // Only a strictly interior endpoint in the previously reached
+                // region can carry access. Exact bounds/identity matching is a
+                // conservative first slice; a changed pose does not grant access.
+                var previousVolumes = previousAssessment.Entries.Select(item => new { item.Volume, item.Kind })
+                    .Concat(previousAssessment.Continuations.Select(item => new { item.Volume, item.Kind }));
+                foreach (var previous in previousVolumes)
+                {
+                    if (previous.Volume.ExitFraction != 1m || !StrictlyInside(previous.Volume.Bounds, geometry.Start))
+                        continue;
+                    long units = previous.Kind == ArmorDirectedImpactKind.Kinetic
+                        ? path.IncomingKineticUnits : path.IncomingThermalUnits;
+                    if (units <= 0L)
+                        continue;
+                    var candidates = geometry.Contacts.Where(item => item.Kind == BattleInteriorContactKind.InteriorSpan &&
+                        item.EntryFraction == 0m && StrictlyInside(item.Bounds, geometry.Start) &&
+                        SameVolume(item, previous.Volume)).ToArray();
+                    if (candidates.Length == 0)
+                        continue;
+                    if (candidates.Length != 1 || continuations.Any(item => item.Kind == previous.Kind &&
+                        ReferenceEquals(item.Volume, candidates[0])))
+                        return Empty(BattleInteriorEntryStatus.BoundaryMismatch);
+                    continuations.Add(new BattleInteriorContinuation(candidates[0], previous.Kind, units));
+                }
+            }
             foreach (var boundary in path.Entries)
             {
                 var armor = boundary.Armor;
@@ -115,17 +186,16 @@ namespace BastionMarch.Simulation.Combat
                 else if (armor.Partition.HasValue)
                 {
                     var partition = armor.Partition.Value;
-                    var previous = entries.Where(item => item.Kind == boundary.Kind &&
-                        item.Volume.ExitFraction == crossing.EntryFraction && Matches(item.Volume) &&
-                        (ContainsCell(item.Volume, partition.CellA) || ContainsCell(item.Volume, partition.CellB))).ToArray();
-                    // A partition crossing alone cannot establish that the
-                    // preceding compartment was accessible. In particular a
-                    // phase beginning inside has no proof in this projection.
+                    var previous = entries.Where(item => item.Kind == boundary.Kind).Select(item => item.Volume)
+                        .Concat(continuations.Where(item => item.Kind == boundary.Kind).Select(item => item.Volume))
+                        .Where(item => item.ExitFraction == crossing.EntryFraction && Matches(item) &&
+                            (ContainsCell(item, partition.CellA) || ContainsCell(item, partition.CellB))).ToArray();
+                    // A crossing alone cannot establish access to the preceding volume.
                     if (previous.Length == 0)
                         continue;
                     if (previous.Length != 1)
                         return Empty(BattleInteriorEntryStatus.BoundaryMismatch);
-                    var from = previous[0].Volume;
+                    var from = previous[0];
                     bool fromA = ContainsCell(from, partition.CellA);
                     bool fromB = ContainsCell(from, partition.CellB);
                     if (fromA == fromB)
@@ -138,8 +208,19 @@ namespace BastionMarch.Simulation.Combat
                     entries.Add(new BattleInteriorEntry(candidates[0], boundary, from));
                 }
             }
-            return new BattleInteriorEntryAssessment(geometry, impact, BattleInteriorEntryStatus.Assessed, entries);
+            return new BattleInteriorEntryAssessment(geometry, impact, BattleInteriorEntryStatus.Assessed,
+                entries, continuations);
         }
+
+        private static bool StrictlyInside(BattleBounds bounds, BattlePosition point) =>
+            point.X > bounds.Min.X && point.X < bounds.Max.X &&
+            point.Y > bounds.Min.Y && point.Y < bounds.Max.Y;
+
+        private static bool SameVolume(BattleInteriorVolumeContact first, BattleInteriorVolumeContact second) =>
+            first.ParticipantId == second.ParticipantId && first.ModuleId == second.ModuleId &&
+            first.Anchor.Equals(second.Anchor) && first.Size.Width == second.Size.Width &&
+            first.Size.Height == second.Size.Height && first.Bounds.Min == second.Bounds.Min &&
+            first.Bounds.Max == second.Bounds.Max;
 
         private static bool ContainsCell(BattleInteriorVolumeContact volume, GridPosition cell) =>
             cell.X >= volume.Anchor.X && cell.Deck >= volume.Anchor.Deck &&
