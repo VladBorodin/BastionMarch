@@ -40,7 +40,11 @@ namespace BastionMarch.Simulation.Combat
     public static class BattleArmorContactGeometryQuery
     {
         public static BattleArmorContactGeometryResult AssessExterior(BattleParticipant participant,
-            BastionHullFace face, BattlePosition start, BattlePosition end)
+            BastionHullFace face, BattlePosition start, BattlePosition end) =>
+            AssessExterior(participant, face, start, end, false);
+
+        internal static BattleArmorContactGeometryResult AssessExterior(BattleParticipant participant,
+            BastionHullFace face, BattlePosition start, BattlePosition end, bool areaSample)
         {
             Validate(participant);
             if (!participant.Bastion.HullMask.IsExteriorFace(face))
@@ -63,14 +67,18 @@ namespace BastionMarch.Simulation.Combat
                     default: return Reject(BattleArmorContactGeometryStatus.BoundaryUnavailable);
                 }
                 return Assess(boundary, start, end, outward ? ArmorExteriorContactDirection.Outward :
-                    ArmorExteriorContactDirection.Inward);
+                    ArmorExteriorContactDirection.Inward, areaSample);
             }
             catch (ArithmeticException) { return Reject(BattleArmorContactGeometryStatus.GeometryInvalid); }
             catch (ArgumentException) { return Reject(BattleArmorContactGeometryStatus.GeometryInvalid); }
         }
 
         public static BattleArmorContactGeometryResult AssessPartition(BattleParticipant participant,
-            GridBoundarySegment partition, BattlePosition start, BattlePosition end)
+            GridBoundarySegment partition, BattlePosition start, BattlePosition end) =>
+            AssessPartition(participant, partition, start, end, false);
+
+        internal static BattleArmorContactGeometryResult AssessPartition(BattleParticipant participant,
+            GridBoundarySegment partition, BattlePosition start, BattlePosition end, bool areaSample)
         {
             Validate(participant);
             if (!BastionPartitionTopology.IsPartition(participant.Bastion, partition))
@@ -79,21 +87,27 @@ namespace BastionMarch.Simulation.Combat
             {
                 var boundary = new BattleBastionGeometryTransform(participant).ToBattleSegment(
                     BastionLocalBoundarySegment.FromPartition(partition));
-                return Assess(boundary, start, end, null);
+                return Assess(boundary, start, end, null, areaSample);
             }
             catch (ArithmeticException) { return Reject(BattleArmorContactGeometryStatus.GeometryInvalid); }
             catch (ArgumentException) { return Reject(BattleArmorContactGeometryStatus.GeometryInvalid); }
         }
 
         private static BattleArmorContactGeometryResult Assess(BattleBoundarySegment boundary,
-            BattlePosition start, BattlePosition end, ArmorExteriorContactDirection? direction)
+            BattlePosition start, BattlePosition end, ArmorExteriorContactDirection? direction, bool areaSample)
         {
             if (!BattleBoundaryIntersection.TryIntersect(start, end, boundary, out var contact))
                 return Reject(BattleArmorContactGeometryStatus.NoContact);
-            if (contact.Kind != BattleBoundaryContactKind.Crossing)
+            bool vertical = boundary.Start.X == boundary.End.X;
+            // Only a terminal point strictly inside a boundary with nonzero
+            // normal movement is an area hit. No extension of the sample path.
+            bool areaEndpoint = areaSample && contact.Kind == BattleBoundaryContactKind.Touch &&
+                contact.EntryFraction == 1m && contact.ExitFraction == 1m &&
+                (vertical ? start.X != end.X : start.Y != end.Y) &&
+                contact.EntryPoint != boundary.Start && contact.EntryPoint != boundary.End;
+            if (contact.Kind != BattleBoundaryContactKind.Crossing && !areaEndpoint)
                 return new BattleArmorContactGeometryResult(BattleArmorContactGeometryStatus.NonCrossingContact, contact);
 
-            bool vertical = boundary.Start.X == boundary.End.X;
             // Preserve local endpoint order, including a mirrored horizontal face.
             decimal a = vertical ? boundary.Start.Y : boundary.Start.X;
             decimal b = vertical ? boundary.End.Y : boundary.End.X;

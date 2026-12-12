@@ -39,10 +39,15 @@ namespace BastionMarch.Simulation.Combat
     {
         public static BattleArmorBoundaryContactAssessment AssessExterior(BattleParticipant participant,
             BastionHullFace face, BattlePosition start, BattlePosition end, ArmorDirectedImpactKind kind,
-            long incomingUnits, ArmorIncidenceProfile profile = null)
+            long incomingUnits, ArmorIncidenceProfile profile = null) =>
+            AssessExterior(participant, face, start, end, kind, incomingUnits, profile, false);
+
+        internal static BattleArmorBoundaryContactAssessment AssessExterior(BattleParticipant participant,
+            BastionHullFace face, BattlePosition start, BattlePosition end, ArmorDirectedImpactKind kind,
+            long incomingUnits, ArmorIncidenceProfile profile, bool areaSample)
         {
             ValidateImpact(kind, incomingUnits, profile);
-            var geometry = BattleArmorContactGeometryQuery.AssessExterior(participant, face, start, end);
+            var geometry = BattleArmorContactGeometryQuery.AssessExterior(participant, face, start, end, areaSample);
             ArmorBoundaryContactResult protection = null;
             if (geometry.Status == BattleArmorContactGeometryStatus.Resolved)
                 protection = ArmorBoundaryContactCalculator.AssessExterior(participant.Bastion, face,
@@ -54,10 +59,15 @@ namespace BastionMarch.Simulation.Combat
 
         public static BattleArmorBoundaryContactAssessment AssessPartition(BattleParticipant participant,
             GridBoundarySegment partition, BattlePosition start, BattlePosition end, ArmorDirectedImpactKind kind,
-            long incomingUnits, ArmorIncidenceProfile profile = null)
+            long incomingUnits, ArmorIncidenceProfile profile = null) =>
+            AssessPartition(participant, partition, start, end, kind, incomingUnits, profile, false);
+
+        internal static BattleArmorBoundaryContactAssessment AssessPartition(BattleParticipant participant,
+            GridBoundarySegment partition, BattlePosition start, BattlePosition end, ArmorDirectedImpactKind kind,
+            long incomingUnits, ArmorIncidenceProfile profile, bool areaSample)
         {
             ValidateImpact(kind, incomingUnits, profile);
-            var geometry = BattleArmorContactGeometryQuery.AssessPartition(participant, partition, start, end);
+            var geometry = BattleArmorContactGeometryQuery.AssessPartition(participant, partition, start, end, areaSample);
             ArmorBoundaryContactResult protection = null;
             if (geometry.Status == BattleArmorContactGeometryStatus.Resolved)
                 protection = ArmorBoundaryContactCalculator.AssessPartition(participant.Bastion, partition,

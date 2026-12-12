@@ -1930,8 +1930,11 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(phase.IsSuccess, Is.True);
             var result = phase.AreaProtectionResolutions.Single();
             Assert.That(result.Plan, Is.SameAs(phase.AreaPropagationPlans.Single()));
-            Assert.That(result.AbsorbedUnits, Is.EqualTo(absorbed));
-            Assert.That(result.UnresolvedUnits, Is.EqualTo(40L - absorbed));
+            long armorAbsorbed = radius == 5 ? 5L : 0L;
+            Assert.That(result.ShieldAbsorbedUnits, Is.EqualTo(absorbed));
+            Assert.That(result.ArmorAbsorbedUnits, Is.EqualTo(armorAbsorbed));
+            Assert.That(result.AbsorbedUnits, Is.EqualTo(absorbed + armorAbsorbed));
+            Assert.That(result.UnresolvedUnits, Is.EqualTo(40L - absorbed - armorAbsorbed));
             Assert.That(result.Samples.Sum(item => item.RemainingUnits) + result.Plan.UnassignedUnits + result.AbsorbedUnits,
                 Is.EqualTo(40L));
             var origin = result.Samples.Single(item => item.Sample.IsAtOrigin);
@@ -1942,18 +1945,68 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             if (radius == 5)
             {
                 var hullSample = result.Samples.Single(item => !item.Sample.IsAtOrigin);
-                Assert.That(hullSample.Status, Is.EqualTo(BattleAreaSampleStatus.UnsupportedContact));
-                Assert.That(hullSample.BlockedContact.ProtectionContact.BastionContact.BoundaryContact, Is.Not.Null);
-                Assert.That(hullSample.AbsorbedUnits, Is.Zero);
-                Assert.That(defender.TryGetBaseArmor(hullSample.BlockedContact.ProtectionContact.BastionContact.BoundaryContact.ExteriorFace.Value,
-                    out var armor), Is.True);
-                Assert.That(armor.CurrentIntegrity, Is.EqualTo(100L));
+                Assert.That(hullSample.Status, Is.EqualTo(BattleAreaSampleStatus.ResidualUnresolved));
+                Assert.That(hullSample.BlockedContact, Is.Null);
+                Assert.That(hullSample.ArmorAbsorbedUnits, Is.EqualTo(5L));
+                var contact = hullSample.ArmorContacts.Single();
+                Assert.That(contact.Geometry.Contact.Value.Kind, Is.EqualTo(BattleBoundaryContactKind.Touch));
+                Assert.That(contact.Geometry.Contact.Value.EntryFraction, Is.EqualTo(1m));
+                Assert.That(BattleArmorContactGeometryQuery.AssessExterior(_second.Participant, contact.ExteriorFace.Value,
+                    result.Plan.Geometry.Effect.Position, hullSample.Sample.Position).Status,
+                    Is.EqualTo(BattleArmorContactGeometryStatus.NonCrossingContact));
+                Assert.That(contact.IncomingUnits, Is.EqualTo(hullSample.Sample.AllocatedUnits));
+                Assert.That(defender.TryGetBaseArmor(contact.ExteriorFace.Value, out var armor), Is.True);
+                Assert.That(armor.CurrentIntegrity, Is.EqualTo(95L));
             }
             Assert.That(_battle.LastAreaProtectionResolutions, Is.SameAs(phase.AreaProtectionResolutions));
             Assert.Throws<InvalidOperationException>(() => _battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()));
             Assert.That(_battle.LastAreaProtectionResolutions, Is.SameAs(phase.AreaProtectionResolutions));
             Assert.That(ResolveFire().AreaProtectionResolutions, Is.Empty);
-            Assert.That(result.AbsorbedUnits, Is.EqualTo(absorbed));
+            Assert.That(result.AbsorbedUnits, Is.EqualTo(absorbed + armorAbsorbed));
+        }
+
+        [TestCase(12L, false)]
+        [TestCase(400L, true)]
+        public void AreaPartitionReceivesOnlySurvivingHullResidual(long explosive, bool reachesPartition)
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 193m, 190m,
+                    releasesPayloadOnShieldContact: true),
+                impactProfile: new WeaponImpactProfile(20L, explosive, 0L, 16m),
+                accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
+            var defender = _second.Participant.Bastion;
+            Assert.That(defender.TryConfigureBaseArmor(new ArmorLayerDefinition("test.area.hull", 1000L, 5L, 5L, 1)), Is.True);
+            Assert.That(defender.TryConfigurePartitionArmor(new ArmorLayerDefinition("test.area.partition", 1000L, 3L, 3L, 1)), Is.True);
+            var shield = Install(defender, 2, new ShieldModuleFeatureDefinition(
+                new ShieldFieldDefinition(100, 10, 1, 3, 1), true, null, 1, 10));
+            StartPlanning(actionPhaseCount: 5);
+            Assert.That(_battle.TryRequestShieldConfiguration(_battle.CurrentTime, _second.Participant.Id,
+                shield.Id, ShieldCoverageMode.Global, null), Is.True);
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(284m, 5m)), phase: 3)));
+            Assert.That(ResolveFire().IsSuccess, Is.True);
+            Assert.That(ResolveFire().IsSuccess, Is.True);
+            OpenBudgets();
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            var area = phase.AreaProtectionResolutions.Single();
+            var sample = area.Samples.Single(item => item.Sample.Candidates.Any(candidate =>
+                candidate.Kind == BattleAreaCandidateKind.Partition));
+            Assert.That(sample.ArmorContacts.Any(item => item.Partition.HasValue), Is.EqualTo(reachesPartition));
+            Assert.That(sample.ArmorContacts.First().ExteriorFace.HasValue, Is.True);
+            if (!reachesPartition)
+                Assert.That(sample.Status, Is.EqualTo(BattleAreaSampleStatus.Absorbed));
+            if (reachesPartition)
+            {
+                var hull = sample.ArmorContacts[0];
+                var partition = sample.ArmorContacts[1];
+                Assert.That(hull.ExteriorFace.HasValue, Is.True);
+                Assert.That(partition.Partition.HasValue, Is.True);
+                Assert.That(partition.IncomingUnits, Is.EqualTo(hull.ResidualUnits.Value));
+                Assert.That(partition.Geometry.Contact.Value.EntryFraction, Is.EqualTo(1m));
+                Assert.That(partition.ResidualUnits.Value, Is.EqualTo(partition.IncomingUnits - 3L));
+            }
+            Assert.That(area.ShieldAbsorbedUnits + area.ArmorAbsorbedUnits + area.UnresolvedUnits, Is.EqualTo(explosive));
+            Assert.That(ResolveFire().AreaProtectionResolutions, Is.Empty);
         }
 
         [Test]
@@ -2122,9 +2175,18 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.ActiveDirectFlights, Is.Empty);
             var hull = result.Order.OrderedPrefix.Single(item => item.ParticipantId == _second.Participant.Id &&
                 item.ProtectionContact?.BastionContact?.BoundaryContact?.ExteriorFace != null);
-            Assert.That(defender.TryGetBaseArmor(hull.ProtectionContact.BastionContact.BoundaryContact.ExteriorFace.Value,
-                out var untouched), Is.True);
-            Assert.That(untouched.CurrentIntegrity, Is.EqualTo(100L));
+            var face = hull.ProtectionContact.BastionContact.BoundaryContact.ExteriorFace.Value;
+            var areaProtection = phase.AreaProtectionResolutions.Single();
+            long localLoss = areaProtection.Samples.SelectMany(item => item.ArmorContacts)
+                .Where(item => item.ParticipantId == _second.Participant.Id && item.ExteriorFace.HasValue &&
+                    item.ExteriorFace.Value.Equals(face))
+                .SelectMany(item => item.Protection.Contacts)
+                .Where(item => item.LayerKind == ArmorBoundaryLayerKind.BaseHull)
+                .Sum(item => item.Contact.IntegrityLoss);
+            Assert.That(defender.TryGetBaseArmor(face, out var armorAfter), Is.True);
+            Assert.That(armorAfter.CurrentIntegrity, Is.EqualTo(100L - localLoss));
+            if (radius < 5)
+                Assert.That(localLoss, Is.Zero);
             Assert.Throws<InvalidOperationException>(() => _battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()));
             Assert.That(_battle.LastDeliveryImpactResolutions, Is.SameAs(phase.DeliveryImpactResolutions));
             var next = ResolveFire();

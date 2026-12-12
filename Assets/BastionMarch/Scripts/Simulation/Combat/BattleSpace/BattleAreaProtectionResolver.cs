@@ -14,32 +14,39 @@ namespace BastionMarch.Simulation.Combat
         PathUnavailable,
         BudgetUnavailable,
         UnsupportedContact,
-        ShieldContactUnresolved
+        ShieldContactUnresolved,
+        ArmorContactUnresolved
     }
 
-    /// <summary>Committed shield contacts for one allocated game sample. The
+    /// <summary>Committed protection contacts for one allocated game sample. The
     /// remaining units are diagnostic only, never a new independent effect.</summary>
     public sealed class BattleAreaSampleResolution
     {
         public BattleAreaPropagationSample Sample { get; }
         public BattleAreaSampleStatus Status { get; }
         public IReadOnlyList<BattleShieldContactAssessment> ShieldContacts { get; }
+        public IReadOnlyList<BattleArmorBoundaryContactAssessment> ArmorContacts { get; }
+        public long ShieldAbsorbedUnits => ShieldContacts.Sum(item => item.IncomingUnits - item.ResidualUnits.Value);
+        public long ArmorAbsorbedUnits => ArmorContacts.Sum(item => item.IncomingUnits - item.ResidualUnits.Value);
         public long RemainingUnits { get; }
         public long AbsorbedUnits => Sample.AllocatedUnits - RemainingUnits;
         public BattleDeliveryPathContact BlockedContact { get; }
 
         internal BattleAreaSampleResolution(BattleAreaPropagationSample sample, BattleAreaSampleStatus status,
-            IEnumerable<BattleShieldContactAssessment> contacts, long remaining, BattleDeliveryPathContact blocked = null)
+            IEnumerable<BattleShieldContactAssessment> contacts,
+            IEnumerable<BattleArmorBoundaryContactAssessment> armorContacts,
+            long remaining, BattleDeliveryPathContact blocked = null)
         {
             Sample = sample;
             Status = status;
             ShieldContacts = Array.AsReadOnly(contacts.ToArray());
+            ArmorContacts = Array.AsReadOnly(armorContacts.ToArray());
             RemainingUnits = remaining;
             BlockedContact = blocked;
         }
     }
 
-    /// <summary>One phase-owned resolution of the shield portion of a released
+    /// <summary>One phase-owned resolution of the protection portion of a released
     /// area effect. Unresolved units include unassigned allocation and every
     /// unabsorbed sample. They are not authorization for later replay.</summary>
     public sealed class BattleAreaProtectionResolution
@@ -47,6 +54,8 @@ namespace BastionMarch.Simulation.Combat
         public BattleAreaPropagationPlan Plan { get; }
         public IReadOnlyList<BattleAreaSampleResolution> Samples { get; }
         public long AbsorbedUnits { get; }
+        public long ShieldAbsorbedUnits => Samples.Sum(item => item.ShieldAbsorbedUnits);
+        public long ArmorAbsorbedUnits => Samples.Sum(item => item.ArmorAbsorbedUnits);
         public long UnresolvedUnits => Plan.Geometry.Effect.ExplosiveUnits - AbsorbedUnits;
 
         internal BattleAreaProtectionResolution(BattleAreaPropagationPlan plan,
@@ -59,7 +68,7 @@ namespace BastionMarch.Simulation.Combat
     }
 
     // First slice: use the allocated shares in stable sample order, applying
-    // only explicitly ordered field contacts. No armor or interior effect yet.
+    // explicitly ordered field and armor contacts. No interior volume effect yet.
     // Same field on multiple samples shares the real charge, not a copied field.
     internal static class BattleAreaProtectionResolver
     {
@@ -78,10 +87,11 @@ namespace BastionMarch.Simulation.Combat
             IReadOnlyDictionary<Guid, BastionTurnSession> sessions)
         {
             var contacts = new List<BattleShieldContactAssessment>();
+            var armorContacts = new List<BattleArmorBoundaryContactAssessment>();
             long remaining = sample.AllocatedUnits;
             var center = plan.Geometry.Effect.Position;
             BattleAreaSampleResolution Result(BattleAreaSampleStatus status, BattleDeliveryPathContact blocked = null) =>
-                new BattleAreaSampleResolution(sample, status, contacts, remaining, blocked);
+                new BattleAreaSampleResolution(sample, status, contacts, armorContacts, remaining, blocked);
 
             if (remaining == 0L)
                 return Result(BattleAreaSampleStatus.NoUnits);
@@ -129,10 +139,30 @@ namespace BastionMarch.Simulation.Combat
                 foreach (var contact in sample.PathOrder.OrderedPrefix)
                 {
                     var shield = contact.ProtectionContact?.ShieldContact;
-                    if (shield == null)
-                        return Result(BattleAreaSampleStatus.UnsupportedContact, contact);
-                    if (shield.Contacts.Count != 1 || !Apply(contact.ParticipantId, shield.ModuleId, shield.Contacts[0].BoundaryIndex))
-                        return Result(BattleAreaSampleStatus.ShieldContactUnresolved, contact);
+                    if (shield != null)
+                    {
+                        if (shield.Contacts.Count != 1 || !Apply(contact.ParticipantId, shield.ModuleId, shield.Contacts[0].BoundaryIndex))
+                            return Result(BattleAreaSampleStatus.ShieldContactUnresolved, contact);
+                    }
+                    else
+                    {
+                        var boundary = contact.ProtectionContact?.BastionContact?.BoundaryContact;
+                        if (boundary == null)
+                            return Result(BattleAreaSampleStatus.UnsupportedContact, contact);
+                        if (!pose.TryGetParticipant(contact.ParticipantId, out var participant))
+                            throw new InvalidOperationException("Area armor participant disappeared.");
+                        // Prototype area resistance policy: use the existing kinetic
+                        // layer resistance, without converting the sample into a launch.
+                        var assessment = boundary.ExteriorFace.HasValue
+                            ? BattleArmorBoundaryDamageResolver.ResolveAreaExterior(participant, boundary.ExteriorFace.Value,
+                                center, sample.Position, remaining)
+                            : BattleArmorBoundaryDamageResolver.ResolveAreaPartition(participant, boundary.Partition.Value,
+                                center, sample.Position, remaining);
+                        if (!assessment.IsResolved)
+                            return Result(BattleAreaSampleStatus.ArmorContactUnresolved, contact);
+                        armorContacts.Add(assessment);
+                        remaining = assessment.ResidualUnits.Value;
+                    }
                     if (remaining == 0L)
                         break;
                 }

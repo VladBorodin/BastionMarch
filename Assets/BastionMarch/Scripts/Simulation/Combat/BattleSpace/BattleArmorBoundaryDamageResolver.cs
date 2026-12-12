@@ -30,6 +30,26 @@ namespace BastionMarch.Simulation.Combat
             return assessment;
         }
 
+        // Phase-owned area samples use the same local layer and opening policy,
+        // but explicitly permit an interior-of-face terminal contact.
+        internal static BattleArmorBoundaryContactAssessment ResolveAreaExterior(BattleParticipant participant,
+            BastionHullFace face, BattlePosition start, BattlePosition end, long incomingUnits)
+        {
+            var assessment = BattleArmorBoundaryContactQuery.AssessExterior(participant, face, start, end,
+                ArmorDirectedImpactKind.Kinetic, incomingUnits, null, true);
+            Apply(participant.Bastion, assessment);
+            return assessment;
+        }
+
+        internal static BattleArmorBoundaryContactAssessment ResolveAreaPartition(BattleParticipant participant,
+            GridBoundarySegment partition, BattlePosition start, BattlePosition end, long incomingUnits)
+        {
+            var assessment = BattleArmorBoundaryContactQuery.AssessPartition(participant, partition, start, end,
+                ArmorDirectedImpactKind.Kinetic, incomingUnits, null, true);
+            Apply(participant.Bastion, assessment);
+            return assessment;
+        }
+
         private static void Apply(Bastion bastion, BattleArmorBoundaryContactAssessment assessment)
         {
             if (!assessment.IsResolved)
