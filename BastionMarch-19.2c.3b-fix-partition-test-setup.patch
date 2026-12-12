@@ -1,0 +1,32 @@
+diff --git a/Assets/BastionMarch/Tests/EditMode/Tests/Combat/BattleTurnCoordinatorTests.cs b/Assets/BastionMarch/Tests/EditMode/Tests/Combat/BattleTurnCoordinatorTests.cs
+index 745d1a8..fb08372 100644
+--- a/Assets/BastionMarch/Tests/EditMode/Tests/Combat/BattleTurnCoordinatorTests.cs
++++ b/Assets/BastionMarch/Tests/EditMode/Tests/Combat/BattleTurnCoordinatorTests.cs
+@@ -323,12 +323,12 @@
+         [Test]
+         public void ScenarioDirectedPathPassesResidualThroughHullAndPartition()
+         {
+-            var battle = OpenShieldContactPhase(out var participant, out var shield, out var budget);
++            var battle = OpenShieldContactPhase(out var participant, out var shield, out var budget,
++                partitionArmor: new ArmorLayerDefinition("test.path.partition", 100L, 7L, 7L, 1));
+             var bastion = participant.Bastion;
+             var roof = new BastionHullFace(new GridPosition(1, 3), GridDirection.Up);
+             var partition = new GridBoundarySegment(new GridPosition(1, 2), new GridPosition(1, 3));
+             Assert.That(bastion.TryConfigureBaseArmor(new ArmorLayerDefinition("test.path.base", 100L, 5L, 5L, 1)), Is.True);
+-            Assert.That(bastion.TryConfigurePartitionArmor(new ArmorLayerDefinition("test.path.partition", 100L, 7L, 7L, 1)), Is.True);
+             var result = battle.ResolveScenarioDirectedPath(battle.CurrentTime,
+                 new System.Collections.Generic.Dictionary<Guid, PhaseGridEnergyBudget> { { participant.Id, budget } },
+                 new BattlePosition(-5m, 55m), new BattlePosition(-5m, 25m), ArmorDirectedImpactKind.Kinetic, 20L);
+@@ -413,9 +413,11 @@
+ 
+         private static BattleTurnCoordinator OpenShieldContactPhase(out BattleParticipant participant,
+             out ModuleInstance shield, out PhaseGridEnergyBudget budget, int completedPhases = 3,
+-            bool global = false)
++            bool global = false, ArmorLayerDefinition partitionArmor = null)
+         {
+             participant = CreateShieldBastion(out shield, global);
++            if (partitionArmor != null)
++                Assert.That(participant.Bastion.TryConfigurePartitionArmor(partitionArmor), Is.True);
+             InstallShieldTestGenerator(participant.Bastion);
+             shield.SetPowerMode(ModulePowerMode.Active);
+             var battle = new BattleTurnCoordinator(new BattleSpace(new[] { participant }), Profiles(), 5);

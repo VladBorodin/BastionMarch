@@ -164,8 +164,11 @@ namespace BastionMarch.Simulation.Combat
             var entries = new List<BattleDirectedPathEntry>();
             long remaining = incomingUnits;
             BattleDirectedPathResolution Result(BattleDirectedPathStatus status,
-                BattleDeliveryPathContact blocked = null, BattleShieldPayloadAssessment payload = null) =>
-                new BattleDirectedPathResolution(order, status, kind, incomingUnits, remaining, entries, blocked, payload);
+                BattleDeliveryPathContact blocked = null, BattleShieldPayloadAssessment payload = null,
+                BattleDirectedContactBlockReason reason = BattleDirectedContactBlockReason.None,
+                BattleShieldContactAssessment blockedShield = null, BattleArmorBoundaryContactAssessment blockedArmor = null) =>
+                new BattleDirectedPathResolution(order, status, kind, incomingUnits, remaining, entries, blocked, payload,
+                    reason, blockedShield, blockedArmor);
 
             // Do not commit any portion of an unclassified geometric order.
             if (!order.IsComplete)
@@ -204,12 +207,14 @@ namespace BastionMarch.Simulation.Combat
                             throw new InvalidOperationException("Shield disappeared during path resolution.");
                         if (!shield.IsStrictCrossing && deliveryProfile?.BypassesShields != true &&
                             module.Shield.IsFieldActive(module.HasShieldMaintenancePower(budget)))
-                            return Result(BattleDirectedPathStatus.UnresolvedContact, contact);
+                            return Result(BattleDirectedPathStatus.UnresolvedContact, contact,
+                                reason: BattleDirectedContactBlockReason.AmbiguousShieldBoundary);
                         var assessment = _localSessions[contact.ParticipantId].ResolveBattleShieldContact(participant,
                             shield.ModuleId, budget, start, end, shield.Contacts[0].BoundaryIndex, kind, remaining,
                             deliveryProfile: deliveryProfile);
                         if (!assessment.IsResolved)
-                            return Result(BattleDirectedPathStatus.UnresolvedContact, contact);
+                            return Result(BattleDirectedPathStatus.UnresolvedContact, contact,
+                                reason: BattleDirectedContactBlockReason.ShieldAssessmentUnresolved, blockedShield: assessment);
                         var reaction = BattleShieldPayloadQuery.Assess(assessment, deliveryProfile, impactProfile);
                         entries.Add(new BattleDirectedPathEntry(contact, reaction));
                         remaining = reaction.RemainingDirectedUnits.Value;
@@ -224,14 +229,18 @@ namespace BastionMarch.Simulation.Combat
                             : BattleArmorBoundaryDamageResolver.ResolvePartition(participant, boundary.Partition.Value,
                                 start, end, kind, remaining, incidenceProfile);
                         if (!armor.IsResolved)
-                            return Result(BattleDirectedPathStatus.UnresolvedContact, contact);
+                            return Result(BattleDirectedPathStatus.UnresolvedContact, contact,
+                                reason: BattleDirectedContactBlockReason.ArmorAssessmentUnresolved, blockedArmor: armor);
                         entries.Add(new BattleDirectedPathEntry(contact, armor));
                         remaining = armor.ResidualUnits.Value;
                     }
                     else
                     {
                         // A small unit or attachment is not a transparent boundary.
-                        return Result(BattleDirectedPathStatus.UnresolvedContact, contact);
+                        return Result(BattleDirectedPathStatus.UnresolvedContact, contact,
+                            reason: contact.EnvelopeContact != null
+                                ? BattleDirectedContactBlockReason.SmallParticipantUnsupported
+                                : BattleDirectedContactBlockReason.ExteriorAttachmentUnsupported);
                     }
                     if (remaining == 0)
                         return Result(BattleDirectedPathStatus.Stopped);

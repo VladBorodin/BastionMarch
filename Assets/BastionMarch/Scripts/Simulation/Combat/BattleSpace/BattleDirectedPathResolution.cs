@@ -14,6 +14,16 @@ namespace BastionMarch.Simulation.Combat
         UnresolvedContact
     }
 
+    public enum BattleDirectedContactBlockReason
+    {
+        None,
+        AmbiguousShieldBoundary,
+        ShieldAssessmentUnresolved,
+        ArmorAssessmentUnresolved,
+        ExteriorAttachmentUnsupported,
+        SmallParticipantUnsupported
+    }
+
     /// <summary>One committed directed contact. Exactly one assessment is present.
     /// A shield reaction can terminate the original delivery independently of absorption.</summary>
     public sealed class BattleDirectedPathEntry
@@ -53,6 +63,10 @@ namespace BastionMarch.Simulation.Combat
         public long RemainingAfterResolvedPrefix { get; }
         public IReadOnlyList<BattleDirectedPathEntry> Entries { get; }
         public BattleDeliveryPathContact BlockedContact { get; }
+        // Diagnostic only. Neither assessment is a committed contact or a retry token.
+        public BattleDirectedContactBlockReason BlockReason { get; }
+        public BattleShieldContactAssessment BlockedShieldAssessment { get; }
+        public BattleArmorBoundaryContactAssessment BlockedArmorAssessment { get; }
         public BattleShieldPayloadAssessment ReleasedPayload { get; }
         public bool IsResolved => Status == BattleDirectedPathStatus.Completed ||
             Status == BattleDirectedPathStatus.Stopped || Status == BattleDirectedPathStatus.PayloadReleased;
@@ -61,7 +75,10 @@ namespace BastionMarch.Simulation.Combat
         internal BattleDirectedPathResolution(BattleDeliveryContactOrder order, BattleDirectedPathStatus status,
             ArmorDirectedImpactKind kind, long incomingUnits, long remaining,
             IEnumerable<BattleDirectedPathEntry> entries, BattleDeliveryPathContact blockedContact = null,
-            BattleShieldPayloadAssessment releasedPayload = null)
+            BattleShieldPayloadAssessment releasedPayload = null,
+            BattleDirectedContactBlockReason blockReason = BattleDirectedContactBlockReason.None,
+            BattleShieldContactAssessment blockedShieldAssessment = null,
+            BattleArmorBoundaryContactAssessment blockedArmorAssessment = null)
         {
             Order = order;
             Status = status;
@@ -70,6 +87,9 @@ namespace BastionMarch.Simulation.Combat
             RemainingAfterResolvedPrefix = remaining;
             Entries = Array.AsReadOnly(entries.ToArray());
             BlockedContact = blockedContact;
+            BlockReason = blockReason;
+            BlockedShieldAssessment = blockedShieldAssessment;
+            BlockedArmorAssessment = blockedArmorAssessment;
             ReleasedPayload = releasedPayload;
         }
     }

@@ -311,17 +311,113 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(result.Status, Is.EqualTo(BattleDirectedPathStatus.UnresolvedContact));
             Assert.That(result.Entries.Count, Is.EqualTo(1));
             Assert.That(result.RemainingAfterResolvedPrefix, Is.EqualTo(17L));
+            Assert.That(result.BlockReason, Is.EqualTo(BattleDirectedContactBlockReason.ArmorAssessmentUnresolved));
+            Assert.That(result.BlockedArmorAssessment.IsResolved, Is.False);
+            Assert.That(result.BlockedArmorAssessment.IncomingUnits, Is.EqualTo(17L));
             Assert.That(result.ResidualUnits, Is.Null);
             Assert.That(result.BlockedContact.ProtectionContact.BastionContact.BoundaryContact.ExteriorFace.HasValue, Is.True);
             Assert.That(shield.Shield.Field.CurrentCharge, Is.EqualTo(1L));
             Assert.That(battle.IsFaulted, Is.False);
         }
 
+        [Test]
+        public void ScenarioDirectedPathPassesResidualThroughHullAndPartition()
+        {
+            var battle = OpenShieldContactPhase(out var participant, out var shield, out var budget,
+                partitionArmor: new ArmorLayerDefinition("test.path.partition", 100L, 7L, 7L, 1));
+            var bastion = participant.Bastion;
+            var roof = new BastionHullFace(new GridPosition(1, 3), GridDirection.Up);
+            var partition = new GridBoundarySegment(new GridPosition(1, 2), new GridPosition(1, 3));
+            Assert.That(bastion.TryConfigureBaseArmor(new ArmorLayerDefinition("test.path.base", 100L, 5L, 5L, 1)), Is.True);
+            var result = battle.ResolveScenarioDirectedPath(battle.CurrentTime,
+                new System.Collections.Generic.Dictionary<Guid, PhaseGridEnergyBudget> { { participant.Id, budget } },
+                new BattlePosition(-5m, 55m), new BattlePosition(-5m, 25m), ArmorDirectedImpactKind.Kinetic, 20L);
+            Assert.That(result.Status, Is.EqualTo(BattleDirectedPathStatus.Completed));
+            Assert.That(result.Entries.Select(item => item.IncomingUnits), Is.EqualTo(new long[] { 20, 17, 12 }));
+            Assert.That(result.Entries.Select(item => item.ResidualUnits), Is.EqualTo(new long[] { 17, 12, 5 }));
+            Assert.That(result.Entries[2].Armor.Partition.HasValue, Is.True);
+            Assert.That(result.ResidualUnits, Is.EqualTo(5L));
+            Assert.That(shield.Shield.Field.CurrentCharge, Is.EqualTo(1L));
+            Assert.That(bastion.TryGetBaseArmor(roof, out var armor), Is.True);
+            Assert.That(armor.CurrentIntegrity, Is.EqualTo(95L));
+            Assert.That(bastion.TryGetPartitionArmor(partition, out var inner), Is.True);
+            Assert.That(inner.CurrentIntegrity, Is.EqualTo(93L));
+        }
+
+        [TestCase(2L)]
+        [TestCase(20L)]
+        public void ScenarioDirectedPayloadReleaseDoesNotDamageLaterHull(long incoming)
+        {
+            var battle = OpenShieldContactPhase(out var participant, out var shield, out var budget);
+            var roof = new BastionHullFace(new GridPosition(1, 3), GridDirection.Up);
+            Assert.That(participant.Bastion.TryConfigureBaseArmor(new ArmorLayerDefinition("test.path.base", 100L, 5L, 5L, 1)), Is.True);
+            var delivery = new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 100m, 20m,
+                releasesPayloadOnShieldContact: true);
+            var result = battle.ResolveScenarioDirectedPath(battle.CurrentTime,
+                new System.Collections.Generic.Dictionary<Guid, PhaseGridEnergyBudget> { { participant.Id, budget } },
+                new BattlePosition(-5m, 55m), new BattlePosition(-5m, 35m), ArmorDirectedImpactKind.Kinetic, incoming,
+                delivery, new WeaponImpactProfile(incoming, 8L, 0L));
+            Assert.That(result.Status, Is.EqualTo(BattleDirectedPathStatus.PayloadReleased));
+            Assert.That(result.ResidualUnits, Is.Zero);
+            Assert.That(result.Entries.Count, Is.EqualTo(1));
+            Assert.That(result.ReleasedPayload, Is.SameAs(result.Entries[0].ShieldReaction));
+            Assert.That(result.ReleasedPayload.ReleasedExplosiveUnits, Is.EqualTo(8L));
+            Assert.That(shield.Shield.Field.CurrentCharge, Is.EqualTo(10L - Math.Min(incoming, 3L) * 3L));
+            Assert.That(participant.Bastion.TryGetBaseArmor(roof, out var armor), Is.True);
+            Assert.That(armor.IsIntact, Is.True);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ScenarioDirectedPathDoesNotRestartAtNextParticipant(bool smallBetween)
+        {
+            var near = new Bastion(FirstId, "Near", 1, 1);
+            var far = new Bastion(SecondId, "Far", 1, 1);
+            var armorDefinition = new ArmorLayerDefinition("test.path.base", 100L, 5L, 5L, 1);
+            Assert.That(near.TryConfigureBaseArmor(armorDefinition), Is.True);
+            Assert.That(far.TryConfigureBaseArmor(armorDefinition), Is.True);
+            var a = BattleParticipant.FromBastion(near, SideId, new BattlePosition(5m, 0m),
+                new BattleGeometry(10m, 10m, BattleFacing.Right));
+            var b = BattleParticipant.FromBastion(far, SideId, new BattlePosition(25m, 0m),
+                new BattleGeometry(10m, 10m, BattleFacing.Right));
+            var small = new BattleParticipant(Guid.NewGuid(), SideId, "Small unit", new BattlePosition(15m, 0m),
+                new BattleGeometry(2m, 2m, BattleFacing.Right));
+            var battle = Create(smallBetween ? new[] { b, small, a } : new[] { b, a });
+            Confirm(battle);
+            var result = battle.ResolveScenarioDirectedPath(battle.CurrentTime,
+                new System.Collections.Generic.Dictionary<Guid, PhaseGridEnergyBudget>(),
+                new BattlePosition(-5m, 1m), new BattlePosition(25m, 1m), ArmorDirectedImpactKind.Kinetic, 18L);
+            Assert.That(result.Entries.Select(item => item.IncomingUnits),
+                Is.EqualTo(smallBetween ? new long[] { 18, 13 } : new long[] { 18, 13, 8 }));
+            Assert.That(result.Entries.Select(item => item.Contact.ParticipantId),
+                Is.EqualTo(smallBetween ? new[] { a.Id, a.Id } : new[] { a.Id, a.Id, b.Id }));
+            var face = new BastionHullFace(new GridPosition(0, 0), GridDirection.Left);
+            Assert.That(far.TryGetBaseArmor(face, out var after), Is.True);
+            if (smallBetween)
+            {
+                Assert.That(result.Status, Is.EqualTo(BattleDirectedPathStatus.UnresolvedContact));
+                Assert.That(result.BlockReason, Is.EqualTo(BattleDirectedContactBlockReason.SmallParticipantUnsupported));
+                Assert.That(result.BlockedContact.ParticipantId, Is.EqualTo(small.Id));
+                Assert.That(result.RemainingAfterResolvedPrefix, Is.EqualTo(8L));
+                Assert.That(result.ResidualUnits, Is.Null);
+                Assert.That(after.IsIntact, Is.True);
+            }
+            else
+            {
+                Assert.That(result.Status, Is.EqualTo(BattleDirectedPathStatus.Completed));
+                Assert.That(result.ResidualUnits, Is.EqualTo(3L));
+                Assert.That(after.CurrentIntegrity, Is.EqualTo(95L));
+            }
+            Assert.That(battle.IsFaulted, Is.False);
+        }
+
         private static BattleTurnCoordinator OpenShieldContactPhase(out BattleParticipant participant,
             out ModuleInstance shield, out PhaseGridEnergyBudget budget, int completedPhases = 3,
-            bool global = false)
+            bool global = false, ArmorLayerDefinition partitionArmor = null)
         {
             participant = CreateShieldBastion(out shield, global);
+            if (partitionArmor != null)
+                Assert.That(participant.Bastion.TryConfigurePartitionArmor(partitionArmor), Is.True);
             InstallShieldTestGenerator(participant.Bastion);
             shield.SetPowerMode(ModulePowerMode.Active);
             var battle = new BattleTurnCoordinator(new BattleSpace(new[] { participant }), Profiles(), 5);
