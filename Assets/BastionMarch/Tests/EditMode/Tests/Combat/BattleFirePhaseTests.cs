@@ -1902,6 +1902,106 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.IsFaulted, Is.False);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ReciprocalGroupAndBeamResolveInOnePhaseWithoutReplay(bool arrivingFromPreviousPhase)
+        {
+            int impactPhase = arrivingFromPreviousPhase ? 2 : 1;
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                magazine: true, roundsPerShot: 3,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 193m,
+                    arrivingFromPreviousPhase ? 100m : 190m),
+                impactProfile: new WeaponImpactProfile(2L, 0L, 0L),
+                accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
+            _second = CreateShooter(_second.Participant.Id, 300m, BattleFacing.Left,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 193m),
+                impactProfile: new WeaponImpactProfile(0L, 0L, 20L),
+                accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
+            var firstHull = _first.Participant.Bastion;
+            var secondHull = _second.Participant.Bastion;
+            Assert.That(firstHull.TryConfigureBaseArmor(new ArmorLayerDefinition("test.reciprocal.first", 100L, 5L, 5L, 1)), Is.True);
+            Assert.That(secondHull.TryConfigureBaseArmor(new ArmorLayerDefinition("test.reciprocal.second", 3L, 2L, 2L, 1)), Is.True);
+            StartPlanning(actionPhaseCount: 4);
+            var firstOrder = Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(284m, 5m)));
+            var secondOrder = Order(_second, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(116m, 5m)), phase: impactPhase);
+            ConfirmFire(Entry(_second, secondOrder), Entry(_first, firstOrder));
+            OpenBudgets();
+            var time = _battle.CurrentTime;
+            var phase = ResolveFire(ConfirmedSources().Reverse().ToArray());
+            Assert.That(phase.IsSuccess, Is.True);
+            var firstLaunch = phase.FireExecutions.Single(item => item.SourceParticipantId == _first.Participant.Id);
+            if (arrivingFromPreviousPhase)
+            {
+                Assert.That(phase.FireExecutions.Count, Is.EqualTo(1));
+                Assert.That(phase.InstantBeamSteps, Is.Empty);
+                var pending = _battle.ActiveDirectFlights.ToArray();
+                Assert.That(pending.Length, Is.EqualTo(3));
+                Assert.That(pending.All(item => item.RemainingImpact.KineticUnits == 2L), Is.True);
+                OpenBudgets();
+                time = _battle.CurrentTime;
+                phase = ResolveFire(ConfirmedSources().Reverse().ToArray());
+                Assert.That(phase.IsSuccess, Is.True);
+                Assert.That(phase.FireExecutions.Count, Is.EqualTo(1));
+                CollectionAssert.AreEqual(pending.Select(item => item.RemainingImpact),
+                    phase.DirectFlightSteps.Select(item => item.Segment.ImpactBefore));
+            }
+            else
+                Assert.That(phase.FireExecutions.Count, Is.EqualTo(2));
+
+            var beamLaunch = phase.FireExecutions.Single(item => item.SourceParticipantId == _second.Participant.Id);
+            CollectionAssert.AreEqual(new[] { firstLaunch, beamLaunch }, _battle.FireJournal);
+            Assert.That(firstLaunch.Action.RoundsSpent, Is.EqualTo(3));
+            Assert.That(beamLaunch.Action.RoundsSpent, Is.Zero);
+            Assert.That(_battle.FireJournal.All(item => item.Action.EnergySpent == 100L), Is.True);
+            Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(1997));
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
+            Assert.That(_second.Mount.RecordedShotCount, Is.EqualTo(1));
+            Assert.That(_first.Budget.IsClosed && _second.Budget.IsClosed, Is.True);
+            Assert.That(_first.Local.LastPhaseResult.ActionPhase, Is.EqualTo(impactPhase));
+            Assert.That(_second.Local.LastPhaseResult.ActionPhase, Is.EqualTo(impactPhase));
+
+            var impacts = phase.DeliveryImpactResolutions;
+            Assert.That(impacts.Count, Is.EqualTo(4));
+            CollectionAssert.AreEqual(phase.DeliveryContactOrders, impacts.Select(item => item.Order));
+            CollectionAssert.AreEqual(new int?[] { 0, 1, 2 }, impacts.Take(3)
+                .Select(item => item.Order.Geometry.Segment.ImpactBefore.IndividualIndex));
+            Assert.That(impacts.Take(3).All(item => ReferenceEquals(item.Order.Geometry.Segment.Launch, firstLaunch)), Is.True);
+            CollectionAssert.AreEqual(new[] { 0L, 0L, 2L }, impacts.Take(3)
+                .Select(item => item.DirectedPath.ResidualUnits.Value));
+            var groupFace = impacts[0].DirectedPath.Entries.Single().Armor.ExteriorFace.Value;
+            Assert.That(impacts.Take(3).All(item => item.DirectedPath.Entries.Single().Armor.ParticipantId == _second.Participant.Id), Is.True);
+            Assert.That(secondHull.TryGetBaseArmor(groupFace, out var damagedSecond), Is.True);
+            Assert.That(damagedSecond.CurrentIntegrity, Is.Zero);
+            var beam = phase.InstantBeamSteps.Single();
+            Assert.That(beam.ImpactResolution, Is.SameAs(impacts[3]));
+            Assert.That(beam.Launch, Is.SameAs(beamLaunch));
+            Assert.That(beam.ImpactResolution.DirectedPath.ResidualUnits, Is.EqualTo(15L));
+            var beamArmor = beam.ImpactResolution.DirectedPath.Entries.Single().Armor;
+            Assert.That(beamArmor.ParticipantId, Is.EqualTo(_first.Participant.Id));
+            Assert.That(firstHull.TryGetBaseArmor(beamArmor.ExteriorFace.Value, out var damagedFirst), Is.True);
+            Assert.That(damagedFirst.CurrentIntegrity, Is.EqualTo(95L));
+            Assert.That(phase.ReleasedAreaEffects, Is.Empty);
+            Assert.That(phase.AreaProtectionResolutions, Is.Empty);
+            Assert.That(_battle.ActiveDirectFlights.Count, Is.EqualTo(arrivingFromPreviousPhase ? 0 : 1));
+            Assert.Throws<InvalidOperationException>(() => _battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()));
+            Assert.That(_battle.LastDeliveryImpactResolutions, Is.SameAs(impacts));
+            var next = ResolveFire();
+            Assert.That(next.IsSuccess, Is.True);
+            Assert.That(next.FireExecutions, Is.Empty);
+            Assert.That(next.InstantBeamSteps, Is.Empty);
+            Assert.That(next.ReleasedAreaEffects, Is.Empty);
+            Assert.That(next.DeliveryImpactResolutions.Count, Is.EqualTo(arrivingFromPreviousPhase ? 0 : 1));
+            Assert.That(next.DeliveryImpactResolutions.All(item => item.DirectedPath.Entries.Count == 0), Is.True);
+            Assert.That(_battle.ActiveDirectFlights, Is.Empty);
+            Assert.That(firstHull.TryGetBaseArmor(beamArmor.ExteriorFace.Value, out var finalFirst), Is.True);
+            Assert.That(secondHull.TryGetBaseArmor(groupFace, out var finalSecond), Is.True);
+            Assert.That(finalFirst.CurrentIntegrity, Is.EqualTo(95L));
+            Assert.That(finalSecond.CurrentIntegrity, Is.Zero);
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(2));
+            Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(1997));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
         [TestCase(1L, 4, 2L)]
         [TestCase(2L, 4, 1L)]
         [TestCase(20L, 4, 0L)]
