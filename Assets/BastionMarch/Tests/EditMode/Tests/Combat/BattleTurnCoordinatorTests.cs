@@ -251,6 +251,72 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             return placement.Module;
         }
 
+        [TestCase(2L, 0L, 4L, 100L, 1)]
+        [TestCase(8L, 0L, 1L, 95L, 2)]
+        [TestCase(20L, 12L, 1L, 95L, 2)]
+        public void ScenarioDirectedPathPassesOnlyResidualFromShieldToArmor(long incoming, long residual,
+            long charge, long integrity, int count)
+        {
+            var battle = OpenShieldContactPhase(out var participant, out var shield, out var budget);
+            var bastion = participant.Bastion;
+            var roof = new BastionHullFace(new GridPosition(1, 3), GridDirection.Up);
+            Assert.That(bastion.TryConfigureBaseArmor(new ArmorLayerDefinition("test.path.base", 100L, 5L, 5L, 1)), Is.True);
+            var time = battle.CurrentTime;
+            var result = battle.ResolveScenarioDirectedPath(time,
+                new System.Collections.Generic.Dictionary<Guid, PhaseGridEnergyBudget> { { participant.Id, budget } },
+                new BattlePosition(-5m, 55m), new BattlePosition(-5m, 35m), ArmorDirectedImpactKind.Kinetic, incoming);
+            Assert.That(result.Status, Is.EqualTo(residual == 0 ? BattleDirectedPathStatus.Stopped : BattleDirectedPathStatus.Completed));
+            Assert.That(result.ResidualUnits, Is.EqualTo(residual));
+            Assert.That(result.Entries.Count, Is.EqualTo(count));
+            Assert.That(result.Entries[0].ShieldReaction, Is.Not.Null);
+            Assert.That(result.Entries[0].IncomingUnits, Is.EqualTo(incoming));
+            if (count == 2)
+            {
+                Assert.That(result.Entries[1].Armor, Is.Not.Null);
+                Assert.That(result.Entries[1].IncomingUnits, Is.EqualTo(result.Entries[0].ResidualUnits));
+            }
+            Assert.That(shield.Shield.Field.CurrentCharge, Is.EqualTo(charge));
+            Assert.That(bastion.TryGetBaseArmor(roof, out var armor), Is.True);
+            Assert.That(armor.CurrentIntegrity, Is.EqualTo(integrity));
+            Assert.That(battle.CurrentTime, Is.SameAs(time));
+        }
+
+        [Test]
+        public void ScenarioDirectedPathRejectsMissingBudgetBeforeArmorOrShieldMutation()
+        {
+            var battle = OpenShieldContactPhase(out var participant, out var shield, out _);
+            var bastion = participant.Bastion;
+            var roof = new BastionHullFace(new GridPosition(1, 3), GridDirection.Up);
+            Assert.That(bastion.TryConfigureBaseArmor(new ArmorLayerDefinition("test.path.base", 100L, 5L, 5L, 1)), Is.True);
+            var before = shield.Shield;
+            var result = battle.ResolveScenarioDirectedPath(battle.CurrentTime,
+                new System.Collections.Generic.Dictionary<Guid, PhaseGridEnergyBudget>(),
+                new BattlePosition(-5m, 35m), new BattlePosition(-5m, 55m), ArmorDirectedImpactKind.Kinetic, 20L);
+            Assert.That(result.Status, Is.EqualTo(BattleDirectedPathStatus.BudgetUnavailable));
+            Assert.That(result.Entries, Is.Empty);
+            Assert.That(result.ResidualUnits, Is.Null);
+            Assert.That(result.BlockedContact.ProtectionContact.ShieldContact.ModuleId, Is.EqualTo(shield.Id));
+            Assert.That(shield.Shield, Is.SameAs(before));
+            Assert.That(bastion.TryGetBaseArmor(roof, out var armor), Is.True);
+            Assert.That(armor.IsIntact, Is.True);
+        }
+
+        [Test]
+        public void ScenarioDirectedPathStopsAtUnconfiguredArmorAfterCommittedShieldContact()
+        {
+            var battle = OpenShieldContactPhase(out var participant, out var shield, out var budget);
+            var result = battle.ResolveScenarioDirectedPath(battle.CurrentTime,
+                new System.Collections.Generic.Dictionary<Guid, PhaseGridEnergyBudget> { { participant.Id, budget } },
+                new BattlePosition(-5m, 55m), new BattlePosition(-5m, 35m), ArmorDirectedImpactKind.Kinetic, 20L);
+            Assert.That(result.Status, Is.EqualTo(BattleDirectedPathStatus.UnresolvedContact));
+            Assert.That(result.Entries.Count, Is.EqualTo(1));
+            Assert.That(result.RemainingAfterResolvedPrefix, Is.EqualTo(17L));
+            Assert.That(result.ResidualUnits, Is.Null);
+            Assert.That(result.BlockedContact.ProtectionContact.BastionContact.BoundaryContact.ExteriorFace.HasValue, Is.True);
+            Assert.That(shield.Shield.Field.CurrentCharge, Is.EqualTo(1L));
+            Assert.That(battle.IsFaulted, Is.False);
+        }
+
         private static BattleTurnCoordinator OpenShieldContactPhase(out BattleParticipant participant,
             out ModuleInstance shield, out PhaseGridEnergyBudget budget, int completedPhases = 3,
             bool global = false)

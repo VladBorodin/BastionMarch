@@ -139,6 +139,113 @@ namespace BastionMarch.Simulation.Combat
                 deliveryProfile: deliveryProfile, impactProfile: impactProfile);
         }
 
+        /// <summary>Resolve one new scenario segment with an unknown source and one
+        /// directed channel. Only shield and structural boundary damage are supported.
+        /// No flight, area effect, phase advancement or replay semantics are implied.</summary>
+        public BattleDirectedPathResolution ResolveScenarioDirectedPath(BattleTimeSnapshot expectedTime,
+            IReadOnlyDictionary<Guid, PhaseGridEnergyBudget> budgets, BattlePosition start, BattlePosition end,
+            ArmorDirectedImpactKind kind, long incomingUnits, WeaponDeliveryProfile deliveryProfile = null,
+            WeaponImpactProfile impactProfile = null, ArmorIncidenceProfile incidenceProfile = null)
+        {
+            ValidateBoundary(expectedTime, TurnStage.ActionResolution);
+            if (_requiresConfirmedFirePlan)
+                throw new InvalidOperationException("Confirmed fire uses the owning delivery pipeline.");
+            if (budgets == null)
+                throw new ArgumentNullException(nameof(budgets));
+            if (kind != ArmorDirectedImpactKind.Kinetic && kind != ArmorDirectedImpactKind.Thermal)
+                throw new ArgumentOutOfRangeException(nameof(kind));
+            if (incomingUnits < 0)
+                throw new ArgumentOutOfRangeException(nameof(incomingUnits));
+            if (incidenceProfile != null && incidenceProfile.Kind != kind)
+                throw new ArgumentException("Incidence profile must match the directed impact channel.", nameof(incidenceProfile));
+            BattleShieldPayloadQuery.ValidateProfiles(deliveryProfile, impactProfile);
+
+            var order = BattleDeliveryContactOrderQuery.Assess(BattleDeliveryPathQuery.Assess(Space, start, end));
+            var entries = new List<BattleDirectedPathEntry>();
+            long remaining = incomingUnits;
+            BattleDirectedPathResolution Result(BattleDirectedPathStatus status,
+                BattleDeliveryPathContact blocked = null, BattleShieldPayloadAssessment payload = null) =>
+                new BattleDirectedPathResolution(order, status, kind, incomingUnits, remaining, entries, blocked, payload);
+
+            // Do not commit any portion of an unclassified geometric order.
+            if (!order.IsComplete)
+                return Result(BattleDirectedPathStatus.ContactOrderUnavailable);
+            if (remaining == 0)
+                return Result(BattleDirectedPathStatus.Stopped);
+
+            // Validate every potentially needed shield budget before the first mutation.
+            // Copy references so that the execution loop does not consult the caller again.
+            var approvedBudgets = new Dictionary<Guid, PhaseGridEnergyBudget>();
+            foreach (var contact in order.OrderedPrefix.Where(item => item.ProtectionContact?.ShieldContact != null))
+            {
+                if (approvedBudgets.ContainsKey(contact.ParticipantId))
+                    continue;
+                if (!_localSessions.TryGetValue(contact.ParticipantId, out var session) ||
+                    !budgets.TryGetValue(contact.ParticipantId, out var budget) || budget == null || budget.IsClosed ||
+                    !session.Bastion.OwnsPhaseGridEnergyBudget(budget) || budget.TurnNumber != expectedTime.TurnNumber ||
+                    budget.ActionPhase != expectedTime.CurrentActionPhase.Value)
+                    return Result(BattleDirectedPathStatus.BudgetUnavailable, contact);
+                approvedBudgets.Add(contact.ParticipantId, budget);
+            }
+
+            try
+            {
+                foreach (var contact in order.OrderedPrefix)
+                {
+                    if (!Space.TryGetParticipant(contact.ParticipantId, out var participant))
+                        throw new InvalidOperationException("Contact participant disappeared during resolution.");
+                    var protection = contact.ProtectionContact;
+                    var shield = protection?.ShieldContact;
+                    var boundary = protection?.BastionContact?.BoundaryContact;
+                    if (shield != null)
+                    {
+                        var budget = approvedBudgets[contact.ParticipantId];
+                        if (!participant.Bastion.TryGetModule(shield.ModuleId, out var module) || module.Shield == null)
+                            throw new InvalidOperationException("Shield disappeared during path resolution.");
+                        if (!shield.IsStrictCrossing && deliveryProfile?.BypassesShields != true &&
+                            module.Shield.IsFieldActive(module.HasShieldMaintenancePower(budget)))
+                            return Result(BattleDirectedPathStatus.UnresolvedContact, contact);
+                        var assessment = _localSessions[contact.ParticipantId].ResolveBattleShieldContact(participant,
+                            shield.ModuleId, budget, start, end, shield.Contacts[0].BoundaryIndex, kind, remaining,
+                            deliveryProfile: deliveryProfile);
+                        if (!assessment.IsResolved)
+                            return Result(BattleDirectedPathStatus.UnresolvedContact, contact);
+                        var reaction = BattleShieldPayloadQuery.Assess(assessment, deliveryProfile, impactProfile);
+                        entries.Add(new BattleDirectedPathEntry(contact, reaction));
+                        remaining = reaction.RemainingDirectedUnits.Value;
+                        if (reaction.Status == BattleShieldPayloadStatus.PayloadReleased)
+                            return Result(BattleDirectedPathStatus.PayloadReleased, payload: reaction);
+                    }
+                    else if (boundary != null)
+                    {
+                        var armor = boundary.ExteriorFace.HasValue
+                            ? BattleArmorBoundaryDamageResolver.ResolveExterior(participant, boundary.ExteriorFace.Value,
+                                start, end, kind, remaining, incidenceProfile)
+                            : BattleArmorBoundaryDamageResolver.ResolvePartition(participant, boundary.Partition.Value,
+                                start, end, kind, remaining, incidenceProfile);
+                        if (!armor.IsResolved)
+                            return Result(BattleDirectedPathStatus.UnresolvedContact, contact);
+                        entries.Add(new BattleDirectedPathEntry(contact, armor));
+                        remaining = armor.ResidualUnits.Value;
+                    }
+                    else
+                    {
+                        // A small unit or attachment is not a transparent boundary.
+                        return Result(BattleDirectedPathStatus.UnresolvedContact, contact);
+                    }
+                    if (remaining == 0)
+                        return Result(BattleDirectedPathStatus.Stopped);
+                }
+                return Result(BattleDirectedPathStatus.Completed);
+            }
+            catch
+            {
+                // The committed prefix cannot be rolled back.
+                IsFaulted = true;
+                throw;
+            }
+        }
+
         // Explicit opening is a mutation, not part of the read-only fire assessment.
         // Use the canonical phase factor and refuse to open anything if a local budget conflicts.
         public bool TryOpenPhaseGridEnergyBudget(BattleTimeSnapshot expectedTime, Guid participantId, out PhaseGridEnergyBudget budget)

@@ -1,0 +1,76 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace BastionMarch.Simulation.Combat
+{
+    public enum BattleDirectedPathStatus
+    {
+        Completed,
+        Stopped,
+        PayloadReleased,
+        ContactOrderUnavailable,
+        BudgetUnavailable,
+        UnresolvedContact
+    }
+
+    /// <summary>One committed directed contact. Exactly one assessment is present.
+    /// A shield reaction can terminate the original delivery independently of absorption.</summary>
+    public sealed class BattleDirectedPathEntry
+    {
+        public BattleDeliveryPathContact Contact { get; }
+        public BattleShieldPayloadAssessment ShieldReaction { get; }
+        public BattleArmorBoundaryContactAssessment Armor { get; }
+        public long IncomingUnits { get; }
+        public long ResidualUnits { get; }
+
+        internal BattleDirectedPathEntry(BattleDeliveryPathContact contact, BattleShieldPayloadAssessment reaction)
+        {
+            Contact = contact;
+            ShieldReaction = reaction;
+            IncomingUnits = reaction.Contact.IncomingUnits;
+            ResidualUnits = reaction.RemainingDirectedUnits.Value;
+        }
+
+        internal BattleDirectedPathEntry(BattleDeliveryPathContact contact, BattleArmorBoundaryContactAssessment armor)
+        {
+            Contact = contact;
+            Armor = armor;
+            IncomingUnits = armor.IncomingUnits;
+            ResidualUnits = armor.ResidualUnits.Value;
+        }
+    }
+
+    /// <summary>Result of a new scenario segment, not a phase replay token.
+    /// On unresolved contact the journal is the committed prefix, not a rollback.
+    /// The remaining directed units are diagnostic, not permission to resume.</summary>
+    public sealed class BattleDirectedPathResolution
+    {
+        public BattleDeliveryContactOrder Order { get; }
+        public BattleDirectedPathStatus Status { get; }
+        public ArmorDirectedImpactKind Kind { get; }
+        public long IncomingUnits { get; }
+        public long RemainingAfterResolvedPrefix { get; }
+        public IReadOnlyList<BattleDirectedPathEntry> Entries { get; }
+        public BattleDeliveryPathContact BlockedContact { get; }
+        public BattleShieldPayloadAssessment ReleasedPayload { get; }
+        public bool IsResolved => Status == BattleDirectedPathStatus.Completed ||
+            Status == BattleDirectedPathStatus.Stopped || Status == BattleDirectedPathStatus.PayloadReleased;
+        public long? ResidualUnits => IsResolved ? (long?)RemainingAfterResolvedPrefix : null;
+
+        internal BattleDirectedPathResolution(BattleDeliveryContactOrder order, BattleDirectedPathStatus status,
+            ArmorDirectedImpactKind kind, long incomingUnits, long remaining,
+            IEnumerable<BattleDirectedPathEntry> entries, BattleDeliveryPathContact blockedContact = null,
+            BattleShieldPayloadAssessment releasedPayload = null)
+        {
+            Order = order;
+            Status = status;
+            Kind = kind;
+            IncomingUnits = incomingUnits;
+            RemainingAfterResolvedPrefix = remaining;
+            Entries = Array.AsReadOnly(entries.ToArray());
+            BlockedContact = blockedContact;
+            ReleasedPayload = releasedPayload;
+        }
+    }
+}
