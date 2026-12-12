@@ -143,6 +143,7 @@ namespace BastionMarch.Simulation.Combat
         public BattleFireExecutionRecord Launch => Segment.Launch;
         public BattlePosition Position { get; }
         public long ExplosiveUnits { get; }
+        public decimal? Radius => Launch.Action.ImpactProfile.ExplosiveRadius;
         public BattleShieldPayloadAssessment Trigger { get; }
 
         internal BattleReleasedAreaEffect(BattleDeliverySegment segment, BattleShieldPayloadAssessment trigger)

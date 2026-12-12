@@ -1902,16 +1902,28 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.IsFaulted, Is.False);
         }
 
-        [TestCase(190, 20L, 0L)]
-        [TestCase(190, 20L, 20L)]
-        [TestCase(100, 20L, 20L)]
-        [TestCase(190, 0L, 20L)]
-        public void ActualShieldContactReleasesAreaEffectExactlyOnce(int travel, long kinetic, long thermal)
+        [Test]
+        public void ExplosiveRadiusIsExplicitAndIndependentOfUnits()
+        {
+            Assert.That(new WeaponImpactProfile(1L, 40L, 0L).ExplosiveRadius, Is.Null);
+            Assert.That(new WeaponImpactProfile(1L, 40L, 0L, 5m).ExplosiveRadius, Is.EqualTo(5m));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new WeaponImpactProfile(1L, 40L, 0L, 0m));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new WeaponImpactProfile(1L, 40L, 0L, -1m));
+            Assert.Throws<ArgumentException>(() => new WeaponImpactProfile(1L, 0L, 0L, 5m));
+        }
+
+        [TestCase(190, 20L, 0L, 0)]
+        [TestCase(190, 20L, 20L, 4)]
+        [TestCase(100, 20L, 20L, 5)]
+        [TestCase(190, 0L, 20L, 5)]
+        [TestCase(190, 20L, 20L, 16)]
+        public void ActualShieldContactReleasesAreaEffectExactlyOnce(int travel, long kinetic, long thermal, int radius)
         {
             var delivery = new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 193m, travel,
                 releasesPayloadOnShieldContact: true);
             _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
-                deliveryProfile: delivery, impactProfile: new WeaponImpactProfile(kinetic, 40L, thermal),
+                deliveryProfile: delivery, impactProfile: new WeaponImpactProfile(kinetic, 40L, thermal,
+                    radius == 0 ? (decimal?)null : radius),
                 accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
             var defender = _second.Participant.Bastion;
             Assert.That(defender.TryConfigureBaseArmor(new ArmorLayerDefinition("test.release.base", 100L, 5L, 5L, 1)), Is.True);
@@ -1931,6 +1943,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             if (travel == 100)
             {
                 Assert.That(phase.ReleasedAreaEffects, Is.Empty);
+                Assert.That(phase.AreaEffectGeometries, Is.Empty);
                 var flight = phase.DirectFlightSteps.Single();
                 Assert.That(flight.IsActive, Is.True);
                 Assert.That(flight.After.RemainingImpact.ExplosiveUnits, Is.EqualTo(40L));
@@ -1960,6 +1973,49 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(effect.ExplosiveUnits, Is.EqualTo(40L));
             Assert.That(effect.Position, Is.EqualTo(result.ResolvedEnd.Value));
             Assert.That(effect.Position.X, Is.EqualTo(275m));
+            var area = phase.AreaEffectGeometries.Single();
+            Assert.That(area.Effect, Is.SameAs(effect));
+            Assert.That(_battle.LastAreaEffectGeometries, Is.SameAs(phase.AreaEffectGeometries));
+            if (radius == 0)
+            {
+                Assert.That(effect.Radius, Is.Null);
+                Assert.That(area.Status, Is.EqualTo(BattleAreaGeometryStatus.RadiusMissing));
+                Assert.That(area.Candidates, Is.Empty);
+            }
+            else
+            {
+                Assert.That(effect.Radius, Is.EqualTo((decimal)radius));
+                Assert.That(area.IsComplete, Is.True);
+                Assert.That(area.UnresolvedParticipantIds, Is.Empty);
+                Assert.That(area.Candidates.All(item => item.ParticipantId == _second.Participant.Id), Is.True);
+                var field = area.Candidates.First(item => item.ShieldModuleId == shield.Id);
+                Assert.That(field.Kind, Is.EqualTo(BattleAreaCandidateKind.ShieldBoundary));
+                Assert.That(field.Distance, Is.Zero);
+                Assert.That(field.ClosestPoint, Is.EqualTo(effect.Position));
+                var hullCandidates = area.Candidates.Where(item => item.Kind == BattleAreaCandidateKind.HullFace).ToArray();
+                Assert.That(hullCandidates.Length > 0, Is.EqualTo(radius >= 5));
+                if (radius >= 5)
+                    Assert.That(hullCandidates.Min(item => item.Distance), Is.EqualTo(5d));
+                var partitions = area.Candidates.Where(item => item.Kind == BattleAreaCandidateKind.Partition).ToArray();
+                Assert.That(partitions.Length > 0, Is.EqualTo(radius >= 16));
+                if (radius >= 16)
+                    Assert.That(partitions.Min(item => item.Distance), Is.EqualTo(15d));
+                Assert.That(area.Candidates.All(item => item.Distance <= radius), Is.True);
+
+                // The same pure query may see a small unit at the area center,
+                // independently of the original launch target and source side.
+                var nearby = new BattleParticipant(Guid.NewGuid(), _first.Participant.SideId, "Nearby unit",
+                    new BattlePosition(effect.Position.X, effect.Position.Y - 1m),
+                    new BattleGeometry(2m, 2m, BattleFacing.Right));
+                var unknown = new BattleParticipant(Guid.NewGuid(), _first.Participant.SideId, "Unknown unit", default);
+                var diagnostic = BattleAreaGeometryQuery.Assess(new BattleSpace(new[] { nearby, unknown }), effect);
+                Assert.That(diagnostic.Status, Is.EqualTo(BattleAreaGeometryStatus.GeometryUnavailable));
+                Assert.That(diagnostic.UnresolvedParticipantIds.Single(), Is.EqualTo(unknown.Id));
+                var candidate = diagnostic.Candidates.Single();
+                Assert.That(candidate.ParticipantId, Is.EqualTo(nearby.Id));
+                Assert.That(candidate.Kind, Is.EqualTo(BattleAreaCandidateKind.SmallParticipantEnvelope));
+                Assert.That(candidate.Distance, Is.Zero);
+            }
             Assert.That(step.After.Position, Is.EqualTo(effect.Position));
             Assert.That(step.After.RemainingImpact.IsDepleted, Is.True);
             Assert.That(step.IsActive, Is.False);
@@ -1974,6 +2030,9 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             var next = ResolveFire();
             Assert.That(next.IsSuccess, Is.True);
             Assert.That(next.ReleasedAreaEffects, Is.Empty);
+            Assert.That(next.AreaEffectGeometries, Is.Empty);
+            Assert.That(_battle.LastAreaEffectGeometries, Is.SameAs(next.AreaEffectGeometries));
+            Assert.That(phase.AreaEffectGeometries.Single(), Is.SameAs(area));
             Assert.That(next.DirectFlightSteps, Is.Empty);
             Assert.That(phase.ReleasedAreaEffects.Single(), Is.SameAs(effect));
             Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));

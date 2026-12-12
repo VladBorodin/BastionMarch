@@ -60,7 +60,17 @@ namespace BastionMarch.Simulation.Combat
 
         public static BattleShieldGeometryResult Assess(BattleParticipant participant,
             Guid moduleId, BattlePosition start, BattlePosition end,
-            decimal clearanceCells = DefaultClearanceCells)
+            decimal clearanceCells = DefaultClearanceCells) =>
+            AssessCore(participant, moduleId, start, end, clearanceCells, true);
+
+        // Area geometry needs the same configured boundaries without inventing
+        // a directed segment or depending on directed intersection precision.
+        public static BattleShieldGeometryResult Capture(BattleParticipant participant,
+            Guid moduleId, decimal clearanceCells = DefaultClearanceCells) =>
+            AssessCore(participant, moduleId, default, default, clearanceCells, false);
+
+        private static BattleShieldGeometryResult AssessCore(BattleParticipant participant,
+            Guid moduleId, BattlePosition start, BattlePosition end, decimal clearanceCells, bool captureContacts)
         {
             if (participant == null)
                 throw new ArgumentNullException(nameof(participant));
@@ -106,7 +116,7 @@ namespace BastionMarch.Simulation.Combat
                     return Reject(participant, moduleId, shield, BattleShieldGeometryStatus.GeometryInvalid);
 
                 var contacts = new List<BattleShieldBoundaryContact>();
-                for (int i = 0; i < boundaries.Length; i++)
+                for (int i = 0; captureContacts && i < boundaries.Length; i++)
                     if (BattleBoundaryIntersection.TryIntersect(start, end, boundaries[i], out var contact))
                         contacts.Add(new BattleShieldBoundaryContact(i, contact));
                 return new BattleShieldGeometryResult(participant.Id, moduleId, shield,

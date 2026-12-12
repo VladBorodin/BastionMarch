@@ -12,8 +12,11 @@ namespace BastionMarch.Simulation.Combat
         public long KineticUnits { get; }
         public long ExplosiveUnits { get; }
         public long ThermalUnits { get; }
+        // Explicit game-space radius. Missing is not a default or a zero-size effect.
+        public decimal? ExplosiveRadius { get; }
 
-        public WeaponImpactProfile(long kineticUnits, long explosiveUnits, long thermalUnits)
+        public WeaponImpactProfile(long kineticUnits, long explosiveUnits, long thermalUnits,
+            decimal? explosiveRadius = null)
         {
             if (kineticUnits < 0)
                 throw new ArgumentOutOfRangeException(nameof(kineticUnits));
@@ -23,10 +26,15 @@ namespace BastionMarch.Simulation.Combat
                 throw new ArgumentOutOfRangeException(nameof(thermalUnits));
             if (kineticUnits == 0 && explosiveUnits == 0 && thermalUnits == 0)
                 throw new ArgumentException("At least one game effect component must be positive.");
+            if (explosiveRadius.HasValue && explosiveRadius.Value <= 0m)
+                throw new ArgumentOutOfRangeException(nameof(explosiveRadius));
+            if (explosiveRadius.HasValue && explosiveUnits == 0L)
+                throw new ArgumentException("An explosive radius requires an explosive component.", nameof(explosiveRadius));
 
             KineticUnits = kineticUnits;
             ExplosiveUnits = explosiveUnits;
             ThermalUnits = thermalUnits;
+            ExplosiveRadius = explosiveRadius;
         }
     }
 }
