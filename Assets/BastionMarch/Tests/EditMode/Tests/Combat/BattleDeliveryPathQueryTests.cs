@@ -23,6 +23,87 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
 
         private static BattleParticipant Hull(decimal left) => Participant(new Bastion("Hull", 1, 1), left);
 
+        [Test]
+        public void ContactOrderPreservesOrdinaryEntryEvents()
+        {
+            var geometry = BattleDeliveryPathQuery.Assess(new BattleSpace(new[] { Hull(0m), Hull(20m) }),
+                P(-10m, 5m), P(40m, 5m));
+            var order = BattleDeliveryContactOrderQuery.Assess(geometry);
+            Assert.That(order.Status, Is.EqualTo(BattleDeliveryContactOrderStatus.Ordered));
+            Assert.That(order.Geometry, Is.SameAs(geometry));
+            Assert.That(order.OrderedPrefix, Is.EqualTo(geometry.Contacts));
+            Assert.That(order.BlockedGroup, Is.Null);
+        }
+
+        [Test]
+        public void AmbiguousParticipantTiePreservesOnlyEarlierOrderedPrefix()
+        {
+            var near = Hull(0m);
+            var geometry = BattleDeliveryPathQuery.Assess(new BattleSpace(new[] { near, Hull(20m), Hull(20m) }),
+                P(-10m, 5m), P(40m, 5m));
+            var order = BattleDeliveryContactOrderQuery.Assess(geometry);
+            Assert.That(order.Status, Is.EqualTo(BattleDeliveryContactOrderStatus.AmbiguousOrder));
+            Assert.That(order.IsComplete, Is.False);
+            Assert.That(order.OrderedPrefix.Select(item => item.ParticipantId), Is.EqualTo(new[] { near.Id, near.Id }));
+            Assert.That(order.BlockedGroup, Is.SameAs(geometry.ContactGroups[2]));
+            Assert.That(order.BlockedGroup.Contacts.Count, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void ExactCoincidentIndependentShieldsHaveStableModuleOrder()
+        {
+            var bastion = new Bastion("Hull", 2, 1);
+            var sample = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            var definition = new ModuleDefinition("test.order.shield", "test.order.shield.name",
+                sample.Category, sample.Type, new GridSize(1, 1), 1, 1, 10, 5, 2, 0, 1, 0,
+                new CrewRequirement(0, 0, 0), new IModuleFeatureDefinition[]
+                { new ShieldModuleFeatureDefinition(new ShieldFieldDefinition(100, 10, 1, 3, 1), true, null, 2, 10) });
+            var a = bastion.TryInstallModule(definition, new GridPosition(0, 0));
+            var b = bastion.TryInstallModule(definition, new GridPosition(1, 0));
+            Assert.That(a.IsSuccess && b.IsSuccess, Is.True);
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog());
+            Assert.That(session.TryRequestShieldConfiguration(a.Module.Id, ShieldCoverageMode.Global, null), Is.True);
+            Assert.That(session.TryRequestShieldConfiguration(b.Module.Id, ShieldCoverageMode.Global, null), Is.True);
+            var beforeA = a.Module.Shield;
+            var beforeB = b.Module.Shield;
+            var geometry = BattleDeliveryPathQuery.Assess(new BattleSpace(new[] { Participant(bastion, 0m) }),
+                P(-10m, 5m), P(-2m, 5m));
+            Assert.That(geometry.ContactGroups.Single().Contacts.Count, Is.EqualTo(2));
+            var order = BattleDeliveryContactOrderQuery.Assess(geometry);
+            Assert.That(order.IsComplete, Is.True);
+            Assert.That(order.OrderedPrefix.Select(item => item.ProtectionContact.ShieldContact.ModuleId),
+                Is.EqualTo(new[] { a.Module.Id, b.Module.Id }.OrderBy(id => id).ToArray()));
+            Assert.That(a.Module.Shield, Is.SameAs(beforeA));
+            Assert.That(b.Module.Shield, Is.SameAs(beforeB));
+        }
+
+        [Test]
+        public void MixedSmallUnitAndHullTieDoesNotChooseByParticipantId()
+        {
+            var hull = Hull(0m);
+            var small = new BattleParticipant(Guid.NewGuid(), Side, "Small unit", P(2m, 0m),
+                new BattleGeometry(4m, 2m, BattleFacing.Right));
+            var geometry = BattleDeliveryPathQuery.Assess(new BattleSpace(new[] { hull, small }),
+                P(-10m, 1m), P(20m, 1m));
+            var order = BattleDeliveryContactOrderQuery.Assess(geometry);
+            Assert.That(order.Status, Is.EqualTo(BattleDeliveryContactOrderStatus.AmbiguousOrder));
+            Assert.That(order.OrderedPrefix, Is.Empty);
+            Assert.That(order.BlockedGroup.Contacts.Any(item => item.EnvelopeContact != null), Is.True);
+            Assert.That(order.BlockedGroup.Contacts.Any(item => item.ProtectionContact != null), Is.True);
+        }
+
+        [Test]
+        public void IncompleteGeometryDoesNotAuthorizeAnOrderedPrefix()
+        {
+            var missing = new BattleParticipant(Guid.NewGuid(), Side, "Unknown", P(50m, 0m));
+            var geometry = BattleDeliveryPathQuery.Assess(new BattleSpace(new[] { Hull(0m), missing }),
+                P(-10m, 5m), P(20m, 5m));
+            var order = BattleDeliveryContactOrderQuery.Assess(geometry);
+            Assert.That(order.Status, Is.EqualTo(BattleDeliveryContactOrderStatus.GeometryUnavailable));
+            Assert.That(order.OrderedPrefix, Is.Empty);
+            Assert.That(order.BlockedGroup, Is.Null);
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void ContactsFollowDistanceAcrossParticipantsRegardlessOfRosterOrSide(bool reverse)
