@@ -182,14 +182,15 @@ namespace BastionMarch.Simulation.Combat
             if (impact.IsDepleted)
                 return new BattleDeliveryImpactResolution(order, BattleDeliveryImpactStatus.ImpactDepleted);
             var delivery = segment.Launch.Action.DeliveryProfile;
-            if (impact.ExplosiveUnits != 0 || (impact.KineticUnits > 0 && impact.ThermalUnits > 0) ||
+            if (impact.ExplosiveUnits != 0 ||
                 delivery?.ReleasesPayloadOnShieldContact == true)
                 return new BattleDeliveryImpactResolution(order, BattleDeliveryImpactStatus.ComponentsUnsupported);
 
             var kind = impact.KineticUnits > 0 ? ArmorDirectedImpactKind.Kinetic : ArmorDirectedImpactKind.Thermal;
             long incoming = kind == ArmorDirectedImpactKind.Kinetic ? impact.KineticUnits : impact.ThermalUnits;
-            var path = ResolveDirectedPath(expectedTime, pose, budgets, order, kind, incoming,
-                delivery, segment.Launch.Action.ImpactProfile, null, segment.Launch.SourceParticipantId);
+            var path = ResolveDirectedComponents(expectedTime, pose, budgets, order, kind, incoming,
+                delivery, segment.Launch.Action.ImpactProfile, null, segment.Launch.SourceParticipantId,
+                kind == ArmorDirectedImpactKind.Kinetic ? impact.ThermalUnits : 0L);
             return new BattleDeliveryImpactResolution(order, BattleDeliveryImpactStatus.DirectedPathProcessed, path);
         }
 
@@ -197,18 +198,41 @@ namespace BastionMarch.Simulation.Combat
             BattleSpace pose, IReadOnlyDictionary<Guid, PhaseGridEnergyBudget> budgets,
             BattleDeliveryContactOrder order, ArmorDirectedImpactKind kind, long incomingUnits,
             WeaponDeliveryProfile deliveryProfile, WeaponImpactProfile impactProfile,
-            ArmorIncidenceProfile incidenceProfile, Guid? sourceParticipantId)
+            ArmorIncidenceProfile incidenceProfile, Guid? sourceParticipantId) =>
+            (BattleDirectedPathResolution)ResolveDirectedComponents(expectedTime, pose, budgets, order,
+                kind, incomingUnits, deliveryProfile, impactProfile, incidenceProfile, sourceParticipantId, 0L);
+
+        private BattleDirectedComponentsResolution ResolveDirectedComponents(BattleTimeSnapshot expectedTime,
+            BattleSpace pose, IReadOnlyDictionary<Guid, PhaseGridEnergyBudget> budgets,
+            BattleDeliveryContactOrder order, ArmorDirectedImpactKind primaryKind, long incomingUnits,
+            WeaponDeliveryProfile deliveryProfile, WeaponImpactProfile impactProfile,
+            ArmorIncidenceProfile incidenceProfile, Guid? sourceParticipantId, long secondaryThermalUnits)
         {
             var start = order.Geometry.Start;
             var end = order.Geometry.End;
             var entries = new List<BattleDirectedPathEntry>();
-            long remaining = incomingUnits;
-            BattleDirectedPathResolution Result(BattleDirectedPathStatus status,
+            long kinetic = primaryKind == ArmorDirectedImpactKind.Kinetic ? incomingUnits : 0L;
+            long thermal = primaryKind == ArmorDirectedImpactKind.Thermal ? incomingUnits : secondaryThermalUnits;
+            long incomingKinetic = kinetic;
+            long incomingThermal = thermal;
+            BattleDirectedComponentsResolution Result(BattleDirectedPathStatus status,
                 BattleDeliveryPathContact blocked = null, BattleShieldPayloadAssessment payload = null,
                 BattleDirectedContactBlockReason reason = BattleDirectedContactBlockReason.None,
                 BattleShieldContactAssessment blockedShield = null, BattleArmorBoundaryContactAssessment blockedArmor = null) =>
-                new BattleDirectedPathResolution(order, status, kind, incomingUnits, remaining, entries, blocked, payload,
-                    reason, blockedShield, blockedArmor);
+                secondaryThermalUnits == 0L
+                    ? (BattleDirectedComponentsResolution)new BattleDirectedPathResolution(order, status, primaryKind,
+                        incomingUnits, primaryKind == ArmorDirectedImpactKind.Kinetic ? kinetic : thermal,
+                        entries, blocked, payload, reason, blockedShield, blockedArmor)
+                    : new BattleDirectedComponentsResolution(order, status, incomingKinetic, incomingThermal,
+                        kinetic, thermal, entries, blocked, payload, reason, blockedShield, blockedArmor);
+
+            void SetRemaining(ArmorDirectedImpactKind kind, long remaining)
+            {
+                if (kind == ArmorDirectedImpactKind.Kinetic)
+                    kinetic = remaining;
+                else
+                    thermal = remaining;
+            }
 
             // An actual source-only obstruction bounds a classified prefix.
             // No contact at or beyond that limit is authorized. All other
@@ -218,7 +242,7 @@ namespace BastionMarch.Simulation.Combat
                 order.Status == BattleDeliveryContactOrderStatus.SourceFireObstruction;
             if (!order.IsComplete && !obstructionLimited)
                 return Result(BattleDirectedPathStatus.ContactOrderUnavailable);
-            if (remaining == 0)
+            if (kinetic == 0L && thermal == 0L)
                 return Result(BattleDirectedPathStatus.Stopped);
 
             // Validate every potentially needed shield budget before the first mutation.
@@ -245,49 +269,58 @@ namespace BastionMarch.Simulation.Combat
                     var protection = contact.ProtectionContact;
                     var shield = protection?.ShieldContact;
                     var boundary = protection?.BastionContact?.BoundaryContact;
-                    if (shield != null)
+                    // Resolve all surviving channels at this contact before the next.
+                    // Prototype tie policy: kinetic, then thermal, against fresh state.
+                    for (int channel = 0; channel < 2; channel++)
                     {
-                        var budget = approvedBudgets[contact.ParticipantId];
-                        if (!participant.Bastion.TryGetModule(shield.ModuleId, out var module) || module.Shield == null)
-                            throw new InvalidOperationException("Shield disappeared during path resolution.");
-                        if (!shield.IsStrictCrossing && deliveryProfile?.BypassesShields != true &&
-                            module.Shield.IsFieldActive(module.HasShieldMaintenancePower(budget)))
+                        var kind = channel == 0 ? ArmorDirectedImpactKind.Kinetic : ArmorDirectedImpactKind.Thermal;
+                        long remaining = channel == 0 ? kinetic : thermal;
+                        if (remaining == 0L)
+                            continue;
+                        if (shield != null)
+                        {
+                            var budget = approvedBudgets[contact.ParticipantId];
+                            if (!participant.Bastion.TryGetModule(shield.ModuleId, out var module) || module.Shield == null)
+                                throw new InvalidOperationException("Shield disappeared during path resolution.");
+                            if (!shield.IsStrictCrossing && deliveryProfile?.BypassesShields != true &&
+                                module.Shield.IsFieldActive(module.HasShieldMaintenancePower(budget)))
+                                return Result(BattleDirectedPathStatus.UnresolvedContact, contact,
+                                    reason: BattleDirectedContactBlockReason.AmbiguousShieldBoundary);
+                            var assessment = _localSessions[contact.ParticipantId].ResolveBattleShieldContact(participant,
+                                shield.ModuleId, budget, start, end, shield.Contacts[0].BoundaryIndex, kind, remaining,
+                                sourceParticipantId: sourceParticipantId, deliveryProfile: deliveryProfile);
+                            if (!assessment.IsResolved)
+                                return Result(BattleDirectedPathStatus.UnresolvedContact, contact,
+                                    reason: BattleDirectedContactBlockReason.ShieldAssessmentUnresolved, blockedShield: assessment);
+                            var reaction = BattleShieldPayloadQuery.Assess(assessment, deliveryProfile, impactProfile);
+                            entries.Add(new BattleDirectedPathEntry(contact, reaction));
+                            SetRemaining(kind, reaction.RemainingDirectedUnits.Value);
+                            if (reaction.Status == BattleShieldPayloadStatus.PayloadReleased)
+                                return Result(BattleDirectedPathStatus.PayloadReleased, payload: reaction);
+                        }
+                        else if (boundary != null)
+                        {
+                            var armor = boundary.ExteriorFace.HasValue
+                                ? BattleArmorBoundaryDamageResolver.ResolveExterior(participant, boundary.ExteriorFace.Value,
+                                    start, end, kind, remaining, incidenceProfile)
+                                : BattleArmorBoundaryDamageResolver.ResolvePartition(participant, boundary.Partition.Value,
+                                    start, end, kind, remaining, incidenceProfile);
+                            if (!armor.IsResolved)
+                                return Result(BattleDirectedPathStatus.UnresolvedContact, contact,
+                                    reason: BattleDirectedContactBlockReason.ArmorAssessmentUnresolved, blockedArmor: armor);
+                            entries.Add(new BattleDirectedPathEntry(contact, armor));
+                            SetRemaining(kind, armor.ResidualUnits.Value);
+                        }
+                        else
+                        {
+                            // A small unit or attachment is not a transparent boundary.
                             return Result(BattleDirectedPathStatus.UnresolvedContact, contact,
-                                reason: BattleDirectedContactBlockReason.AmbiguousShieldBoundary);
-                        var assessment = _localSessions[contact.ParticipantId].ResolveBattleShieldContact(participant,
-                            shield.ModuleId, budget, start, end, shield.Contacts[0].BoundaryIndex, kind, remaining,
-                            sourceParticipantId: sourceParticipantId, deliveryProfile: deliveryProfile);
-                        if (!assessment.IsResolved)
-                            return Result(BattleDirectedPathStatus.UnresolvedContact, contact,
-                                reason: BattleDirectedContactBlockReason.ShieldAssessmentUnresolved, blockedShield: assessment);
-                        var reaction = BattleShieldPayloadQuery.Assess(assessment, deliveryProfile, impactProfile);
-                        entries.Add(new BattleDirectedPathEntry(contact, reaction));
-                        remaining = reaction.RemainingDirectedUnits.Value;
-                        if (reaction.Status == BattleShieldPayloadStatus.PayloadReleased)
-                            return Result(BattleDirectedPathStatus.PayloadReleased, payload: reaction);
+                                reason: contact.EnvelopeContact != null
+                                    ? BattleDirectedContactBlockReason.SmallParticipantUnsupported
+                                    : BattleDirectedContactBlockReason.ExteriorAttachmentUnsupported);
+                        }
                     }
-                    else if (boundary != null)
-                    {
-                        var armor = boundary.ExteriorFace.HasValue
-                            ? BattleArmorBoundaryDamageResolver.ResolveExterior(participant, boundary.ExteriorFace.Value,
-                                start, end, kind, remaining, incidenceProfile)
-                            : BattleArmorBoundaryDamageResolver.ResolvePartition(participant, boundary.Partition.Value,
-                                start, end, kind, remaining, incidenceProfile);
-                        if (!armor.IsResolved)
-                            return Result(BattleDirectedPathStatus.UnresolvedContact, contact,
-                                reason: BattleDirectedContactBlockReason.ArmorAssessmentUnresolved, blockedArmor: armor);
-                        entries.Add(new BattleDirectedPathEntry(contact, armor));
-                        remaining = armor.ResidualUnits.Value;
-                    }
-                    else
-                    {
-                        // A small unit or attachment is not a transparent boundary.
-                        return Result(BattleDirectedPathStatus.UnresolvedContact, contact,
-                            reason: contact.EnvelopeContact != null
-                                ? BattleDirectedContactBlockReason.SmallParticipantUnsupported
-                                : BattleDirectedContactBlockReason.ExteriorAttachmentUnsupported);
-                    }
-                    if (remaining == 0)
+                    if (kinetic == 0L && thermal == 0L)
                         return Result(BattleDirectedPathStatus.Stopped);
                 }
                 // A surviving residual may not pass an unresolved fire-only

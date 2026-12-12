@@ -1902,6 +1902,109 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.IsFaulted, Is.False);
         }
 
+        [TestCase(20L, 20L, true, true, 12L, 14L)]
+        [TestCase(20L, 20L, true, false, 12L, 14L)]
+        [TestCase(2L, 20L, false, true, 0L, 15L)]
+        [TestCase(2L, 2L, false, true, 0L, 0L)]
+        public void MixedDirectedComponentsResolveAtEachContact(long kinetic, long thermal, bool shielded,
+            bool projectile, long remainingKinetic, long remainingThermal)
+        {
+            var delivery = projectile
+                ? new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 193m, 190m)
+                : new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 193m);
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: delivery, impactProfile: new WeaponImpactProfile(kinetic, 0L, thermal),
+                accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
+            var defender = _second.Participant.Bastion;
+            Assert.That(defender.TryConfigureBaseArmor(new ArmorLayerDefinition("test.mixed.base", 100L, 5L, 5L, 1)), Is.True);
+            ModuleInstance shield = null;
+            if (shielded)
+                shield = Install(defender, 2, new ShieldModuleFeatureDefinition(
+                    new ShieldFieldDefinition(100, 10, 1, 3, 1), true, null, 1, 10));
+            StartPlanning(actionPhaseCount: 4);
+            if (shielded)
+                Assert.That(_battle.TryRequestShieldConfiguration(_battle.CurrentTime, _second.Participant.Id,
+                    shield.Id, ShieldCoverageMode.Global, null), Is.True);
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(284m, 5m)), phase: 3)));
+            Assert.That(ResolveFire().IsSuccess, Is.True);
+            Assert.That(ResolveFire().IsSuccess, Is.True);
+            if (shielded)
+                Assert.That(shield.Shield.Field.CurrentCharge, Is.EqualTo(10L));
+            OpenBudgets();
+            var time = _battle.CurrentTime;
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            var impact = phase.DeliveryImpactResolutions.Single();
+            Assert.That(impact.Status, Is.EqualTo(BattleDeliveryImpactStatus.DirectedPathProcessed));
+            Assert.That(impact.DirectedPath, Is.Null);
+            var path = impact.DirectedComponents;
+            Assert.That(path.Order, Is.SameAs(phase.DeliveryContactOrders.Single()));
+            Assert.That(path.IncomingKineticUnits, Is.EqualTo(kinetic));
+            Assert.That(path.IncomingThermalUnits, Is.EqualTo(thermal));
+            Assert.That(path.ResidualKineticUnits, Is.EqualTo(remainingKinetic));
+            Assert.That(path.ResidualThermalUnits, Is.EqualTo(remainingThermal));
+            bool stopped = remainingKinetic == 0L && remainingThermal == 0L;
+            Assert.That(path.Status, Is.EqualTo(stopped ? BattleDirectedPathStatus.Stopped : BattleDirectedPathStatus.Completed));
+            Assert.That(path.Entries.Count, Is.EqualTo(shielded ? 4 : 2));
+            if (shielded)
+            {
+                Assert.That(path.Entries[0].ShieldReaction.Contact.Status, Is.EqualTo(BattleShieldContactStatus.Assessed));
+                Assert.That(path.Entries[1].ShieldReaction.Contact.Status, Is.EqualTo(BattleShieldContactStatus.Assessed));
+                Assert.That(path.Entries[0].Contact, Is.SameAs(path.Entries[1].Contact));
+                Assert.That(path.Entries[0].Kind, Is.EqualTo(ArmorDirectedImpactKind.Kinetic));
+                Assert.That(path.Entries[1].Kind, Is.EqualTo(ArmorDirectedImpactKind.Thermal));
+                Assert.That(path.Entries[0].ResidualUnits, Is.EqualTo(17L));
+                Assert.That(path.Entries[1].ResidualUnits, Is.EqualTo(19L));
+                Assert.That(_second.Budget.ShieldChargingSpentEnergyUnits, Is.EqualTo(10L));
+            }
+            var kineticArmor = path.Entries[path.Entries.Count - 2];
+            var thermalArmor = path.Entries.Last();
+            Assert.That(kineticArmor.Kind, Is.EqualTo(ArmorDirectedImpactKind.Kinetic));
+            Assert.That(thermalArmor.Kind, Is.EqualTo(ArmorDirectedImpactKind.Thermal));
+            Assert.That(kineticArmor.Contact, Is.SameAs(thermalArmor.Contact));
+            Assert.That(kineticArmor.Armor.IncomingUnits, Is.EqualTo(shielded ? 17L : kinetic));
+            Assert.That(thermalArmor.Armor.IncomingUnits, Is.EqualTo(shielded ? 19L : thermal));
+            var face = kineticArmor.Armor.ExteriorFace.Value;
+            Assert.That(defender.TryGetBaseArmor(face, out var damaged), Is.True);
+            Assert.That(damaged.CurrentIntegrity, Is.EqualTo(100L - Math.Min(kineticArmor.IncomingUnits, 5L) -
+                Math.Min(thermalArmor.IncomingUnits, 5L)));
+            Assert.Throws<InvalidOperationException>(() => _battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()));
+            Assert.That(_battle.LastDeliveryImpactResolutions, Is.SameAs(phase.DeliveryImpactResolutions));
+            if (projectile)
+            {
+                var step = phase.DirectFlightSteps.Single();
+                Assert.That(step.ImpactResolution, Is.SameAs(impact));
+                Assert.That(step.After.RemainingImpact.KineticUnits, Is.EqualTo(remainingKinetic));
+                Assert.That(step.After.RemainingImpact.ThermalUnits, Is.EqualTo(remainingThermal));
+                Assert.That(step.IsActive, Is.EqualTo(!stopped));
+                if (stopped)
+                    Assert.That(impact.ResolvedEnd.Value.X, Is.EqualTo(280m));
+                else
+                    Assert.That(impact.ResolvedEnd, Is.EqualTo(step.Segment.End));
+                var next = ResolveFire();
+                Assert.That(next.IsSuccess, Is.True);
+                if (stopped)
+                    Assert.That(next.DirectFlightSteps, Is.Empty);
+                else
+                {
+                    var continuation = next.DirectFlightSteps.Single();
+                    Assert.That(continuation.Segment.ImpactBefore, Is.SameAs(step.After.RemainingImpact));
+                    var nextPath = continuation.ImpactResolution.DirectedComponents;
+                    Assert.That(nextPath.Entries, Is.Empty);
+                    Assert.That(nextPath.IncomingKineticUnits, Is.EqualTo(remainingKinetic));
+                    Assert.That(nextPath.IncomingThermalUnits, Is.EqualTo(remainingThermal));
+                }
+            }
+            else
+            {
+                Assert.That(phase.InstantBeamSteps.Single().ImpactResolution, Is.SameAs(impact));
+                Assert.That(_battle.ActiveDirectFlights, Is.Empty);
+            }
+            Assert.That(defender.TryGetBaseArmor(face, out var unchanged), Is.True);
+            Assert.That(unchanged.CurrentIntegrity, Is.EqualTo(damaged.CurrentIntegrity));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
         [Test]
         public void ActualDirectedProjectileStoppedByArmorDoesNotAdvanceAgain()
         {

@@ -51,15 +51,13 @@ namespace BastionMarch.Simulation.Combat
             if (ImpactResolution != null)
                 throw new InvalidOperationException("Step impact was already assigned.");
             var after = After;
-            var path = impact.DirectedPath;
+            var path = impact.DirectedComponents;
             if (path != null)
             {
-                long remaining = path.RemainingAfterResolvedPrefix;
-                // Even a partially committed path retains its diagnostic remainder,
-                // but an unresolved result cannot become a new active flight.
-                after = after.WithRemainingImpact(
-                    path.Kind == ArmorDirectedImpactKind.Kinetic ? remaining : 0L,
-                    0L, path.Kind == ArmorDirectedImpactKind.Thermal ? remaining : 0L);
+                // Both remainders survive independently. Unresolved prefix units
+                // are diagnostic only; the termination contract still applies.
+                after = after.WithRemainingImpact(path.RemainingKineticUnits,
+                    0L, path.RemainingThermalUnits);
             }
             if (impact.EndsFlight)
                 after = after.WithTerminalImpact(Before, impact);

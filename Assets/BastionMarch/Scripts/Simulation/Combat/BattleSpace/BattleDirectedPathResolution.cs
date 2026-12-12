@@ -33,6 +33,7 @@ namespace BastionMarch.Simulation.Combat
         public BattleDeliveryPathContact Contact { get; }
         public BattleShieldPayloadAssessment ShieldReaction { get; }
         public BattleArmorBoundaryContactAssessment Armor { get; }
+        public ArmorDirectedImpactKind Kind => ShieldReaction != null ? ShieldReaction.Contact.Kind : Armor.Kind;
         public long IncomingUnits { get; }
         public long ResidualUnits { get; }
 
@@ -53,16 +54,17 @@ namespace BastionMarch.Simulation.Combat
         }
     }
 
-    /// <summary>Result of a new scenario segment, not a phase replay token.
-    /// On unresolved contact the journal is the committed prefix, not a rollback.
-    /// The remaining directed units are diagnostic, not permission to resume.</summary>
-    public sealed class BattleDirectedPathResolution
+    /// <summary>One ordered traversal, with independent kinetic and thermal
+    /// units. Entries record the actual contact/channel order, not two whole
+    /// traversals. An unresolved result retains only the committed prefix.</summary>
+    public class BattleDirectedComponentsResolution
     {
         public BattleDeliveryContactOrder Order { get; }
         public BattleDirectedPathStatus Status { get; }
-        public ArmorDirectedImpactKind Kind { get; }
-        public long IncomingUnits { get; }
-        public long RemainingAfterResolvedPrefix { get; }
+        public long IncomingKineticUnits { get; }
+        public long IncomingThermalUnits { get; }
+        public long RemainingKineticUnits { get; }
+        public long RemainingThermalUnits { get; }
         public IReadOnlyList<BattleDirectedPathEntry> Entries { get; }
         public BattleDeliveryPathContact BlockedContact { get; }
         // Diagnostic only. Neither assessment is a committed contact or a retry token.
@@ -72,6 +74,37 @@ namespace BastionMarch.Simulation.Combat
         public BattleShieldPayloadAssessment ReleasedPayload { get; }
         public bool IsResolved => Status == BattleDirectedPathStatus.Completed ||
             Status == BattleDirectedPathStatus.Stopped || Status == BattleDirectedPathStatus.PayloadReleased;
+        public long? ResidualKineticUnits => IsResolved ? (long?)RemainingKineticUnits : null;
+        public long? ResidualThermalUnits => IsResolved ? (long?)RemainingThermalUnits : null;
+
+        internal BattleDirectedComponentsResolution(BattleDeliveryContactOrder order, BattleDirectedPathStatus status,
+            long incomingKinetic, long incomingThermal, long remainingKinetic, long remainingThermal,
+            IEnumerable<BattleDirectedPathEntry> entries, BattleDeliveryPathContact blockedContact,
+            BattleShieldPayloadAssessment releasedPayload, BattleDirectedContactBlockReason blockReason,
+            BattleShieldContactAssessment blockedShieldAssessment, BattleArmorBoundaryContactAssessment blockedArmorAssessment)
+        {
+            Order = order;
+            Status = status;
+            IncomingKineticUnits = incomingKinetic;
+            IncomingThermalUnits = incomingThermal;
+            RemainingKineticUnits = remainingKinetic;
+            RemainingThermalUnits = remainingThermal;
+            Entries = Array.AsReadOnly(entries.ToArray());
+            BlockedContact = blockedContact;
+            BlockReason = blockReason;
+            BlockedShieldAssessment = blockedShieldAssessment;
+            BlockedArmorAssessment = blockedArmorAssessment;
+            ReleasedPayload = releasedPayload;
+        }
+    }
+
+    /// <summary>Single-channel projection for the existing directed path API.
+    /// On unresolved contact the remaining units are diagnostic, not a retry token.</summary>
+    public sealed class BattleDirectedPathResolution : BattleDirectedComponentsResolution
+    {
+        public ArmorDirectedImpactKind Kind { get; }
+        public long IncomingUnits => Kind == ArmorDirectedImpactKind.Kinetic ? IncomingKineticUnits : IncomingThermalUnits;
+        public long RemainingAfterResolvedPrefix => Kind == ArmorDirectedImpactKind.Kinetic ? RemainingKineticUnits : RemainingThermalUnits;
         public long? ResidualUnits => IsResolved ? (long?)RemainingAfterResolvedPrefix : null;
 
         internal BattleDirectedPathResolution(BattleDeliveryContactOrder order, BattleDirectedPathStatus status,
@@ -81,18 +114,13 @@ namespace BastionMarch.Simulation.Combat
             BattleDirectedContactBlockReason blockReason = BattleDirectedContactBlockReason.None,
             BattleShieldContactAssessment blockedShieldAssessment = null,
             BattleArmorBoundaryContactAssessment blockedArmorAssessment = null)
+            : base(order, status, kind == ArmorDirectedImpactKind.Kinetic ? incomingUnits : 0L,
+                kind == ArmorDirectedImpactKind.Thermal ? incomingUnits : 0L,
+                kind == ArmorDirectedImpactKind.Kinetic ? remaining : 0L,
+                kind == ArmorDirectedImpactKind.Thermal ? remaining : 0L,
+                entries, blockedContact, releasedPayload, blockReason, blockedShieldAssessment, blockedArmorAssessment)
         {
-            Order = order;
-            Status = status;
             Kind = kind;
-            IncomingUnits = incomingUnits;
-            RemainingAfterResolvedPrefix = remaining;
-            Entries = Array.AsReadOnly(entries.ToArray());
-            BlockedContact = blockedContact;
-            BlockReason = blockReason;
-            BlockedShieldAssessment = blockedShieldAssessment;
-            BlockedArmorAssessment = blockedArmorAssessment;
-            ReleasedPayload = releasedPayload;
         }
     }
 
@@ -114,21 +142,24 @@ namespace BastionMarch.Simulation.Combat
     {
         public BattleDeliveryContactOrder Order { get; }
         public BattleDeliveryImpactStatus Status { get; }
-        public BattleDirectedPathResolution DirectedPath { get; }
+        // Single-channel compatibility view; null for an actual mixed traversal.
+        public BattleDirectedPathResolution DirectedPath => DirectedComponents as BattleDirectedPathResolution;
+        public BattleDirectedComponentsResolution DirectedComponents { get; }
         // Decimal boundary geometry, never a reconstructed double ordering key.
         public BattlePosition? ResolvedEnd { get; }
         public decimal? ResolvedEndFraction { get; }
         public bool EndsFlight => Status == BattleDeliveryImpactStatus.ImpactDepleted ||
-            (DirectedPath != null && DirectedPath.Status != BattleDirectedPathStatus.Completed);
+            (DirectedComponents != null && DirectedComponents.Status != BattleDirectedPathStatus.Completed);
 
         internal BattleDeliveryImpactResolution(BattleDeliveryContactOrder order,
-            BattleDeliveryImpactStatus status, BattleDirectedPathResolution directedPath = null)
+            BattleDeliveryImpactStatus status, BattleDirectedComponentsResolution directedPath = null)
         {
             Order = order;
             Status = status;
-            DirectedPath = directedPath;
+            DirectedComponents = directedPath;
             if (status == BattleDeliveryImpactStatus.ImpactDepleted ||
-                (directedPath?.Status == BattleDirectedPathStatus.Stopped && directedPath.IncomingUnits == 0))
+                (directedPath?.Status == BattleDirectedPathStatus.Stopped &&
+                    directedPath.IncomingKineticUnits == 0L && directedPath.IncomingThermalUnits == 0L))
             {
                 ResolvedEnd = order.Geometry.Start;
                 ResolvedEndFraction = 0m;
