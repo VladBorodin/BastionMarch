@@ -744,6 +744,11 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(source.Segment.IsLaunchSegment, Is.True);
             Assert.That(source.LaunchPolicyStatus, Is.EqualTo(BattleSourceLaunchPolicyStatus.InitialSegmentClassified));
             Assert.That(source.PermittedLaunchFireObstructions, Is.Empty);
+            var path = BattleDeliveryPathQuery.Assess(result.PreparedMovement.Space, source.Segment);
+            Assert.That(path.IsComplete, Is.True);
+            Assert.That(path.IsSourcePolicyComplete, Is.True);
+            Assert.That(path.UnpermittedSourceFireObstructions.Single().AttachmentId, Is.EqualTo(obstruction.Id));
+            Assert.That(path.Contacts.Any(item => item.ProtectionContact?.BastionContact?.AttachmentContact?.AttachmentId == obstruction.Id), Is.False);
             Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
             Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(100));
             Assert.That(_battle.IsFaulted, Is.False);
@@ -782,6 +787,12 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(source.LaunchOpeningContacts, Is.Empty);
             Assert.That(source.PermittedLaunchContacts, Is.Empty);
             Assert.That(source.PendingPortExitAtEnd, Is.Null);
+            var path = BattleDeliveryPathQuery.Assess(result.PreparedMovement.Space, source.Segment);
+            Assert.That(path.IsSourcePolicyComplete, Is.True);
+            Assert.That(path.IsComplete, Is.True);
+            Assert.That(path.Contacts.Any(item => item.ParticipantId == _first.Participant.Id), Is.True);
+            Assert.That(path.Contacts.Where(item => item.ParticipantId == _first.Participant.Id)
+                .All(item => item.LaunchDisposition == BattleDeliveryLaunchDisposition.Ordinary), Is.True);
             Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
             Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(100));
             Assert.That(_battle.IsFaulted, Is.False);
@@ -822,6 +833,13 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(second.Segment.IsLaunchSegment, Is.False);
             Assert.That(second.LaunchPolicyStatus, Is.EqualTo(BattleSourceLaunchPolicyStatus.LaunchContextChanged));
             Assert.That(second.PermittedLaunchContacts, Is.Empty);
+            var replacementPath = BattleDeliveryPathQuery.Assess(_battle.Space, second.Segment);
+            Assert.That(replacementPath.IsComplete, Is.True);
+            Assert.That(replacementPath.IsSourcePolicyComplete, Is.True);
+            var replacementHit = replacementPath.Contacts.Single(item => item.ParticipantId == _first.Participant.Id);
+            Assert.That(replacementHit.LaunchDisposition, Is.EqualTo(BattleDeliveryLaunchDisposition.Ordinary));
+            Assert.That(replacementHit.ProtectionContact.BastionContact.BoundaryContact.ExteriorOpenings.Single().Opening,
+                Is.SameAs(replacement));
             Assert.That(second.PortExitHistoryAfter.State, Is.EqualTo(BattleSourcePortExitState.Invalidated));
             Assert.That(_battle.ActiveDirectFlights.Single().PortExitHistory, Is.SameAs(second.PortExitHistoryAfter));
             Assert.That(firstContacts.Contacts, Is.Empty);
@@ -848,6 +866,11 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(source.LaunchPolicyStatus, Is.EqualTo(BattleSourceLaunchPolicyStatus.InitialSegmentClassified));
             Assert.That(source.PermittedLaunchContacts.Single(), Is.SameAs(source.Contacts.Single()));
             Assert.That(source.PendingPortExitAtEnd, Is.Null);
+            var path = BattleDeliveryPathQuery.Assess(phase.PreparedMovement.Space, source.Segment);
+            Assert.That(path.IsSourcePolicyComplete, Is.True);
+            var exit = path.Contacts.Single(item => item.LaunchDisposition == BattleDeliveryLaunchDisposition.PermittedLaunchExit);
+            Assert.That(exit.ProtectionContact.BastionContact, Is.SameAs(path.SourceContacts.PermittedLaunchContacts.Single()));
+            Assert.That(exit.ParticipantId, Is.EqualTo(_first.Participant.Id));
             Assert.Throws<NotSupportedException>(() => ((IList<BattleBastionContact>)source.Contacts).Clear());
             var absent = BattleSourceContactQuery.Assess(new BattleSpace(new[] { _target }), source.Segment);
             Assert.That(absent.Status, Is.EqualTo(BattleSourceContactStatus.SourceUnavailable));
@@ -903,6 +926,10 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(source.PendingPortExitAtEnd, Is.SameAs(source.Contacts.Single()));
             Assert.That(source.PermittedLaunchContacts, Is.Empty);
             Assert.That(source.PortExitHistoryAfter.State, Is.EqualTo(BattleSourcePortExitState.AtPort));
+            var path = BattleDeliveryPathQuery.Assess(phase.PreparedMovement.Space, source.Segment);
+            Assert.That(path.Contacts.Single(item => item.LaunchDisposition == BattleDeliveryLaunchDisposition.PendingLaunchExit)
+                .ProtectionContact.BastionContact, Is.SameAs(path.SourceContacts.PendingPortExitAtEnd));
+            Assert.That(path.Contacts.Any(item => item.LaunchDisposition == BattleDeliveryLaunchDisposition.PermittedLaunchExit), Is.False);
             Assert.That(_battle.ActiveDirectFlights.Single().PortExitHistory, Is.SameAs(source.PortExitHistoryAfter));
             Assert.That(_battle.TryResolvePhase(_battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
             var next = _battle.LastEnvelopeContacts.Single().SourceContacts;
@@ -912,6 +939,9 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(next.PermittedLaunchContacts.Single(), Is.SameAs(next.Contacts.Single()));
             Assert.That(next.LaunchOpeningContacts.Single().Contact.EntryFraction, Is.Zero);
             Assert.That(next.PortExitHistoryAfter.State, Is.EqualTo(BattleSourcePortExitState.Exited));
+            var continuation = BattleDeliveryPathQuery.Assess(_battle.Space, next.Segment);
+            Assert.That(continuation.Contacts.Single(item => item.LaunchDisposition == BattleDeliveryLaunchDisposition.PermittedLaunchExit)
+                .ProtectionContact.BastionContact, Is.SameAs(continuation.SourceContacts.PermittedLaunchContacts.Single()));
             Assert.That(next.PendingPortExitAtEnd, Is.Null);
             Assert.That(source.PendingPortExitAtEnd, Is.Not.Null);
             Assert.That(source.PortExitHistoryAfter.State, Is.EqualTo(BattleSourcePortExitState.AtPort));
@@ -961,6 +991,11 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(repeated.LaunchOpeningContacts.Count, Is.EqualTo(1));
             Assert.That(repeated.PermittedLaunchContacts, Is.Empty);
             Assert.That(repeated.PortExitHistoryAfter.State, Is.EqualTo(BattleSourcePortExitState.Exited));
+            var path = BattleDeliveryPathQuery.Assess(new BattleSpace(new[] { shiftedAgain }), later.Segment);
+            Assert.That(path.IsSourcePolicyComplete, Is.True);
+            Assert.That(path.IsComplete, Is.True);
+            Assert.That(path.Contacts, Is.Not.Empty);
+            Assert.That(path.Contacts.Any(item => item.LaunchDisposition != BattleDeliveryLaunchDisposition.Ordinary), Is.False);
             Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
         }
 

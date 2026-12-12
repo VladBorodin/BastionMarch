@@ -4,6 +4,13 @@ using System.Linq;
 
 namespace BastionMarch.Simulation.Combat
 {
+    public enum BattleDeliveryLaunchDisposition
+    {
+        Ordinary,
+        PermittedLaunchExit,
+        PendingLaunchExit
+    }
+
     /// <summary>A candidate on the common segment. A non-bastion envelope is
     /// coarse geometry only; it is not a resolved impact or a structural hit.</summary>
     public sealed class BattleDeliveryPathContact
@@ -13,13 +20,26 @@ namespace BastionMarch.Simulation.Combat
         public double ExitFraction { get; }
         public BattleProtectionPathContact ProtectionContact { get; }
         public BattleEnvelopeContact EnvelopeContact { get; }
+        public BattleDeliveryLaunchDisposition LaunchDisposition { get; }
 
-        internal BattleDeliveryPathContact(BattleProtectionPathContact protection)
+        internal BattleDeliveryPathContact(BattleProtectionPathContact protection,
+            BattleSourceContactResult source = null)
         {
             ProtectionContact = protection;
             ParticipantId = protection.ParticipantId;
             EntryFraction = protection.EntryFraction;
             ExitFraction = protection.ExitFraction;
+            // Only the actual source's solid candidate can carry permission.
+            // Shields retain their independent own-outgoing policy.
+            var solid = protection.BastionContact;
+            if (solid != null && source != null && source.Status == BattleSourceContactStatus.Assessed &&
+                ParticipantId == source.Segment.Launch.SourceParticipantId)
+            {
+                if (source.PermittedLaunchContacts.Any(item => ReferenceEquals(item, solid)))
+                    LaunchDisposition = BattleDeliveryLaunchDisposition.PermittedLaunchExit;
+                else if (ReferenceEquals(source.PendingPortExitAtEnd, solid))
+                    LaunchDisposition = BattleDeliveryLaunchDisposition.PendingLaunchExit;
+            }
         }
 
         internal BattleDeliveryPathContact(BattleEnvelopeContact envelope)
@@ -54,6 +74,15 @@ namespace BastionMarch.Simulation.Combat
         public BattlePosition End { get; }
         public BattleDeliverySegment Segment { get; }
         public BattleSourceContactResult SourceContacts { get; }
+        // Independent source-policy diagnostic: a complete geometric path
+        // alone does not establish a configured launch or continuation history.
+        public bool IsSourcePolicyComplete => Segment == null || (SourceContacts != null &&
+            SourceContacts.Status == BattleSourceContactStatus.Assessed &&
+            SourceContacts.LaunchPolicyStatus != BattleSourceLaunchPolicyStatus.NotAssessed &&
+            SourceContacts.LaunchPolicyStatus != BattleSourceLaunchPolicyStatus.ContinuationRequiresHistory);
+        // Fire-only regions are not duplicate damage candidates. A future
+        // traversal must consider these intervals in addition to Contacts.
+        public IReadOnlyList<BattleExteriorAttachmentContact> UnpermittedSourceFireObstructions { get; }
         public IReadOnlyList<BattleProtectionPathGeometry> BastionPaths { get; }
         public IReadOnlyList<Guid> UnresolvedParticipantIds { get; }
         public bool IsComplete => UnresolvedParticipantIds.Count == 0;
@@ -69,6 +98,10 @@ namespace BastionMarch.Simulation.Combat
             End = end;
             Segment = segment;
             SourceContacts = sourceContacts;
+            UnpermittedSourceFireObstructions = Array.AsReadOnly(sourceContacts == null
+                ? Array.Empty<BattleExteriorAttachmentContact>()
+                : sourceContacts.FireObstructions.Where(item => !sourceContacts.PermittedLaunchFireObstructions
+                    .Any(permitted => ReferenceEquals(permitted, item))).ToArray());
             BastionPaths = Array.AsReadOnly(bastionPaths.ToArray());
             UnresolvedParticipantIds = Array.AsReadOnly(unresolved.OrderBy(id => id).ToArray());
             Contacts = Array.AsReadOnly(IsComplete ? contacts.OrderBy(item => item.EntryFraction)
@@ -81,8 +114,8 @@ namespace BastionMarch.Simulation.Combat
     /// <summary>Collect all participant paths without side/target filtering.
     /// Bastions use narrow-phase geometry directly, because shields can extend
     /// beyond the existing envelope. Other participants contribute only coarse
-    /// envelope contacts. Source launch policy is separate metadata, not a
-    /// second set of hits. The future owner must reconcile it with the path.</summary>
+    /// envelope contacts. Configured launch permission annotates the same
+    /// source solid candidates; fire-only obstructions remain separate metadata.</summary>
     public static class BattleDeliveryPathQuery
     {
         public static BattleDeliveryPathGeometry Assess(BattleSpace space, BattlePosition start, BattlePosition end) =>
@@ -104,16 +137,19 @@ namespace BastionMarch.Simulation.Combat
             var paths = new List<BattleProtectionPathGeometry>();
             var unresolved = new List<Guid>();
             var contacts = new List<BattleDeliveryPathContact>();
+            var source = segment == null ? null : BattleSourceContactQuery.Assess(space, segment);
             foreach (var participant in space.Participants)
             {
                 if (participant.Bastion != null)
                 {
-                    var path = BattleProtectionPathQuery.Assess(participant, start, end);
+                    var sourceForParticipant = source != null && source.Status == BattleSourceContactStatus.Assessed &&
+                        participant.Id == segment.Launch.SourceParticipantId ? source : null;
+                    var path = BattleProtectionPathQuery.Assess(participant, start, end, sourceForParticipant?.Contacts);
                     paths.Add(path);
                     if (!path.IsComplete)
                         unresolved.Add(participant.Id);
                     else
-                        contacts.AddRange(path.Contacts.Select(item => new BattleDeliveryPathContact(item)));
+                        contacts.AddRange(path.Contacts.Select(item => new BattleDeliveryPathContact(item, sourceForParticipant)));
                     continue;
                 }
 
@@ -139,7 +175,6 @@ namespace BastionMarch.Simulation.Combat
                 }
             }
 
-            var source = segment == null ? null : BattleSourceContactQuery.Assess(space, segment);
             return new BattleDeliveryPathGeometry(start, end, segment, source, paths, unresolved, contacts);
         }
     }

@@ -77,7 +77,12 @@ namespace BastionMarch.Simulation.Combat
     public static class BattleProtectionPathQuery
     {
         public static BattleProtectionPathGeometry Assess(BattleParticipant participant,
-            BattlePosition start, BattlePosition end)
+            BattlePosition start, BattlePosition end) => Assess(participant, start, end, null);
+
+        // The global query may reuse source contacts from the same fresh pose
+        // and segment, preserving identity of the launch-policy annotations.
+        internal static BattleProtectionPathGeometry Assess(BattleParticipant participant,
+            BattlePosition start, BattlePosition end, IReadOnlyList<BattleBastionContact> sourceContacts)
         {
             if (participant == null)
                 throw new ArgumentNullException(nameof(participant));
@@ -92,7 +97,7 @@ namespace BastionMarch.Simulation.Combat
                     BattleProtectionPathStatus.GeometryUnavailable, shields);
             try
             {
-                var solid = BattleBastionContactQuery.Assess(participant, start, end);
+                var solid = sourceContacts ?? BattleBastionContactQuery.Assess(participant, start, end);
                 var ordered = shields.Contacts.Select(item => new BattleProtectionPathContact(item))
                     .Concat(solid.Select(item => new BattleProtectionPathContact(item)))
                     .OrderBy(item => item.EntryFraction);
