@@ -210,8 +210,13 @@ namespace BastionMarch.Simulation.Combat
                 new BattleDirectedPathResolution(order, status, kind, incomingUnits, remaining, entries, blocked, payload,
                     reason, blockedShield, blockedArmor);
 
-            // Do not commit any portion of an unclassified geometric order.
-            if (!order.IsComplete)
+            // An actual source-only obstruction bounds a classified prefix.
+            // No contact at or beyond that limit is authorized. All other
+            // incomplete orders (including ambiguous ordinary ties) still
+            // reject the entire path before any mutation.
+            bool obstructionLimited = order.Geometry.Segment != null &&
+                order.Status == BattleDeliveryContactOrderStatus.SourceFireObstruction;
+            if (!order.IsComplete && !obstructionLimited)
                 return Result(BattleDirectedPathStatus.ContactOrderUnavailable);
             if (remaining == 0)
                 return Result(BattleDirectedPathStatus.Stopped);
@@ -285,7 +290,11 @@ namespace BastionMarch.Simulation.Combat
                     if (remaining == 0)
                         return Result(BattleDirectedPathStatus.Stopped);
                 }
-                return Result(BattleDirectedPathStatus.Completed);
+                // A surviving residual may not pass an unresolved fire-only
+                // region. Retain the committed prefix, without inventing a hit,
+                // absorption, exact termination point or resumable flight.
+                return Result(obstructionLimited ? BattleDirectedPathStatus.SourceFireObstruction :
+                    BattleDirectedPathStatus.Completed);
             }
             catch
             {

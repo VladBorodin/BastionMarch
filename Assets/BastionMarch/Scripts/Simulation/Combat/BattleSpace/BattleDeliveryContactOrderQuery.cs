@@ -15,8 +15,9 @@ namespace BastionMarch.Simulation.Combat
 
     /// <summary>Read-only ordering of ordinary entry events, not an impact journal.
     /// Launch annotations remain in Geometry; a pending exit is not a crossing.
-    /// A prefix before an unresolved event is diagnostic and does not authorize
-    /// a mutation or a commitment of the proposed launch history.</summary>
+    /// A prefix before an unresolved event is not itself a mutation authority.
+    /// Only the delivery owner may resolve a prefix bounded by a known obstruction.
+    /// No proposed launch history is committed by this query.</summary>
     public sealed class BattleDeliveryContactOrder
     {
         public BattleDeliveryPathGeometry Geometry { get; }
@@ -27,17 +28,23 @@ namespace BastionMarch.Simulation.Combat
         // Earliest unpermitted obstruction intervals, when they limit the order.
         // They are not damage candidates or a resolved termination of delivery.
         public IReadOnlyList<BattleExteriorAttachmentContact> BlockingSourceFireObstructions { get; }
+        // Exact duplicates of one ordinary equipment contact, not extra hits.
+        // Raw obstruction geometry is still retained in Geometry.
+        public IReadOnlyList<BattleExteriorAttachmentContact> ReconciledSourceFireObstructions { get; }
 
         internal BattleDeliveryContactOrder(BattleDeliveryPathGeometry geometry,
             BattleDeliveryContactOrderStatus status, IEnumerable<BattleDeliveryPathContact> prefix,
             BattleDeliveryPathContactGroup blockedGroup = null,
-            IEnumerable<BattleExteriorAttachmentContact> blockingSourceFireObstructions = null)
+            IEnumerable<BattleExteriorAttachmentContact> blockingSourceFireObstructions = null,
+            IEnumerable<BattleExteriorAttachmentContact> reconciledSourceFireObstructions = null)
         {
             Geometry = geometry;
             Status = status;
             OrderedPrefix = Array.AsReadOnly(prefix.ToArray());
             BlockedGroup = blockedGroup;
             BlockingSourceFireObstructions = Array.AsReadOnly((blockingSourceFireObstructions ??
+                Array.Empty<BattleExteriorAttachmentContact>()).ToArray());
+            ReconciledSourceFireObstructions = Array.AsReadOnly((reconciledSourceFireObstructions ??
                 Array.Empty<BattleExteriorAttachmentContact>()).ToArray());
         }
     }
@@ -63,12 +70,24 @@ namespace BastionMarch.Simulation.Combat
                 return new BattleDeliveryContactOrder(geometry,
                     BattleDeliveryContactOrderStatus.SourcePolicyUnavailable, prefix);
 
-            var obstructions = geometry.UnpermittedSourceFireObstructions;
-            double? firstObstruction = obstructions.Count == 0 ? (double?)null :
+            // The two region lists have independent indices and meanings.
+            // Reconcile only an exact rectangle of the same installed attachment,
+            // represented by exactly one ordinary contact. Overlap, equal double
+            // fractions or an unrelated participant never establish identity.
+            var ordinaryAttachments = geometry.Contacts.Where(item =>
+                item.LaunchDisposition == BattleDeliveryLaunchDisposition.Ordinary)
+                .Select(item => item.ProtectionContact?.BastionContact?.AttachmentContact)
+                .Where(item => item != null).ToArray();
+            var reconciled = geometry.UnpermittedSourceFireObstructions.Where(obstruction =>
+                ordinaryAttachments.Count(contact => SameRegion(contact, obstruction)) == 1).ToArray();
+            var obstructions = geometry.UnpermittedSourceFireObstructions
+                .Where(item => !reconciled.Contains(item)).ToArray();
+            double? firstObstruction = obstructions.Length == 0 ? (double?)null :
                 obstructions.Min(item => item.EntryFraction);
             BattleDeliveryContactOrder ObstructionLimit() => new BattleDeliveryContactOrder(geometry,
                 BattleDeliveryContactOrderStatus.SourceFireObstruction, prefix,
-                blockingSourceFireObstructions: obstructions.Where(item => item.EntryFraction == firstObstruction.Value));
+                blockingSourceFireObstructions: obstructions.Where(item => item.EntryFraction == firstObstruction.Value),
+                reconciledSourceFireObstructions: reconciled);
 
             foreach (var rawGroup in geometry.ContactGroups)
             {
@@ -90,15 +109,21 @@ namespace BastionMarch.Simulation.Combat
                 }
                 if (!AreCoincidentIndependentShields(group))
                     return new BattleDeliveryContactOrder(geometry,
-                        BattleDeliveryContactOrderStatus.AmbiguousOrder, prefix, group);
+                        BattleDeliveryContactOrderStatus.AmbiguousOrder, prefix, group,
+                        reconciledSourceFireObstructions: reconciled);
 
                 prefix.AddRange(ordinary.OrderBy(item => item.ProtectionContact.ShieldContact.ModuleId));
             }
             // Obstructions can exist outside every damage/contact envelope.
             if (firstObstruction.HasValue)
                 return ObstructionLimit();
-            return new BattleDeliveryContactOrder(geometry, BattleDeliveryContactOrderStatus.Ordered, prefix);
+            return new BattleDeliveryContactOrder(geometry, BattleDeliveryContactOrderStatus.Ordered, prefix,
+                reconciledSourceFireObstructions: reconciled);
         }
+
+        private static bool SameRegion(BattleExteriorAttachmentContact contact, BattleExteriorAttachmentContact obstruction) =>
+            contact.ParticipantId == obstruction.ParticipantId && contact.AttachmentId == obstruction.AttachmentId &&
+            contact.Bounds.Min == obstruction.Bounds.Min && contact.Bounds.Max == obstruction.Bounds.Max;
 
         private static bool AreCoincidentIndependentShields(BattleDeliveryPathContactGroup group)
         {

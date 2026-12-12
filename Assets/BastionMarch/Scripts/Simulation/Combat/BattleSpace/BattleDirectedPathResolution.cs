@@ -11,7 +11,9 @@ namespace BastionMarch.Simulation.Combat
         PayloadReleased,
         ContactOrderUnavailable,
         BudgetUnavailable,
-        UnresolvedContact
+        UnresolvedContact,
+        // Known limit of the ordered prefix, not a resolved damaging hit.
+        SourceFireObstruction
     }
 
     public enum BattleDirectedContactBlockReason

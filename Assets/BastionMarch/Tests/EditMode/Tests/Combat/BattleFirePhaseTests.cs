@@ -777,6 +777,138 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(BattleSourceContactQuery.Assess(result.PreparedMovement.Space, source.Segment).FireObstructions, Is.Empty);
         }
 
+        [TestCase(true, true)]
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        public void SourceObstructionReconcilesOnlyExactOrdinaryRegion(bool exact, bool sameAttachment)
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 100m, 100m),
+                impactProfile: new WeaponImpactProfile(2, 0, 0), accuracyProfile: new WeaponAccuracyProfile(0m),
+                exteriorWeapon: true);
+            var bastion = _first.Participant.Bastion;
+            var faces = bastion.ExteriorAttachments.Single().MountingFaces;
+            var empty = Array.Empty<BastionAttachmentLocalBounds>();
+            var obstructionBounds = new[] { new BastionAttachmentLocalBounds(5m, 1.4m, 6m, 1.6m) };
+            // Non-identical rectangle has the same entry/exit fractions on this path.
+            var contactBounds = new[]
+            {
+                new BastionAttachmentLocalBounds(5m, 3m, 6m, 4m), // different list index, not intersected
+                exact ? obstructionBounds[0] : new BastionAttachmentLocalBounds(5m, 1.3m, 6m, 1.7m)
+            };
+            var obstruction = new BastionExteriorAttachment(Guid.NewGuid(), faces,
+                sameAttachment ? contactBounds : empty, obstructionBounds, empty);
+            Assert.That(bastion.TryInstallExteriorAttachment(obstruction), Is.True);
+            var contactId = obstruction.Id;
+            if (!sameAttachment)
+            {
+                var separate = new BastionExteriorAttachment(Guid.NewGuid(), faces, contactBounds, empty, empty);
+                Assert.That(bastion.TryInstallExteriorAttachment(separate), Is.True);
+                contactId = separate.Id;
+            }
+            StartPlanning();
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(125m, 15m)))));
+            OpenBudgets();
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            var order = phase.DeliveryContactOrders.Single();
+            var raw = order.Geometry.UnpermittedSourceFireObstructions.Single();
+            var candidate = order.Geometry.Contacts.Single(item =>
+                item.ProtectionContact?.BastionContact?.AttachmentContact?.AttachmentId == contactId);
+            Assert.That(candidate.EntryFraction, Is.EqualTo(raw.EntryFraction));
+            Assert.That(candidate.ExitFraction, Is.EqualTo(raw.ExitFraction));
+            Assert.That(candidate.ProtectionContact.BastionContact.AttachmentContact.RegionIndex,
+                Is.Not.EqualTo(raw.RegionIndex));
+            var path = phase.DeliveryImpactResolutions.Single().DirectedPath;
+            if (exact && sameAttachment)
+            {
+                Assert.That(order.Status, Is.EqualTo(BattleDeliveryContactOrderStatus.Ordered));
+                Assert.That(order.ReconciledSourceFireObstructions.Single(), Is.SameAs(raw));
+                Assert.That(order.BlockingSourceFireObstructions, Is.Empty);
+                Assert.That(order.OrderedPrefix.Single(), Is.SameAs(candidate));
+                Assert.That(path.Status, Is.EqualTo(BattleDirectedPathStatus.UnresolvedContact));
+                Assert.That(path.BlockReason, Is.EqualTo(BattleDirectedContactBlockReason.ExteriorAttachmentUnsupported));
+                Assert.That(path.BlockedContact, Is.SameAs(candidate));
+
+                // Reconciliation does not resolve a tie with an independent unit.
+                var bounds = raw.Bounds;
+                var coincident = new BattleParticipant(Guid.NewGuid(), _first.Participant.SideId, "Coincident unit",
+                    new BattlePosition((bounds.Min.X + bounds.Max.X) / 2m, bounds.Min.Y),
+                    new BattleGeometry(bounds.Max.X - bounds.Min.X, bounds.Max.Y - bounds.Min.Y, BattleFacing.Right));
+                var tiedOrder = BattleDeliveryContactOrderQuery.Assess(BattleDeliveryPathQuery.Assess(
+                    new BattleSpace(new[] { _first.Participant, coincident }), order.Geometry.Segment));
+                Assert.That(tiedOrder.Status, Is.EqualTo(BattleDeliveryContactOrderStatus.AmbiguousOrder));
+                Assert.That(tiedOrder.BlockedGroup.Contacts.Count, Is.EqualTo(2));
+                Assert.That(tiedOrder.OrderedPrefix, Is.Empty);
+            }
+            else
+            {
+                Assert.That(order.Status, Is.EqualTo(BattleDeliveryContactOrderStatus.SourceFireObstruction));
+                Assert.That(order.ReconciledSourceFireObstructions, Is.Empty);
+                Assert.That(order.BlockingSourceFireObstructions.Single(), Is.SameAs(raw));
+                Assert.That(order.OrderedPrefix, Is.Empty);
+                Assert.That(path.Status, Is.EqualTo(BattleDirectedPathStatus.SourceFireObstruction));
+            }
+            Assert.That(path.Entries, Is.Empty);
+            Assert.That(path.RemainingAfterResolvedPrefix, Is.EqualTo(2L));
+            Assert.That(path.ResidualUnits, Is.Null);
+            Assert.That(phase.DeliveryImpactResolutions.Single().ResolvedEnd, Is.Null);
+            Assert.That(phase.DirectFlightSteps.Single().After.IsTerminatedByImpact, Is.True);
+            Assert.That(_battle.ActiveDirectFlights, Is.Empty);
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
+        [TestCase(2L)]
+        [TestCase(20L)]
+        public void SourceOnlyObstructionDoesNotDiscardEarlierArmorImpact(long incoming)
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 193m, 192m),
+                impactProfile: new WeaponImpactProfile(incoming, 0, 0), accuracyProfile: new WeaponAccuracyProfile(0m),
+                exteriorWeapon: true);
+            var source = _first.Participant.Bastion;
+            var empty = Array.Empty<BastionAttachmentLocalBounds>();
+            // The nominal aim ends at x=284. A 192-unit step from (95,15)
+            // reaches x~286.73, crossing the fire-only rectangle at x=285
+            // after the defender's first hull boundary at x=280.
+            var blocker = new BastionExteriorAttachment(Guid.NewGuid(), source.ExteriorAttachments.Single().MountingFaces,
+                empty, new[] { new BastionAttachmentLocalBounds(20.5m, 0m, 20.6m, 1m) }, empty);
+            Assert.That(source.TryInstallExteriorAttachment(blocker), Is.True);
+            var defender = _second.Participant.Bastion;
+            Assert.That(defender.TryConfigureBaseArmor(new ArmorLayerDefinition("test.obstruction.prefix", 100L, 5L, 5L, 1)), Is.True);
+            StartPlanning();
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(284m, 5m)))));
+            OpenBudgets();
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            var order = phase.DeliveryContactOrders.Single();
+            Assert.That(order.Status, Is.EqualTo(BattleDeliveryContactOrderStatus.SourceFireObstruction));
+            Assert.That(order.BlockingSourceFireObstructions.Single().AttachmentId, Is.EqualTo(blocker.Id));
+            var impact = phase.DeliveryImpactResolutions.Single();
+            var path = impact.DirectedPath;
+            var entry = path.Entries.Single();
+            Assert.That(entry.Contact, Is.SameAs(order.OrderedPrefix.Single()));
+            Assert.That(entry.Armor.ParticipantId, Is.EqualTo(_second.Participant.Id));
+            Assert.That(entry.IncomingUnits, Is.EqualTo(incoming));
+            Assert.That(defender.TryGetBaseArmor(entry.Armor.ExteriorFace.Value, out var damaged), Is.True);
+            Assert.That(damaged.CurrentIntegrity, Is.EqualTo(100L - Math.Min(incoming, 5L)));
+            Assert.That(path.RemainingAfterResolvedPrefix, Is.EqualTo(Math.Max(0L, incoming - 5L)));
+            Assert.That(path.Status, Is.EqualTo(incoming <= 5L ? BattleDirectedPathStatus.Stopped :
+                BattleDirectedPathStatus.SourceFireObstruction));
+            if (incoming <= 5L)
+                Assert.That(impact.ResolvedEnd.Value.X, Is.EqualTo(280m));
+            else
+            {
+                Assert.That(impact.ResolvedEnd, Is.Null);
+                Assert.That(path.ResidualUnits, Is.Null);
+            }
+            Assert.That(_battle.ActiveDirectFlights, Is.Empty);
+            Assert.That(ResolveFire().DirectFlightSteps, Is.Empty);
+            Assert.That(defender.TryGetBaseArmor(entry.Armor.ExteriorFace.Value, out var unchanged), Is.True);
+            Assert.That(unchanged.CurrentIntegrity, Is.EqualTo(damaged.CurrentIntegrity));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
         [Test]
         public void SpreadCanContactOwnHullAfterSuccessfulNominalPortPreflight()
         {
