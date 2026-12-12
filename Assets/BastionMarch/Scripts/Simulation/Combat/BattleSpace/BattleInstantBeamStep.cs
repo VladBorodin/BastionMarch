@@ -47,11 +47,12 @@ namespace BastionMarch.Simulation.Combat
                 return new BattleInstantBeamStep(launch, BattleInstantBeamStatus.DeliveryProfileMissing);
             if (profile.Mode != WeaponDeliveryMode.InstantBeam)
                 return new BattleInstantBeamStep(launch, BattleInstantBeamStatus.UnsupportedDeliveryMode);
-            if (launch.AimDirection == null)
+            var direction = launch.AimDirectionFor(individualIndex);
+            if (direction == null)
                 return new BattleInstantBeamStep(launch, BattleInstantBeamStatus.AimDirectionMissing);
 
             var origin = launch.Spatial.LaunchPosition.Value;
-            BattleDeliverySegment.GetDirectionComponents(launch.AimDirection.ActualDegrees, out var x, out var y);
+            BattleDeliverySegment.GetDirectionComponents(direction.ActualDegrees, out var x, out var y);
             try
             {
                 var end = BattleDeliverySegment.PositionAt(origin, x, y, profile.MaximumRange);

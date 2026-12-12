@@ -15,6 +15,7 @@ namespace BastionMarch.Simulation.Combat
         public int? IndividualIndex { get; }
         public int RepresentedImpactCount { get; }
         public bool CanResolveIndividually => RepresentedImpactCount == 1;
+        public WeaponAimDirection AimDirection => Launch.AimDirectionFor(IndividualIndex);
         public long KineticUnits { get; }
         public long ExplosiveUnits { get; }
         public long ThermalUnits { get; }

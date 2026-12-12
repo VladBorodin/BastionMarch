@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using BastionMarch.Simulation.Combat.Resources;
 
 namespace BastionMarch.Simulation.Combat
@@ -21,6 +23,18 @@ namespace BastionMarch.Simulation.Combat
 
         // Null if accuracy is unconfigured or the nominal direction is undefined.
         public WeaponAimDirection AimDirection { get; }
+        // Populated only for supported expanded groups; index zero preserves
+        // the existing action sample. No new samples during delivery.
+        public IReadOnlyList<WeaponAimDirection> IndividualAimDirections { get; }
+
+        internal WeaponAimDirection AimDirectionFor(int? individualIndex)
+        {
+            if (!individualIndex.HasValue || individualIndex.Value == 0)
+                return AimDirection;
+            if (individualIndex.Value < 0 || individualIndex.Value >= IndividualAimDirections.Count)
+                throw new ArgumentOutOfRangeException(nameof(individualIndex));
+            return IndividualAimDirections[individualIndex.Value];
+        }
 
         internal BattleFireExecutionRecord(BattleFireOrderAssessment spatial, WeaponActionExecutionRecord action,
             BattleSpace beforeMovement, BattleSpace afterMovement, BattleRandomSource random)
@@ -42,6 +56,17 @@ namespace BastionMarch.Simulation.Combat
                 SourceTravelDistance, TargetTravelDistance);
             AimDirection = WeaponAimDirection.Resolve(spatial.LaunchPosition.Value, spatial.NominalAimPoint.Value,
                 MaximumDeviationDegrees, random, action.TurnNumber, action.ActionPhase, action.RequestId);
+            // PhaseImpactIndices depends only on the already frozen action and
+            // the action direction, not on this list. Unsupported aggregates
+            // retain just their legacy direction, without allocating per round.
+            var mode = action.DeliveryProfile?.Mode;
+            var indices = mode == WeaponDeliveryMode.DirectProjectile || mode == WeaponDeliveryMode.InstantBeam
+                ? BattleDeliveryImpactState.PhaseImpactIndices(this) : Enumerable.Empty<int?>();
+            IndividualAimDirections = Array.AsReadOnly(indices
+                .Where(index => index.HasValue)
+                .Select(index => index.Value == 0 ? AimDirection : WeaponAimDirection.Resolve(
+                    spatial.LaunchPosition.Value, spatial.NominalAimPoint.Value, MaximumDeviationDegrees,
+                    random, action.TurnNumber, action.ActionPhase, action.RequestId, index.Value)).ToArray());
         }
 
         private static double TravelDistance(BattleSpace before, BattleSpace after, Guid participantId)

@@ -2343,6 +2343,68 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
 
         [TestCase(true)]
         [TestCase(false)]
+        public void ExpandedGroupFreezesIndependentGameDirections(bool projectile)
+        {
+            const ulong seed = 123UL;
+            var id = new Guid("00112233-4455-6677-8899-aabbccddeeff");
+            var delivery = projectile
+                ? new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 450m, 200m)
+                : new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 450m);
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                magazine: true, roundsPerShot: 3, deliveryProfile: delivery,
+                impactProfile: new WeaponImpactProfile(2L, 0L, 0L),
+                accuracyProfile: new WeaponAccuracyProfile(5m), exteriorWeapon: true);
+            StartPlanning(actionPhaseCount: 5, randomSeed: seed);
+            ConfirmFire(Entry(_first, Order(_first, id: id,
+                aim: BattleAimTarget.AtWorldPoint(new BattlePosition(95m, 400m)))));
+            OpenBudgets();
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            var launch = phase.FireExecutions.Single();
+            var directions = launch.IndividualAimDirections;
+            Assert.That(directions.Count, Is.EqualTo(3));
+            Assert.That(directions[0], Is.SameAs(launch.AimDirection));
+            Assert.That(directions.Select(item => item.ActualDegrees).Distinct().Count(), Is.EqualTo(3));
+            var random = new BattleRandomSource(seed);
+            var segments = phase.DeliveryImpactResolutions.Select(item => item.Order.Geometry.Segment).ToArray();
+            Assert.That(segments.Length, Is.EqualTo(3));
+            var origin = launch.Spatial.LaunchPosition.Value;
+            for (int i = 0; i < directions.Count; i++)
+            {
+                var expected = (2d * random.SampleUnit(launch.Action.TurnNumber, launch.Action.ActionPhase,
+                    launch.OrderId, BattleRandomSource.AimDeviationChannel, i) - 1d) * (double)launch.MaximumDeviationDegrees.Value;
+                Assert.That(directions[i].SignedDeviationDegrees, Is.EqualTo(expected));
+                Assert.That(segments[i].ImpactBefore.IndividualIndex, Is.EqualTo(i));
+                Assert.That(segments[i].ImpactBefore.AimDirection, Is.SameAs(directions[i]));
+                Assert.That(segments[i].Start, Is.EqualTo(origin));
+                Assert.That(segments[i].End.Y, Is.GreaterThan(origin.Y));
+                double actual = Math.Atan2((double)(segments[i].End.Y - origin.Y),
+                    (double)(segments[i].End.X - origin.X)) * (180d / Math.PI);
+                Assert.That(actual, Is.EqualTo(directions[i].ActualDegrees).Within(1e-8));
+            }
+            Assert.That(segments.Select(item => item.End).Distinct().Count(), Is.EqualTo(3));
+            if (projectile)
+            {
+                var next = ResolveFire();
+                Assert.That(next.IsSuccess, Is.True);
+                Assert.That(next.DirectFlightSteps.Count, Is.EqualTo(3));
+                for (int i = 0; i < directions.Count; i++)
+                {
+                    var step = next.DirectFlightSteps[i];
+                    Assert.That(step.Segment.Start, Is.EqualTo(segments[i].End));
+                    Assert.That(step.Segment.ImpactBefore.AimDirection, Is.SameAs(directions[i]));
+                    Assert.That(step.After.RemainingImpact.IndividualIndex, Is.EqualTo(i));
+                    Assert.That(step.After.TravelledDistance, Is.EqualTo(400m));
+                }
+            }
+            else
+                Assert.That(_battle.ActiveDirectFlights, Is.Empty);
+            Assert.That(_battle.FireJournal.Single(), Is.SameAs(launch));
+            Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(1997));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
         public void DirectedGroupResolvesIndividualImpactsAgainstFreshArmor(bool projectile)
         {
             var delivery = projectile

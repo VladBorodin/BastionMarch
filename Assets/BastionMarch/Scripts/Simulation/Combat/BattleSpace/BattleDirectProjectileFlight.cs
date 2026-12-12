@@ -78,10 +78,11 @@ namespace BastionMarch.Simulation.Combat
                 return BattleDirectFlightCreationStatus.DeliveryProfileMissing;
             if (profile.Mode != WeaponDeliveryMode.DirectProjectile)
                 return BattleDirectFlightCreationStatus.UnsupportedDeliveryMode;
-            if (launch.AimDirection == null)
+            var direction = launch.AimDirectionFor(individualIndex);
+            if (direction == null)
                 return BattleDirectFlightCreationStatus.AimDirectionMissing;
 
-            BattleDeliverySegment.GetDirectionComponents(launch.AimDirection.ActualDegrees,
+            BattleDeliverySegment.GetDirectionComponents(direction.ActualDegrees,
                 out var x, out var y);
 
             flight = new BattleDirectProjectileFlight(launch, x, y, 0m,

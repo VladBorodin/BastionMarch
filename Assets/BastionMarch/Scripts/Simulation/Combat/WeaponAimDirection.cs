@@ -23,10 +23,17 @@ namespace BastionMarch.Simulation.Combat
         // Authoritative sampling only. Do not call from a player forecast.
         public static WeaponAimDirection Resolve(BattlePosition launch, BattlePosition nominalPoint,
             decimal? maximumDeviationDegrees, BattleRandomSource random, int turnNumber,
-            int actionPhase, Guid actionId)
+            int actionPhase, Guid actionId) => Resolve(launch, nominalPoint, maximumDeviationDegrees,
+                random, turnNumber, actionPhase, actionId, 0);
+
+        internal static WeaponAimDirection Resolve(BattlePosition launch, BattlePosition nominalPoint,
+            decimal? maximumDeviationDegrees, BattleRandomSource random, int turnNumber,
+            int actionPhase, Guid actionId, int individualIndex)
         {
             if (random == null)
                 throw new ArgumentNullException(nameof(random));
+            if (individualIndex < 0)
+                throw new ArgumentOutOfRangeException(nameof(individualIndex));
             if (!maximumDeviationDegrees.HasValue)
                 return null;
             decimal bound = maximumDeviationDegrees.Value;
@@ -39,7 +46,7 @@ namespace BastionMarch.Simulation.Combat
             double dy = Difference(nominalPoint.Y, launch.Y);
             double nominal = Math.Atan2(dy, dx) * (180d / Math.PI);
             double sample = random.SampleUnit(turnNumber, actionPhase, actionId,
-                BattleRandomSource.AimDeviationChannel);
+                BattleRandomSource.AimDeviationChannel, individualIndex);
             double deviation = (2d * sample - 1d) * (double)bound;
             return new WeaponAimDirection(nominal, deviation);
         }
