@@ -34,6 +34,7 @@ namespace BastionMarch.Simulation.Combat
         public IReadOnlyList<BattleDirectFlightStep> LastDirectFlightSteps { get; private set; } = Array.Empty<BattleDirectFlightStep>();
         public IReadOnlyList<BattleInstantBeamStep> LastInstantBeamSteps { get; private set; } = Array.Empty<BattleInstantBeamStep>();
         public IReadOnlyList<BattleEnvelopeContactResult> LastEnvelopeContacts { get; private set; } = Array.Empty<BattleEnvelopeContactResult>();
+        public IReadOnlyList<BattleDeliveryContactOrder> LastDeliveryContactOrders { get; private set; } = Array.Empty<BattleDeliveryContactOrder>();
 
         public BattleTurnCoordinator(BattleSpace space, BrigadeWorkProfileCatalog profiles,
             int actionPhaseCount = TurnCycle.DefaultActionPhaseCount, ulong randomSeed = 0UL)
@@ -1112,6 +1113,10 @@ namespace BastionMarch.Simulation.Combat
                     .Concat(beamSteps.Select(item => item.Segment))
                     .Where(segment => segment != null)
                     .Select(segment => BattleEnvelopeContactQuery.Assess(movement.Space, segment)).ToArray();
+                // Use the same segment, source classification and pre-roster-change pose.
+                // Incomplete orders remain diagnostic; no protection is spent here.
+                var deliveryContactOrders = envelopeContacts.Select(item => BattleDeliveryContactOrderQuery.Assess(
+                    BattleDeliveryPathQuery.AssessFromEnvelope(movement.Space, item))).ToArray();
                 // Publish the classified history together with the flight snapshot,
                 // reusing the very same segment and contact result.
                 var contactsBySegment = envelopeContacts.ToDictionary(item => item.Segment);
@@ -1129,12 +1134,13 @@ namespace BastionMarch.Simulation.Combat
                     session.ApplyBattleShieldOrdersForEnteredPhase();
                 var result = new BattleSpatialPhaseResult(Space, movement, roster, externalEncounters: encounterResults.ToArray(),
                     fireAssessment: fire, fireExecutions: executions.ToArray(), directFlightSteps: flightSteps,
-                    instantBeamSteps: beamSteps, envelopeContacts: envelopeContacts);
+                    instantBeamSteps: beamSteps, envelopeContacts: envelopeContacts, deliveryContactOrders: deliveryContactOrders);
                 FireJournal = nextJournal;
                 ActiveDirectFlights = nextFlights;
                 LastDirectFlightSteps = result.DirectFlightSteps;
                 LastInstantBeamSteps = result.InstantBeamSteps;
                 LastEnvelopeContacts = result.EnvelopeContacts;
+                LastDeliveryContactOrders = result.DeliveryContactOrders;
                 return result;
             }
             catch

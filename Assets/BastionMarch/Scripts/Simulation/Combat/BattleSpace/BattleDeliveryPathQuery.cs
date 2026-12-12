@@ -128,8 +128,20 @@ namespace BastionMarch.Simulation.Combat
             return AssessCore(space, segment.Start, segment.End, segment);
         }
 
+        // The coordinator owns both queries against the same spatial snapshot.
+        // Reuse the classified source contacts and proposed exit history.
+        internal static BattleDeliveryPathGeometry AssessFromEnvelope(BattleSpace space,
+            BattleEnvelopeContactResult envelope)
+        {
+            if (envelope == null)
+                throw new ArgumentNullException(nameof(envelope));
+            var segment = envelope.Segment;
+            return AssessCore(space, segment.Start, segment.End, segment, envelope.SourceContacts);
+        }
+
         private static BattleDeliveryPathGeometry AssessCore(BattleSpace space,
-            BattlePosition start, BattlePosition end, BattleDeliverySegment segment)
+            BattlePosition start, BattlePosition end, BattleDeliverySegment segment,
+            BattleSourceContactResult classifiedSource = null)
         {
             if (space == null)
                 throw new ArgumentNullException(nameof(space));
@@ -137,7 +149,7 @@ namespace BastionMarch.Simulation.Combat
             var paths = new List<BattleProtectionPathGeometry>();
             var unresolved = new List<Guid>();
             var contacts = new List<BattleDeliveryPathContact>();
-            var source = segment == null ? null : BattleSourceContactQuery.Assess(space, segment);
+            var source = classifiedSource ?? (segment == null ? null : BattleSourceContactQuery.Assess(space, segment));
             foreach (var participant in space.Participants)
             {
                 if (participant.Bastion != null)
