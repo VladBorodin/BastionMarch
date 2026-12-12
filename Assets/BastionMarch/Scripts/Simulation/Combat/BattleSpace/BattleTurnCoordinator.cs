@@ -35,6 +35,7 @@ namespace BastionMarch.Simulation.Combat
         public IReadOnlyList<BattleInstantBeamStep> LastInstantBeamSteps { get; private set; } = Array.Empty<BattleInstantBeamStep>();
         public IReadOnlyList<BattleEnvelopeContactResult> LastEnvelopeContacts { get; private set; } = Array.Empty<BattleEnvelopeContactResult>();
         public IReadOnlyList<BattleDeliveryContactOrder> LastDeliveryContactOrders { get; private set; } = Array.Empty<BattleDeliveryContactOrder>();
+        public IReadOnlyList<BattleDeliveryImpactResolution> LastDeliveryImpactResolutions { get; private set; } = Array.Empty<BattleDeliveryImpactResolution>();
 
         public BattleTurnCoordinator(BattleSpace space, BrigadeWorkProfileCatalog profiles,
             int actionPhaseCount = TurnCycle.DefaultActionPhaseCount, ulong randomSeed = 0UL)
@@ -162,6 +163,44 @@ namespace BastionMarch.Simulation.Combat
             BattleShieldPayloadQuery.ValidateProfiles(deliveryProfile, impactProfile);
 
             var order = BattleDeliveryContactOrderQuery.Assess(BattleDeliveryPathQuery.Assess(Space, start, end));
+            return ResolveDirectedPath(expectedTime, Space, budgets, order, kind, incomingUnits,
+                deliveryProfile, impactProfile, incidenceProfile, null);
+        }
+
+        // Actual delivery already owns the order and its projected pose. Do not
+        // call the scenario entry point or classify the source a second time.
+        private BattleDeliveryImpactResolution ResolveDeliveryImpact(BattleTimeSnapshot expectedTime,
+            BattleSpace pose, IReadOnlyDictionary<Guid, PhaseGridEnergyBudget> budgets,
+            BattleDeliveryContactOrder order)
+        {
+            var segment = order.Geometry.Segment;
+            var impact = segment.ImpactBefore;
+            if (impact == null)
+                return new BattleDeliveryImpactResolution(order, BattleDeliveryImpactStatus.ImpactProfileMissing);
+            if (!impact.CanResolveIndividually)
+                return new BattleDeliveryImpactResolution(order, BattleDeliveryImpactStatus.GroupedImpactUnsupported);
+            if (impact.IsDepleted)
+                return new BattleDeliveryImpactResolution(order, BattleDeliveryImpactStatus.ImpactDepleted);
+            var delivery = segment.Launch.Action.DeliveryProfile;
+            if (impact.ExplosiveUnits != 0 || (impact.KineticUnits > 0 && impact.ThermalUnits > 0) ||
+                delivery?.ReleasesPayloadOnShieldContact == true)
+                return new BattleDeliveryImpactResolution(order, BattleDeliveryImpactStatus.ComponentsUnsupported);
+
+            var kind = impact.KineticUnits > 0 ? ArmorDirectedImpactKind.Kinetic : ArmorDirectedImpactKind.Thermal;
+            long incoming = kind == ArmorDirectedImpactKind.Kinetic ? impact.KineticUnits : impact.ThermalUnits;
+            var path = ResolveDirectedPath(expectedTime, pose, budgets, order, kind, incoming,
+                delivery, segment.Launch.Action.ImpactProfile, null, segment.Launch.SourceParticipantId);
+            return new BattleDeliveryImpactResolution(order, BattleDeliveryImpactStatus.DirectedPathProcessed, path);
+        }
+
+        private BattleDirectedPathResolution ResolveDirectedPath(BattleTimeSnapshot expectedTime,
+            BattleSpace pose, IReadOnlyDictionary<Guid, PhaseGridEnergyBudget> budgets,
+            BattleDeliveryContactOrder order, ArmorDirectedImpactKind kind, long incomingUnits,
+            WeaponDeliveryProfile deliveryProfile, WeaponImpactProfile impactProfile,
+            ArmorIncidenceProfile incidenceProfile, Guid? sourceParticipantId)
+        {
+            var start = order.Geometry.Start;
+            var end = order.Geometry.End;
             var entries = new List<BattleDirectedPathEntry>();
             long remaining = incomingUnits;
             BattleDirectedPathResolution Result(BattleDirectedPathStatus status,
@@ -196,7 +235,7 @@ namespace BastionMarch.Simulation.Combat
             {
                 foreach (var contact in order.OrderedPrefix)
                 {
-                    if (!Space.TryGetParticipant(contact.ParticipantId, out var participant))
+                    if (!pose.TryGetParticipant(contact.ParticipantId, out var participant))
                         throw new InvalidOperationException("Contact participant disappeared during resolution.");
                     var protection = contact.ProtectionContact;
                     var shield = protection?.ShieldContact;
@@ -212,7 +251,7 @@ namespace BastionMarch.Simulation.Combat
                                 reason: BattleDirectedContactBlockReason.AmbiguousShieldBoundary);
                         var assessment = _localSessions[contact.ParticipantId].ResolveBattleShieldContact(participant,
                             shield.ModuleId, budget, start, end, shield.Contacts[0].BoundaryIndex, kind, remaining,
-                            deliveryProfile: deliveryProfile);
+                            sourceParticipantId: sourceParticipantId, deliveryProfile: deliveryProfile);
                         if (!assessment.IsResolved)
                             return Result(BattleDirectedPathStatus.UnresolvedContact, contact,
                                 reason: BattleDirectedContactBlockReason.ShieldAssessmentUnresolved, blockedShield: assessment);
@@ -1079,16 +1118,54 @@ namespace BastionMarch.Simulation.Combat
                             Space, movement.Space, _random));
                 }
 
-                // Every committed launch and local world action precedes the
-                // future impact boundary. None of the old budgets or local
-                // clocks have been closed/advanced yet.
+                // Every committed launch and local world action precedes impacts.
+                // None of the old budgets or local clocks have closed/advanced yet.
                 foreach (var item in preparedLocalPhases)
                     item.Value.CommitWorld();
 
-                // Stage 19.3c.1 establishes this synchronous boundary only.
-                // The actual delivery traversal will be connected here before
-                // any local phase completion/recovery. No public split API.
                 ValidateAlignment();
+
+                // Each existing flight and each committed direct launch gets one step.
+                // Retain every proposed segment, including the final one.
+                var flightSteps = ActiveDirectFlights.Select(item => BattleDirectFlightStep.Advance(item))
+                    .Concat(executions.Where(item => item.Spatial.DeliveryMode == WeaponDeliveryMode.DirectProjectile)
+                        .Select(BattleDirectFlightStep.Start)).ToArray();
+                var beamSteps = executions.Where(item => item.Spatial.DeliveryMode == WeaponDeliveryMode.InstantBeam)
+                    .Select(BattleInstantBeamStep.Resolve).ToArray();
+                // Contact candidates only: use one post-movement, pre-roster-change geometry snapshot.
+                // Arrivals enter after this phase; departures may complete a final movement.
+                var envelopeContacts = flightSteps.Select(item => item.Segment)
+                    .Concat(beamSteps.Select(item => item.Segment))
+                    .Where(segment => segment != null)
+                    .Select(segment => BattleEnvelopeContactQuery.Assess(movement.Space, segment)).ToArray();
+                // Use the same segment, source classification and pre-roster-change pose.
+                // Capture every order before applying any directed contact.
+                var deliveryContactOrders = envelopeContacts.Select(item => BattleDeliveryContactOrderQuery.Assess(
+                    BattleDeliveryPathQuery.AssessFromEnvelope(movement.Space, item))).ToArray();
+                // Power was committed for every local session, including idle defenders.
+                // Read the same open budgets before old-phase recovery/closure.
+                var impactBudgets = _localSessions.ToDictionary(item => item.Key,
+                    item => item.Value.GetCurrentPhaseGridEnergyBudget());
+                // Stable existing flight/new flight/beam order; all launches are
+                // already committed. No additional clock step or hidden initiative.
+                var impactResolutions = deliveryContactOrders.Select(order =>
+                    ResolveDeliveryImpact(expectedTime, movement.Space, impactBudgets, order)).ToArray();
+                var impactsBySegment = impactResolutions.ToDictionary(item => item.Order.Geometry.Segment);
+                var contactsBySegment = envelopeContacts.ToDictionary(item => item.Segment);
+                flightSteps = flightSteps.Select(item =>
+                {
+                    if (item.Segment == null)
+                        return item;
+                    var impact = impactsBySegment[item.Segment];
+                    // A terminal proposal does not authorize launch history past
+                    // the last committed contact. Its segment remains diagnostic.
+                    var classified = impact.EndsFlight ? item :
+                        item.WithSourceContacts(contactsBySegment[item.Segment].SourceContacts);
+                    return classified.WithImpactResolution(impact);
+                }).ToArray();
+                var nextFlights = Array.AsReadOnly(flightSteps.Where(item => item.IsActive)
+                    .Select(item => item.After).ToArray());
+                var nextJournal = executions.Count == 0 ? FireJournal : Array.AsReadOnly(FireJournal.Concat(executions).ToArray());
 
                 foreach (var item in preparedLocalPhases)
                 {
@@ -1112,31 +1189,6 @@ namespace BastionMarch.Simulation.Combat
                 foreach (BattleBrigadeTransferRequest transfer in transfers)
                     CommitBrigadeTransfer(transfer);
 
-                // Each existing flight and each committed direct launch gets one step.
-                // Retain every proposed segment, including the final one.
-                var flightSteps = ActiveDirectFlights.Select(item => BattleDirectFlightStep.Advance(item))
-                    .Concat(executions.Where(item => item.Spatial.DeliveryMode == WeaponDeliveryMode.DirectProjectile)
-                        .Select(BattleDirectFlightStep.Start)).ToArray();
-                var beamSteps = executions.Where(item => item.Spatial.DeliveryMode == WeaponDeliveryMode.InstantBeam)
-                    .Select(BattleInstantBeamStep.Resolve).ToArray();
-                // Contact candidates only: use one post-movement, pre-roster-change geometry snapshot.
-                // Arrivals enter after this phase; departures may complete a final movement.
-                var envelopeContacts = flightSteps.Select(item => item.Segment)
-                    .Concat(beamSteps.Select(item => item.Segment))
-                    .Where(segment => segment != null)
-                    .Select(segment => BattleEnvelopeContactQuery.Assess(movement.Space, segment)).ToArray();
-                // Use the same segment, source classification and pre-roster-change pose.
-                // Incomplete orders remain diagnostic; no protection is spent here.
-                var deliveryContactOrders = envelopeContacts.Select(item => BattleDeliveryContactOrderQuery.Assess(
-                    BattleDeliveryPathQuery.AssessFromEnvelope(movement.Space, item))).ToArray();
-                // Publish the classified history together with the flight snapshot,
-                // reusing the very same segment and contact result.
-                var contactsBySegment = envelopeContacts.ToDictionary(item => item.Segment);
-                flightSteps = flightSteps.Select(item => item.Segment == null ? item :
-                    item.WithSourceContacts(contactsBySegment[item.Segment].SourceContacts)).ToArray();
-                var nextFlights = Array.AsReadOnly(flightSteps.Where(item => item.IsActive)
-                    .Select(item => item.After).ToArray());
-                var nextJournal = executions.Count == 0 ? FireJournal : Array.AsReadOnly(FireJournal.Concat(executions).ToArray());
                 _battle.CommitPreparedMovementPhase(expectedTime, BattleMovementResult.Approved(roster.Space));
                 ValidateAlignment();
                 CollectExternalBrigades();
@@ -1146,13 +1198,15 @@ namespace BastionMarch.Simulation.Combat
                     session.ApplyBattleShieldOrdersForEnteredPhase();
                 var result = new BattleSpatialPhaseResult(Space, movement, roster, externalEncounters: encounterResults.ToArray(),
                     fireAssessment: fire, fireExecutions: executions.ToArray(), directFlightSteps: flightSteps,
-                    instantBeamSteps: beamSteps, envelopeContacts: envelopeContacts, deliveryContactOrders: deliveryContactOrders);
+                    instantBeamSteps: beamSteps, envelopeContacts: envelopeContacts, deliveryContactOrders: deliveryContactOrders,
+                    deliveryImpactResolutions: impactResolutions);
                 FireJournal = nextJournal;
                 ActiveDirectFlights = nextFlights;
                 LastDirectFlightSteps = result.DirectFlightSteps;
                 LastInstantBeamSteps = result.InstantBeamSteps;
                 LastEnvelopeContacts = result.EnvelopeContacts;
                 LastDeliveryContactOrders = result.DeliveryContactOrders;
+                LastDeliveryImpactResolutions = result.DeliveryImpactResolutions;
                 return result;
             }
             catch

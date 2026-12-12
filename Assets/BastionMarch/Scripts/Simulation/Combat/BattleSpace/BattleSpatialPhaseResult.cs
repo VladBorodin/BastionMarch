@@ -25,6 +25,7 @@ namespace BastionMarch.Simulation.Combat
         public IReadOnlyList<BattleEnvelopeContactResult> EnvelopeContacts { get; }
         // Diagnostic geometry only; no impact or flight termination is implied.
         public IReadOnlyList<BattleDeliveryContactOrder> DeliveryContactOrders { get; }
+        public IReadOnlyList<BattleDeliveryImpactResolution> DeliveryImpactResolutions { get; }
         public bool IsSuccess => (FireAssessment == null || FireAssessment.IsReady) && PreparedMovement.IsSuccess && RosterChange != null && RosterChange.IsSuccess &&
             TransferFailureReason == BattleBrigadeTransferFailureReason.None && EncounterFailureReason == BattleExternalEncounterFailureReason.None;
 
@@ -35,7 +36,8 @@ namespace BastionMarch.Simulation.Combat
             BattleExternalEncounterRequest failedEncounter = null, BattleExternalEncounterResult[] externalEncounters = null,
             BattleFirePhaseResult fireAssessment = null, BattleFireExecutionRecord[] fireExecutions = null,
             BattleDirectFlightStep[] directFlightSteps = null, BattleInstantBeamStep[] instantBeamSteps = null,
-            BattleEnvelopeContactResult[] envelopeContacts = null, BattleDeliveryContactOrder[] deliveryContactOrders = null)
+            BattleEnvelopeContactResult[] envelopeContacts = null, BattleDeliveryContactOrder[] deliveryContactOrders = null,
+            BattleDeliveryImpactResolution[] deliveryImpactResolutions = null)
         {
             Space = space;
             PreparedMovement = preparedMovement;
@@ -55,6 +57,8 @@ namespace BastionMarch.Simulation.Combat
                 (BattleEnvelopeContactResult[])envelopeContacts.Clone());
             DeliveryContactOrders = Array.AsReadOnly(deliveryContactOrders == null ? Array.Empty<BattleDeliveryContactOrder>() :
                 (BattleDeliveryContactOrder[])deliveryContactOrders.Clone());
+            DeliveryImpactResolutions = Array.AsReadOnly(deliveryImpactResolutions == null ? Array.Empty<BattleDeliveryImpactResolution>() :
+                (BattleDeliveryImpactResolution[])deliveryImpactResolutions.Clone());
             ExternalEncounters = Array.AsReadOnly(externalEncounters == null ? Array.Empty<BattleExternalEncounterResult>() :
                 (BattleExternalEncounterResult[])externalEncounters.Clone());
         }

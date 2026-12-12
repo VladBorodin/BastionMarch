@@ -93,4 +93,34 @@ namespace BastionMarch.Simulation.Combat
             ReleasedPayload = releasedPayload;
         }
     }
+
+    public enum BattleDeliveryImpactStatus
+    {
+        DirectedPathProcessed,
+        ImpactProfileMissing,
+        GroupedImpactUnsupported,
+        ComponentsUnsupported,
+        ImpactDepleted
+    }
+
+    /// <summary>One actual segment's outcome at the phase impact boundary.
+    /// A skipped profile has no applied contacts. DirectedPathProcessed can
+    /// contain an unresolved path, not necessarily a successful impact.
+    /// EndsFlight prevents continuation/replay, not an exact stop position.</summary>
+    public sealed class BattleDeliveryImpactResolution
+    {
+        public BattleDeliveryContactOrder Order { get; }
+        public BattleDeliveryImpactStatus Status { get; }
+        public BattleDirectedPathResolution DirectedPath { get; }
+        public bool EndsFlight => Status == BattleDeliveryImpactStatus.ImpactDepleted ||
+            (DirectedPath != null && DirectedPath.Status != BattleDirectedPathStatus.Completed);
+
+        internal BattleDeliveryImpactResolution(BattleDeliveryContactOrder order,
+            BattleDeliveryImpactStatus status, BattleDirectedPathResolution directedPath = null)
+        {
+            Order = order;
+            Status = status;
+            DirectedPath = directedPath;
+        }
+    }
 }

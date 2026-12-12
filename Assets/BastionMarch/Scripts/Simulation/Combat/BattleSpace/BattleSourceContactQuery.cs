@@ -147,6 +147,10 @@ namespace BastionMarch.Simulation.Combat
 
             if (!segment.IsLaunchSegment)
             {
+                // Exterior attachments grant only an initial point exception.
+                // A later segment needs no port history and must not regain it.
+                if (frozen.Attachment != null && frozen.Opening == null)
+                    return Result(policy);
                 if (history == null)
                     return Result(BattleSourceLaunchPolicyStatus.ContinuationRequiresHistory);
                 // Once consumed or invalidated, the exception never returns.
