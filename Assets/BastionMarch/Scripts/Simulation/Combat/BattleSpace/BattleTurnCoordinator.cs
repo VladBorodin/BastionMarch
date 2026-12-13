@@ -164,6 +164,8 @@ namespace BastionMarch.Simulation.Combat
                 throw new ArgumentOutOfRangeException(nameof(incomingUnits));
             if (incidenceProfile != null && incidenceProfile.Kind != kind)
                 throw new ArgumentException("Incidence profile must match the directed impact channel.", nameof(incidenceProfile));
+            if (deliveryProfile?.ReleasesPayloadOnInteriorEntry == true)
+                throw new ArgumentException("Interior payload requires an actual committed delivery.", nameof(deliveryProfile));
             BattleShieldPayloadQuery.ValidateProfiles(deliveryProfile, impactProfile);
 
             var order = BattleDeliveryContactOrderQuery.Assess(BattleDeliveryPathQuery.Assess(Space, start, end));
@@ -186,14 +188,13 @@ namespace BastionMarch.Simulation.Combat
             if (impact.IsDepleted)
                 return new BattleDeliveryImpactResolution(order, BattleDeliveryImpactStatus.ImpactDepleted);
             var delivery = segment.Launch.Action.DeliveryProfile;
-            // A declared but not yet integrated rule must never silently
-            // degrade to ordinary directed damage, even with no area units.
-            if (delivery?.ReleasesPayloadOnInteriorEntry == true)
-                return new BattleDeliveryImpactResolution(order, BattleDeliveryImpactStatus.ComponentsUnsupported);
+            bool releasesInside = delivery?.ReleasesPayloadOnInteriorEntry == true;
             bool releasesOnShield = delivery?.ReleasesPayloadOnShieldContact == true;
-            // Only the already defined shield-contact release policy is supported.
-            // Other explosive profiles and payload-only delivery stay diagnostic.
-            if ((!releasesOnShield && impact.ExplosiveUnits != 0L) ||
+            // First interior-event slice supports one directed kinetic channel
+            // with a separate positive area budget. Mixed profiles remain explicit.
+            if (releasesInside && (impact.KineticUnits == 0L || impact.ThermalUnits != 0L || impact.ExplosiveUnits == 0L))
+                return new BattleDeliveryImpactResolution(order, BattleDeliveryImpactStatus.ComponentsUnsupported);
+            if ((!releasesInside && !releasesOnShield && impact.ExplosiveUnits != 0L) ||
                 (releasesOnShield && (impact.ExplosiveUnits == 0L ||
                     (impact.KineticUnits == 0L && impact.ThermalUnits == 0L))))
                 return new BattleDeliveryImpactResolution(order, BattleDeliveryImpactStatus.ComponentsUnsupported);
@@ -230,13 +231,14 @@ namespace BastionMarch.Simulation.Combat
             BattleDirectedComponentsResolution Result(BattleDirectedPathStatus status,
                 BattleDeliveryPathContact blocked = null, BattleShieldPayloadAssessment payload = null,
                 BattleDirectedContactBlockReason reason = BattleDirectedContactBlockReason.None,
-                BattleShieldContactAssessment blockedShield = null, BattleArmorBoundaryContactAssessment blockedArmor = null) =>
+                BattleShieldContactAssessment blockedShield = null, BattleArmorBoundaryContactAssessment blockedArmor = null,
+                BattleInteriorPayloadRelease interiorPayload = null) =>
                 secondaryThermalUnits == 0L
                     ? (BattleDirectedComponentsResolution)new BattleDirectedPathResolution(order, status, primaryKind,
                         incomingUnits, primaryKind == ArmorDirectedImpactKind.Kinetic ? kinetic : thermal,
-                        entries, blocked, payload, reason, blockedShield, blockedArmor)
+                        entries, blocked, payload, reason, blockedShield, blockedArmor, interiorPayload)
                     : new BattleDirectedComponentsResolution(order, status, incomingKinetic, incomingThermal,
-                        kinetic, thermal, entries, blocked, payload, reason, blockedShield, blockedArmor);
+                        kinetic, thermal, entries, blocked, payload, reason, blockedShield, blockedArmor, interiorPayload);
 
             void SetRemaining(ArmorDirectedImpactKind kind, long remaining)
             {
@@ -327,8 +329,27 @@ namespace BastionMarch.Simulation.Combat
                             if (!armor.IsResolved)
                                 return Result(BattleDirectedPathStatus.UnresolvedContact, contact,
                                     reason: BattleDirectedContactBlockReason.ArmorAssessmentUnresolved, blockedArmor: armor);
-                            entries.Add(new BattleDirectedPathEntry(contact, armor));
+                            var entry = new BattleDirectedPathEntry(contact, armor);
+                            entries.Add(entry);
                             SetRemaining(kind, armor.ResidualUnits.Value);
+                            // Interior-area event belongs to this actual entry, not to
+                            // a later reconstructed trajectory or the selected target.
+                            if (deliveryProfile?.ReleasesPayloadOnInteriorEntry == true &&
+                                order.Geometry.Segment != null && kind == ArmorDirectedImpactKind.Kinetic &&
+                                armor.ExteriorFace.HasValue && armor.Geometry.ExteriorDirection == ArmorExteriorContactDirection.Inward &&
+                                entry.ResidualUnits > 0L && armor.Protection.Contacts.Any(item =>
+                                    item.Contact.Outcome == ArmorDirectedContactOutcome.Penetrated && item.Contact.EffectiveResistance > 0L))
+                            {
+                                var geometry = BattleInteriorVolumeQuery.Assess(participant, start, end);
+                                var interior = BattleInteriorEntryQuery.MatchExteriorEntry(geometry, entry);
+                                if (interior == null)
+                                    return Result(BattleDirectedPathStatus.UnresolvedContact, contact,
+                                        reason: BattleDirectedContactBlockReason.InteriorGeometryUnresolved);
+                                var release = new BattleInteriorPayloadRelease(order.Geometry.Segment, interior);
+                                kinetic = 0L;
+                                thermal = 0L;
+                                return Result(BattleDirectedPathStatus.InteriorPayloadReleased, interiorPayload: release);
+                            }
                         }
                         else
                         {

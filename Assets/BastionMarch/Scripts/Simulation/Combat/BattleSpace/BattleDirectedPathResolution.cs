@@ -13,7 +13,8 @@ namespace BastionMarch.Simulation.Combat
         BudgetUnavailable,
         UnresolvedContact,
         // Known limit of the ordered prefix, not a resolved damaging hit.
-        SourceFireObstruction
+        SourceFireObstruction,
+        InteriorPayloadReleased
     }
 
     public enum BattleDirectedContactBlockReason
@@ -23,7 +24,8 @@ namespace BastionMarch.Simulation.Combat
         ShieldAssessmentUnresolved,
         ArmorAssessmentUnresolved,
         ExteriorAttachmentUnsupported,
-        SmallParticipantUnsupported
+        SmallParticipantUnsupported,
+        InteriorGeometryUnresolved
     }
 
     /// <summary>One committed directed contact. Exactly one assessment is present.
@@ -72,8 +74,10 @@ namespace BastionMarch.Simulation.Combat
         public BattleShieldContactAssessment BlockedShieldAssessment { get; }
         public BattleArmorBoundaryContactAssessment BlockedArmorAssessment { get; }
         public BattleShieldPayloadAssessment ReleasedPayload { get; }
+        public BattleInteriorPayloadRelease InteriorPayloadRelease { get; }
         public bool IsResolved => Status == BattleDirectedPathStatus.Completed ||
-            Status == BattleDirectedPathStatus.Stopped || Status == BattleDirectedPathStatus.PayloadReleased;
+            Status == BattleDirectedPathStatus.Stopped || Status == BattleDirectedPathStatus.PayloadReleased ||
+            Status == BattleDirectedPathStatus.InteriorPayloadReleased;
         public long? ResidualKineticUnits => IsResolved ? (long?)RemainingKineticUnits : null;
         public long? ResidualThermalUnits => IsResolved ? (long?)RemainingThermalUnits : null;
 
@@ -81,7 +85,8 @@ namespace BastionMarch.Simulation.Combat
             long incomingKinetic, long incomingThermal, long remainingKinetic, long remainingThermal,
             IEnumerable<BattleDirectedPathEntry> entries, BattleDeliveryPathContact blockedContact,
             BattleShieldPayloadAssessment releasedPayload, BattleDirectedContactBlockReason blockReason,
-            BattleShieldContactAssessment blockedShieldAssessment, BattleArmorBoundaryContactAssessment blockedArmorAssessment)
+            BattleShieldContactAssessment blockedShieldAssessment, BattleArmorBoundaryContactAssessment blockedArmorAssessment,
+            BattleInteriorPayloadRelease interiorPayloadRelease = null)
         {
             Order = order;
             Status = status;
@@ -95,6 +100,7 @@ namespace BastionMarch.Simulation.Combat
             BlockedShieldAssessment = blockedShieldAssessment;
             BlockedArmorAssessment = blockedArmorAssessment;
             ReleasedPayload = releasedPayload;
+            InteriorPayloadRelease = interiorPayloadRelease;
         }
     }
 
@@ -113,14 +119,40 @@ namespace BastionMarch.Simulation.Combat
             BattleShieldPayloadAssessment releasedPayload = null,
             BattleDirectedContactBlockReason blockReason = BattleDirectedContactBlockReason.None,
             BattleShieldContactAssessment blockedShieldAssessment = null,
-            BattleArmorBoundaryContactAssessment blockedArmorAssessment = null)
+            BattleArmorBoundaryContactAssessment blockedArmorAssessment = null,
+            BattleInteriorPayloadRelease interiorPayloadRelease = null)
             : base(order, status, kind == ArmorDirectedImpactKind.Kinetic ? incomingUnits : 0L,
                 kind == ArmorDirectedImpactKind.Thermal ? incomingUnits : 0L,
                 kind == ArmorDirectedImpactKind.Kinetic ? remaining : 0L,
                 kind == ArmorDirectedImpactKind.Thermal ? remaining : 0L,
-                entries, blockedContact, releasedPayload, blockReason, blockedShieldAssessment, blockedArmorAssessment)
+                entries, blockedContact, releasedPayload, blockReason, blockedShieldAssessment, blockedArmorAssessment,
+                interiorPayloadRelease)
         {
             Kind = kind;
+        }
+    }
+
+    /// <summary>One committed abstract interior-area event. Its origin is the
+    /// captured entry on the named interior side, not a new external hit.
+    /// No area damage has been applied; this record is not a replay token.</summary>
+    public sealed class BattleInteriorPayloadRelease
+    {
+        public BattleDeliverySegment Segment { get; }
+        public BattleFireExecutionRecord Launch => Segment.Launch;
+        public int IndividualIndex => Segment.ImpactBefore.IndividualIndex.Value;
+        public BattleInteriorEntry Entry { get; }
+        public BattlePosition Position => Entry.EntryPosition;
+        public long ExplosiveUnits => Segment.ImpactBefore.ExplosiveUnits;
+        public decimal? Radius => Launch.Action.ImpactProfile.ExplosiveRadius;
+
+        internal BattleInteriorPayloadRelease(BattleDeliverySegment segment, BattleInteriorEntry entry)
+        {
+            if (segment?.ImpactBefore == null || !segment.ImpactBefore.CanResolveIndividually ||
+                !segment.ImpactBefore.IndividualIndex.HasValue || segment.ImpactBefore.ExplosiveUnits <= 0L ||
+                entry == null || !entry.PenetratedResistance || entry.Kind != ArmorDirectedImpactKind.Kinetic)
+                throw new InvalidOperationException("Invalid interior payload event.");
+            Segment = segment;
+            Entry = entry;
         }
     }
 
@@ -175,6 +207,7 @@ namespace BastionMarch.Simulation.Combat
         public BattleDirectedPathResolution DirectedPath => DirectedComponents as BattleDirectedPathResolution;
         public BattleDirectedComponentsResolution DirectedComponents { get; }
         public BattleReleasedAreaEffect ReleasedAreaEffect { get; }
+        public BattleInteriorPayloadRelease InteriorPayloadRelease => DirectedComponents?.InteriorPayloadRelease;
         // Null for a skipped profile; an unspent payload at a terminal or
         // unresolved contact is diagnostic, not permission to resume/release.
         public long? RemainingExplosiveUnits { get; }
@@ -197,6 +230,8 @@ namespace BastionMarch.Simulation.Combat
                     ReleasedAreaEffect = new BattleReleasedAreaEffect(order.Geometry.Segment, directedPath.ReleasedPayload);
                     RemainingExplosiveUnits = 0L;
                 }
+                else if (directedPath.Status == BattleDirectedPathStatus.InteriorPayloadReleased)
+                    RemainingExplosiveUnits = 0L;
                 else
                     RemainingExplosiveUnits = order.Geometry.Segment.ImpactBefore.ExplosiveUnits;
             }
@@ -211,6 +246,11 @@ namespace BastionMarch.Simulation.Combat
             {
                 ResolvedEnd = order.Geometry.End;
                 ResolvedEndFraction = 1m;
+            }
+            else if (directedPath?.Status == BattleDirectedPathStatus.InteriorPayloadReleased)
+            {
+                ResolvedEnd = InteriorPayloadRelease.Position;
+                ResolvedEndFraction = InteriorPayloadRelease.Entry.EntryFraction;
             }
             else if (directedPath?.Status == BattleDirectedPathStatus.Stopped ||
                 directedPath?.Status == BattleDirectedPathStatus.PayloadReleased)

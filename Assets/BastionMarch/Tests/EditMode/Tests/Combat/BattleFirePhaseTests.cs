@@ -2840,10 +2840,9 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         [TestCase(1, 0L)]
-        [TestCase(1, 10L)]
         [TestCase(3, 0L)]
         [TestCase(3, 10L)]
-        public void PendingInteriorPayloadProfileDoesNotFallBackToDirectedDamage(int rounds, long explosive)
+        public void UnsupportedInteriorPayloadProfileDoesNotFallBackToDirectedDamage(int rounds, long explosive)
         {
             var delivery = new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 193m, 190m,
                 releasesPayloadOnInteriorEntry: true);
@@ -2874,6 +2873,70 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(after.CurrentIntegrity, Is.EqualTo(before.CurrentIntegrity));
             Assert.That(launch.Action.RoundsSpent, Is.EqualTo(rounds));
             Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(2000 - rounds));
+        }
+
+        [TestCase(200, 2L, false)]
+        [TestCase(200, 12L, true)]
+        [TestCase(100, 2L, false)]
+        [TestCase(100, 12L, true)]
+        public void InteriorPayloadEventTerminatesOnlyAfterConfirmedEntry(int travel, long kinetic, bool releases)
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                magazine: true, roundsPerShot: 1,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 204m, travel,
+                    releasesPayloadOnInteriorEntry: true),
+                impactProfile: new WeaponImpactProfile(kinetic, 40L, 0L, 4m),
+                accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
+            var defender = _second.Participant.Bastion;
+            Assert.That(defender.TryConfigureBaseArmor(new ArmorLayerDefinition("test.interior.event.hull", 100L, 5L, 5L, 1)), Is.True);
+            Assert.That(defender.TryConfigurePartitionArmor(new ArmorLayerDefinition("test.interior.event.partition", 100L, 3L, 3L, 1)), Is.True);
+            StartPlanning(actionPhaseCount: 4);
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(294m, 5m)))));
+            OpenBudgets();
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            var launch = phase.FireExecutions.Single();
+            Assert.That(launch.Action.RoundsSpent, Is.EqualTo(1));
+            Assert.That(launch.Action.EnergySpent, Is.EqualTo(100L));
+            if (travel == 100)
+            {
+                Assert.That(phase.InteriorPayloadReleases, Is.Empty);
+                Assert.That(_battle.ActiveDirectFlights.Single().RemainingImpact.ExplosiveUnits, Is.EqualTo(40L));
+                phase = ResolveFire();
+                Assert.That(phase.IsSuccess, Is.True);
+            }
+            var step = phase.DirectFlightSteps.Single();
+            var impact = step.ImpactResolution;
+            Assert.That(impact.DirectedPath.Status, Is.EqualTo(releases
+                ? BattleDirectedPathStatus.InteriorPayloadReleased : BattleDirectedPathStatus.Stopped));
+            Assert.That(impact.DirectedPath.Entries.Count, Is.EqualTo(1));
+            Assert.That(impact.DirectedPath.Entries.Single().Armor.ExteriorFace.HasValue, Is.True);
+            Assert.That(step.After.Position.X, Is.EqualTo(280m));
+            Assert.That(step.IsActive, Is.False);
+            Assert.That(_battle.ActiveDirectFlights, Is.Empty);
+            Assert.That(phase.ReleasedAreaEffects, Is.Empty);
+            Assert.That(phase.AreaProtectionResolutions, Is.Empty);
+            if (releases)
+            {
+                var effect = phase.InteriorPayloadReleases.Single();
+                Assert.That(effect, Is.SameAs(impact.InteriorPayloadRelease));
+                Assert.That(effect.Entry.Volume.ParticipantId, Is.EqualTo(_second.Participant.Id));
+                Assert.That(effect.Entry.PenetratedResistance, Is.True);
+                Assert.That(effect.Entry.EnteringUnits, Is.EqualTo(kinetic - 5L));
+                Assert.That(effect.ExplosiveUnits, Is.EqualTo(40L));
+                Assert.That(effect.Position, Is.EqualTo(step.After.Position));
+                Assert.That(effect.Launch, Is.SameAs(launch));
+                Assert.That(effect.IndividualIndex, Is.Zero);
+                Assert.That(step.After.RemainingImpact.IsDepleted, Is.True);
+            }
+            else
+            {
+                Assert.That(phase.InteriorPayloadReleases, Is.Empty);
+                Assert.That(impact.RemainingExplosiveUnits, Is.EqualTo(40L));
+            }
+            Assert.That(ResolveFire().InteriorPayloadReleases, Is.Empty);
+            Assert.That(_battle.FireJournal.Single(), Is.SameAs(launch));
+            Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(1999));
         }
 
         [Test]

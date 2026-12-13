@@ -29,6 +29,7 @@ namespace BastionMarch.Simulation.Combat
         public IReadOnlyList<BattleDeliveryImpactResolution> DeliveryImpactResolutions { get; }
         // Current phase diagnostics only; not a new damage budget.
         public IReadOnlyList<BattleInteriorEntryAssessment> InteriorEntryAssessments { get; }
+        public IReadOnlyList<BattleInteriorPayloadRelease> InteriorPayloadReleases { get; }
         // Releases committed in this phase only. The effects are not resolved here.
         public IReadOnlyList<BattleReleasedAreaEffect> ReleasedAreaEffects { get; }
         public IReadOnlyList<BattleAreaEffectGeometry> AreaEffectGeometries { get; }
@@ -71,6 +72,8 @@ namespace BastionMarch.Simulation.Combat
                 (BattleDeliveryImpactResolution[])deliveryImpactResolutions.Clone());
             InteriorEntryAssessments = Array.AsReadOnly(interiorEntryAssessments == null ? Array.Empty<BattleInteriorEntryAssessment>() :
                 (BattleInteriorEntryAssessment[])interiorEntryAssessments.Clone());
+            InteriorPayloadReleases = Array.AsReadOnly(DeliveryImpactResolutions.Select(item => item.InteriorPayloadRelease)
+                .Where(item => item != null).ToArray());
             ReleasedAreaEffects = Array.AsReadOnly(DeliveryImpactResolutions.Select(item => item.ReleasedAreaEffect)
                 .Where(item => item != null).ToArray());
             AreaEffectGeometries = Array.AsReadOnly(areaEffectGeometries == null ? Array.Empty<BattleAreaEffectGeometry>() :

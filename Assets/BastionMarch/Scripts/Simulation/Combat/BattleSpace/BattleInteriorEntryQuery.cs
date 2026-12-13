@@ -222,6 +222,27 @@ namespace BastionMarch.Simulation.Combat
             first.Size.Height == second.Size.Height && first.Bounds.Min == second.Bounds.Min &&
             first.Bounds.Max == second.Bounds.Max;
 
+        // Match a committed crossing before any later directed contact is applied.
+        // Unlike the post-traversal projection, this also supports an event
+        // that terminates the carrier at the entry boundary itself.
+        internal static BattleInteriorEntry MatchExteriorEntry(BattleInteriorVolumeGeometry geometry,
+            BattleDirectedPathEntry boundary)
+        {
+            var armor = boundary.Armor;
+            if (!geometry.IsComplete || armor == null || armor.ParticipantId != geometry.ParticipantId ||
+                !armor.IsResolved || !armor.ExteriorFace.HasValue || boundary.ResidualUnits <= 0L ||
+                armor.Geometry.ExteriorDirection != ArmorExteriorContactDirection.Inward ||
+                !armor.Geometry.Contact.HasValue)
+                return null;
+            var crossing = armor.Geometry.Contact.Value;
+            if (crossing.Kind != BattleBoundaryContactKind.Crossing || crossing.EntryFraction >= 1m)
+                return null;
+            var candidates = geometry.Contacts.Where(item => item.Kind == BattleInteriorContactKind.InteriorSpan &&
+                item.EntryFraction == crossing.EntryFraction && ContainsCell(item, armor.ExteriorFace.Value.Cell) &&
+                item.Bounds.Contains(crossing.EntryPoint)).ToArray();
+            return candidates.Length == 1 ? new BattleInteriorEntry(candidates[0], boundary) : null;
+        }
+
         private static bool ContainsCell(BattleInteriorVolumeContact volume, GridPosition cell) =>
             cell.X >= volume.Anchor.X && cell.Deck >= volume.Anchor.Deck &&
             (long)cell.X < (long)volume.Anchor.X + volume.Size.Width &&
