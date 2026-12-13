@@ -38,6 +38,7 @@ namespace BastionMarch.Simulation.Combat
         public IReadOnlyList<BattleDeliveryImpactResolution> LastDeliveryImpactResolutions { get; private set; } = Array.Empty<BattleDeliveryImpactResolution>();
         public IReadOnlyList<BattleInteriorEntryAssessment> LastInteriorEntryAssessments { get; private set; } = Array.Empty<BattleInteriorEntryAssessment>();
         public IReadOnlyList<BattleInteriorAreaPlan> LastInteriorAreaPlans { get; private set; } = Array.Empty<BattleInteriorAreaPlan>();
+        public IReadOnlyList<BattleInteriorAreaProtectionResolution> LastInteriorAreaProtectionResolutions { get; private set; } = Array.Empty<BattleInteriorAreaProtectionResolution>();
         public IReadOnlyList<BattleAreaEffectGeometry> LastAreaEffectGeometries { get; private set; } = Array.Empty<BattleAreaEffectGeometry>();
         public IReadOnlyList<BattleAreaPropagationPlan> LastAreaPropagationPlans { get; private set; } = Array.Empty<BattleAreaPropagationPlan>();
         public IReadOnlyList<BattleAreaProtectionResolution> LastAreaProtectionResolutions { get; private set; } = Array.Empty<BattleAreaProtectionResolution>();
@@ -1248,6 +1249,10 @@ namespace BastionMarch.Simulation.Combat
                 // Resolve independent area shares after directed impacts, before recovery.
                 var areaProtectionResolutions = areaPropagationPlans.Select(item =>
                     BattleAreaProtectionResolver.Resolve(item, movement.Space, expectedTime, impactBudgets, _localSessions)).ToArray();
+                // Interior shares are resolved once, after directed and external area
+                // contacts, against the same pose and before local phase completion.
+                var interiorAreaProtectionResolutions = interiorAreaPlans.Select(item =>
+                    BattleInteriorAreaProtectionResolver.Resolve(movement.Space, item)).ToArray();
                 var impactsBySegment = impactResolutions.ToDictionary(item => item.Order.Geometry.Segment);
                 var contactsBySegment = envelopeContacts.ToDictionary(item => item.Segment);
                 flightSteps = flightSteps.Select(item =>
@@ -1304,7 +1309,8 @@ namespace BastionMarch.Simulation.Combat
                     instantBeamSteps: beamSteps, envelopeContacts: envelopeContacts, deliveryContactOrders: deliveryContactOrders,
                     deliveryImpactResolutions: impactResolutions, areaEffectGeometries: areaEffectGeometries,
                     areaPropagationPlans: areaPropagationPlans, areaProtectionResolutions: areaProtectionResolutions,
-                    interiorEntryAssessments: interiorEntries, interiorAreaPlans: interiorAreaPlans);
+                    interiorEntryAssessments: interiorEntries, interiorAreaPlans: interiorAreaPlans,
+                    interiorAreaProtectionResolutions: interiorAreaProtectionResolutions);
                 FireJournal = nextJournal;
                 ActiveDirectFlights = nextFlights;
                 LastDirectFlightSteps = result.DirectFlightSteps;
@@ -1314,6 +1320,7 @@ namespace BastionMarch.Simulation.Combat
                 LastDeliveryImpactResolutions = result.DeliveryImpactResolutions;
                 LastInteriorEntryAssessments = result.InteriorEntryAssessments;
                 LastInteriorAreaPlans = result.InteriorAreaPlans;
+                LastInteriorAreaProtectionResolutions = result.InteriorAreaProtectionResolutions;
                 LastAreaEffectGeometries = result.AreaEffectGeometries;
                 LastAreaPropagationPlans = result.AreaPropagationPlans;
                 LastAreaProtectionResolutions = result.AreaProtectionResolutions;
