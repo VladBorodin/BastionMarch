@@ -37,6 +37,7 @@ namespace BastionMarch.Simulation.Combat
         public IReadOnlyList<BattleDeliveryContactOrder> LastDeliveryContactOrders { get; private set; } = Array.Empty<BattleDeliveryContactOrder>();
         public IReadOnlyList<BattleDeliveryImpactResolution> LastDeliveryImpactResolutions { get; private set; } = Array.Empty<BattleDeliveryImpactResolution>();
         public IReadOnlyList<BattleInteriorEntryAssessment> LastInteriorEntryAssessments { get; private set; } = Array.Empty<BattleInteriorEntryAssessment>();
+        public IReadOnlyList<BattleInteriorAreaPlan> LastInteriorAreaPlans { get; private set; } = Array.Empty<BattleInteriorAreaPlan>();
         public IReadOnlyList<BattleAreaEffectGeometry> LastAreaEffectGeometries { get; private set; } = Array.Empty<BattleAreaEffectGeometry>();
         public IReadOnlyList<BattleAreaPropagationPlan> LastAreaPropagationPlans { get; private set; } = Array.Empty<BattleAreaPropagationPlan>();
         public IReadOnlyList<BattleAreaProtectionResolution> LastAreaProtectionResolutions { get; private set; } = Array.Empty<BattleAreaProtectionResolution>();
@@ -1235,6 +1236,8 @@ namespace BastionMarch.Simulation.Combat
                 // already committed. No additional clock step or hidden initiative.
                 var impactResolutions = deliveryContactOrders.Select(order =>
                     ResolveDeliveryImpact(expectedTime, movement.Space, impactBudgets, order)).ToArray();
+                var interiorAreaPlans = impactResolutions.Where(item => item.InteriorPayloadRelease != null)
+                    .Select(item => BattleInteriorAreaPlanQuery.Assess(movement.Space, item.InteriorPayloadRelease)).ToArray();
                 // Capture released areas against the same post-movement, pre-roster pose.
                 // Geometry only: no extra protection consumption or time step.
                 var areaEffectGeometries = impactResolutions.Where(item => item.ReleasedAreaEffect != null)
@@ -1301,7 +1304,7 @@ namespace BastionMarch.Simulation.Combat
                     instantBeamSteps: beamSteps, envelopeContacts: envelopeContacts, deliveryContactOrders: deliveryContactOrders,
                     deliveryImpactResolutions: impactResolutions, areaEffectGeometries: areaEffectGeometries,
                     areaPropagationPlans: areaPropagationPlans, areaProtectionResolutions: areaProtectionResolutions,
-                    interiorEntryAssessments: interiorEntries);
+                    interiorEntryAssessments: interiorEntries, interiorAreaPlans: interiorAreaPlans);
                 FireJournal = nextJournal;
                 ActiveDirectFlights = nextFlights;
                 LastDirectFlightSteps = result.DirectFlightSteps;
@@ -1310,6 +1313,7 @@ namespace BastionMarch.Simulation.Combat
                 LastDeliveryContactOrders = result.DeliveryContactOrders;
                 LastDeliveryImpactResolutions = result.DeliveryImpactResolutions;
                 LastInteriorEntryAssessments = result.InteriorEntryAssessments;
+                LastInteriorAreaPlans = result.InteriorAreaPlans;
                 LastAreaEffectGeometries = result.AreaEffectGeometries;
                 LastAreaPropagationPlans = result.AreaPropagationPlans;
                 LastAreaProtectionResolutions = result.AreaProtectionResolutions;

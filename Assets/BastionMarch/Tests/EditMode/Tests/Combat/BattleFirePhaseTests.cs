@@ -2875,17 +2875,21 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(2000 - rounds));
         }
 
-        [TestCase(200, 2L, false)]
-        [TestCase(200, 12L, true)]
-        [TestCase(100, 2L, false)]
-        [TestCase(100, 12L, true)]
-        public void InteriorPayloadEventTerminatesOnlyAfterConfirmedEntry(int travel, long kinetic, bool releases)
+        [TestCase(200, 2L, false, 4, 0)]
+        [TestCase(200, 12L, true, 4, 1)]
+        [TestCase(100, 2L, false, 4, 0)]
+        [TestCase(100, 12L, true, 4, 1)]
+        [TestCase(200, 12L, true, 0, 0)]
+        [TestCase(200, 12L, true, 10, 1)]
+        [TestCase(200, 12L, true, 15, 2)]
+        public void InteriorPayloadEventTerminatesOnlyAfterConfirmedEntry(int travel, long kinetic,
+            bool releases, int radius, int candidateCount)
         {
             _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
                 magazine: true, roundsPerShot: 1,
                 deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 204m, travel,
                     releasesPayloadOnInteriorEntry: true),
-                impactProfile: new WeaponImpactProfile(kinetic, 40L, 0L, 4m),
+                impactProfile: new WeaponImpactProfile(kinetic, 41L, 0L, radius == 0 ? (decimal?)null : radius),
                 accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
             var defender = _second.Participant.Bastion;
             Assert.That(defender.TryConfigureBaseArmor(new ArmorLayerDefinition("test.interior.event.hull", 100L, 5L, 5L, 1)), Is.True);
@@ -2901,7 +2905,8 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             if (travel == 100)
             {
                 Assert.That(phase.InteriorPayloadReleases, Is.Empty);
-                Assert.That(_battle.ActiveDirectFlights.Single().RemainingImpact.ExplosiveUnits, Is.EqualTo(40L));
+                Assert.That(phase.InteriorAreaPlans, Is.Empty);
+                Assert.That(_battle.ActiveDirectFlights.Single().RemainingImpact.ExplosiveUnits, Is.EqualTo(41L));
                 phase = ResolveFire();
                 Assert.That(phase.IsSuccess, Is.True);
             }
@@ -2923,18 +2928,42 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 Assert.That(effect.Entry.Volume.ParticipantId, Is.EqualTo(_second.Participant.Id));
                 Assert.That(effect.Entry.PenetratedResistance, Is.True);
                 Assert.That(effect.Entry.EnteringUnits, Is.EqualTo(kinetic - 5L));
-                Assert.That(effect.ExplosiveUnits, Is.EqualTo(40L));
+                Assert.That(effect.ExplosiveUnits, Is.EqualTo(41L));
                 Assert.That(effect.Position, Is.EqualTo(step.After.Position));
                 Assert.That(effect.Launch, Is.SameAs(launch));
                 Assert.That(effect.IndividualIndex, Is.Zero);
                 Assert.That(step.After.RemainingImpact.IsDepleted, Is.True);
+                var plan = phase.InteriorAreaPlans.Single();
+                Assert.That(plan.Effect, Is.SameAs(effect));
+                Assert.That(_battle.LastInteriorAreaPlans, Is.SameAs(phase.InteriorAreaPlans));
+                Assert.That(plan.Status, Is.EqualTo(radius == 0 ? BattleInteriorAreaPlanStatus.RadiusMissing :
+                    BattleInteriorAreaPlanStatus.Planned));
+                Assert.That(plan.Shares.Count, Is.EqualTo(candidateCount));
+                Assert.That(plan.AssignedUnits + plan.UnassignedUnits, Is.EqualTo(effect.ExplosiveUnits));
+                Assert.That(plan.Shares.Sum(item => item.AllocatedUnits), Is.EqualTo(plan.AssignedUnits));
+                if (candidateCount > 0)
+                {
+                    var origin = plan.Shares.Single(item => item.IsOrigin);
+                    Assert.That(origin.Anchor, Is.EqualTo(effect.Entry.Volume.Anchor));
+                    Assert.That(origin.ClosestPoint, Is.EqualTo(effect.Position));
+                    Assert.That(plan.Shares.All(item => item.ParticipantId == _second.Participant.Id &&
+                        item.AllocatedUnits == 41L / candidateCount), Is.True);
+                    Assert.That(plan.UnassignedUnits, Is.EqualTo(41L % candidateCount));
+                }
+                else
+                    Assert.That(plan.UnassignedUnits, Is.EqualTo(41L));
+                Assert.Throws<NotSupportedException>(() => ((IList<BattleInteriorAreaShare>)plan.Shares).Clear());
             }
             else
             {
                 Assert.That(phase.InteriorPayloadReleases, Is.Empty);
-                Assert.That(impact.RemainingExplosiveUnits, Is.EqualTo(40L));
+                Assert.That(phase.InteriorAreaPlans, Is.Empty);
+                Assert.That(impact.RemainingExplosiveUnits, Is.EqualTo(41L));
             }
-            Assert.That(ResolveFire().InteriorPayloadReleases, Is.Empty);
+            var later = ResolveFire();
+            Assert.That(later.InteriorPayloadReleases, Is.Empty);
+            Assert.That(later.InteriorAreaPlans, Is.Empty);
+            Assert.That(_battle.LastInteriorAreaPlans, Is.SameAs(later.InteriorAreaPlans));
             Assert.That(_battle.FireJournal.Single(), Is.SameAs(launch));
             Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(1999));
         }

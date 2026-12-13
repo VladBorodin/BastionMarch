@@ -95,26 +95,13 @@ namespace BastionMarch.Simulation.Combat
             if (!participant.HasGeometry)
                 return Empty(BattleInteriorGeometryStatus.PoseUnavailable);
 
-            var bastion = participant.Bastion;
             var contacts = new List<BattleInteriorVolumeContact>();
             try
             {
-                var transform = new BattleBastionGeometryTransform(participant);
-                void Add(Guid? moduleId, GridPosition anchor, GridSize size)
-                {
-                    var bounds = transform.ToBattleBounds(new BastionAttachmentLocalBounds(anchor.X,
-                        anchor.Deck, (decimal)anchor.X + size.Width, (decimal)anchor.Deck + size.Height));
-                    if (TryClip(start, end, bounds, out var entry, out var exit, out var kind))
-                        contacts.Add(new BattleInteriorVolumeContact(participant.Id, moduleId, anchor,
-                            size, bounds, entry, exit, kind));
-                }
-
-                // Layout guarantees a rectangular footprint for each placed module.
-                foreach (var module in bastion.Modules)
-                    Add(module.Id, module.Position, module.Definition.Size);
-                foreach (var cell in bastion.HullMask.EnumerateCells())
-                    if (!bastion.TryGetModuleAt(cell, out _))
-                        Add(null, cell, new GridSize(1, 1));
+                foreach (var volume in EnumerateVolumes(participant))
+                    if (TryClip(start, end, volume.Bounds, out var entry, out var exit, out var kind))
+                        contacts.Add(new BattleInteriorVolumeContact(participant.Id, volume.ModuleId,
+                            volume.Anchor, volume.Size, volume.Bounds, entry, exit, kind));
             }
             catch (ArithmeticException)
             {
@@ -126,6 +113,28 @@ namespace BastionMarch.Simulation.Combat
             }
             return new BattleInteriorVolumeGeometry(participant.Id, start, end,
                 BattleInteriorGeometryStatus.Complete, contacts);
+        }
+
+        // Both directed and area queries use the same actual layout footprints.
+        // Callers validate pose and discard partial results on geometry failure.
+        internal static IEnumerable<(Guid? ModuleId, GridPosition Anchor, GridSize Size, BattleBounds Bounds)>
+            EnumerateVolumes(BattleParticipant participant)
+        {
+            var bastion = participant.Bastion;
+            var transform = new BattleBastionGeometryTransform(participant);
+            BattleBounds Bounds(GridPosition anchor, GridSize size) =>
+                transform.ToBattleBounds(new BastionAttachmentLocalBounds(anchor.X, anchor.Deck,
+                    (decimal)anchor.X + size.Width, (decimal)anchor.Deck + size.Height));
+
+            foreach (var module in bastion.Modules)
+                yield return (module.Id, module.Position, module.Definition.Size,
+                    Bounds(module.Position, module.Definition.Size));
+            foreach (var cell in bastion.HullMask.EnumerateCells())
+                if (!bastion.TryGetModuleAt(cell, out _))
+                {
+                    var size = new GridSize(1, 1);
+                    yield return (null, cell, size, Bounds(cell, size));
+                }
         }
 
         private static bool TryClip(BattlePosition start, BattlePosition end, BattleBounds bounds,

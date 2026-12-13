@@ -30,6 +30,7 @@ namespace BastionMarch.Simulation.Combat
         // Current phase diagnostics only; not a new damage budget.
         public IReadOnlyList<BattleInteriorEntryAssessment> InteriorEntryAssessments { get; }
         public IReadOnlyList<BattleInteriorPayloadRelease> InteriorPayloadReleases { get; }
+        public IReadOnlyList<BattleInteriorAreaPlan> InteriorAreaPlans { get; }
         // Releases committed in this phase only. The effects are not resolved here.
         public IReadOnlyList<BattleReleasedAreaEffect> ReleasedAreaEffects { get; }
         public IReadOnlyList<BattleAreaEffectGeometry> AreaEffectGeometries { get; }
@@ -48,7 +49,8 @@ namespace BastionMarch.Simulation.Combat
             BattleEnvelopeContactResult[] envelopeContacts = null, BattleDeliveryContactOrder[] deliveryContactOrders = null,
             BattleDeliveryImpactResolution[] deliveryImpactResolutions = null, BattleAreaEffectGeometry[] areaEffectGeometries = null,
             BattleAreaPropagationPlan[] areaPropagationPlans = null, BattleAreaProtectionResolution[] areaProtectionResolutions = null,
-            BattleInteriorEntryAssessment[] interiorEntryAssessments = null)
+            BattleInteriorEntryAssessment[] interiorEntryAssessments = null,
+            BattleInteriorAreaPlan[] interiorAreaPlans = null)
         {
             Space = space;
             PreparedMovement = preparedMovement;
@@ -74,6 +76,8 @@ namespace BastionMarch.Simulation.Combat
                 (BattleInteriorEntryAssessment[])interiorEntryAssessments.Clone());
             InteriorPayloadReleases = Array.AsReadOnly(DeliveryImpactResolutions.Select(item => item.InteriorPayloadRelease)
                 .Where(item => item != null).ToArray());
+            InteriorAreaPlans = Array.AsReadOnly(interiorAreaPlans == null ? Array.Empty<BattleInteriorAreaPlan>() :
+                (BattleInteriorAreaPlan[])interiorAreaPlans.Clone());
             ReleasedAreaEffects = Array.AsReadOnly(DeliveryImpactResolutions.Select(item => item.ReleasedAreaEffect)
                 .Where(item => item != null).ToArray());
             AreaEffectGeometries = Array.AsReadOnly(areaEffectGeometries == null ? Array.Empty<BattleAreaEffectGeometry>() :
