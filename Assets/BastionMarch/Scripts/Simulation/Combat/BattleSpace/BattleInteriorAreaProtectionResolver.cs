@@ -40,20 +40,63 @@ namespace BastionMarch.Simulation.Combat
         }
     }
 
+    public enum BattleInteriorPressureShareStatus
+    {
+        NoUnits,
+        OriginPending,
+        PathUnavailable,
+        Localized,
+        IsolationUnknown,
+        NotLocalized
+    }
+
+    /// <summary>Classification of a reserved abstract game share against the
+    /// pre-resolution isolation state. None of these statuses applies damage
+    /// or certifies delivery; the units are still part of the unresolved total.</summary>
+    public sealed class BattleInteriorPressureShareAssessment
+    {
+        public BattleInteriorAreaShare Share { get; }
+        public long AllocatedUnits { get; }
+        public BattleInteriorPressureShareStatus Status { get; }
+        public BattleBastionBoundaryContact Boundary { get; }
+        public BattleInteriorIsolationAssessment Isolation { get; }
+        public long LocalizedUnits => Isolation?.LocalizedPressureUnits ?? 0L;
+
+        internal BattleInteriorPressureShareAssessment(BattleInteriorAreaShare share, long allocatedUnits,
+            BattleInteriorPressureShareStatus status, BattleBastionBoundaryContact boundary = null,
+            BattleInteriorIsolationAssessment isolation = null)
+        {
+            Share = share;
+            AllocatedUnits = allocatedUnits;
+            Status = status;
+            Boundary = boundary;
+            Isolation = isolation;
+        }
+    }
+
     /// <summary>Conserved game-unit accounting, not an additional effect or
     /// permission to replay. Includes unassigned and unsupported shares.</summary>
     public sealed class BattleInteriorAreaProtectionResolution
     {
         public BattleInteriorAreaPlan Plan { get; }
         public IReadOnlyList<BattleInteriorAreaShareResolution> Shares { get; }
+        public IReadOnlyList<BattleInteriorPressureShareAssessment> PressureShares { get; }
+        // Classification only: a subset of UnresolvedUnits, not extra units.
+        public long LocalizedPressureUnits { get; }
+        public long PendingPressureUnits => (Plan.Effect.InteriorEffectBudget?.PressureUnits ?? 0L) -
+            LocalizedPressureUnits;
         public long AbsorbedUnits { get; }
         public long AvailableUnits { get; }
         public long UnresolvedUnits => Plan.Effect.ExplosiveUnits - AbsorbedUnits - AvailableUnits;
 
         internal BattleInteriorAreaProtectionResolution(BattleInteriorAreaPlan plan,
-            IEnumerable<BattleInteriorAreaShareResolution> shares)
+            IEnumerable<BattleInteriorAreaShareResolution> shares,
+            IEnumerable<BattleInteriorPressureShareAssessment> pressureShares = null)
         {
             Plan = plan;
+            PressureShares = Array.AsReadOnly((pressureShares ??
+                Array.Empty<BattleInteriorPressureShareAssessment>()).ToArray());
+            LocalizedPressureUnits = PressureShares.Sum(item => item.LocalizedUnits);
             Shares = Array.AsReadOnly(shares.ToArray());
             AbsorbedUnits = Shares.Sum(item => item.AbsorbedUnits);
             AvailableUnits = Shares.Sum(item => item.AvailableUnits);
@@ -76,8 +119,11 @@ namespace BastionMarch.Simulation.Combat
                 participant.Bastion == null || !participant.HasGeometry)
                 return new BattleInteriorAreaProtectionResolution(plan, plan.Shares.Select(item =>
                     new BattleInteriorAreaShareResolution(item, BattleInteriorAreaShareStatus.PathUnavailable)));
+            // Capture classification for this event before its first structural
+            // mutation. A later event sees fresh state; this one is never replayed.
+            var pressureShares = AssessPressure(participant, plan, origin);
             return new BattleInteriorAreaProtectionResolution(plan, plan.Shares.Select(item =>
-                ResolveShare(participant, plan, origin, item)));
+                ResolveShare(participant, plan, origin, item)), pressureShares);
         }
 
         private static BattleInteriorAreaShareResolution ResolveShare(BattleParticipant participant,
@@ -91,74 +137,11 @@ namespace BastionMarch.Simulation.Combat
             if (share.IsOrigin)
                 return Result(BattleInteriorAreaShareStatus.Reached);
 
+            var partitions = GetPartitions(participant, plan, origin, share);
+            if (partitions == null)
+                return Result(BattleInteriorAreaShareStatus.PathUnavailable);
             var start = plan.Effect.Position;
             var end = share.ClosestPoint;
-            if (start == end || share.ParticipantId != origin.ParticipantId)
-                return Result(BattleInteriorAreaShareStatus.PathUnavailable);
-
-            // Validate the entire geometric chain before any state change.
-            // Its open interval must be covered by distinct contiguous volumes,
-            // followed by exactly one terminal destination touch.
-            var geometry = BattleInteriorVolumeQuery.Assess(participant, start, end);
-            if (!geometry.IsComplete)
-                return Result(BattleInteriorAreaShareStatus.PathUnavailable);
-            var spans = geometry.Contacts.Where(item => item.Kind == BattleInteriorContactKind.InteriorSpan)
-                .OrderBy(item => item.EntryFraction).ToArray();
-            var destinations = geometry.Contacts.Where(item => SameVolume(item, share) &&
-                item.Kind == BattleInteriorContactKind.BoundaryOnly && item.EntryFraction == 1m &&
-                item.ExitFraction == 1m).ToArray();
-            if (spans.Length == 0 || !SameVolume(spans[0], origin) || spans[0].EntryFraction != 0m ||
-                spans[spans.Length - 1].ExitFraction != 1m || destinations.Length != 1 ||
-                geometry.Contacts.Count != spans.Length + 1)
-                return Result(BattleInteriorAreaShareStatus.PathUnavailable);
-            for (int i = 1; i < spans.Length; i++)
-                if (spans[i - 1].ExitFraction != spans[i].EntryFraction)
-                    return Result(BattleInteriorAreaShareStatus.PathUnavailable);
-
-            IReadOnlyList<BattleBastionBoundaryContact> contacts;
-            try
-            {
-                contacts = BattleBastionBoundaryContactQuery.Assess(participant, start, end);
-            }
-            catch (ArithmeticException)
-            {
-                return Result(BattleInteriorAreaShareStatus.PathUnavailable);
-            }
-            catch (ArgumentException)
-            {
-                return Result(BattleInteriorAreaShareStatus.PathUnavailable);
-            }
-            var entryFace = plan.Effect.Entry.Boundary.Armor.ExteriorFace;
-            // Only the exact recorded origin face may be excluded, and only
-            // as an isolated touch at the start of this internal sample.
-            var startContacts = contacts.Where(item => item.Contact.EntryFraction == 0m &&
-                item.Contact.ExitFraction == 0m && item.Contact.Kind == BattleBoundaryContactKind.Touch &&
-                entryFace.HasValue && item.ExteriorFace.HasValue && item.ExteriorFace.Value.Equals(entryFace.Value)).ToArray();
-            if (startContacts.Length != 1 || contacts.Count != spans.Length + 1)
-                return Result(BattleInteriorAreaShareStatus.PathUnavailable);
-            var partitions = contacts.Where(item => !ReferenceEquals(item, startContacts[0]))
-                .OrderBy(item => item.Contact.EntryFraction).ToArray();
-            for (int i = 0; i < partitions.Length; i++)
-            {
-                var contact = partitions[i];
-                var from = spans[i];
-                bool terminal = i == spans.Length - 1;
-                var to = terminal ? destinations[0] : spans[i + 1];
-                if (!contact.Partition.HasValue || contact.Contact.Kind != (terminal
-                        ? BattleBoundaryContactKind.Touch : BattleBoundaryContactKind.Crossing) ||
-                    contact.Contact.EntryFraction != from.ExitFraction ||
-                    contact.Contact.ExitFraction != from.ExitFraction ||
-                    contact.Contact.EntryFraction != to.EntryFraction ||
-                    contact.Contact.EntryPoint == contact.Boundary.Start ||
-                    contact.Contact.EntryPoint == contact.Boundary.End ||
-                    !from.Bounds.Contains(contact.Contact.EntryPoint) || !to.Bounds.Contains(contact.Contact.EntryPoint))
-                    return Result(BattleInteriorAreaShareStatus.PathUnavailable);
-                var partition = contact.Partition.Value;
-                bool adjacent = (ContainsCell(from, partition.CellA) && ContainsCell(to, partition.CellB)) ||
-                    (ContainsCell(from, partition.CellB) && ContainsCell(to, partition.CellA));
-                if (!adjacent)
-                    return Result(BattleInteriorAreaShareStatus.PathUnavailable);
-            }
 
             // Each share retains its own budget. Fresh protection state is
             // shared by all samples; unresolved suffixes never restore units.
@@ -175,6 +158,116 @@ namespace BastionMarch.Simulation.Combat
                     return Result(BattleInteriorAreaShareStatus.Absorbed);
             }
             return Result(BattleInteriorAreaShareStatus.Reached);
+        }
+
+        private static BattleInteriorPressureShareAssessment[] AssessPressure(BattleParticipant participant,
+            BattleInteriorAreaPlan plan, BattleInteriorAreaShare origin)
+        {
+            var budget = plan.Effect.InteriorEffectBudget;
+            if (budget == null)
+                return Array.Empty<BattleInteriorPressureShareAssessment>();
+            // Same provisional equal-share policy; remainder stays pending.
+            long units = budget.PressureUnits / plan.Shares.Count;
+            return plan.Shares.Select(share =>
+            {
+                if (units == 0L)
+                    return new BattleInteriorPressureShareAssessment(share, units, BattleInteriorPressureShareStatus.NoUnits);
+                if (share.IsOrigin)
+                    return new BattleInteriorPressureShareAssessment(share, units, BattleInteriorPressureShareStatus.OriginPending);
+                var partitions = GetPartitions(participant, plan, origin, share);
+                if (partitions == null)
+                    return new BattleInteriorPressureShareAssessment(share, units, BattleInteriorPressureShareStatus.PathUnavailable);
+                var reserved = new BattleInteriorEffectBudget(units, 0L, 0L, units);
+                foreach (var contact in partitions)
+                {
+                    var state = BattlePartitionIsolationQuery.Assess(participant.Bastion, contact.Partition.Value);
+                    var isolation = BattleInteriorIsolationQuery.Assess(reserved, state);
+                    // Stop at the first uncertain or localized boundary. Do not
+                    // classify a later boundary as reached through unknown state.
+                    if (isolation.PressureDisposition == BattleInteriorPressureDisposition.Localized)
+                        return new BattleInteriorPressureShareAssessment(share, units,
+                            BattleInteriorPressureShareStatus.Localized, contact, isolation);
+                    if (isolation.PressureDisposition == BattleInteriorPressureDisposition.IsolationUnknown)
+                        return new BattleInteriorPressureShareAssessment(share, units,
+                            BattleInteriorPressureShareStatus.IsolationUnknown, contact, isolation);
+                }
+                return new BattleInteriorPressureShareAssessment(share, units, BattleInteriorPressureShareStatus.NotLocalized);
+            }).ToArray();
+        }
+
+        private static BattleBastionBoundaryContact[] GetPartitions(BattleParticipant participant,
+            BattleInteriorAreaPlan plan, BattleInteriorAreaShare origin, BattleInteriorAreaShare share)
+        {
+            var start = plan.Effect.Position;
+            var end = share.ClosestPoint;
+            if (start == end || share.ParticipantId != origin.ParticipantId)
+                return null;
+
+            // Validate the entire geometric chain before any state change.
+            // Its open interval must be covered by distinct contiguous volumes,
+            // followed by exactly one terminal destination touch.
+            var geometry = BattleInteriorVolumeQuery.Assess(participant, start, end);
+            if (!geometry.IsComplete)
+                return null;
+            var spans = geometry.Contacts.Where(item => item.Kind == BattleInteriorContactKind.InteriorSpan)
+                .OrderBy(item => item.EntryFraction).ToArray();
+            var destinations = geometry.Contacts.Where(item => SameVolume(item, share) &&
+                item.Kind == BattleInteriorContactKind.BoundaryOnly && item.EntryFraction == 1m &&
+                item.ExitFraction == 1m).ToArray();
+            if (spans.Length == 0 || !SameVolume(spans[0], origin) || spans[0].EntryFraction != 0m ||
+                spans[spans.Length - 1].ExitFraction != 1m || destinations.Length != 1 ||
+                geometry.Contacts.Count != spans.Length + 1)
+                return null;
+            for (int i = 1; i < spans.Length; i++)
+                if (spans[i - 1].ExitFraction != spans[i].EntryFraction)
+                    return null;
+
+            IReadOnlyList<BattleBastionBoundaryContact> contacts;
+            try
+            {
+                contacts = BattleBastionBoundaryContactQuery.Assess(participant, start, end);
+            }
+            catch (ArithmeticException)
+            {
+                return null;
+            }
+            catch (ArgumentException)
+            {
+                return null;
+            }
+            var entryFace = plan.Effect.Entry.Boundary.Armor.ExteriorFace;
+            // Only the exact recorded origin face may be excluded, and only
+            // as an isolated touch at the start of this internal sample.
+            var startContacts = contacts.Where(item => item.Contact.EntryFraction == 0m &&
+                item.Contact.ExitFraction == 0m && item.Contact.Kind == BattleBoundaryContactKind.Touch &&
+                entryFace.HasValue && item.ExteriorFace.HasValue && item.ExteriorFace.Value.Equals(entryFace.Value)).ToArray();
+            if (startContacts.Length != 1 || contacts.Count != spans.Length + 1)
+                return null;
+            var partitions = contacts.Where(item => !ReferenceEquals(item, startContacts[0]))
+                .OrderBy(item => item.Contact.EntryFraction).ToArray();
+            for (int i = 0; i < partitions.Length; i++)
+            {
+                var contact = partitions[i];
+                var from = spans[i];
+                bool terminal = i == spans.Length - 1;
+                var to = terminal ? destinations[0] : spans[i + 1];
+                if (!contact.Partition.HasValue || contact.Contact.Kind != (terminal
+                        ? BattleBoundaryContactKind.Touch : BattleBoundaryContactKind.Crossing) ||
+                    contact.Contact.EntryFraction != from.ExitFraction ||
+                    contact.Contact.ExitFraction != from.ExitFraction ||
+                    contact.Contact.EntryFraction != to.EntryFraction ||
+                    contact.Contact.EntryPoint == contact.Boundary.Start ||
+                    contact.Contact.EntryPoint == contact.Boundary.End ||
+                    !from.Bounds.Contains(contact.Contact.EntryPoint) || !to.Bounds.Contains(contact.Contact.EntryPoint))
+                    return null;
+                var partition = contact.Partition.Value;
+                bool adjacent = (ContainsCell(from, partition.CellA) && ContainsCell(to, partition.CellB)) ||
+                    (ContainsCell(from, partition.CellB) && ContainsCell(to, partition.CellA));
+                if (!adjacent)
+                    return null;
+            }
+
+            return partitions;
         }
 
         private static bool SameVolume(BattleInteriorVolumeContact volume, BattleInteriorAreaShare share) =>
