@@ -22,9 +22,13 @@ namespace BastionMarch.Simulation.Combat
         // Opt-in equipment effect from the reserved origin fragment share only.
         public bool AppliesOriginFragmentModuleEffect { get; }
 
+        // Separate opt-in: reserve and resolve neighboring fragment protection.
+        public bool ResolvesNeighborFragmentProtection { get; }
+
         public WeaponImpactProfile(long kineticUnits, long explosiveUnits, long thermalUnits,
             decimal? explosiveRadius = null, BattleInteriorEffectBudget interiorEffectBudget = null,
-            bool appliesTerminalBeamModuleEffect = false, bool appliesOriginFragmentModuleEffect = false)
+            bool appliesTerminalBeamModuleEffect = false, bool appliesOriginFragmentModuleEffect = false,
+            bool resolvesNeighborFragmentProtection = false)
         {
             if (kineticUnits < 0)
                 throw new ArgumentOutOfRangeException(nameof(kineticUnits));
@@ -50,6 +54,9 @@ namespace BastionMarch.Simulation.Combat
                 interiorEffectBudget.FragmentUnits == 0L))
                 throw new ArgumentException("Origin fragment module effect requires a positive explicit fragment budget.", nameof(appliesOriginFragmentModuleEffect));
 
+            if (resolvesNeighborFragmentProtection && !appliesOriginFragmentModuleEffect)
+                throw new ArgumentException("Neighbor fragment protection requires the origin fragment rule.", nameof(resolvesNeighborFragmentProtection));
+
             KineticUnits = kineticUnits;
             ExplosiveUnits = explosiveUnits;
             ThermalUnits = thermalUnits;
@@ -57,6 +64,7 @@ namespace BastionMarch.Simulation.Combat
             InteriorEffectBudget = interiorEffectBudget;
             AppliesTerminalBeamModuleEffect = appliesTerminalBeamModuleEffect;
             AppliesOriginFragmentModuleEffect = appliesOriginFragmentModuleEffect;
+            ResolvesNeighborFragmentProtection = resolvesNeighborFragmentProtection;
         }
     }
 }
