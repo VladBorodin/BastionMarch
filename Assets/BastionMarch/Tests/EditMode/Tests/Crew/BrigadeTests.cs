@@ -162,6 +162,65 @@ namespace BastionMarch.Simulation.EditModeTests.Crew
             Assert.That(brigade.IsDisbanded, Is.EqualTo(healthy + light + severe == 0));
         }
 
+        [TestCase(0, 0, 0, 2, 2, 2)]
+        [TestCase(6, 0, 0, 0, 4, 2)]
+        [TestCase(0, 6, 0, 0, 0, 6)]
+        [TestCase(0, 0, 6, 0, 0, 0)]
+        [TestCase(1, 2, 3, 0, 0, 3)]
+        public void InjuryAssessmentPreservesLivingComposition(int light, int severe, int fatal,
+            int healthyAfter, int lightAfter, int severeAfter)
+        {
+            var brigade = new Brigade(1, BrigadeType.Mechanic, 6, 6);
+            brigade.ApplyWounds(2, 2);
+            var result = CrewBrigadeInjuryAssessment.Assess(brigade, new CrewCasualtyCounts(light, severe, fatal));
+            Assert.That(brigade.CurrentPersonnel, Is.EqualTo(6));
+            Assert.That(brigade.HealthyPersonnel, Is.EqualTo(2));
+            Assert.That(brigade.LightlyWoundedPersonnel, Is.EqualTo(2));
+            Assert.That(brigade.SeverelyWoundedPersonnel, Is.EqualTo(2));
+            Assert.That(result.FatalHealthy + result.FatalLight + result.FatalSevere, Is.EqualTo(fatal));
+            Assert.That(result.NewLightWounds + result.NewSevereWounds + result.WorsenedLightWounds +
+                result.UnchangedInjuryOutcomes, Is.EqualTo(light + severe));
+            brigade.ApplyInjuryAssessment(result);
+            Assert.That(brigade.HealthyPersonnel, Is.EqualTo(healthyAfter));
+            Assert.That(brigade.LightlyWoundedPersonnel, Is.EqualTo(lightAfter));
+            Assert.That(brigade.SeverelyWoundedPersonnel, Is.EqualTo(severeAfter));
+            Assert.That(brigade.CurrentPersonnel, Is.EqualTo(6 - fatal));
+            Assert.That(brigade.IsDisbanded, Is.EqualTo(fatal == 6));
+        }
+
+        [Test]
+        public void LightOutcomeDoesNotHealSevereInjury()
+        {
+            var brigade = new Brigade(1, BrigadeType.Mechanic, 3, 3);
+            brigade.ApplyWounds(0, 3);
+            var result = CrewBrigadeInjuryAssessment.Assess(brigade, new CrewCasualtyCounts(3, 0, 0));
+            brigade.ApplyInjuryAssessment(result);
+            Assert.That(brigade.SeverelyWoundedPersonnel, Is.EqualTo(3));
+            Assert.That(result.UnchangedInjuryOutcomes, Is.EqualTo(3));
+            Assert.That(brigade.IsDisbanded, Is.False);
+        }
+
+        [Test]
+        public void InjuryAssessmentRejectsExcessAndStaleOrForeignComposition()
+        {
+            var brigade = new Brigade(1, BrigadeType.Mechanic, 6, 6);
+            Assert.Throws<ArgumentException>(() => CrewBrigadeInjuryAssessment.Assess(brigade,
+                new CrewCasualtyCounts(2, 2, 3)));
+            Assert.Throws<ArgumentException>(() => CrewBrigadeInjuryAssessment.Assess(brigade,
+                new CrewCasualtyCounts(int.MaxValue, int.MaxValue, int.MaxValue)));
+            var result = CrewBrigadeInjuryAssessment.Assess(brigade, new CrewCasualtyCounts(1, 0, 1));
+            var other = new Brigade(2, BrigadeType.Mechanic, 6, 6);
+            Assert.Throws<InvalidOperationException>(() => other.ApplyInjuryAssessment(result));
+            brigade.ApplyWounds(1, 0);
+            Assert.Throws<InvalidOperationException>(() => brigade.ApplyInjuryAssessment(result));
+            Assert.That(brigade.CurrentPersonnel, Is.EqualTo(6));
+            Assert.That(brigade.LightlyWoundedPersonnel, Is.EqualTo(1));
+            var fresh = CrewBrigadeInjuryAssessment.Assess(brigade, new CrewCasualtyCounts(0, 0, 1));
+            brigade.ApplyInjuryAssessment(fresh);
+            Assert.Throws<InvalidOperationException>(() => brigade.ApplyInjuryAssessment(fresh));
+            Assert.That(brigade.CurrentPersonnel, Is.EqualTo(5));
+        }
+
         [Test]
         public void DisbandedBrigadeCannotBeReinforced()
         {

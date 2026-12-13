@@ -44,6 +44,76 @@ namespace BastionMarch.Simulation.Crew
         }
     }
 
+    /// <summary>Immutable aggregate injury transition for one brigade. Outcomes
+    /// refer to distinct living people in the pre-event composition.</summary>
+    public sealed class CrewBrigadeInjuryAssessment
+    {
+        public Guid BrigadeId { get; }
+        public CrewCasualtyCounts Outcomes { get; }
+        public int HealthyBefore { get; }
+        public int LightBefore { get; }
+        public int SevereBefore { get; }
+        public int HealthyAfter { get; }
+        public int LightAfter { get; }
+        public int SevereAfter { get; }
+        public int LivingAfter => HealthyAfter + LightAfter + SevereAfter;
+        public int NewLightWounds { get; }
+        public int NewSevereWounds { get; }
+        public int WorsenedLightWounds { get; }
+        public int FatalHealthy { get; }
+        public int FatalLight { get; }
+        public int FatalSevere { get; }
+        public int UnchangedInjuryOutcomes => Outcomes.Light + Outcomes.Severe -
+            NewLightWounds - NewSevereWounds - WorsenedLightWounds;
+
+        private CrewBrigadeInjuryAssessment(Brigade brigade, CrewCasualtyCounts outcomes)
+        {
+            BrigadeId = brigade.Id;
+            Outcomes = outcomes;
+            HealthyBefore = brigade.HealthyPersonnel;
+            LightBefore = brigade.LightlyWoundedPersonnel;
+            SevereBefore = brigade.SeverelyWoundedPersonnel;
+            var remaining = new[] { HealthyBefore, LightBefore, SevereBefore };
+            // Same deterministic allocation as the compartment outcome planner.
+            // The input order is a provisional tie rule, not individual selection.
+            var fatal = CrewCasualtyAllocation.AllocateCategory(remaining, outcomes.Fatal);
+            var severe = CrewCasualtyAllocation.AllocateCategory(remaining, outcomes.Severe);
+            var light = CrewCasualtyAllocation.AllocateCategory(remaining, outcomes.Light);
+            FatalHealthy = fatal[0];
+            FatalLight = fatal[1];
+            FatalSevere = fatal[2];
+            NewLightWounds = light[0];
+            NewSevereWounds = severe[0];
+            WorsenedLightWounds = severe[1];
+            HealthyAfter = remaining[0];
+            LightAfter = LightBefore - FatalLight - WorsenedLightWounds + NewLightWounds;
+            SevereAfter = SevereBefore - FatalSevere + NewSevereWounds + WorsenedLightWounds;
+        }
+
+        public static CrewBrigadeInjuryAssessment Assess(Brigade brigade, CrewCasualtyCounts outcomes)
+        {
+            if (brigade == null)
+                throw new ArgumentNullException(nameof(brigade));
+            if (outcomes == null)
+                throw new ArgumentNullException(nameof(outcomes));
+            if (outcomes.Total > brigade.CurrentPersonnel)
+                throw new ArgumentException("Outcomes exceed the living composition.", nameof(outcomes));
+            return new CrewBrigadeInjuryAssessment(brigade, outcomes);
+        }
+
+        public static CrewBrigadeInjuryAssessment Assess(Brigade brigade, CrewBrigadeCasualtyShare share)
+        {
+            if (brigade == null)
+                throw new ArgumentNullException(nameof(brigade));
+            if (share == null)
+                throw new ArgumentNullException(nameof(share));
+            if (share.BrigadeId != brigade.Id || share.Source.OccupyingPersonnel != brigade.CurrentPersonnel)
+                throw new ArgumentException("Casualty share does not match the brigade composition.", nameof(share));
+            return Assess(brigade, new CrewCasualtyCounts(share.Sheltered.Light + share.Exposed.Light,
+                share.Sheltered.Severe + share.Exposed.Severe, share.Sheltered.Fatal + share.Exposed.Fatal));
+        }
+    }
+
     /// <summary>Read-only distribution of caller-supplied game outcomes across
     /// the two disjoint shelter pools. No brigade state is changed. Existing
     /// injury categories and their transitions are resolved separately.</summary>
@@ -98,7 +168,7 @@ namespace BastionMarch.Simulation.Crew
             return remaining.Select((_, i) => new CrewCasualtyCounts(light[i], severe[i], fatal[i])).ToArray();
         }
 
-        private static int[] AllocateCategory(int[] remaining, int count)
+        internal static int[] AllocateCategory(int[] remaining, int count)
         {
             var result = new int[remaining.Length];
             if (count == 0)
@@ -115,7 +185,7 @@ namespace BastionMarch.Simulation.Crew
                 unallocated -= result[i];
             }
 
-            // The input snapshot is already ordered by stable brigade ID.
+            // The caller supplies a stable ordering (brigade IDs or injury categories).
             foreach (int i in Enumerable.Range(0, remaining.Length)
                 .Where(index => result[index] < remaining[index])
                 .OrderByDescending(index => remainders[index])
