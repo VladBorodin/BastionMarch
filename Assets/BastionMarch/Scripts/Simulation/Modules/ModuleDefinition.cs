@@ -128,6 +128,9 @@ namespace BastionMarch.Simulation.Modules
                 ? new List<IModuleFeatureDefinition>()
                 : features.ToList();
 
+            if (featureList.OfType<CrewShelterFeatureDefinition>().Count() > 1)
+                throw new ArgumentException("Only one crew shelter profile per module is supported.", nameof(features));
+
             var shields = featureList.OfType<ShieldModuleFeatureDefinition>().ToArray();
             if (shields.Length > 1)
                 throw new ArgumentException("Only one shield field per module is supported.", nameof(features));
