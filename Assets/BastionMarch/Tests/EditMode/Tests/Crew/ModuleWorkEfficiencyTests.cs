@@ -112,6 +112,35 @@ namespace BastionMarch.Simulation.EditModeTests.Crew
                     confident.EffectivePersonnel));
         }
 
+        [TestCase(0, 0, 6, 6.0)]
+        [TestCase(2, 0, 6, 5.0)]
+        [TestCase(0, 2, 4, 4.0)]
+        [TestCase(2, 2, 4, 3.0)]
+        [TestCase(0, 6, 0, 0.0)]
+        public void InjuriesReduceWorkButNotPhysicalOccupancy(int light, int severe,
+            int capable, double equivalent)
+        {
+            var bastion = CreateBastion();
+            var repairBay = InstallRepairBay(bastion);
+            var brigade = CreateBrigade(1, BrigadeType.Mechanic, 6);
+            AddDeployAndStartWork(bastion, repairBay, brigade);
+            var before = bastion.CalculateModuleWorkEfficiency(repairBay.Id, _profileCatalog);
+            brigade.ApplyWounds(light, severe);
+
+            var work = bastion.CalculateModuleWorkEfficiency(repairBay.Id, _profileCatalog);
+            var staffing = bastion.CalculateModuleStaffing(repairBay.Id);
+            Assert.That(work.TotalOccupyingPersonnel, Is.EqualTo(6));
+            Assert.That(staffing.TotalOccupyingPersonnel, Is.EqualTo(6));
+            Assert.That(work.TotalWorkingPersonnel, Is.EqualTo(capable));
+            Assert.That(staffing.TotalWorkingPersonnel, Is.EqualTo(capable));
+            Assert.That(work.WorkingBrigadeCount, Is.EqualTo(capable == 0 ? 0 : 1));
+            Assert.That(staffing.WorkingBrigadeCount, Is.EqualTo(work.WorkingBrigadeCount));
+            Assert.That(work.OvercrowdingMultiplier, Is.EqualTo(before.OvercrowdingMultiplier));
+            Assert.That(work.Get(WorkType.Mechanical).EffectivePersonnel,
+                Is.EqualTo(before.Get(WorkType.Mechanical).EffectivePersonnel * equivalent / 6.0).Within(0.000001));
+            Assert.That(brigade.IsDisbanded, Is.False);
+        }
+
         [Test]
         public void MultipleBrigadesCombineTheirContribution()
         {

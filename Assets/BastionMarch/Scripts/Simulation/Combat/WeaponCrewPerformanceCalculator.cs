@@ -25,9 +25,14 @@ namespace BastionMarch.Simulation.Combat
             if (brigade.IsDisbanded)
                 throw new InvalidOperationException("Disbanded brigade cannot operate a weapon.");
 
+            if (brigade.WorkCapablePersonnel == 0)
+                return 0.0;
+
             double effectivePersonnel = ModuleWorkEfficiencyCalculator.CalculateBrigadeContribution(brigade, affinity);
 
-            double usefulPersonnelRatio = Math.Min(1.0, requiredGunners / (double)brigade.CurrentPersonnel);
+            // Cap the working pool, not the living occupants. This retains
+            // the average contribution of capable crew without double-counting injuries.
+            double usefulPersonnelRatio = Math.Min(1.0, requiredGunners / (double)brigade.WorkCapablePersonnel);
 
             effectivePersonnel *= usefulPersonnelRatio;
 

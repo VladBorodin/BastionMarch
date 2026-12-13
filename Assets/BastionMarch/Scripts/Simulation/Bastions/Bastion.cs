@@ -2072,7 +2072,7 @@ namespace BastionMarch.Simulation.Bastions
                 if (!_brigadesById.TryGetValue(
                         brigadeId,
                         out Brigade brigade) ||
-                    brigade.IsDisbanded)
+                    brigade.WorkCapablePersonnel == 0)
                 {
                     continue;
                 }
@@ -2080,7 +2080,7 @@ namespace BastionMarch.Simulation.Bastions
                 workingBrigadeCount++;
 
                 int personnel =
-                    brigade.CurrentPersonnel;
+                    brigade.WorkCapablePersonnel;
 
                 totalWorkingPersonnel +=
                     personnel;

@@ -111,6 +111,17 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         [Test]
+        public void IncapacitatedLivingCrewCannotReloadWeapon()
+        {
+            RecordShot();
+            _brigade.ApplyWounds(0, _brigade.CurrentPersonnel);
+            Assert.That(_brigade.IsDisbanded, Is.False);
+            Assert.That(WeaponMountReloadAssessor.Assess(_bastion, _order),
+                Is.EqualTo(WeaponMountReloadFailureReason.InsufficientPersonnel));
+            Assert.That(_mount.RemainingReloadPhases, Is.EqualTo(2));
+        }
+
+        [Test]
         public void MountCannotReloadBeforeShotOrAfterReloadComplete()
         {
             Assert.That(

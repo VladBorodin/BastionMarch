@@ -47,17 +47,17 @@ namespace BastionMarch.Simulation.Crew
                         !brigade.IsDisbanded)
                     .ToList();
 
-            int totalWorkingPersonnel =
-                workers.Sum(
-                    brigade => brigade.CurrentPersonnel);
-
-            if (totalWorkingPersonnel >
+            // Validate physical presence before excluding incapacitated workers.
+            if (workers.Sum(brigade => brigade.CurrentPersonnel) >
                 totalOccupyingPersonnel)
             {
                 throw new ArgumentException(
                     "Working personnel cannot exceed occupying personnel.",
                     nameof(totalOccupyingPersonnel));
             }
+
+            workers.RemoveAll(brigade => brigade.WorkCapablePersonnel == 0);
+            int totalWorkingPersonnel = workers.Sum(brigade => brigade.WorkCapablePersonnel);
 
             CrewRequirement crewRequirement =
                 module.Definition.CrewRequirement;
@@ -143,7 +143,12 @@ namespace BastionMarch.Simulation.Crew
                 1.00 -
                 brigade.Fatigue * 0.004;
 
-            return brigade.CurrentPersonnel
+            // Provisional game rule: light wounds halve contribution; severe
+            // wounds contribute nothing. Physical occupancy is unchanged.
+            double injuryAdjustedPersonnel = brigade.HealthyPersonnel +
+                brigade.LightlyWoundedPersonnel * 0.50;
+
+            return injuryAdjustedPersonnel
                    * affinityMultiplier
                    * experienceMultiplier
                    * moraleMultiplier

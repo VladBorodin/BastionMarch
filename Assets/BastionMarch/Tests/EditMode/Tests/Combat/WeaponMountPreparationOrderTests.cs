@@ -119,6 +119,16 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         [Test]
+        public void IncapacitatedLivingCrewCannotPrepareWeapon()
+        {
+            var setup = CreateSetup();
+            setup.Brigade.ApplyWounds(0, setup.Brigade.CurrentPersonnel);
+            Assert.That(setup.Brigade.IsDisbanded, Is.False);
+            Assert.That(WeaponMountPreparationAssessor.Assess(setup.Bastion, CreateOrder(setup)),
+                Is.EqualTo(WeaponMountPreparationFailureReason.InsufficientPersonnel));
+        }
+
+        [Test]
         public void UnderstaffedCrewCanPrepareWeapon()
         {
             var setup = CreateSetup(personnel: 3);

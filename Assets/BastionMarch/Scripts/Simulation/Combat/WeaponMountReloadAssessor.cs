@@ -33,6 +33,9 @@ namespace BastionMarch.Simulation.Combat
             if (brigade.IsDisbanded)
                 return WeaponMountReloadFailureReason.BrigadeDisbanded;
 
+            if (brigade.WorkCapablePersonnel == 0)
+                return WeaponMountReloadFailureReason.InsufficientPersonnel;
+
             if (!bastion.TryGetModule(
                     order.ModuleId, out ModuleInstance module))
             {

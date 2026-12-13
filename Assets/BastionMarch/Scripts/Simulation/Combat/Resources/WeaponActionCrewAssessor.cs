@@ -43,6 +43,9 @@ namespace BastionMarch.Simulation.Combat.Resources
             if (brigade.IsDisbanded)
                 return WeaponActionCrewFailureReason.BrigadeDisbanded;
 
+            if (brigade.WorkCapablePersonnel == 0)
+                return WeaponActionCrewFailureReason.InsufficientPersonnel;
+
             if (!bastion.TryGetBrigadeLocation(brigadeId, out var location))
                 return WeaponActionCrewFailureReason.BrigadeNotDeployed;
 

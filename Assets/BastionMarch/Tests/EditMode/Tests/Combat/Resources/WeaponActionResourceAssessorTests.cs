@@ -1788,6 +1788,34 @@ namespace BastionMarch.Simulation.EditModeTests.Combat.Resources
             Assert.That(Accumulator(weapon).StoredEnergyUnits, Is.EqualTo(200));
             Assert.That(Mount(weapon).RecordedShotCount, Is.EqualTo(1));
         }
+
+        [TestCase(2, 1, 0.576)]
+        [TestCase(1, 3, 0.36)]
+        public void WoundedCrewUsesOnlyCapablePoolForWeaponPerformance(int light, int severe, double expected)
+        {
+            var weapon = InstallGun(2, WeaponEnergySupplyMode.LocalAccumulator, requiredGunners: 5);
+            Charge(weapon, 300);
+            var brigade = AddCrew(weapon);
+            var batch = PrepareResourceBatch(CreateBudget(), ActionRequest(weapon, brigadeId: brigade.Id));
+            brigade.ApplyWounds(light, severe);
+            AssertCrewExecution(batch);
+            Assert.That(batch.ExecutedActions[0].CrewPerformanceRatio, Is.EqualTo(expected).Within(0.0001));
+            Assert.That(brigade.CurrentPersonnel, Is.EqualTo(6));
+        }
+
+        [Test]
+        public void IncapacitatedLivingCrewCannotExecuteApprovedWeaponAction()
+        {
+            var weapon = InstallGun(2, WeaponEnergySupplyMode.None, magazine: true, requiredGunners: 5);
+            LoadMagazine(weapon);
+            var brigade = AddCrew(weapon);
+            var batch = PrepareResourceBatch(CreateBudget(), ActionRequest(weapon, brigadeId: brigade.Id));
+            brigade.ApplyWounds(0, brigade.CurrentPersonnel);
+            AssertCrewRejected(batch, WeaponActionCrewFailureReason.InsufficientPersonnel);
+            Assert.That(brigade.IsDisbanded, Is.False);
+            Assert.That(Mount(weapon).Magazine.RemainingRounds, Is.EqualTo(2000));
+        }
+
         [Test]
         public void DisbandedCrewCannotExecuteWeaponAction()
         {
