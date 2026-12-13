@@ -1987,22 +1987,38 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.Throws<ArgumentException>(() => new WeaponImpactProfile(0L, 0L, 12L, terminalBeamCrewProfile: profile));
         }
 
-        [TestCase(12L, true, 2, true, 1L, 2)]
-        [TestCase(12L, true, 0, true, 1L, 3)]
-        [TestCase(12L, true, 20, true, 1L, 0)]
-        [TestCase(12L, true, 2, true, 3L, 0)]
-        [TestCase(12L, false, 2, true, 1L, 0)]
-        [TestCase(7L, true, 2, true, 1L, 0)]
-        [TestCase(12L, true, 2, false, 1L, 0)]
+        [Test]
+        public void CrewApplicationRequiresItsExplicitProfile()
+        {
+            Assert.Throws<ArgumentException>(() => new WeaponImpactProfile(0L, 0L, 12L,
+                appliesTerminalBeamModuleEffect: true, appliesTerminalBeamCrewEffects: true));
+            Assert.Throws<ArgumentException>(() => new WeaponImpactProfile(12L, 41L, 0L,
+                interiorEffectBudget: new BattleInteriorEffectBudget(41L, 0L, 11L, 13L),
+                appliesOriginFragmentModuleEffect: true, appliesFragmentCrewEffects: true));
+        }
+
+        [TestCase(12L, true, 2, true, 1L, 2, false)]
+        [TestCase(12L, true, 0, true, 1L, 3, false)]
+        [TestCase(12L, true, 20, true, 1L, 0, false)]
+        [TestCase(12L, true, 2, true, 3L, 0, false)]
+        [TestCase(12L, false, 2, true, 1L, 0, false)]
+        [TestCase(7L, true, 2, true, 1L, 0, false)]
+        [TestCase(12L, true, 2, false, 1L, 0, false)]
+        [TestCase(12L, true, 2, true, 1L, 2, true)]
+        [TestCase(12L, true, 0, true, 1L, 3, true)]
+        [TestCase(12L, true, 20, true, 1L, 0, true)]
+        [TestCase(12L, true, 2, true, 3L, 0, true)]
+        [TestCase(7L, true, 2, true, 1L, 0, true)]
+        [TestCase(12L, true, 2, false, 1L, 0, true)]
         public void TerminalBeamCrewPlanningUsesOnlyConfirmedTerminalRemainder(long units,
-            bool enabled, int before, bool installed, long unitsPerOutcome, int expectedCount)
+            bool enabled, int before, bool installed, long unitsPerOutcome, int expectedCount, bool applyCrew)
         {
             var profile = enabled ? new BattleTerminalBeamCrewProfile(unitsPerOutcome,
                 CrewImpactOutcomeKind.Light, CrewImpactOutcomeKind.Severe) : null;
             _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
                 deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 204m),
                 impactProfile: new WeaponImpactProfile(0L, 0L, units, appliesTerminalBeamModuleEffect: true,
-                    terminalBeamCrewProfile: profile), accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
+                    terminalBeamCrewProfile: profile, appliesTerminalBeamCrewEffects: applyCrew), accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
             var defender = _second.Participant.Bastion;
             var origin = Install(defender, 3);
             var endpoint = installed ? Install(defender, 2, new CrewShelterFeatureDefinition(3)) : null;
@@ -2025,6 +2041,10 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             var phase = ResolveFire(ConfirmedSources());
             Assert.That(phase.IsSuccess, Is.True);
             Assert.That(phase.TerminalBeamModuleEffects.Sum(item => item.PlannedCrewUnits), Is.EqualTo(expectedCount * unitsPerOutcome));
+            Assert.That(phase.TerminalBeamModuleEffects.Sum(item => item.AppliedCrewUnits),
+                Is.EqualTo(applyCrew ? expectedCount * unitsPerOutcome : 0L));
+            foreach (var effect in phase.TerminalBeamModuleEffects)
+                Assert.That(effect.AppliedUnits + effect.AppliedCrewUnits + effect.UnspentUnits, Is.EqualTo(effect.ReservedUnits));
             var plans = phase.TerminalBeamModuleEffects.Where(item => item.CrewPlan != null).ToArray();
             Assert.That(plans.Length, Is.EqualTo(enabled && installed && units == 12L && before < 4 ? 1 : 0));
             foreach (var effect in plans)
@@ -2040,8 +2060,15 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             }
             Assert.That(originCrew.HealthyPersonnel, Is.EqualTo(3));
             if (endpointCrew != null)
-                Assert.That(endpointCrew.HealthyPersonnel, Is.EqualTo(3));
+            {
+                Assert.That(endpointCrew.HealthyPersonnel, Is.EqualTo(3 - (applyCrew ? expectedCount : 0)));
+                Assert.That(endpointCrew.SeverelyWoundedPersonnel, Is.EqualTo(applyCrew ? expectedCount : 0));
+                Assert.That(endpointCrew.CurrentPersonnel, Is.EqualTo(3));
+                Assert.That(endpointCrew.Morale, Is.EqualTo(100));
+            }
             Assert.That(ResolveFire().TerminalBeamModuleEffects, Is.Empty);
+            if (endpointCrew != null)
+                Assert.That(endpointCrew.SeverelyWoundedPersonnel, Is.EqualTo(applyCrew ? expectedCount : 0));
         }
 
         [TestCase(2L, 1, 0, 0L)]
@@ -3520,15 +3547,21 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 CrewImpactOutcomeKind.Light, CrewImpactOutcomeKind.Severe));
         }
 
-        [TestCase(false, true, false, 3L, 2, 20, 0, 0)]
-        [TestCase(true, false, false, 3L, 2, 20, 3, 0)]
-        [TestCase(true, true, false, 3L, 2, 20, 3, 2)]
-        [TestCase(true, true, false, 5L, 2, 20, 3, 0)]
-        [TestCase(true, true, true, 3L, 2, 20, 3, 0)]
-        [TestCase(true, true, true, 3L, 2, 1, 3, 1)]
-        [TestCase(true, true, false, 3L, 20, 20, 0, 2)]
+        [TestCase(false, true, false, 3L, 2, 20, 0, 0, false)]
+        [TestCase(true, false, false, 3L, 2, 20, 3, 0, false)]
+        [TestCase(true, true, false, 3L, 2, 20, 3, 2, false)]
+        [TestCase(true, true, false, 5L, 2, 20, 3, 0, false)]
+        [TestCase(true, true, true, 3L, 2, 20, 3, 0, false)]
+        [TestCase(true, true, true, 3L, 2, 1, 3, 1, false)]
+        [TestCase(true, true, false, 3L, 20, 20, 0, 2, false)]
+        [TestCase(true, false, false, 3L, 2, 20, 3, 0, true)]
+        [TestCase(true, true, false, 3L, 2, 20, 3, 2, true)]
+        [TestCase(true, true, false, 5L, 2, 20, 3, 0, true)]
+        [TestCase(true, true, true, 3L, 2, 20, 3, 0, true)]
+        [TestCase(true, true, true, 3L, 2, 1, 3, 1, true)]
+        [TestCase(true, true, false, 3L, 20, 20, 0, 2, true)]
         public void InteriorFragmentCrewPlansUseOnlyConfirmedUnspentShares(bool enabled, bool neighborProtection,
-            bool equipment, long resistance, int originBefore, int neighborBefore, int originCount, int neighborCount)
+            bool equipment, long resistance, int originBefore, int neighborBefore, int originCount, int neighborCount, bool applyCrew)
         {
             var budget = new BattleInteriorEffectBudget(41L, 0L, 11L, 13L);
             var profile = enabled ? new BattleInteriorFragmentCrewProfile(1L,
@@ -3539,7 +3572,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                     releasesPayloadOnInteriorEntry: true),
                 impactProfile: new WeaponImpactProfile(12L, 41L, 0L, 15m, interiorEffectBudget: budget,
                     appliesOriginFragmentModuleEffect: true, resolvesNeighborFragmentProtection: neighborProtection,
-                    appliesNeighborFragmentModuleEffect: equipment, fragmentCrewProfile: profile),
+                    appliesNeighborFragmentModuleEffect: equipment, fragmentCrewProfile: profile, appliesFragmentCrewEffects: applyCrew),
                 accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
             var defender = _second.Participant.Bastion;
             var origin = Install(defender, 3, new CrewShelterFeatureDefinition(2));
@@ -3565,8 +3598,11 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(result.PlannedOriginFragmentCrewUnits, Is.EqualTo(originCount));
             Assert.That(result.PlannedNeighborFragmentCrewUnits, Is.EqualTo(neighborCount));
             Assert.That(result.PlannedFragmentCrewUnits, Is.EqualTo(originCount + neighborCount));
-            Assert.That(result.PlannedOriginFragmentCrewUnits, Is.LessThanOrEqualTo(result.PendingFragmentUnits));
+            Assert.That(result.PlannedOriginFragmentCrewUnits, Is.LessThanOrEqualTo(result.PendingFragmentUnits + result.AppliedOriginFragmentCrewUnits));
             Assert.That(result.PlannedNeighborFragmentCrewUnits, Is.LessThanOrEqualTo(result.FragmentAvailableUnits));
+            Assert.That(result.AppliedOriginFragmentCrewUnits, Is.EqualTo(applyCrew ? originCount : 0));
+            Assert.That(result.AppliedNeighborFragmentCrewUnits, Is.EqualTo(applyCrew ? neighborCount : 0));
+            Assert.That(result.FragmentUnspentUnits + result.AppliedNeighborFragmentCrewUnits, Is.EqualTo(result.FragmentAvailableUnits));
             foreach (var item in result.FragmentCrewPlans)
             {
                 Assert.That(item.ReservedUnits + item.UnreservedUnits, Is.EqualTo(item.AvailableUnits));
@@ -3585,15 +3621,21 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                     Assert.That(item.Allocation.ShelteredBudget.Total, Is.EqualTo(equipment ? 0 : 1));
                 }
             }
-            Assert.That(firstCrew.HealthyPersonnel, Is.EqualTo(3));
-            Assert.That(secondCrew.HealthyPersonnel, Is.EqualTo(3));
+            Assert.That(firstCrew.HealthyPersonnel, Is.EqualTo(3 - (applyCrew ? originCount : 0)));
+            Assert.That(secondCrew.HealthyPersonnel, Is.EqualTo(3 - (applyCrew ? neighborCount : 0)));
+            Assert.That(firstCrew.SeverelyWoundedPersonnel, Is.EqualTo(applyCrew ? originCount : 0));
+            Assert.That(secondCrew.LightlyWoundedPersonnel, Is.EqualTo(applyCrew && !equipment && neighborCount > 0 ? 1 : 0));
+            Assert.That(firstCrew.CurrentPersonnel, Is.EqualTo(3));
+            Assert.That(secondCrew.CurrentPersonnel, Is.EqualTo(3));
             Assert.That(firstCrew.Morale, Is.EqualTo(100));
             Assert.That(secondCrew.Morale, Is.EqualTo(100));
             Assert.That(result.AbsorbedUnits + result.AppliedModuleUnits + result.AppliedFragmentModuleUnits +
-                result.AvailableUnits + result.FragmentAbsorbedUnits + result.FragmentAvailableUnits +
+                result.AvailableUnits + result.FragmentAbsorbedUnits + result.FragmentUnspentUnits + result.AppliedFragmentCrewUnits +
                 result.AppliedPressureModuleUnits + result.PressureRemainingUnits + result.UnresolvedUnits, Is.EqualTo(41L));
             Assert.Throws<InvalidOperationException>(() => _battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()));
             Assert.That(ResolveFire().InteriorAreaProtectionResolutions, Is.Empty);
+            Assert.That(firstCrew.HealthyPersonnel, Is.EqualTo(3 - (applyCrew ? originCount : 0)));
+            Assert.That(secondCrew.HealthyPersonnel, Is.EqualTo(3 - (applyCrew ? neighborCount : 0)));
         }
 
         [TestCase(true, 20, 3L, 5L, 2L)]

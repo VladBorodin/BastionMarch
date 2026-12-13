@@ -45,13 +45,15 @@ namespace BastionMarch.Simulation.Combat
         public int DurabilityAfter { get; }
         public long AppliedUnits => (long)DurabilityBefore - DurabilityAfter;
         public long RemainingUnits => ReservedUnits - AppliedUnits;
-        // A planned subset of RemainingUnits, not a committed crew effect.
+        // RemainingUnits retains the historical remainder after equipment.
         public BattleTerminalBeamCrewPlan CrewPlan { get; }
         public long PlannedCrewUnits => CrewPlan?.ReservedUnits ?? 0L;
+        public long AppliedCrewUnits { get; }
+        public long UnspentUnits => RemainingUnits - AppliedCrewUnits;
 
         internal BattleTerminalBeamModuleEffectResolution(BattleDeliveryImpactResolution impact,
             BattleInteriorEntry entry, long reservedUnits, int before, int after,
-            BattleTerminalBeamCrewPlan crewPlan = null)
+            BattleTerminalBeamCrewPlan crewPlan = null, bool crewEffectsApplied = false)
         {
             Impact = impact;
             Entry = entry;
@@ -59,6 +61,7 @@ namespace BastionMarch.Simulation.Combat
             DurabilityBefore = before;
             DurabilityAfter = after;
             CrewPlan = crewPlan;
+            AppliedCrewUnits = crewEffectsApplied ? PlannedCrewUnits : 0L;
         }
     }
 
@@ -110,16 +113,19 @@ namespace BastionMarch.Simulation.Combat
                 if (applied > 0)
                     module.ApplyDamage(applied);
                 long available = reserved - applied;
-                var profile = beam.Segment.Launch.Action.ImpactProfile.TerminalBeamCrewProfile;
+                var impactProfile = beam.Segment.Launch.Action.ImpactProfile;
+                var profile = impactProfile.TerminalBeamCrewProfile;
                 BattleTerminalBeamCrewPlan crewPlan = null;
                 if (profile != null && available > 0L)
                 {
                     BattleInteriorCrewOutcomePlanner.AssessConfirmedModule(participant, module.Id,
                         available, profile, out var allocation, out long crewReserved, out var assessmentsForCrew);
                     crewPlan = new BattleTerminalBeamCrewPlan(allocation, available, crewReserved, assessmentsForCrew);
+                    if (impactProfile.AppliesTerminalBeamCrewEffects)
+                        BattleCrewInjuryCommitter.Apply(participant, crewPlan.InjuryAssessments);
                 }
                 results.Add(new BattleTerminalBeamModuleEffectResolution(impact, entry, reserved,
-                    before, module.CurrentDurability, crewPlan));
+                    before, module.CurrentDurability, crewPlan, impactProfile.AppliesTerminalBeamCrewEffects));
             }
             return results.ToArray();
         }

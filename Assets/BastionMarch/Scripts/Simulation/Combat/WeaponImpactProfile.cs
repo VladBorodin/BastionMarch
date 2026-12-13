@@ -38,6 +38,8 @@ namespace BastionMarch.Simulation.Combat
         public BattleInteriorFragmentCrewProfile FragmentCrewProfile { get; }
         public BattleTerminalBeamCrewProfile TerminalBeamCrewProfile { get; }
         public bool AppliesPressureCrewEffects { get; }
+        public bool AppliesFragmentCrewEffects { get; }
+        public bool AppliesTerminalBeamCrewEffects { get; }
 
         public WeaponImpactProfile(long kineticUnits, long explosiveUnits, long thermalUnits,
             decimal? explosiveRadius = null, BattleInteriorEffectBudget interiorEffectBudget = null,
@@ -47,7 +49,8 @@ namespace BastionMarch.Simulation.Combat
             BattleInteriorPressureCrewProfile pressureCrewProfile = null,
             BattleInteriorFragmentCrewProfile fragmentCrewProfile = null,
             BattleTerminalBeamCrewProfile terminalBeamCrewProfile = null,
-            bool appliesPressureCrewEffects = false)
+            bool appliesPressureCrewEffects = false, bool appliesFragmentCrewEffects = false,
+            bool appliesTerminalBeamCrewEffects = false)
         {
             if (kineticUnits < 0)
                 throw new ArgumentOutOfRangeException(nameof(kineticUnits));
@@ -101,6 +104,13 @@ namespace BastionMarch.Simulation.Combat
             if (appliesPressureCrewEffects && pressureCrewProfile == null)
                 throw new ArgumentException("Pressure crew application requires a crew profile.", nameof(appliesPressureCrewEffects));
 
+            if (appliesFragmentCrewEffects && fragmentCrewProfile == null)
+                throw new ArgumentException("Fragment crew application requires a crew profile.", nameof(appliesFragmentCrewEffects));
+            if (appliesTerminalBeamCrewEffects && terminalBeamCrewProfile == null)
+                throw new ArgumentException("Terminal beam crew application requires a crew profile.", nameof(appliesTerminalBeamCrewEffects));
+
+            AppliesFragmentCrewEffects = appliesFragmentCrewEffects;
+            AppliesTerminalBeamCrewEffects = appliesTerminalBeamCrewEffects;
             AppliesPressureCrewEffects = appliesPressureCrewEffects;
             TerminalBeamCrewProfile = terminalBeamCrewProfile;
             FragmentCrewProfile = fragmentCrewProfile;
