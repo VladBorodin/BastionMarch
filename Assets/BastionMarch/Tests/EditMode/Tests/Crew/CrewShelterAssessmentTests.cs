@@ -154,6 +154,104 @@ namespace BastionMarch.Simulation.EditModeTests.Crew
             Assert.That(second.SeverelyWoundedPersonnel, Is.EqualTo(3));
         }
 
+        [TestCase(-1, 0, 0)]
+        [TestCase(0, -1, 0)]
+        [TestCase(0, 0, -1)]
+        public void CasualtyCountsRejectNegativeCategories(int light, int severe, int fatal)
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => new CrewCasualtyCounts(light, severe, fatal));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void CasualtyAllocationConservesBothPoolsAndIsIndependentOfDeploymentOrder(bool reverse)
+        {
+            var bastion = new Bastion("casualty-allocation", 8, 3);
+            var module = Install(bastion, 5);
+            var ids = new[] { new Guid("00000000-0000-0000-0000-000000000001"),
+                new Guid("00000000-0000-0000-0000-000000000002"),
+                new Guid("00000000-0000-0000-0000-000000000003") };
+            var brigades = new Brigade[3];
+            foreach (int i in reverse ? new[] { 2, 1, 0 } : new[] { 0, 1, 2 })
+                brigades[i] = Deploy(bastion, module, i + 1, i + 3, ids[i]);
+            brigades[1].ApplyWounds(1, 1);
+            var shelter = CrewShelterAssessment.Assess(bastion, module.Id);
+            var sheltered = new CrewCasualtyCounts(2, 1, 0);
+            var exposed = new CrewCasualtyCounts(2, 1, 2);
+            var result = CrewCasualtyAllocation.Assess(shelter, sheltered, exposed);
+
+            Assert.That(result.Shelter, Is.SameAs(shelter));
+            Assert.That(result.ShelteredBudget, Is.SameAs(sheltered));
+            Assert.That(result.ExposedBudget, Is.SameAs(exposed));
+            Assert.That(result.BrigadeShares.Select(item => item.BrigadeId), Is.EqualTo(ids));
+            Assert.That(result.BrigadeShares.Select(item => item.Sheltered.Light), Is.EqualTo(new[] { 1, 0, 1 }));
+            Assert.That(result.BrigadeShares.Select(item => item.Sheltered.Severe), Is.EqualTo(new[] { 0, 1, 0 }));
+            Assert.That(result.BrigadeShares.Select(item => item.Sheltered.Fatal), Is.EqualTo(new[] { 0, 0, 0 }));
+            Assert.That(result.BrigadeShares.Select(item => item.Exposed.Light), Is.EqualTo(new[] { 1, 0, 1 }));
+            Assert.That(result.BrigadeShares.Select(item => item.Exposed.Severe), Is.EqualTo(new[] { 0, 1, 0 }));
+            Assert.That(result.BrigadeShares.Select(item => item.Exposed.Fatal), Is.EqualTo(new[] { 1, 0, 1 }));
+            Assert.That(result.BrigadeShares.Sum(item => item.Total), Is.EqualTo(sheltered.Total + exposed.Total));
+            Assert.That(result.BrigadeShares.All(item => item.Sheltered.Total <= item.Source.PotentiallyShelteredPersonnel &&
+                item.Exposed.Total <= item.Source.PersonnelBeyondShelterCapacity), Is.True);
+            Assert.That(brigades.Select(item => item.CurrentPersonnel), Is.EqualTo(new[] { 3, 4, 5 }));
+            Assert.That(brigades[1].LightlyWoundedPersonnel, Is.EqualTo(1));
+            Assert.That(brigades[1].SeverelyWoundedPersonnel, Is.EqualTo(1));
+            Assert.Throws<NotSupportedException>(() => ((IList<CrewBrigadeCasualtyShare>)result.BrigadeShares).Clear());
+            brigades[0].ApplyCasualties(3);
+            Assert.That(result.BrigadeShares[0].Source.OccupyingPersonnel, Is.EqualTo(3));
+        }
+
+        [TestCase(0)]
+        [TestCase(3)]
+        [TestCase(6)]
+        public void FullPoolAllocationNeverCountsAnOccupantTwice(int capacity)
+        {
+            var bastion = new Bastion("casualty-full", 8, 3);
+            var module = Install(bastion, capacity);
+            Deploy(bastion, module, 1);
+            Deploy(bastion, module, 2);
+            var shelter = CrewShelterAssessment.Assess(bastion, module.Id);
+            int exposed = 6 - capacity;
+            var result = CrewCasualtyAllocation.Assess(shelter,
+                new CrewCasualtyCounts(capacity / 3, capacity / 3, capacity / 3),
+                new CrewCasualtyCounts(exposed / 3, exposed / 3, exposed / 3));
+            Assert.That(result.BrigadeShares.All(item => item.Total == item.Source.OccupyingPersonnel), Is.True);
+            Assert.That(result.BrigadeShares.Sum(item => item.Sheltered.Total), Is.EqualTo(capacity));
+            Assert.That(result.BrigadeShares.Sum(item => item.Exposed.Total), Is.EqualTo(exposed));
+        }
+
+        [Test]
+        public void AllocationRejectsImpossiblePoolsIncludingOverflowSizedCounts()
+        {
+            var bastion = new Bastion("casualty-invalid", 8, 3);
+            var module = Install(bastion, 1);
+            var brigade = Deploy(bastion, module, 1);
+            var shelter = CrewShelterAssessment.Assess(bastion, module.Id);
+            var zero = new CrewCasualtyCounts(0, 0, 0);
+            Assert.Throws<ArgumentException>(() => CrewCasualtyAllocation.Assess(shelter,
+                new CrewCasualtyCounts(1, 1, 0), zero));
+            Assert.Throws<ArgumentException>(() => CrewCasualtyAllocation.Assess(shelter, zero,
+                new CrewCasualtyCounts(int.MaxValue, int.MaxValue, int.MaxValue)));
+            Assert.Throws<ArgumentNullException>(() => CrewCasualtyAllocation.Assess(null, zero, zero));
+            Assert.Throws<ArgumentNullException>(() => CrewCasualtyAllocation.Assess(shelter, null, zero));
+            Assert.Throws<ArgumentNullException>(() => CrewCasualtyAllocation.Assess(shelter, zero, null));
+            Assert.That(brigade.CurrentPersonnel, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void ZeroOutcomeBudgetWorksForEmptyAndOccupiedCompartment()
+        {
+            var bastion = new Bastion("casualty-zero", 8, 3);
+            var module = Install(bastion, 2);
+            var zero = new CrewCasualtyCounts(0, 0, 0);
+            var empty = CrewCasualtyAllocation.Assess(CrewShelterAssessment.Assess(bastion, module.Id), zero, zero);
+            Assert.That(empty.BrigadeShares, Is.Empty);
+            var brigade = Deploy(bastion, module, 1);
+            var occupied = CrewCasualtyAllocation.Assess(CrewShelterAssessment.Assess(bastion, module.Id), zero, zero);
+            Assert.That(occupied.BrigadeShares.Single().Total, Is.Zero);
+            Assert.That(brigade.CurrentPersonnel, Is.EqualTo(3));
+        }
+
         private static ModuleDefinition Definition(params IModuleFeatureDefinition[] features)
         {
             var source = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.StandardRepairBay);
