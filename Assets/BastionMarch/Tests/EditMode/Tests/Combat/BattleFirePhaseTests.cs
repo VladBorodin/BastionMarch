@@ -2072,6 +2072,137 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 Assert.That(endpointCrew.SeverelyWoundedPersonnel, Is.EqualTo(applyCrew ? expectedCount : 0));
         }
 
+        [TestCase(CrewImpactOutcomeKind.Light, true, 3, 0, 3, 90, 9L)]
+        [TestCase(CrewImpactOutcomeKind.Severe, true, 3, 3, 0, 70, 9L)]
+        [TestCase(CrewImpactOutcomeKind.Fatal, true, 0, 0, 0, 100, 3L)]
+        [TestCase(CrewImpactOutcomeKind.Light, false, 3, 0, 0, 100, 0L)]
+        public void TerminalBeamGroupUsesFreshCrewCompositionAndMorale(
+            CrewImpactOutcomeKind outcome, bool applyCrew, int living, int severe, int light,
+            int expectedMorale, long appliedCrewUnits)
+        {
+            var morale = new CrewCasualtyMoraleProfile(10, 30, 60);
+            var profile = new BattleTerminalBeamCrewProfile(1L, outcome, outcome, morale);
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                magazine: true, roundsPerShot: 3,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 204m),
+                impactProfile: new WeaponImpactProfile(0L, 0L, 12L, appliesTerminalBeamModuleEffect: true,
+                    terminalBeamCrewProfile: profile, appliesTerminalBeamCrewEffects: applyCrew),
+                accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
+            var defender = _second.Participant.Bastion;
+            var origin = Install(defender, 3);
+            var endpoint = Install(defender, 2);
+            var crew = new Brigade(11, BrigadeType.Mechanic, 3, 3);
+            Assert.That(defender.TryAddBrigade(crew), Is.True);
+            Assert.That(defender.TryDeployBrigadeToModule(crew.Id, endpoint.Id).IsSuccess, Is.True);
+            endpoint.ApplyDamage(endpoint.CurrentDurability);
+            int originBefore = origin.CurrentDurability;
+            Assert.That(defender.TryConfigureBaseArmor(new ArmorLayerDefinition("test.crew.group.hull", 100L, 50L, 5L, 1)), Is.True);
+            Assert.That(defender.TryConfigurePartitionArmor(new ArmorLayerDefinition("test.crew.group.partition", 100L, 40L, 3L, 1)), Is.True);
+            StartPlanning(actionPhaseCount: 4);
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(294m, 5m)))));
+            OpenBudgets();
+            var time = _battle.CurrentTime;
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            Assert.That(phase.FireExecutions.Single().Action.RoundsSpent, Is.EqualTo(3));
+            Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(1997));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+            Assert.That(phase.InstantBeamSteps.Count, Is.EqualTo(3));
+            var effects = phase.TerminalBeamModuleEffects;
+            Assert.That(effects.Count, Is.EqualTo(3));
+            Assert.That(effects.Select(item => item.Impact).Distinct().Count(), Is.EqualTo(3));
+            Assert.That(effects.Sum(item => item.AppliedCrewUnits), Is.EqualTo(appliedCrewUnits));
+            foreach (var effect in effects)
+            {
+                Assert.That(effect.ModuleId, Is.EqualTo(endpoint.Id));
+                Assert.That(effect.AppliedUnits + effect.AppliedCrewUnits + effect.UnspentUnits, Is.EqualTo(effect.ReservedUnits));
+            }
+            var assessments = effects.SelectMany(item => item.CrewPlan.InjuryAssessments).ToArray();
+            Assert.That(assessments.Length, Is.EqualTo(outcome == CrewImpactOutcomeKind.Fatal ? 1 : 3));
+            Assert.That(assessments[0].HealthyBefore, Is.EqualTo(3));
+            Assert.That(assessments[0].MoraleBefore, Is.EqualTo(100));
+            if (applyCrew && outcome != CrewImpactOutcomeKind.Fatal)
+            {
+                Assert.That(assessments.Skip(1).All(item => item.HealthyBefore == 0 &&
+                    item.UnchangedInjuryOutcomes == 3 && item.MoraleLoss == 0 &&
+                    item.MoraleBefore == expectedMorale), Is.True);
+            }
+            if (outcome == CrewImpactOutcomeKind.Fatal)
+                Assert.That(effects.Skip(1).All(item => item.CrewPlan.Allocation.Shelter.OccupyingPersonnel == 0), Is.True);
+            CheckState();
+            Assert.Throws<InvalidOperationException>(() => _battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()));
+            Assert.That(ResolveFire().TerminalBeamModuleEffects, Is.Empty);
+            CheckState();
+            Assert.That(assessments[0].HealthyBefore, Is.EqualTo(3));
+            Assert.That(assessments[0].MoraleBefore, Is.EqualTo(100));
+
+            void CheckState()
+            {
+                Assert.That(crew.CurrentPersonnel, Is.EqualTo(living));
+                Assert.That(crew.SeverelyWoundedPersonnel, Is.EqualTo(severe));
+                Assert.That(crew.LightlyWoundedPersonnel, Is.EqualTo(light));
+                Assert.That(crew.HealthyPersonnel, Is.EqualTo(living - severe - light));
+                Assert.That(crew.Morale, Is.EqualTo(expectedMorale));
+                Assert.That(origin.CurrentDurability, Is.EqualTo(originBefore));
+                Assert.That(endpoint.CurrentDurability, Is.Zero);
+                Assert.That(_battle.IsFaulted, Is.False);
+            }
+        }
+
+        [TestCase(false, false)]
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        [TestCase(true, true)]
+        public void TerminalBeamCrewEffectsUseActualPostMovementLocation(bool entering, bool blocked)
+        {
+            var morale = new CrewCasualtyMoraleProfile(10, 30, 60);
+            var profile = new BattleTerminalBeamCrewProfile(1L, CrewImpactOutcomeKind.Severe,
+                CrewImpactOutcomeKind.Severe, morale);
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 204m),
+                impactProfile: new WeaponImpactProfile(0L, 0L, 12L, appliesTerminalBeamModuleEffect: true,
+                    terminalBeamCrewProfile: profile, appliesTerminalBeamCrewEffects: true),
+                accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
+            var defender = _second.Participant.Bastion;
+            Install(defender, 3);
+            var endpoint = Install(defender, 2);
+            // This passage is behind the endpoint of the beam. Blocking the
+            // movement must not change the already tested delivery geometry.
+            var safe = _second.Gun;
+            Assert.That(defender.TryGetModuleAdjacency(endpoint.Id, safe.Id, out var adjacency), Is.True);
+            var placement = defender.TryInstallPassage(endpoint.Id, safe.Id, adjacency.SharedBoundaries[0],
+                ModulePassageType.Door, ModulePassageTraversalMode.Bidirectional);
+            Assert.That(placement.IsSuccess, Is.True);
+            var crew = new Brigade(11, BrigadeType.Mechanic, 2, 3);
+            var source = entering ? safe : endpoint;
+            var destination = entering ? endpoint : safe;
+            Assert.That(defender.TryAddBrigade(crew), Is.True);
+            Assert.That(defender.TryDeployBrigadeToModule(crew.Id, source.Id).IsSuccess, Is.True);
+            endpoint.ApplyDamage(endpoint.CurrentDurability - 2);
+            Assert.That(defender.TryConfigureBaseArmor(new ArmorLayerDefinition("test.crew.move.hull", 100L, 50L, 5L, 1)), Is.True);
+            Assert.That(defender.TryConfigurePartitionArmor(new ArmorLayerDefinition("test.crew.move.partition", 100L, 40L, 3L, 1)), Is.True);
+            StartPlanning(actionPhaseCount: 4);
+            Assert.That(_second.Local.TryPlanRoute(crew.Id, destination.Id, 1).IsSuccess, Is.True);
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(294m, 5m)))));
+            if (blocked)
+                placement.Passage.SetState(ModulePassageState.Blocked);
+            OpenBudgets();
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            Assert.That(defender.TryGetBrigadeLocation(crew.Id, out var actual), Is.True);
+            Assert.That(actual.Id, Is.EqualTo((blocked ? source : destination).Id));
+            bool affected = actual.Id == endpoint.Id;
+            var effect = phase.TerminalBeamModuleEffects.Single();
+            Assert.That(effect.ModuleId, Is.EqualTo(endpoint.Id));
+            Assert.That(effect.CrewPlan.Allocation.Shelter.OccupyingPersonnel, Is.EqualTo(affected ? 2 : 0));
+            Assert.That(effect.AppliedCrewUnits, Is.EqualTo(affected ? 2L : 0L));
+            Assert.That(crew.CurrentPersonnel, Is.EqualTo(2));
+            Assert.That(crew.SeverelyWoundedPersonnel, Is.EqualTo(affected ? 2 : 0));
+            Assert.That(crew.Morale, Is.EqualTo(affected ? 70 : 100));
+            Assert.That(_second.Crew.HealthyPersonnel, Is.EqualTo(2));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
         [TestCase(2L, 1, 0, 0L)]
         [TestCase(7L, 2, 1, 0L)]
         [TestCase(12L, 2, 2, 4L)]
