@@ -3117,6 +3117,51 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(1999));
         }
 
+        [TestCase(0L)]
+        [TestCase(10L)]
+        public void CategorizedInteriorEventReservesOnlyStructuralUnits(long structural)
+        {
+            var budget = new BattleInteriorEffectBudget(41L, structural, 11L, 13L);
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                magazine: true, roundsPerShot: 1,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 204m, 204m,
+                    releasesPayloadOnInteriorEntry: true),
+                impactProfile: new WeaponImpactProfile(12L, 41L, 0L, 15m, interiorEffectBudget: budget),
+                accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
+            var defender = _second.Participant.Bastion;
+            Assert.That(defender.TryConfigureBaseArmor(new ArmorLayerDefinition("test.categorized.hull", 100L, 5L, 5L, 1)), Is.True);
+            Assert.That(defender.TryConfigurePartitionArmor(new ArmorLayerDefinition("test.categorized.partition", 100L, 3L, 3L, 1)), Is.True);
+            StartPlanning(actionPhaseCount: 4);
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(294m, 5m)))));
+            OpenBudgets();
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            var plan = phase.InteriorAreaPlans.Single();
+            Assert.That(plan.Effect.InteriorEffectBudget, Is.SameAs(budget));
+            Assert.That(plan.AllocationUnits, Is.EqualTo(structural));
+            Assert.That(plan.DeferredUnits, Is.EqualTo(41L - structural));
+            Assert.That(plan.Shares.Count, Is.EqualTo(2));
+            Assert.That(plan.Shares.All(item => item.AllocatedUnits == structural / 2L), Is.True);
+            Assert.That(plan.AssignedUnits, Is.EqualTo(structural));
+            Assert.That(plan.UnassignedUnits, Is.EqualTo(plan.DeferredUnits));
+            var protection = phase.InteriorAreaProtectionResolutions.Single();
+            var neighbor = protection.Shares.Single(item => !item.Share.IsOrigin);
+            Assert.That(neighbor.PartitionContacts.Count, Is.EqualTo(structural == 0L ? 0 : 1));
+            Assert.That(protection.AbsorbedUnits + protection.AvailableUnits, Is.EqualTo(structural));
+            Assert.That(protection.UnresolvedUnits, Is.EqualTo(plan.DeferredUnits));
+            if (structural > 0L)
+            {
+                Assert.That(neighbor.PartitionContact.IncomingUnits, Is.EqualTo(structural / 2L));
+                Assert.That(defender.TryGetPartitionArmor(neighbor.PartitionContact.Partition.Value, out var armor), Is.True);
+                Assert.That(armor.CurrentIntegrity, Is.EqualTo(97L));
+            }
+            var later = ResolveFire();
+            Assert.That(later.IsSuccess, Is.True);
+            Assert.That(later.InteriorAreaPlans, Is.Empty);
+            Assert.That(later.InteriorAreaProtectionResolutions, Is.Empty);
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+        }
+
         [TestCase(2L, false)]
         [TestCase(12L, true)]
         public void InteriorAreaEventRespectsShieldAndPhaseOwnership(long incoming, bool releases)

@@ -51,6 +51,10 @@ namespace BastionMarch.Simulation.Combat
         public BattleInteriorPayloadRelease Effect { get; }
         public BattleInteriorAreaPlanStatus Status { get; }
         public IReadOnlyList<BattleInteriorAreaShare> Shares { get; }
+        // The existing resolver may process only this portion of an explicitly
+        // categorized game budget. Legacy profiles keep their original path.
+        public long AllocationUnits => Effect.InteriorEffectBudget?.StructuralUnits ?? Effect.ExplosiveUnits;
+        public long DeferredUnits => Effect.ExplosiveUnits - AllocationUnits;
         public long AssignedUnits { get; }
         public long UnassignedUnits { get; }
 
@@ -104,11 +108,12 @@ namespace BastionMarch.Simulation.Combat
                 if (candidates.Count(item => item.IsOrigin && item.Point == effect.Position) != 1)
                     return Empty(BattleInteriorAreaPlanStatus.OriginUnavailable);
 
-                long share = total / candidates.Length;
+                long allocation = effect.InteriorEffectBudget?.StructuralUnits ?? total;
+                long share = allocation / candidates.Length;
                 return new BattleInteriorAreaPlan(effect, BattleInteriorAreaPlanStatus.Planned,
                     candidates.Select(item => new BattleInteriorAreaShare(participant.Id, item.Volume.ModuleId,
                         item.Volume.Anchor, item.Volume.Size, item.Volume.Bounds, item.Point,
-                        item.Distance, item.IsOrigin, share)), total % candidates.Length);
+                        item.Distance, item.IsOrigin, share)), total - share * candidates.Length);
             }
             catch (ArithmeticException)
             {
