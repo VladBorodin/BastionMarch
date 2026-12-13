@@ -1924,6 +1924,80 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.IsFaulted, Is.False);
         }
 
+        [TestCase(2L, 1, 0, 0L)]
+        [TestCase(7L, 2, 1, 0L)]
+        [TestCase(12L, 2, 2, 4L)]
+        public void BeamUsesThermalChannelAndPublishesConfirmedInteriorAccess(long units,
+            int contactCount, int entryCount, long residual)
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 204m),
+                impactProfile: new WeaponImpactProfile(0L, 0L, units),
+                accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
+            var defender = _second.Participant.Bastion;
+            Assert.That(defender.TryConfigureBaseArmor(new ArmorLayerDefinition("test.beam.channel.hull", 100L, 50L, 5L, 1)), Is.True);
+            Assert.That(defender.TryConfigurePartitionArmor(new ArmorLayerDefinition("test.beam.channel.partition", 100L, 40L, 3L, 1)), Is.True);
+            StartPlanning(actionPhaseCount: 4);
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(294m, 5m)))));
+            OpenBudgets();
+            var time = _battle.CurrentTime;
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            var step = phase.InstantBeamSteps.Single();
+            var impact = phase.DeliveryImpactResolutions.Single();
+            Assert.That(step.ImpactResolution, Is.SameAs(impact));
+            var path = impact.DirectedPath;
+            Assert.That(path.Kind, Is.EqualTo(ArmorDirectedImpactKind.Thermal));
+            Assert.That(path.IncomingKineticUnits, Is.Zero);
+            Assert.That(path.IncomingThermalUnits, Is.EqualTo(units));
+            Assert.That(path.Status, Is.EqualTo(residual == 0L ? BattleDirectedPathStatus.Stopped : BattleDirectedPathStatus.Completed));
+            Assert.That(path.ResidualUnits, Is.EqualTo(residual));
+            Assert.That(path.Entries.Count, Is.EqualTo(contactCount));
+            Assert.That(path.Entries.All(item => item.Kind == ArmorDirectedImpactKind.Thermal), Is.True);
+            var hull = path.Entries[0];
+            Assert.That(hull.Armor.ExteriorFace.HasValue, Is.True);
+            Assert.That(hull.ResidualUnits, Is.EqualTo(Math.Max(0L, units - 5L)));
+            Assert.That(defender.TryGetBaseArmor(hull.Armor.ExteriorFace.Value, out var armor), Is.True);
+            Assert.That(armor.CurrentIntegrity, Is.EqualTo(100L - Math.Min(units, 5L)));
+            if (contactCount == 2)
+            {
+                var partition = path.Entries[1];
+                Assert.That(partition.Armor.Partition.HasValue, Is.True);
+                Assert.That(partition.IncomingUnits, Is.EqualTo(units - 5L));
+                Assert.That(defender.TryGetPartitionArmor(partition.Armor.Partition.Value, out var layer), Is.True);
+                Assert.That(layer.CurrentIntegrity, Is.EqualTo(100L - Math.Min(units - 5L, 3L)));
+            }
+            var access = phase.InteriorEntryAssessments.Single(item => item.Geometry.ParticipantId == _second.Participant.Id);
+            Assert.That(access.Impact, Is.SameAs(impact));
+            Assert.That(access.Status, Is.EqualTo(BattleInteriorEntryStatus.Assessed));
+            Assert.That(access.Entries.Count, Is.EqualTo(entryCount));
+            Assert.That(access.Continuations, Is.Empty);
+            Assert.That(access.Entries.All(item => item.Kind == ArmorDirectedImpactKind.Thermal), Is.True);
+            if (entryCount > 0)
+                Assert.That(access.Entries[0].Boundary, Is.SameAs(hull));
+            if (entryCount == 2)
+            {
+                Assert.That(access.Entries[1].Boundary, Is.SameAs(path.Entries[1]));
+                Assert.That(access.Entries[1].PreviousVolume, Is.SameAs(access.Entries[0].Volume));
+            }
+            Assert.That(impact.ResolvedEnd.Value.X, Is.EqualTo(entryCount == 0 ? 280m : entryCount == 1 ? 290m : step.Segment.End.X));
+            Assert.That(phase.DirectFlightSteps, Is.Empty);
+            Assert.That(_battle.ActiveDirectFlights, Is.Empty);
+            Assert.That(phase.ReleasedAreaEffects, Is.Empty);
+            Assert.That(phase.InteriorPayloadReleases, Is.Empty);
+            Assert.That(phase.InteriorAreaProtectionResolutions, Is.Empty);
+            Assert.Throws<InvalidOperationException>(() => _battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()));
+            Assert.That(_battle.LastInteriorEntryAssessments, Is.SameAs(phase.InteriorEntryAssessments));
+            var next = ResolveFire();
+            Assert.That(next.IsSuccess, Is.True);
+            Assert.That(next.InstantBeamSteps, Is.Empty);
+            Assert.That(next.InteriorEntryAssessments, Is.Empty);
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+            Assert.That(defender.TryGetBaseArmor(hull.Armor.ExteriorFace.Value, out var unchanged), Is.True);
+            Assert.That(unchanged.CurrentIntegrity, Is.EqualTo(armor.CurrentIntegrity));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
         [TestCase(7L, false)]
         [TestCase(12L, true)]
         public void ConfirmedInteriorEntryFollowsSurvivingPartitionCrossing(long units, bool passesPartition)
