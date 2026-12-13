@@ -99,6 +99,70 @@ namespace BastionMarch.Simulation.EditModeTests.Crew
         }
 
         [Test]
+        public void WoundsRetainLivingPersonnelAndRosterCapacity()
+        {
+            var brigade = new Brigade(1, BrigadeType.Mechanic, 6, 6);
+            Assert.That(brigade.HealthyPersonnel, Is.EqualTo(6));
+            Assert.That(brigade.WorkCapablePersonnel, Is.EqualTo(6));
+            brigade.ApplyWounds(2, 3);
+            Assert.That(brigade.CurrentPersonnel, Is.EqualTo(6));
+            Assert.That(brigade.LightlyWoundedPersonnel, Is.EqualTo(2));
+            Assert.That(brigade.SeverelyWoundedPersonnel, Is.EqualTo(3));
+            Assert.That(brigade.HealthyPersonnel, Is.EqualTo(1));
+            Assert.That(brigade.WorkCapablePersonnel, Is.EqualTo(3));
+            Assert.That(brigade.VacantPersonnelSlots, Is.Zero);
+            Assert.That(brigade.Reinforce(3), Is.Zero);
+            Assert.That(brigade.IsDisbanded, Is.False);
+        }
+
+        [TestCase(-1, 0)]
+        [TestCase(0, -1)]
+        [TestCase(2, 2)]
+        [TestCase(int.MaxValue, int.MaxValue)]
+        public void InvalidWoundsAreAtomic(int light, int severe)
+        {
+            var brigade = new Brigade(1, BrigadeType.Mechanic, 6, 6);
+            brigade.ApplyWounds(1, 2);
+            Assert.Catch<ArgumentException>(() => brigade.ApplyWounds(light, severe));
+            Assert.That(brigade.CurrentPersonnel, Is.EqualTo(6));
+            Assert.That(brigade.HealthyPersonnel, Is.EqualTo(3));
+            Assert.That(brigade.LightlyWoundedPersonnel, Is.EqualTo(1));
+            Assert.That(brigade.SeverelyWoundedPersonnel, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void SeverelyWoundedBrigadeStillExistsAndCanReceiveRecruits()
+        {
+            var brigade = new Brigade(1, BrigadeType.Mechanic, 3, 6, experience: 90);
+            brigade.ApplyWounds(0, 3);
+            Assert.That(brigade.WorkCapablePersonnel, Is.Zero);
+            Assert.That(brigade.IsDisbanded, Is.False);
+            Assert.That(brigade.HasVeteranTradition, Is.True);
+            Assert.That(brigade.Reinforce(3), Is.EqualTo(3));
+            Assert.That(brigade.CurrentPersonnel, Is.EqualTo(6));
+            Assert.That(brigade.HealthyPersonnel, Is.EqualTo(3));
+            Assert.That(brigade.SeverelyWoundedPersonnel, Is.EqualTo(3));
+            Assert.That(brigade.Experience, Is.EqualTo(45));
+        }
+
+        [TestCase(1, 2, 2, 1)]
+        [TestCase(3, 0, 2, 1)]
+        [TestCase(4, 0, 1, 1)]
+        [TestCase(5, 0, 0, 1)]
+        [TestCase(100, 0, 0, 0)]
+        public void LegacyCasualtiesPreserveInjuryPartition(int requested, int healthy, int light, int severe)
+        {
+            var brigade = new Brigade(1, BrigadeType.Mechanic, 6, 6);
+            brigade.ApplyWounds(2, 1);
+            Assert.That(brigade.ApplyCasualties(requested), Is.EqualTo(Math.Min(requested, 6)));
+            Assert.That(brigade.HealthyPersonnel, Is.EqualTo(healthy));
+            Assert.That(brigade.LightlyWoundedPersonnel, Is.EqualTo(light));
+            Assert.That(brigade.SeverelyWoundedPersonnel, Is.EqualTo(severe));
+            Assert.That(brigade.CurrentPersonnel, Is.EqualTo(healthy + light + severe));
+            Assert.That(brigade.IsDisbanded, Is.EqualTo(healthy + light + severe == 0));
+        }
+
+        [Test]
         public void DisbandedBrigadeCannotBeReinforced()
         {
             var brigade = new Brigade(

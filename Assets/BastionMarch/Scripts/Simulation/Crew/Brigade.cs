@@ -6,8 +6,7 @@ namespace BastionMarch.Simulation.Crew
     /// Бригада является минимальной управляемой единицей экипажа.
     ///
     /// Игра не отслеживает каждого человека отдельно.
-    /// CurrentPersonnel представляет численность и боеспособность
-    /// бригады в людях.
+    /// CurrentPersonnel представляет весь живой состав, включая раненых.
     /// </summary>
     public sealed class Brigade
     {
@@ -51,6 +50,11 @@ namespace BastionMarch.Simulation.Crew
         public BrigadeType Type { get; private set; }
 
         public int CurrentPersonnel { get; private set; }
+        public int LightlyWoundedPersonnel { get; private set; }
+        public int SeverelyWoundedPersonnel { get; private set; }
+        public int HealthyPersonnel => CurrentPersonnel - LightlyWoundedPersonnel - SeverelyWoundedPersonnel;
+        // Eligibility only; reduced light-wound work efficiency is a separate rule.
+        public int WorkCapablePersonnel => CurrentPersonnel - SeverelyWoundedPersonnel;
 
         public int MaximumPersonnel { get; }
 
@@ -198,9 +202,32 @@ namespace BastionMarch.Simulation.Crew
                     requestedCasualties,
                     CurrentPersonnel);
 
+            // Compatibility for callers without an explicit injury category.
+            // Remove healthy personnel first, then light and severe casualties.
+            // This is an accounting convention, not a combat targeting rule.
+            int woundedLosses = Math.Max(0, actualCasualties - HealthyPersonnel);
+            int lightLosses = Math.Min(woundedLosses, LightlyWoundedPersonnel);
+            LightlyWoundedPersonnel -= lightLosses;
+            SeverelyWoundedPersonnel -= woundedLosses - lightLosses;
             CurrentPersonnel -= actualCasualties;
 
             return actualCasualties;
+        }
+
+        /// <summary>Move distinct healthy personnel into aggregate injury states.
+        /// An invalid request changes neither category. Existing injuries are
+        /// not silently converted or counted again.</summary>
+        public void ApplyWounds(int lightlyWounded, int severelyWounded)
+        {
+            if (lightlyWounded < 0)
+                throw new ArgumentOutOfRangeException(nameof(lightlyWounded));
+            if (severelyWounded < 0)
+                throw new ArgumentOutOfRangeException(nameof(severelyWounded));
+            if ((long)lightlyWounded + severelyWounded > HealthyPersonnel)
+                throw new ArgumentException("Wounds exceed healthy personnel.");
+
+            LightlyWoundedPersonnel += lightlyWounded;
+            SeverelyWoundedPersonnel += severelyWounded;
         }
 
         /// <summary>
