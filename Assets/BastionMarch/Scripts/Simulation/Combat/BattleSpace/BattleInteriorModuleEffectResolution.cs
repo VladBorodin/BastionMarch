@@ -47,10 +47,58 @@ namespace BastionMarch.Simulation.Combat
         }
     }
 
+    /// <summary>Committed equipment effect from one delivered abstract pressure share.
+    /// The original delivery assessment remains immutable historical evidence.</summary>
+    public sealed class BattleInteriorPressureModuleEffectResolution
+    {
+        public BattleInteriorPressureShareAssessment Source { get; }
+        public Guid ModuleId => Source.Share.ModuleId.Value;
+        public int DurabilityBefore { get; }
+        public int DurabilityAfter { get; }
+        public long AppliedUnits => (long)DurabilityBefore - DurabilityAfter;
+        public long RemainingUnits => Source.AvailableUnits - AppliedUnits;
+
+        internal BattleInteriorPressureModuleEffectResolution(BattleInteriorPressureShareAssessment source,
+            int before, int after)
+        {
+            Source = source;
+            DurabilityBefore = before;
+            DurabilityAfter = after;
+        }
+    }
+
     // Called only by the existing phase-owned interior event resolver.
-    // Structural and fragment effects use separate explicit game budgets.
+    // Structural, fragment and pressure effects use separate explicit game budgets.
     internal static class BattleInteriorModuleEffectResolver
     {
+        internal static BattleInteriorPressureModuleEffectResolution[] ResolvePressure(
+            BattleParticipant participant, BattleInteriorAreaPlan plan,
+            IReadOnlyList<BattleInteriorPressureShareAssessment> shares)
+        {
+            if (!plan.Effect.Launch.Action.ImpactProfile.AppliesInteriorPressureModuleEffect)
+                return Array.Empty<BattleInteriorPressureModuleEffectResolution>();
+
+            var results = new List<BattleInteriorPressureModuleEffectResolution>();
+            foreach (var source in shares)
+            {
+                var share = source.Share;
+                if (source.AvailableUnits == 0L || !share.ModuleId.HasValue ||
+                    share.ParticipantId != participant.Id ||
+                    !participant.Bastion.TryGetModule(share.ModuleId.Value, out var module) ||
+                    !module.Position.Equals(share.Anchor) ||
+                    module.Definition.Size.Width != share.Size.Width ||
+                    module.Definition.Size.Height != share.Size.Height)
+                    continue;
+
+                int before = module.CurrentDurability;
+                int applied = (int)Math.Min(source.AvailableUnits, (long)before);
+                if (applied > 0)
+                    module.ApplyDamage(applied);
+                results.Add(new BattleInteriorPressureModuleEffectResolution(source, before, module.CurrentDurability));
+            }
+            return results.ToArray();
+        }
+
         internal static BattleOriginFragmentModuleEffectResolution ResolveOriginFragments(
             BattleParticipant participant, BattleInteriorAreaPlan plan, BattleInteriorAreaShare origin)
         {

@@ -31,11 +31,14 @@ namespace BastionMarch.Simulation.Combat
         // Explicit game rule for delivery of reserved interior pressure shares.
         public bool ResolvesInteriorPressureDelivery { get; }
 
+        // Separate opt-in: spend only confirmed interior pressure shares.
+        public bool AppliesInteriorPressureModuleEffect { get; }
+
         public WeaponImpactProfile(long kineticUnits, long explosiveUnits, long thermalUnits,
             decimal? explosiveRadius = null, BattleInteriorEffectBudget interiorEffectBudget = null,
             bool appliesTerminalBeamModuleEffect = false, bool appliesOriginFragmentModuleEffect = false,
             bool resolvesNeighborFragmentProtection = false, bool appliesNeighborFragmentModuleEffect = false,
-            bool resolvesInteriorPressureDelivery = false)
+            bool resolvesInteriorPressureDelivery = false, bool appliesInteriorPressureModuleEffect = false)
         {
             if (kineticUnits < 0)
                 throw new ArgumentOutOfRangeException(nameof(kineticUnits));
@@ -70,6 +73,9 @@ namespace BastionMarch.Simulation.Combat
             if (resolvesInteriorPressureDelivery && (interiorEffectBudget == null || interiorEffectBudget.PressureUnits == 0L))
                 throw new ArgumentException("Interior pressure delivery requires a positive explicit pressure budget.", nameof(resolvesInteriorPressureDelivery));
 
+            if (appliesInteriorPressureModuleEffect && !resolvesInteriorPressureDelivery)
+                throw new ArgumentException("Interior pressure module effect requires resolved pressure delivery.", nameof(appliesInteriorPressureModuleEffect));
+
             KineticUnits = kineticUnits;
             ExplosiveUnits = explosiveUnits;
             ThermalUnits = thermalUnits;
@@ -80,6 +86,7 @@ namespace BastionMarch.Simulation.Combat
             ResolvesNeighborFragmentProtection = resolvesNeighborFragmentProtection;
             AppliesNeighborFragmentModuleEffect = appliesNeighborFragmentModuleEffect;
             ResolvesInteriorPressureDelivery = resolvesInteriorPressureDelivery;
+            AppliesInteriorPressureModuleEffect = appliesInteriorPressureModuleEffect;
         }
     }
 }

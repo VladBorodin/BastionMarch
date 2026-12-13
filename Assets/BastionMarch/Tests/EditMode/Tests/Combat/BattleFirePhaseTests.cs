@@ -3262,6 +3262,84 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
         }
 
+        [TestCase(false, BattleInteriorIsolationState.NotIsolated, 0L, 20, 20, 0L, 0L)]
+        [TestCase(true, BattleInteriorIsolationState.NotIsolated, 0L, 20, 20, 6L, 6L)]
+        [TestCase(true, BattleInteriorIsolationState.Isolated, 0L, 20, 20, 6L, 0L)]
+        [TestCase(true, BattleInteriorIsolationState.Unknown, 0L, 20, 20, 6L, 0L)]
+        [TestCase(true, BattleInteriorIsolationState.NotIsolated, 0L, 2, 1, 2L, 1L)]
+        [TestCase(true, BattleInteriorIsolationState.NotIsolated, 0L, 0, 0, 0L, 0L)]
+        [TestCase(true, BattleInteriorIsolationState.NotIsolated, 10L, 7, 3, 2L, 1L)]
+        public void InteriorPressureEquipmentUsesOnlyDeliveredShares(bool enabled,
+            BattleInteriorIsolationState isolation, long structural, int originBefore, int neighborBefore,
+            long originApplied, long neighborApplied)
+        {
+            var budget = new BattleInteriorEffectBudget(41L, structural, 11L, 13L);
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                magazine: true, roundsPerShot: 1,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 204m, 204m,
+                    releasesPayloadOnInteriorEntry: true),
+                impactProfile: new WeaponImpactProfile(12L, 41L, 0L, 15m, interiorEffectBudget: budget,
+                    resolvesInteriorPressureDelivery: true, appliesInteriorPressureModuleEffect: enabled),
+                accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
+            var defender = _second.Participant.Bastion;
+            var origin = Install(defender, 3);
+            var neighbor = Install(defender, 2);
+            Assert.That(origin.CurrentDurability, Is.GreaterThanOrEqualTo(originBefore));
+            Assert.That(neighbor.CurrentDurability, Is.GreaterThanOrEqualTo(neighborBefore));
+            origin.ApplyDamage(origin.CurrentDurability - originBefore);
+            neighbor.ApplyDamage(neighbor.CurrentDurability - neighborBefore);
+            Assert.That(defender.TryConfigureBaseArmor(new ArmorLayerDefinition("test.pressure.hull", 100L, 5L, 5L, 1)), Is.True);
+            Assert.That(defender.TryConfigurePartitionArmor(new ArmorLayerDefinition("test.pressure.partition", 100L, 3L, 3L, 1)), Is.True);
+            var edge = new GridBoundarySegment(new GridPosition(2, 0), new GridPosition(3, 0));
+            if (isolation != BattleInteriorIsolationState.Unknown)
+                Assert.That(defender.TryConfigurePartitionIsolation(edge, isolation), Is.True);
+            StartPlanning(actionPhaseCount: 4);
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(294m, 5m)))));
+            OpenBudgets();
+            var time = _battle.CurrentTime;
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            var result = phase.InteriorAreaProtectionResolutions.Single();
+            long originStructural = Math.Min(structural / 2L, originBefore);
+            long neighborStructural = Math.Min(Math.Max(0L, structural / 2L - 3L), neighborBefore);
+            bool neighborReached = isolation == BattleInteriorIsolationState.NotIsolated;
+            Assert.That(result.PressureAvailableUnits, Is.EqualTo(neighborReached ? 12L : 6L));
+            Assert.That(result.AppliedPressureModuleUnits, Is.EqualTo(originApplied + neighborApplied));
+            Assert.That(result.PressureRemainingUnits + result.AppliedPressureModuleUnits,
+                Is.EqualTo(result.PressureAvailableUnits));
+            Assert.That(result.PendingPressureUnits + result.LocalizedPressureUnits +
+                result.AppliedPressureModuleUnits + result.PressureRemainingUnits, Is.EqualTo(13L));
+            Assert.That(result.AbsorbedUnits + result.AppliedModuleUnits + result.AppliedFragmentModuleUnits +
+                result.AvailableUnits + result.FragmentAbsorbedUnits + result.FragmentAvailableUnits +
+                result.AppliedPressureModuleUnits + result.PressureRemainingUnits + result.UnresolvedUnits,
+                Is.EqualTo(41L));
+            Assert.That(result.AllocationUnresolvedUnits + result.PendingFragmentUnits + result.UnassignedEffectUnits +
+                result.LocalizedPressureUnits + result.PendingPressureUnits, Is.EqualTo(result.UnresolvedUnits));
+            Assert.That(origin.CurrentDurability, Is.EqualTo(originBefore - originStructural - originApplied));
+            Assert.That(neighbor.CurrentDurability, Is.EqualTo(neighborBefore - neighborStructural - neighborApplied));
+            Assert.That(result.PressureModuleEffects.Count, Is.EqualTo(enabled ? (neighborReached ? 2 : 1) : 0));
+            foreach (var effect in result.PressureModuleEffects)
+            {
+                bool isOrigin = effect.Source.Share.IsOrigin;
+                Assert.That(effect.Source, Is.SameAs(result.PressureShares.Single(item => item.Share.IsOrigin == isOrigin)));
+                Assert.That(effect.ModuleId, Is.EqualTo(isOrigin ? origin.Id : neighbor.Id));
+                Assert.That(effect.DurabilityBefore, Is.EqualTo(isOrigin ? originBefore - originStructural : neighborBefore - neighborStructural));
+                Assert.That(effect.AppliedUnits, Is.EqualTo(isOrigin ? originApplied : neighborApplied));
+                Assert.That(effect.RemainingUnits, Is.EqualTo(6L - effect.AppliedUnits));
+            }
+            Assert.That(defender.TryGetPartitionArmor(edge, out var armor), Is.True);
+            Assert.That(armor.CurrentIntegrity, Is.EqualTo(100L - Math.Min(3L, structural / 2L)));
+            Assert.Throws<NotSupportedException>(() =>
+                ((IList<BattleInteriorPressureModuleEffectResolution>)result.PressureModuleEffects).Clear());
+            Assert.Throws<InvalidOperationException>(() => _battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()));
+            var later = ResolveFire();
+            Assert.That(later.IsSuccess, Is.True);
+            Assert.That(later.InteriorAreaProtectionResolutions, Is.Empty);
+            Assert.That(origin.CurrentDurability, Is.EqualTo(originBefore - originStructural - originApplied));
+            Assert.That(neighbor.CurrentDurability, Is.EqualTo(neighborBefore - neighborStructural - neighborApplied));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+        }
+
         [TestCase(true, 20, 3L, 5L, 2L)]
         [TestCase(true, 2, 3L, 2L, 2L)]
         [TestCase(true, 20, 25L, 5L, 0L)]

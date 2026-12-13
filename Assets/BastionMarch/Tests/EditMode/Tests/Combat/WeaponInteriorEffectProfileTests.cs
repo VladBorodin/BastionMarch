@@ -86,6 +86,20 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 resolvesInteriorPressureDelivery: true)).ParamName, Is.EqualTo("resolvesInteriorPressureDelivery"));
         }
 
+        [Test]
+        public void PressureEquipmentRequiresExplicitPressureDelivery()
+        {
+            var budget = new BattleInteriorEffectBudget(10L, 2L, 3L, 4L);
+            Assert.That(new WeaponImpactProfile(1L, 10L, 0L, interiorEffectBudget: budget,
+                resolvesInteriorPressureDelivery: true).AppliesInteriorPressureModuleEffect, Is.False);
+            Assert.That(new WeaponImpactProfile(1L, 10L, 0L, interiorEffectBudget: budget,
+                resolvesInteriorPressureDelivery: true, appliesInteriorPressureModuleEffect: true)
+                .AppliesInteriorPressureModuleEffect, Is.True);
+            Assert.That(Assert.Throws<ArgumentException>(() => new WeaponImpactProfile(1L, 10L, 0L,
+                interiorEffectBudget: budget, appliesInteriorPressureModuleEffect: true)).ParamName,
+                Is.EqualTo("appliesInteriorPressureModuleEffect"));
+        }
+
         [TestCase(0L, 0L)]
         [TestCase(10L, 9L)]
         [TestCase(10L, 11L)]
