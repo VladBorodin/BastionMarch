@@ -16,9 +16,12 @@ namespace BastionMarch.Simulation.Combat
         public decimal? ExplosiveRadius { get; }
         // Optional explicit accounting metadata, not an additional effect.
         public BattleInteriorEffectBudget InteriorEffectBudget { get; }
+        // Opt-in game rule for a completed instantaneous beam only.
+        public bool AppliesTerminalBeamModuleEffect { get; }
 
         public WeaponImpactProfile(long kineticUnits, long explosiveUnits, long thermalUnits,
-            decimal? explosiveRadius = null, BattleInteriorEffectBudget interiorEffectBudget = null)
+            decimal? explosiveRadius = null, BattleInteriorEffectBudget interiorEffectBudget = null,
+            bool appliesTerminalBeamModuleEffect = false)
         {
             if (kineticUnits < 0)
                 throw new ArgumentOutOfRangeException(nameof(kineticUnits));
@@ -37,11 +40,15 @@ namespace BastionMarch.Simulation.Combat
                 interiorEffectBudget.TotalUnits != explosiveUnits))
                 throw new ArgumentException("Interior allocation must match a positive area budget.", nameof(interiorEffectBudget));
 
+            if (appliesTerminalBeamModuleEffect && (kineticUnits != 0L || explosiveUnits != 0L || thermalUnits == 0L))
+                throw new ArgumentException("Terminal beam module effect requires a thermal-only game profile.", nameof(appliesTerminalBeamModuleEffect));
+
             KineticUnits = kineticUnits;
             ExplosiveUnits = explosiveUnits;
             ThermalUnits = thermalUnits;
             ExplosiveRadius = explosiveRadius;
             InteriorEffectBudget = interiorEffectBudget;
+            AppliesTerminalBeamModuleEffect = appliesTerminalBeamModuleEffect;
         }
     }
 }

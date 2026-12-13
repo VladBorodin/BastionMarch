@@ -1924,6 +1924,62 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.IsFaulted, Is.False);
         }
 
+        [TestCase(2L, true, 20, true, 0L)]
+        [TestCase(7L, true, 20, true, 0L)]
+        [TestCase(12L, true, 20, true, 4L)]
+        [TestCase(12L, true, 2, true, 2L)]
+        [TestCase(12L, false, 20, true, 0L)]
+        [TestCase(12L, true, 20, false, 0L)]
+        public void TerminalBeamModuleEffectUsesOnlyFinalReservedUnits(long units, bool enabled,
+            int before, bool installed, long expectedApplied)
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 204m),
+                impactProfile: new WeaponImpactProfile(0L, 0L, units, appliesTerminalBeamModuleEffect: enabled),
+                accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
+            var defender = _second.Participant.Bastion;
+            var origin = Install(defender, 3);
+            var endpoint = installed ? Install(defender, 2) : null;
+            int originBefore = origin.CurrentDurability;
+            if (endpoint != null)
+                endpoint.ApplyDamage(endpoint.CurrentDurability - before);
+            Assert.That(defender.TryConfigureBaseArmor(new ArmorLayerDefinition("test.terminal.beam.hull", 100L, 50L, 5L, 1)), Is.True);
+            Assert.That(defender.TryConfigurePartitionArmor(new ArmorLayerDefinition("test.terminal.beam.partition", 100L, 40L, 3L, 1)), Is.True);
+            StartPlanning(actionPhaseCount: 4);
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(294m, 5m)))));
+            OpenBudgets();
+            var time = _battle.CurrentTime;
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            Assert.That(origin.CurrentDurability, Is.EqualTo(originBefore));
+            if (endpoint != null)
+                Assert.That(endpoint.CurrentDurability, Is.EqualTo(before - expectedApplied));
+            Assert.That(phase.TerminalBeamModuleEffects.Count, Is.EqualTo(expectedApplied > 0L ? 1 : 0));
+            Assert.That(_battle.LastTerminalBeamModuleEffects, Is.SameAs(phase.TerminalBeamModuleEffects));
+            if (expectedApplied > 0L)
+            {
+                var effect = phase.TerminalBeamModuleEffects.Single();
+                Assert.That(effect.ModuleId, Is.EqualTo(endpoint.Id));
+                Assert.That(effect.Impact, Is.SameAs(phase.InstantBeamSteps.Single().ImpactResolution));
+                Assert.That(effect.ReservedUnits, Is.EqualTo(4L));
+                Assert.That(effect.AppliedUnits, Is.EqualTo(expectedApplied));
+                Assert.That(effect.RemainingUnits, Is.EqualTo(4L - expectedApplied));
+                Assert.That(effect.DurabilityBefore, Is.EqualTo(before));
+                Assert.That(effect.DurabilityAfter, Is.EqualTo(endpoint.CurrentDurability));
+            }
+            Assert.Throws<NotSupportedException>(() =>
+                ((IList<BattleTerminalBeamModuleEffectResolution>)phase.TerminalBeamModuleEffects).Clear());
+            Assert.Throws<InvalidOperationException>(() => _battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()));
+            Assert.That(_battle.LastTerminalBeamModuleEffects, Is.SameAs(phase.TerminalBeamModuleEffects));
+            var later = ResolveFire();
+            Assert.That(later.IsSuccess, Is.True);
+            Assert.That(later.TerminalBeamModuleEffects, Is.Empty);
+            Assert.That(origin.CurrentDurability, Is.EqualTo(originBefore));
+            if (endpoint != null)
+                Assert.That(endpoint.CurrentDurability, Is.EqualTo(before - expectedApplied));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+        }
+
         [TestCase(2L, 1, 0, 0L)]
         [TestCase(7L, 2, 1, 0L)]
         [TestCase(12L, 2, 2, 4L)]

@@ -29,6 +29,7 @@ namespace BastionMarch.Simulation.Combat
         public IReadOnlyList<BattleDeliveryImpactResolution> DeliveryImpactResolutions { get; }
         // Current phase diagnostics only; not a new damage budget.
         public IReadOnlyList<BattleInteriorEntryAssessment> InteriorEntryAssessments { get; }
+        public IReadOnlyList<BattleTerminalBeamModuleEffectResolution> TerminalBeamModuleEffects { get; }
         public IReadOnlyList<BattleInteriorPayloadRelease> InteriorPayloadReleases { get; }
         public IReadOnlyList<BattleInteriorAreaPlan> InteriorAreaPlans { get; }
         public IReadOnlyList<BattleInteriorAreaProtectionResolution> InteriorAreaProtectionResolutions { get; }
@@ -52,7 +53,8 @@ namespace BastionMarch.Simulation.Combat
             BattleAreaPropagationPlan[] areaPropagationPlans = null, BattleAreaProtectionResolution[] areaProtectionResolutions = null,
             BattleInteriorEntryAssessment[] interiorEntryAssessments = null,
             BattleInteriorAreaPlan[] interiorAreaPlans = null,
-            BattleInteriorAreaProtectionResolution[] interiorAreaProtectionResolutions = null)
+            BattleInteriorAreaProtectionResolution[] interiorAreaProtectionResolutions = null,
+            BattleTerminalBeamModuleEffectResolution[] terminalBeamModuleEffects = null)
         {
             Space = space;
             PreparedMovement = preparedMovement;
@@ -76,6 +78,9 @@ namespace BastionMarch.Simulation.Combat
                 (BattleDeliveryImpactResolution[])deliveryImpactResolutions.Clone());
             InteriorEntryAssessments = Array.AsReadOnly(interiorEntryAssessments == null ? Array.Empty<BattleInteriorEntryAssessment>() :
                 (BattleInteriorEntryAssessment[])interiorEntryAssessments.Clone());
+            TerminalBeamModuleEffects = Array.AsReadOnly(terminalBeamModuleEffects == null ?
+                Array.Empty<BattleTerminalBeamModuleEffectResolution>() :
+                (BattleTerminalBeamModuleEffectResolution[])terminalBeamModuleEffects.Clone());
             InteriorPayloadReleases = Array.AsReadOnly(DeliveryImpactResolutions.Select(item => item.InteriorPayloadRelease)
                 .Where(item => item != null).ToArray());
             InteriorAreaPlans = Array.AsReadOnly(interiorAreaPlans == null ? Array.Empty<BattleInteriorAreaPlan>() :

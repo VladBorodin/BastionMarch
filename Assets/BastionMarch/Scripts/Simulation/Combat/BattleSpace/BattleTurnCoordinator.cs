@@ -37,6 +37,7 @@ namespace BastionMarch.Simulation.Combat
         public IReadOnlyList<BattleDeliveryContactOrder> LastDeliveryContactOrders { get; private set; } = Array.Empty<BattleDeliveryContactOrder>();
         public IReadOnlyList<BattleDeliveryImpactResolution> LastDeliveryImpactResolutions { get; private set; } = Array.Empty<BattleDeliveryImpactResolution>();
         public IReadOnlyList<BattleInteriorEntryAssessment> LastInteriorEntryAssessments { get; private set; } = Array.Empty<BattleInteriorEntryAssessment>();
+        public IReadOnlyList<BattleTerminalBeamModuleEffectResolution> LastTerminalBeamModuleEffects { get; private set; } = Array.Empty<BattleTerminalBeamModuleEffectResolution>();
         public IReadOnlyList<BattleInteriorAreaPlan> LastInteriorAreaPlans { get; private set; } = Array.Empty<BattleInteriorAreaPlan>();
         public IReadOnlyList<BattleInteriorAreaProtectionResolution> LastInteriorAreaProtectionResolutions { get; private set; } = Array.Empty<BattleInteriorAreaProtectionResolution>();
         public IReadOnlyList<BattleAreaEffectGeometry> LastAreaEffectGeometries { get; private set; } = Array.Empty<BattleAreaEffectGeometry>();
@@ -1268,9 +1269,10 @@ namespace BastionMarch.Simulation.Combat
                 }).ToArray();
                 beamSteps = beamSteps.Select(item => item.Segment == null ? item :
                     item.WithImpactResolution(impactsBySegment[item.Segment])).ToArray();
-                // Project access from the actual committed contacts and the same pose.
-                // No interior damage or additional resource consumption yet.
+                // Project access from the committed contacts in the same pose.
                 var interiorEntries = CaptureInteriorEntries(movement.Space, flightSteps, beamSteps);
+                var terminalBeamModuleEffects = BattleTerminalBeamModuleEffectResolver.Resolve(
+                    movement.Space, beamSteps, interiorEntries);
                 var nextFlights = Array.AsReadOnly(flightSteps.Where(item => item.IsActive)
                     .Select(item => item.After).ToArray());
                 var nextJournal = executions.Count == 0 ? FireJournal : Array.AsReadOnly(FireJournal.Concat(executions).ToArray());
@@ -1310,7 +1312,8 @@ namespace BastionMarch.Simulation.Combat
                     deliveryImpactResolutions: impactResolutions, areaEffectGeometries: areaEffectGeometries,
                     areaPropagationPlans: areaPropagationPlans, areaProtectionResolutions: areaProtectionResolutions,
                     interiorEntryAssessments: interiorEntries, interiorAreaPlans: interiorAreaPlans,
-                    interiorAreaProtectionResolutions: interiorAreaProtectionResolutions);
+                    interiorAreaProtectionResolutions: interiorAreaProtectionResolutions,
+                    terminalBeamModuleEffects: terminalBeamModuleEffects);
                 FireJournal = nextJournal;
                 ActiveDirectFlights = nextFlights;
                 LastDirectFlightSteps = result.DirectFlightSteps;
@@ -1319,6 +1322,7 @@ namespace BastionMarch.Simulation.Combat
                 LastDeliveryContactOrders = result.DeliveryContactOrders;
                 LastDeliveryImpactResolutions = result.DeliveryImpactResolutions;
                 LastInteriorEntryAssessments = result.InteriorEntryAssessments;
+                LastTerminalBeamModuleEffects = result.TerminalBeamModuleEffects;
                 LastInteriorAreaPlans = result.InteriorAreaPlans;
                 LastInteriorAreaProtectionResolutions = result.InteriorAreaProtectionResolutions;
                 LastAreaEffectGeometries = result.AreaEffectGeometries;
