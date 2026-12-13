@@ -47,12 +47,14 @@ namespace BastionMarch.Simulation.Combat
         PathUnavailable,
         Localized,
         IsolationUnknown,
-        NotLocalized
+        NotLocalized,
+        OriginReached,
+        Reached
     }
 
     /// <summary>Classification of a reserved abstract game share against the
-    /// pre-resolution isolation state. None of these statuses applies damage
-    /// or certifies delivery; the units are still part of the unresolved total.</summary>
+    /// pre-resolution isolation state. Explicit delivery may make a share
+    /// available to the reached volume, but no status applies damage.</summary>
     public sealed class BattleInteriorPressureShareAssessment
     {
         public BattleInteriorAreaShare Share { get; }
@@ -61,6 +63,8 @@ namespace BastionMarch.Simulation.Combat
         public BattleBastionBoundaryContact Boundary { get; }
         public BattleInteriorIsolationAssessment Isolation { get; }
         public long LocalizedUnits => Isolation?.LocalizedPressureUnits ?? 0L;
+        public long AvailableUnits => Status == BattleInteriorPressureShareStatus.OriginReached ||
+            Status == BattleInteriorPressureShareStatus.Reached ? AllocatedUnits : 0L;
 
         internal BattleInteriorPressureShareAssessment(BattleInteriorAreaShare share, long allocatedUnits,
             BattleInteriorPressureShareStatus status, BattleBastionBoundaryContact boundary = null,
@@ -83,8 +87,9 @@ namespace BastionMarch.Simulation.Combat
         public IReadOnlyList<BattleInteriorPressureShareAssessment> PressureShares { get; }
         // Classification only: a subset of UnresolvedUnits, not extra units.
         public long LocalizedPressureUnits { get; }
+        public long PressureAvailableUnits { get; }
         public long PendingPressureUnits => (Plan.Effect.InteriorEffectBudget?.PressureUnits ?? 0L) -
-            LocalizedPressureUnits;
+            LocalizedPressureUnits - PressureAvailableUnits;
         public long AbsorbedUnits { get; }
         public IReadOnlyList<BattleInteriorModuleEffectResolution> ModuleEffects { get; }
         public long AppliedModuleUnits { get; }
@@ -105,7 +110,8 @@ namespace BastionMarch.Simulation.Combat
         public long FragmentProtectionAvailableUnits { get; }
         public long FragmentAvailableUnits => FragmentProtectionAvailableUnits - AppliedNeighborFragmentModuleUnits;
         public long UnresolvedUnits => Plan.Effect.ExplosiveUnits - AbsorbedUnits - ProtectionAvailableUnits -
-            AppliedOriginFragmentModuleUnits - FragmentAbsorbedUnits - FragmentProtectionAvailableUnits;
+            AppliedOriginFragmentModuleUnits - FragmentAbsorbedUnits - FragmentProtectionAvailableUnits -
+            PressureAvailableUnits;
 
         // Disjoint accounting projections of the unresolved total. For a
         // legacy profile AllocationUnresolvedUnits covers the entire legacy
@@ -139,6 +145,7 @@ namespace BastionMarch.Simulation.Combat
             PressureShares = Array.AsReadOnly((pressureShares ??
                 Array.Empty<BattleInteriorPressureShareAssessment>()).ToArray());
             LocalizedPressureUnits = PressureShares.Sum(item => item.LocalizedUnits);
+            PressureAvailableUnits = PressureShares.Sum(item => item.AvailableUnits);
             AllocatedPressureUnits = PressureShares.Sum(item => item.AllocatedUnits);
             Shares = Array.AsReadOnly(shares.ToArray());
             AbsorbedUnits = Shares.Sum(item => item.AbsorbedUnits);
@@ -242,6 +249,7 @@ namespace BastionMarch.Simulation.Combat
             var budget = plan.Effect.InteriorEffectBudget;
             if (budget == null)
                 return Array.Empty<BattleInteriorPressureShareAssessment>();
+            bool deliver = plan.Effect.Launch.Action.ImpactProfile.ResolvesInteriorPressureDelivery;
             // Same provisional equal-share policy; remainder stays pending.
             long units = budget.PressureUnits / plan.Shares.Count;
             return plan.Shares.Select(share =>
@@ -249,7 +257,8 @@ namespace BastionMarch.Simulation.Combat
                 if (units == 0L)
                     return new BattleInteriorPressureShareAssessment(share, units, BattleInteriorPressureShareStatus.NoUnits);
                 if (share.IsOrigin)
-                    return new BattleInteriorPressureShareAssessment(share, units, BattleInteriorPressureShareStatus.OriginPending);
+                    return new BattleInteriorPressureShareAssessment(share, units, deliver ?
+                        BattleInteriorPressureShareStatus.OriginReached : BattleInteriorPressureShareStatus.OriginPending);
                 var partitions = GetPartitions(participant, plan, origin, share);
                 if (partitions == null)
                     return new BattleInteriorPressureShareAssessment(share, units, BattleInteriorPressureShareStatus.PathUnavailable);
@@ -267,7 +276,10 @@ namespace BastionMarch.Simulation.Combat
                         return new BattleInteriorPressureShareAssessment(share, units,
                             BattleInteriorPressureShareStatus.IsolationUnknown, contact, isolation);
                 }
-                return new BattleInteriorPressureShareAssessment(share, units, BattleInteriorPressureShareStatus.NotLocalized);
+                // Only an explicitly enabled, fully classified path can deliver
+                // this abstract share. No additional boundary mutation occurs.
+                return new BattleInteriorPressureShareAssessment(share, units, deliver ?
+                    BattleInteriorPressureShareStatus.Reached : BattleInteriorPressureShareStatus.NotLocalized);
             }).ToArray();
         }
 

@@ -3173,21 +3173,26 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(1999));
         }
 
-        [TestCase(0L, BattleInteriorIsolationState.Unknown, BattleInteriorPressureShareStatus.IsolationUnknown)]
-        [TestCase(10L, BattleInteriorIsolationState.Unknown, BattleInteriorPressureShareStatus.IsolationUnknown)]
-        [TestCase(0L, BattleInteriorIsolationState.Isolated, BattleInteriorPressureShareStatus.Localized)]
-        [TestCase(10L, BattleInteriorIsolationState.Isolated, BattleInteriorPressureShareStatus.Localized)]
-        [TestCase(10L, BattleInteriorIsolationState.NotIsolated, BattleInteriorPressureShareStatus.NotLocalized)]
-        [TestCase(11L, BattleInteriorIsolationState.Isolated, BattleInteriorPressureShareStatus.Localized)]
+        [TestCase(0L, BattleInteriorIsolationState.Unknown, BattleInteriorPressureShareStatus.IsolationUnknown, false)]
+        [TestCase(10L, BattleInteriorIsolationState.Unknown, BattleInteriorPressureShareStatus.IsolationUnknown, false)]
+        [TestCase(0L, BattleInteriorIsolationState.Isolated, BattleInteriorPressureShareStatus.Localized, false)]
+        [TestCase(10L, BattleInteriorIsolationState.Isolated, BattleInteriorPressureShareStatus.Localized, false)]
+        [TestCase(10L, BattleInteriorIsolationState.NotIsolated, BattleInteriorPressureShareStatus.NotLocalized, false)]
+        [TestCase(11L, BattleInteriorIsolationState.Isolated, BattleInteriorPressureShareStatus.Localized, false)]
+        [TestCase(0L, BattleInteriorIsolationState.Unknown, BattleInteriorPressureShareStatus.IsolationUnknown, true)]
+        [TestCase(10L, BattleInteriorIsolationState.Isolated, BattleInteriorPressureShareStatus.Localized, true)]
+        [TestCase(0L, BattleInteriorIsolationState.NotIsolated, BattleInteriorPressureShareStatus.Reached, true)]
+        [TestCase(10L, BattleInteriorIsolationState.NotIsolated, BattleInteriorPressureShareStatus.Reached, true)]
         public void CategorizedInteriorEventReservesOnlyStructuralUnits(long structural,
-            BattleInteriorIsolationState declared, BattleInteriorPressureShareStatus expected)
+            BattleInteriorIsolationState declared, BattleInteriorPressureShareStatus expected, bool deliverPressure)
         {
             var budget = new BattleInteriorEffectBudget(41L, structural, 11L, 13L);
             _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
                 magazine: true, roundsPerShot: 1,
                 deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 204m, 204m,
                     releasesPayloadOnInteriorEntry: true),
-                impactProfile: new WeaponImpactProfile(12L, 41L, 0L, 15m, interiorEffectBudget: budget),
+                impactProfile: new WeaponImpactProfile(12L, 41L, 0L, 15m, interiorEffectBudget: budget,
+                    resolvesInteriorPressureDelivery: deliverPressure),
                 accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
             var defender = _second.Participant.Bastion;
             Assert.That(defender.TryConfigureBaseArmor(new ArmorLayerDefinition("test.categorized.hull", 100L, 5L, 5L, 1)), Is.True);
@@ -3213,17 +3218,27 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             var neighbor = protection.Shares.Single(item => !item.Share.IsOrigin);
             Assert.That(neighbor.PartitionContacts.Count, Is.EqualTo(structural == 0L ? 0 : 1));
             Assert.That(protection.AbsorbedUnits + protection.AvailableUnits, Is.EqualTo(assigned));
-            Assert.That(protection.UnresolvedUnits, Is.EqualTo(plan.UnassignedUnits));
+            long originAvailable = deliverPressure ? 6L : 0L;
+            long neighborAvailable = expected == BattleInteriorPressureShareStatus.Reached ? 6L : 0L;
+            long availablePressure = originAvailable + neighborAvailable;
+            Assert.That(protection.PressureAvailableUnits, Is.EqualTo(availablePressure));
+            Assert.That(protection.UnresolvedUnits + availablePressure, Is.EqualTo(plan.UnassignedUnits));
+            Assert.That(protection.AbsorbedUnits + protection.AvailableUnits + protection.PressureAvailableUnits +
+                protection.UnresolvedUnits, Is.EqualTo(41L));
             Assert.That(protection.PressureShares.Count, Is.EqualTo(2));
-            Assert.That(protection.PressureShares.Single(item => item.Share.IsOrigin).Status,
-                Is.EqualTo(BattleInteriorPressureShareStatus.OriginPending));
+            var originPressure = protection.PressureShares.Single(item => item.Share.IsOrigin);
+            Assert.That(originPressure.Status, Is.EqualTo(deliverPressure ?
+                BattleInteriorPressureShareStatus.OriginReached : BattleInteriorPressureShareStatus.OriginPending));
+            Assert.That(originPressure.AvailableUnits, Is.EqualTo(originAvailable));
             var pressure = protection.PressureShares.Single(item => !item.Share.IsOrigin);
             Assert.That(pressure.Status, Is.EqualTo(expected));
             Assert.That(pressure.Share, Is.SameAs(neighbor.Share));
             Assert.That(pressure.AllocatedUnits, Is.EqualTo(6L));
+            Assert.That(pressure.AvailableUnits, Is.EqualTo(neighborAvailable));
             Assert.That(protection.LocalizedPressureUnits, Is.EqualTo(expected ==
                 BattleInteriorPressureShareStatus.Localized ? 6L : 0L));
-            Assert.That(protection.PendingPressureUnits + protection.LocalizedPressureUnits, Is.EqualTo(13L));
+            Assert.That(protection.PendingPressureUnits + protection.LocalizedPressureUnits +
+                protection.PressureAvailableUnits, Is.EqualTo(13L));
             Assert.That(protection.AllocationUnresolvedUnits, Is.EqualTo(structural - assigned));
             Assert.That(protection.PendingFragmentUnits, Is.EqualTo(11L));
             Assert.That(protection.UnassignedEffectUnits, Is.EqualTo(budget.UnassignedUnits));
