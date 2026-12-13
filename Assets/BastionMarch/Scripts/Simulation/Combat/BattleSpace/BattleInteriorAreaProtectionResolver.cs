@@ -86,13 +86,18 @@ namespace BastionMarch.Simulation.Combat
         public long PendingPressureUnits => (Plan.Effect.InteriorEffectBudget?.PressureUnits ?? 0L) -
             LocalizedPressureUnits;
         public long AbsorbedUnits { get; }
-        public long AvailableUnits { get; }
-        public long UnresolvedUnits => Plan.Effect.ExplosiveUnits - AbsorbedUnits - AvailableUnits;
+        public IReadOnlyList<BattleInteriorModuleEffectResolution> ModuleEffects { get; }
+        public long AppliedModuleUnits { get; }
+        // Per-share protection evidence remains historical. The aggregate
+        // available amount excludes units already applied to equipment.
+        public long ProtectionAvailableUnits { get; }
+        public long AvailableUnits => ProtectionAvailableUnits - AppliedModuleUnits;
+        public long UnresolvedUnits => Plan.Effect.ExplosiveUnits - AbsorbedUnits - ProtectionAvailableUnits;
 
         // Disjoint accounting projections of the unresolved total. For a
         // legacy profile AllocationUnresolvedUnits covers the entire legacy
         // remainder; it does not retroactively label that budget structural.
-        public long AllocationUnresolvedUnits => Plan.AllocationUnits - AbsorbedUnits - AvailableUnits;
+        public long AllocationUnresolvedUnits => Plan.AllocationUnits - AbsorbedUnits - ProtectionAvailableUnits;
         public long PendingFragmentUnits => Plan.Effect.InteriorEffectBudget?.FragmentUnits ?? 0L;
         public long UnassignedEffectUnits => Plan.Effect.InteriorEffectBudget?.UnassignedUnits ?? 0L;
         // Included in PendingPressureUnits; not an additional pending category.
@@ -102,7 +107,8 @@ namespace BastionMarch.Simulation.Combat
 
         internal BattleInteriorAreaProtectionResolution(BattleInteriorAreaPlan plan,
             IEnumerable<BattleInteriorAreaShareResolution> shares,
-            IEnumerable<BattleInteriorPressureShareAssessment> pressureShares = null)
+            IEnumerable<BattleInteriorPressureShareAssessment> pressureShares = null,
+            IEnumerable<BattleInteriorModuleEffectResolution> moduleEffects = null)
         {
             Plan = plan;
             PressureShares = Array.AsReadOnly((pressureShares ??
@@ -111,7 +117,10 @@ namespace BastionMarch.Simulation.Combat
             AllocatedPressureUnits = PressureShares.Sum(item => item.AllocatedUnits);
             Shares = Array.AsReadOnly(shares.ToArray());
             AbsorbedUnits = Shares.Sum(item => item.AbsorbedUnits);
-            AvailableUnits = Shares.Sum(item => item.AvailableUnits);
+            ProtectionAvailableUnits = Shares.Sum(item => item.AvailableUnits);
+            ModuleEffects = Array.AsReadOnly((moduleEffects ??
+                Array.Empty<BattleInteriorModuleEffectResolution>()).ToArray());
+            AppliedModuleUnits = ModuleEffects.Sum(item => item.AppliedUnits);
         }
     }
 
@@ -134,8 +143,9 @@ namespace BastionMarch.Simulation.Combat
             // Capture classification for this event before its first structural
             // mutation. A later event sees fresh state; this one is never replayed.
             var pressureShares = AssessPressure(participant, plan, origin);
-            return new BattleInteriorAreaProtectionResolution(plan, plan.Shares.Select(item =>
-                ResolveShare(participant, plan, origin, item)), pressureShares);
+            var shares = plan.Shares.Select(item => ResolveShare(participant, plan, origin, item)).ToArray();
+            var moduleEffects = BattleInteriorModuleEffectResolver.Resolve(participant, plan, shares);
+            return new BattleInteriorAreaProtectionResolution(plan, shares, pressureShares, moduleEffects);
         }
 
         private static BattleInteriorAreaShareResolution ResolveShare(BattleParticipant participant,

@@ -3191,6 +3191,68 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
         }
 
+        [TestCase(true, 20, 3L, 5L, 2L)]
+        [TestCase(true, 2, 3L, 2L, 2L)]
+        [TestCase(true, 20, 25L, 5L, 0L)]
+        [TestCase(false, 20, 3L, 0L, 0L)]
+        public void CategorizedInteriorEquipmentUsesOnlyReachedStructuralRemainder(bool categorized,
+            int originBefore, long resistance, long originApplied, long neighborApplied)
+        {
+            var budget = categorized ? new BattleInteriorEffectBudget(41L, 10L, 11L, 13L) : null;
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                magazine: true, roundsPerShot: 1,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 204m, 204m,
+                    releasesPayloadOnInteriorEntry: true),
+                impactProfile: new WeaponImpactProfile(12L, 41L, 0L, 15m, interiorEffectBudget: budget),
+                accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
+            var defender = _second.Participant.Bastion;
+            var origin = Install(defender, 3);
+            var neighbor = Install(defender, 2);
+            Assert.That(origin.CurrentDurability, Is.GreaterThanOrEqualTo(originBefore));
+            origin.ApplyDamage(origin.CurrentDurability - originBefore);
+            int neighborBefore = neighbor.CurrentDurability;
+            Assert.That(neighborBefore, Is.GreaterThanOrEqualTo(neighborApplied));
+            Assert.That(defender.TryConfigureBaseArmor(new ArmorLayerDefinition("test.equipment.hull", 100L, 5L, 5L, 1)), Is.True);
+            Assert.That(defender.TryConfigurePartitionArmor(new ArmorLayerDefinition("test.equipment.partition", 100L, resistance, resistance, 1)), Is.True);
+            StartPlanning(actionPhaseCount: 4);
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(294m, 5m)))));
+            OpenBudgets();
+            var time = _battle.CurrentTime;
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            var result = phase.InteriorAreaProtectionResolutions.Single();
+            Assert.That(result.Shares.Count, Is.EqualTo(2));
+            Assert.That(origin.CurrentDurability, Is.EqualTo(originBefore - originApplied));
+            Assert.That(neighbor.CurrentDurability, Is.EqualTo(neighborBefore - neighborApplied));
+            Assert.That(result.AppliedModuleUnits, Is.EqualTo(originApplied + neighborApplied));
+            Assert.That(result.ProtectionAvailableUnits, Is.EqualTo(result.Shares.Sum(item => item.AvailableUnits)));
+            Assert.That(result.AvailableUnits + result.AppliedModuleUnits, Is.EqualTo(result.ProtectionAvailableUnits));
+            Assert.That(result.AbsorbedUnits + result.AppliedModuleUnits + result.AvailableUnits + result.UnresolvedUnits,
+                Is.EqualTo(41L));
+            if (categorized)
+            {
+                var effect = result.ModuleEffects.Single(item => item.ModuleId == origin.Id);
+                Assert.That(effect.Source, Is.SameAs(result.Shares.Single(item => item.Share.IsOrigin)));
+                Assert.That(effect.DurabilityBefore, Is.EqualTo(originBefore));
+                Assert.That(effect.DurabilityAfter, Is.EqualTo(origin.CurrentDurability));
+                Assert.That(effect.RemainingUnits, Is.EqualTo(5L - originApplied));
+                Assert.That(result.ModuleEffects.Count, Is.EqualTo(neighborApplied > 0L ? 2 : 1));
+                Assert.That(result.PendingFragmentUnits, Is.EqualTo(11L));
+                Assert.That(result.PendingPressureUnits, Is.EqualTo(13L));
+            }
+            else
+                Assert.That(result.ModuleEffects, Is.Empty);
+            Assert.Throws<NotSupportedException>(() =>
+                ((IList<BattleInteriorModuleEffectResolution>)result.ModuleEffects).Clear());
+            Assert.Throws<InvalidOperationException>(() => _battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()));
+            var later = ResolveFire();
+            Assert.That(later.IsSuccess, Is.True);
+            Assert.That(later.InteriorAreaProtectionResolutions, Is.Empty);
+            Assert.That(origin.CurrentDurability, Is.EqualTo(originBefore - originApplied));
+            Assert.That(neighbor.CurrentDurability, Is.EqualTo(neighborBefore - neighborApplied));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+        }
+
         [TestCase(2L, false)]
         [TestCase(12L, true)]
         public void InteriorAreaEventRespectsShieldAndPhaseOwnership(long incoming, bool releases)
