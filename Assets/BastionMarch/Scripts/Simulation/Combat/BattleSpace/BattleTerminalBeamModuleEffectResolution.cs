@@ -8,8 +8,9 @@ namespace BastionMarch.Simulation.Combat
     public sealed class BattleTerminalBeamCrewProfile : BattleInteriorCrewOutcomeProfile
     {
         public BattleTerminalBeamCrewProfile(long unitsPerOutcome,
-            CrewImpactOutcomeKind shelteredOutcome, CrewImpactOutcomeKind exposedOutcome)
-            : base(unitsPerOutcome, shelteredOutcome, exposedOutcome) { }
+            CrewImpactOutcomeKind shelteredOutcome, CrewImpactOutcomeKind exposedOutcome,
+            CrewCasualtyMoraleProfile moraleProfile = null)
+            : base(unitsPerOutcome, shelteredOutcome, exposedOutcome, moraleProfile) { }
     }
 
     /// <summary>Read-only crew outcomes from the unused terminal game budget.

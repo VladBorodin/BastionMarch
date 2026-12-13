@@ -44,6 +44,43 @@ namespace BastionMarch.Simulation.Crew
         }
     }
 
+    /// <summary>Optional game morale weights in points for a whole living
+    /// brigade affected by one outcome category. No default balance is implied.</summary>
+    public sealed class CrewCasualtyMoraleProfile
+    {
+        public int LightWeight { get; }
+        public int SevereWeight { get; }
+        public int FatalWeight { get; }
+
+        public CrewCasualtyMoraleProfile(int lightWeight, int severeWeight, int fatalWeight)
+        {
+            if (lightWeight < 0 || lightWeight > 100)
+                throw new ArgumentOutOfRangeException(nameof(lightWeight));
+            if (severeWeight < lightWeight || severeWeight > 100)
+                throw new ArgumentOutOfRangeException(nameof(severeWeight));
+            if (fatalWeight < severeWeight || fatalWeight > 100)
+                throw new ArgumentOutOfRangeException(nameof(fatalWeight));
+            LightWeight = lightWeight;
+            SevereWeight = severeWeight;
+            FatalWeight = fatalWeight;
+        }
+
+        internal int CalculateLoss(CrewBrigadeInjuryAssessment assessment)
+        {
+            int living = assessment.HealthyBefore + assessment.LightBefore + assessment.SevereBefore;
+            // No surviving brigade to experience a morale change. A repeated
+            // outcome without a state transition contributes nothing.
+            if (living == 0 || assessment.LivingAfter == 0)
+                return 0;
+            long weighted = (long)assessment.NewLightWounds * LightWeight +
+                (long)assessment.NewSevereWounds * SevereWeight +
+                (long)assessment.WorsenedLightWounds * (SevereWeight - LightWeight) +
+                (long)assessment.Outcomes.Fatal * FatalWeight;
+            // Round a positive fractional point up, once per brigade/channel.
+            return (int)((weighted + living - 1L) / living);
+        }
+    }
+
     /// <summary>Immutable aggregate injury transition for one brigade. Outcomes
     /// refer to distinct living people in the pre-event composition.</summary>
     public sealed class CrewBrigadeInjuryAssessment
@@ -57,6 +94,10 @@ namespace BastionMarch.Simulation.Crew
         public int LightAfter { get; }
         public int SevereAfter { get; }
         public int LivingAfter => HealthyAfter + LightAfter + SevereAfter;
+        public bool IncludesMorale { get; }
+        public int MoraleBefore { get; }
+        public int MoraleAfter { get; }
+        public int MoraleLoss => MoraleBefore - MoraleAfter;
         public int NewLightWounds { get; }
         public int NewSevereWounds { get; }
         public int WorsenedLightWounds { get; }
@@ -66,7 +107,8 @@ namespace BastionMarch.Simulation.Crew
         public int UnchangedInjuryOutcomes => Outcomes.Light + Outcomes.Severe -
             NewLightWounds - NewSevereWounds - WorsenedLightWounds;
 
-        private CrewBrigadeInjuryAssessment(Brigade brigade, CrewCasualtyCounts outcomes)
+        private CrewBrigadeInjuryAssessment(Brigade brigade, CrewCasualtyCounts outcomes,
+            CrewCasualtyMoraleProfile moraleProfile)
         {
             BrigadeId = brigade.Id;
             Outcomes = outcomes;
@@ -88,9 +130,13 @@ namespace BastionMarch.Simulation.Crew
             HealthyAfter = remaining[0];
             LightAfter = LightBefore - FatalLight - WorsenedLightWounds + NewLightWounds;
             SevereAfter = SevereBefore - FatalSevere + NewSevereWounds + WorsenedLightWounds;
+            IncludesMorale = moraleProfile != null;
+            MoraleBefore = brigade.Morale;
+            MoraleAfter = Math.Max(0, MoraleBefore - (moraleProfile?.CalculateLoss(this) ?? 0));
         }
 
-        public static CrewBrigadeInjuryAssessment Assess(Brigade brigade, CrewCasualtyCounts outcomes)
+        public static CrewBrigadeInjuryAssessment Assess(Brigade brigade, CrewCasualtyCounts outcomes,
+            CrewCasualtyMoraleProfile moraleProfile = null)
         {
             if (brigade == null)
                 throw new ArgumentNullException(nameof(brigade));
@@ -98,10 +144,11 @@ namespace BastionMarch.Simulation.Crew
                 throw new ArgumentNullException(nameof(outcomes));
             if (outcomes.Total > brigade.CurrentPersonnel)
                 throw new ArgumentException("Outcomes exceed the living composition.", nameof(outcomes));
-            return new CrewBrigadeInjuryAssessment(brigade, outcomes);
+            return new CrewBrigadeInjuryAssessment(brigade, outcomes, moraleProfile);
         }
 
-        public static CrewBrigadeInjuryAssessment Assess(Brigade brigade, CrewBrigadeCasualtyShare share)
+        public static CrewBrigadeInjuryAssessment Assess(Brigade brigade, CrewBrigadeCasualtyShare share,
+            CrewCasualtyMoraleProfile moraleProfile = null)
         {
             if (brigade == null)
                 throw new ArgumentNullException(nameof(brigade));
@@ -110,7 +157,7 @@ namespace BastionMarch.Simulation.Crew
             if (share.BrigadeId != brigade.Id || share.Source.OccupyingPersonnel != brigade.CurrentPersonnel)
                 throw new ArgumentException("Casualty share does not match the brigade composition.", nameof(share));
             return Assess(brigade, new CrewCasualtyCounts(share.Sheltered.Light + share.Exposed.Light,
-                share.Sheltered.Severe + share.Exposed.Severe, share.Sheltered.Fatal + share.Exposed.Fatal));
+                share.Sheltered.Severe + share.Exposed.Severe, share.Sheltered.Fatal + share.Exposed.Fatal), moraleProfile);
         }
     }
 

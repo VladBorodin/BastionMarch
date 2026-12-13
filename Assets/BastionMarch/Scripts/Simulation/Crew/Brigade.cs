@@ -231,20 +231,23 @@ namespace BastionMarch.Simulation.Crew
         }
 
         /// <summary>Apply a previously assessed aggregate transition only if its
-        /// identity and living composition still match. Phase ownership and
-        /// event replay prevention belong to the future combat caller.</summary>
+        /// identity, living composition and any assessed morale still match.
+        /// Phase ownership and event replay prevention belong to the combat caller.</summary>
         public void ApplyInjuryAssessment(CrewBrigadeInjuryAssessment assessment)
         {
             if (assessment == null)
                 throw new ArgumentNullException(nameof(assessment));
             if (assessment.BrigadeId != Id || assessment.HealthyBefore != HealthyPersonnel ||
                 assessment.LightBefore != LightlyWoundedPersonnel ||
-                assessment.SevereBefore != SeverelyWoundedPersonnel)
+                assessment.SevereBefore != SeverelyWoundedPersonnel ||
+                (assessment.IncludesMorale && assessment.MoraleBefore != Morale))
                 throw new InvalidOperationException("Injury assessment no longer matches brigade composition.");
 
             CurrentPersonnel = assessment.LivingAfter;
             LightlyWoundedPersonnel = assessment.LightAfter;
             SeverelyWoundedPersonnel = assessment.SevereAfter;
+            if (assessment.IncludesMorale)
+                Morale = assessment.MoraleAfter;
         }
 
         /// <summary>

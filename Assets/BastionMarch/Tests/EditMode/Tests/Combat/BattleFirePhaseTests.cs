@@ -2014,7 +2014,8 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             bool enabled, int before, bool installed, long unitsPerOutcome, int expectedCount, bool applyCrew)
         {
             var profile = enabled ? new BattleTerminalBeamCrewProfile(unitsPerOutcome,
-                CrewImpactOutcomeKind.Light, CrewImpactOutcomeKind.Severe) : null;
+                CrewImpactOutcomeKind.Light, CrewImpactOutcomeKind.Severe,
+                new CrewCasualtyMoraleProfile(10, 30, 60)) : null;
             _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
                 deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 204m),
                 impactProfile: new WeaponImpactProfile(0L, 0L, units, appliesTerminalBeamModuleEffect: true,
@@ -2064,7 +2065,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 Assert.That(endpointCrew.HealthyPersonnel, Is.EqualTo(3 - (applyCrew ? expectedCount : 0)));
                 Assert.That(endpointCrew.SeverelyWoundedPersonnel, Is.EqualTo(applyCrew ? expectedCount : 0));
                 Assert.That(endpointCrew.CurrentPersonnel, Is.EqualTo(3));
-                Assert.That(endpointCrew.Morale, Is.EqualTo(100));
+                Assert.That(endpointCrew.Morale, Is.EqualTo(100 - (applyCrew ? expectedCount * 10 : 0)));
             }
             Assert.That(ResolveFire().TerminalBeamModuleEffects, Is.Empty);
             if (endpointCrew != null)
@@ -3560,8 +3561,9 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             int originPressure, int neighborPressure, int originFragments, int neighborFragments)
         {
             var budget = new BattleInteriorEffectBudget(41L, 0L, 11L, 13L);
-            var pressure = new BattleInteriorPressureCrewProfile(pressureCost, pressureOutcome, pressureOutcome);
-            var fragments = new BattleInteriorFragmentCrewProfile(1L, CrewImpactOutcomeKind.Fatal, CrewImpactOutcomeKind.Fatal);
+            var morale = new CrewCasualtyMoraleProfile(10, 30, 60);
+            var pressure = new BattleInteriorPressureCrewProfile(pressureCost, pressureOutcome, pressureOutcome, morale);
+            var fragments = new BattleInteriorFragmentCrewProfile(1L, CrewImpactOutcomeKind.Fatal, CrewImpactOutcomeKind.Fatal, morale);
             _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
                 magazine: true, roundsPerShot: 1,
                 deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 204m, 204m,
@@ -3638,7 +3640,15 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                     Assert.That(fragmentAssessment, Is.Null);
                 Assert.That(crew.CurrentPersonnel, Is.EqualTo(3 - pressureFatal - fragmentCount));
                 Assert.That(crew.LightlyWoundedPersonnel, Is.Zero);
-                Assert.That(crew.Morale, Is.EqualTo(100));
+                int afterPressure = 3 - pressureFatal;
+                int pressureLoss = afterPressure == 0 ? 0 : pressureFatal * 20 + pressureSevere * 10;
+                int fragmentLoss = afterPressure == fragmentCount ? 0 :
+                    (60 * fragmentCount + afterPressure - 1) / afterPressure;
+                if (pressureAssessment != null)
+                    Assert.That(pressureAssessment.MoraleAfter, Is.EqualTo(100 - pressureLoss));
+                if (fragmentAssessment != null)
+                    Assert.That(fragmentAssessment.MoraleBefore, Is.EqualTo(100 - pressureLoss));
+                Assert.That(crew.Morale, Is.EqualTo(100 - pressureLoss - fragmentLoss));
             }
         }
 

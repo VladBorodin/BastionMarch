@@ -19,9 +19,11 @@ namespace BastionMarch.Simulation.Combat
         public long UnitsPerOutcome { get; }
         public CrewImpactOutcomeKind ShelteredOutcome { get; }
         public CrewImpactOutcomeKind ExposedOutcome { get; }
+        public CrewCasualtyMoraleProfile MoraleProfile { get; }
 
         protected BattleInteriorCrewOutcomeProfile(long unitsPerOutcome,
-            CrewImpactOutcomeKind shelteredOutcome, CrewImpactOutcomeKind exposedOutcome)
+            CrewImpactOutcomeKind shelteredOutcome, CrewImpactOutcomeKind exposedOutcome,
+            CrewCasualtyMoraleProfile moraleProfile = null)
         {
             if (unitsPerOutcome <= 0L)
                 throw new ArgumentOutOfRangeException(nameof(unitsPerOutcome));
@@ -34,6 +36,7 @@ namespace BastionMarch.Simulation.Combat
             UnitsPerOutcome = unitsPerOutcome;
             ShelteredOutcome = shelteredOutcome;
             ExposedOutcome = exposedOutcome;
+            MoraleProfile = moraleProfile;
         }
 
         internal static CrewCasualtyCounts Counts(int count, CrewImpactOutcomeKind kind) =>
@@ -45,15 +48,17 @@ namespace BastionMarch.Simulation.Combat
     public sealed class BattleInteriorPressureCrewProfile : BattleInteriorCrewOutcomeProfile
     {
         public BattleInteriorPressureCrewProfile(long unitsPerOutcome,
-            CrewImpactOutcomeKind shelteredOutcome, CrewImpactOutcomeKind exposedOutcome)
-            : base(unitsPerOutcome, shelteredOutcome, exposedOutcome) { }
+            CrewImpactOutcomeKind shelteredOutcome, CrewImpactOutcomeKind exposedOutcome,
+            CrewCasualtyMoraleProfile moraleProfile = null)
+            : base(unitsPerOutcome, shelteredOutcome, exposedOutcome, moraleProfile) { }
     }
 
     public sealed class BattleInteriorFragmentCrewProfile : BattleInteriorCrewOutcomeProfile
     {
         public BattleInteriorFragmentCrewProfile(long unitsPerOutcome,
-            CrewImpactOutcomeKind shelteredOutcome, CrewImpactOutcomeKind exposedOutcome)
-            : base(unitsPerOutcome, shelteredOutcome, exposedOutcome) { }
+            CrewImpactOutcomeKind shelteredOutcome, CrewImpactOutcomeKind exposedOutcome,
+            CrewCasualtyMoraleProfile moraleProfile = null)
+            : base(unitsPerOutcome, shelteredOutcome, exposedOutcome, moraleProfile) { }
     }
 
     /// <summary>One read-only plan from the residual of one delivered share.
@@ -143,7 +148,7 @@ namespace BastionMarch.Simulation.Combat
             {
                 if (!participant.Bastion.TryGetBrigade(item.BrigadeId, out var brigade))
                     throw new InvalidOperationException("Crew changed during impact planning.");
-                return CrewBrigadeInjuryAssessment.Assess(brigade, item);
+                return CrewBrigadeInjuryAssessment.Assess(brigade, item, profile.MoraleProfile);
             }).ToArray();
             reserved = count * profile.UnitsPerOutcome;
         }
@@ -164,7 +169,8 @@ namespace BastionMarch.Simulation.Combat
                     !participant.Bastion.TryGetBrigade(assessment.BrigadeId, out var brigade) ||
                     assessment.HealthyBefore != brigade.HealthyPersonnel ||
                     assessment.LightBefore != brigade.LightlyWoundedPersonnel ||
-                    assessment.SevereBefore != brigade.SeverelyWoundedPersonnel)
+                    assessment.SevereBefore != brigade.SeverelyWoundedPersonnel ||
+                    (assessment.IncludesMorale && assessment.MoraleBefore != brigade.Morale))
                     throw new InvalidOperationException("Crew changed during impact application.");
                 pending.Add((brigade, assessment));
             }

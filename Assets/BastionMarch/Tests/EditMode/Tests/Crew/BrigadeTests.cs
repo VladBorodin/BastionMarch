@@ -200,6 +200,61 @@ namespace BastionMarch.Simulation.EditModeTests.Crew
             Assert.That(brigade.IsDisbanded, Is.False);
         }
 
+        [TestCase(3, 0, 0, 1, 0, 0, 100, 4)]
+        [TestCase(6, 0, 0, 1, 0, 0, 100, 2)]
+        [TestCase(6, 0, 0, 0, 1, 0, 100, 5)]
+        [TestCase(6, 0, 0, 0, 0, 1, 100, 10)]
+        [TestCase(6, 6, 0, 0, 3, 0, 100, 10)]
+        [TestCase(6, 0, 6, 3, 0, 0, 100, 0)]
+        [TestCase(6, 0, 6, 0, 3, 0, 100, 0)]
+        [TestCase(6, 0, 0, 0, 0, 1, 3, 3)]
+        [TestCase(6, 0, 0, 0, 0, 6, 100, 0)]
+        [TestCase(6, 0, 0, 1, 1, 1, 100, 17)]
+        public void InjuryMoraleUsesActualTransitionsAndLivingProportion(int living, int lightBefore,
+            int severeBefore, int light, int severe, int fatal, int morale, int expectedLoss)
+        {
+            var brigade = new Brigade(1, BrigadeType.Mechanic, living, living, morale: morale);
+            brigade.ApplyWounds(lightBefore, severeBefore);
+            var profile = new CrewCasualtyMoraleProfile(10, 30, 60);
+            var result = CrewBrigadeInjuryAssessment.Assess(brigade,
+                new CrewCasualtyCounts(light, severe, fatal), profile);
+            Assert.That(result.IncludesMorale, Is.True);
+            Assert.That(result.MoraleBefore, Is.EqualTo(morale));
+            Assert.That(result.MoraleLoss, Is.EqualTo(expectedLoss));
+            Assert.That(brigade.Morale, Is.EqualTo(morale));
+            brigade.ApplyInjuryAssessment(result);
+            Assert.That(brigade.Morale, Is.EqualTo(morale - expectedLoss));
+            Assert.That(brigade.CurrentPersonnel, Is.EqualTo(living - fatal));
+            Assert.That(brigade.Fatigue, Is.Zero);
+        }
+
+        [TestCase(-1, 30, 60)]
+        [TestCase(30, 10, 60)]
+        [TestCase(10, 60, 30)]
+        [TestCase(10, 30, 101)]
+        public void MoraleProfileRejectsInvalidWeights(int light, int severe, int fatal)
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => new CrewCasualtyMoraleProfile(light, severe, fatal));
+        }
+
+        [Test]
+        public void StaleMoraleSnapshotRejectsWholeTransitionButLegacySnapshotIgnoresMorale()
+        {
+            var brigade = new Brigade(1, BrigadeType.Mechanic, 6, 6);
+            var outcomes = new CrewCasualtyCounts(0, 1, 1);
+            var assessed = CrewBrigadeInjuryAssessment.Assess(brigade, outcomes,
+                new CrewCasualtyMoraleProfile(10, 30, 60));
+            var legacy = CrewBrigadeInjuryAssessment.Assess(brigade, outcomes);
+            brigade.ChangeMorale(-1);
+            Assert.Throws<InvalidOperationException>(() => brigade.ApplyInjuryAssessment(assessed));
+            Assert.That(brigade.CurrentPersonnel, Is.EqualTo(6));
+            Assert.That(brigade.SeverelyWoundedPersonnel, Is.Zero);
+            Assert.That(brigade.Morale, Is.EqualTo(99));
+            brigade.ApplyInjuryAssessment(legacy);
+            Assert.That(brigade.CurrentPersonnel, Is.EqualTo(5));
+            Assert.That(brigade.Morale, Is.EqualTo(99));
+        }
+
         [Test]
         public void InjuryAssessmentRejectsExcessAndStaleOrForeignComposition()
         {
