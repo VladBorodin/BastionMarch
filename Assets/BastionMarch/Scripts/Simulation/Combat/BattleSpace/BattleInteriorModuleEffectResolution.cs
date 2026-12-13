@@ -25,11 +25,57 @@ namespace BastionMarch.Simulation.Combat
         }
     }
 
+    /// <summary>One opt-in equipment effect from the fragment share reserved
+    /// for the confirmed origin. No access to other volumes is implied.</summary>
+    public sealed class BattleOriginFragmentModuleEffectResolution
+    {
+        public BattleInteriorAreaShare Source { get; }
+        public Guid ModuleId => Source.ModuleId.Value;
+        public long ReservedUnits { get; }
+        public int DurabilityBefore { get; }
+        public int DurabilityAfter { get; }
+        public long AppliedUnits => (long)DurabilityBefore - DurabilityAfter;
+        public long RemainingUnits => ReservedUnits - AppliedUnits;
+
+        internal BattleOriginFragmentModuleEffectResolution(BattleInteriorAreaShare source,
+            long reservedUnits, int before, int after)
+        {
+            Source = source;
+            ReservedUnits = reservedUnits;
+            DurabilityBefore = before;
+            DurabilityAfter = after;
+        }
+    }
+
     // Called only by the existing phase-owned interior event resolver.
-    // First slice uses explicit structural game units, not a physical damage
-    // conversion or any inferred fragment/pressure effect.
+    // Structural and fragment effects use separate explicit game budgets.
     internal static class BattleInteriorModuleEffectResolver
     {
+        internal static BattleOriginFragmentModuleEffectResolution ResolveOriginFragments(
+            BattleParticipant participant, BattleInteriorAreaPlan plan, BattleInteriorAreaShare origin)
+        {
+            var profile = plan.Effect.Launch.Action.ImpactProfile;
+            if (!profile.AppliesOriginFragmentModuleEffect || !origin.IsOrigin ||
+                plan.Status != BattleInteriorAreaPlanStatus.Planned || plan.Shares.Count == 0)
+                return null;
+
+            // Use the existing provisional equal-share policy. Other shares,
+            // integer remainder and unapplied origin units remain pending.
+            long reserved = profile.InteriorEffectBudget.FragmentUnits / plan.Shares.Count;
+            if (reserved == 0L || !origin.ModuleId.HasValue || origin.ParticipantId != participant.Id ||
+                !participant.Bastion.TryGetModule(origin.ModuleId.Value, out var module) ||
+                !module.Position.Equals(origin.Anchor) ||
+                module.Definition.Size.Width != origin.Size.Width ||
+                module.Definition.Size.Height != origin.Size.Height)
+                return null;
+
+            int before = module.CurrentDurability;
+            int applied = (int)Math.Min(reserved, (long)before);
+            if (applied > 0)
+                module.ApplyDamage(applied);
+            return new BattleOriginFragmentModuleEffectResolution(origin, reserved, before, module.CurrentDurability);
+        }
+
         internal static BattleInteriorModuleEffectResolution[] Resolve(BattleParticipant participant,
             BattleInteriorAreaPlan plan, IReadOnlyList<BattleInteriorAreaShareResolution> shares)
         {

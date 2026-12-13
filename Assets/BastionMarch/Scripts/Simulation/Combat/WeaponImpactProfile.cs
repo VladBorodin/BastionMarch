@@ -19,9 +19,12 @@ namespace BastionMarch.Simulation.Combat
         // Opt-in game rule for a completed instantaneous beam only.
         public bool AppliesTerminalBeamModuleEffect { get; }
 
+        // Opt-in equipment effect from the reserved origin fragment share only.
+        public bool AppliesOriginFragmentModuleEffect { get; }
+
         public WeaponImpactProfile(long kineticUnits, long explosiveUnits, long thermalUnits,
             decimal? explosiveRadius = null, BattleInteriorEffectBudget interiorEffectBudget = null,
-            bool appliesTerminalBeamModuleEffect = false)
+            bool appliesTerminalBeamModuleEffect = false, bool appliesOriginFragmentModuleEffect = false)
         {
             if (kineticUnits < 0)
                 throw new ArgumentOutOfRangeException(nameof(kineticUnits));
@@ -43,12 +46,17 @@ namespace BastionMarch.Simulation.Combat
             if (appliesTerminalBeamModuleEffect && (kineticUnits != 0L || explosiveUnits != 0L || thermalUnits == 0L))
                 throw new ArgumentException("Terminal beam module effect requires a thermal-only game profile.", nameof(appliesTerminalBeamModuleEffect));
 
+            if (appliesOriginFragmentModuleEffect && (interiorEffectBudget == null ||
+                interiorEffectBudget.FragmentUnits == 0L))
+                throw new ArgumentException("Origin fragment module effect requires a positive explicit fragment budget.", nameof(appliesOriginFragmentModuleEffect));
+
             KineticUnits = kineticUnits;
             ExplosiveUnits = explosiveUnits;
             ThermalUnits = thermalUnits;
             ExplosiveRadius = explosiveRadius;
             InteriorEffectBudget = interiorEffectBudget;
             AppliesTerminalBeamModuleEffect = appliesTerminalBeamModuleEffect;
+            AppliesOriginFragmentModuleEffect = appliesOriginFragmentModuleEffect;
         }
     }
 }

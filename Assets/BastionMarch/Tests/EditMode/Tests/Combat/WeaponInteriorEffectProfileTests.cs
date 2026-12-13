@@ -26,6 +26,21 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(profile.ExplosiveRadius, Is.Null);
         }
 
+        [Test]
+        public void OriginFragmentEquipmentEffectRequiresExplicitPositiveFragmentBudget()
+        {
+            var budget = new BattleInteriorEffectBudget(10L, 2L, 3L, 4L);
+            Assert.That(new WeaponImpactProfile(1L, 10L, 0L, interiorEffectBudget: budget)
+                .AppliesOriginFragmentModuleEffect, Is.False);
+            Assert.That(new WeaponImpactProfile(1L, 10L, 0L, interiorEffectBudget: budget,
+                appliesOriginFragmentModuleEffect: true).AppliesOriginFragmentModuleEffect, Is.True);
+            Assert.That(Assert.Throws<ArgumentException>(() => new WeaponImpactProfile(1L, 10L, 0L,
+                appliesOriginFragmentModuleEffect: true)).ParamName, Is.EqualTo("appliesOriginFragmentModuleEffect"));
+            Assert.That(Assert.Throws<ArgumentException>(() => new WeaponImpactProfile(1L, 10L, 0L,
+                interiorEffectBudget: new BattleInteriorEffectBudget(10L, 2L, 0L, 4L),
+                appliesOriginFragmentModuleEffect: true)).ParamName, Is.EqualTo("appliesOriginFragmentModuleEffect"));
+        }
+
         [TestCase(0L, 0L)]
         [TestCase(10L, 9L)]
         [TestCase(10L, 11L)]
