@@ -55,6 +55,22 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 Is.EqualTo("resolvesNeighborFragmentProtection"));
         }
 
+        [Test]
+        public void NeighborFragmentEquipmentRequiresExplicitNeighborProtection()
+        {
+            var budget = new BattleInteriorEffectBudget(10L, 2L, 3L, 4L);
+            Assert.That(new WeaponImpactProfile(1L, 10L, 0L, interiorEffectBudget: budget,
+                appliesOriginFragmentModuleEffect: true, resolvesNeighborFragmentProtection: true)
+                .AppliesNeighborFragmentModuleEffect, Is.False);
+            Assert.That(new WeaponImpactProfile(1L, 10L, 0L, interiorEffectBudget: budget,
+                appliesOriginFragmentModuleEffect: true, resolvesNeighborFragmentProtection: true,
+                appliesNeighborFragmentModuleEffect: true).AppliesNeighborFragmentModuleEffect, Is.True);
+            Assert.That(Assert.Throws<ArgumentException>(() => new WeaponImpactProfile(1L, 10L, 0L,
+                interiorEffectBudget: budget, appliesOriginFragmentModuleEffect: true,
+                appliesNeighborFragmentModuleEffect: true)).ParamName,
+                Is.EqualTo("appliesNeighborFragmentModuleEffect"));
+        }
+
         [TestCase(0L, 0L)]
         [TestCase(10L, 9L)]
         [TestCase(10L, 11L)]

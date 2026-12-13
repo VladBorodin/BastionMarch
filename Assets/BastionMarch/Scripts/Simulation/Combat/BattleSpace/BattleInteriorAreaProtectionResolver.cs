@@ -94,21 +94,25 @@ namespace BastionMarch.Simulation.Combat
         public long AvailableUnits => ProtectionAvailableUnits - AppliedModuleUnits;
         // Independent of the historical structural protection remainder.
         public BattleOriginFragmentModuleEffectResolution OriginFragmentModuleEffect { get; }
-        public long AppliedFragmentModuleUnits => OriginFragmentModuleEffect?.AppliedUnits ?? 0L;
+        public long AppliedOriginFragmentModuleUnits => OriginFragmentModuleEffect?.AppliedUnits ?? 0L;
+        public IReadOnlyList<BattleInteriorModuleEffectResolution> NeighborFragmentModuleEffects { get; }
+        public long AppliedNeighborFragmentModuleUnits { get; }
+        public long AppliedFragmentModuleUnits => AppliedOriginFragmentModuleUnits + AppliedNeighborFragmentModuleUnits;
         // Separate fragment shares, never a second spend of structural shares.
         public IReadOnlyList<BattleInteriorAreaShareResolution> NeighborFragmentShares { get; }
         public long FragmentAbsorbedUnits { get; }
-        // Reached neighbor residual, reserved for later consequences.
+        // Historical reached neighbor residual before equipment effects.
         public long FragmentProtectionAvailableUnits { get; }
+        public long FragmentAvailableUnits => FragmentProtectionAvailableUnits - AppliedNeighborFragmentModuleUnits;
         public long UnresolvedUnits => Plan.Effect.ExplosiveUnits - AbsorbedUnits - ProtectionAvailableUnits -
-            AppliedFragmentModuleUnits - FragmentAbsorbedUnits - FragmentProtectionAvailableUnits;
+            AppliedOriginFragmentModuleUnits - FragmentAbsorbedUnits - FragmentProtectionAvailableUnits;
 
         // Disjoint accounting projections of the unresolved total. For a
         // legacy profile AllocationUnresolvedUnits covers the entire legacy
         // remainder; it does not retroactively label that budget structural.
         public long AllocationUnresolvedUnits => Plan.AllocationUnits - AbsorbedUnits - ProtectionAvailableUnits;
         public long PendingFragmentUnits => (Plan.Effect.InteriorEffectBudget?.FragmentUnits ?? 0L) -
-            AppliedFragmentModuleUnits - FragmentAbsorbedUnits - FragmentProtectionAvailableUnits;
+            AppliedOriginFragmentModuleUnits - FragmentAbsorbedUnits - FragmentProtectionAvailableUnits;
         public long UnassignedEffectUnits => Plan.Effect.InteriorEffectBudget?.UnassignedUnits ?? 0L;
         // Included in PendingPressureUnits; not an additional pending category.
         public long AllocatedPressureUnits { get; }
@@ -120,7 +124,8 @@ namespace BastionMarch.Simulation.Combat
             IEnumerable<BattleInteriorPressureShareAssessment> pressureShares = null,
             IEnumerable<BattleInteriorModuleEffectResolution> moduleEffects = null,
             BattleOriginFragmentModuleEffectResolution originFragmentModuleEffect = null,
-            IEnumerable<BattleInteriorAreaShareResolution> neighborFragmentShares = null)
+            IEnumerable<BattleInteriorAreaShareResolution> neighborFragmentShares = null,
+            IEnumerable<BattleInteriorModuleEffectResolution> neighborFragmentModuleEffects = null)
         {
             Plan = plan;
             OriginFragmentModuleEffect = originFragmentModuleEffect;
@@ -128,6 +133,9 @@ namespace BastionMarch.Simulation.Combat
                 Array.Empty<BattleInteriorAreaShareResolution>()).ToArray());
             FragmentAbsorbedUnits = NeighborFragmentShares.Sum(item => item.AbsorbedUnits);
             FragmentProtectionAvailableUnits = NeighborFragmentShares.Sum(item => item.AvailableUnits);
+            NeighborFragmentModuleEffects = Array.AsReadOnly((neighborFragmentModuleEffects ??
+                Array.Empty<BattleInteriorModuleEffectResolution>()).ToArray());
+            AppliedNeighborFragmentModuleUnits = NeighborFragmentModuleEffects.Sum(item => item.AppliedUnits);
             PressureShares = Array.AsReadOnly((pressureShares ??
                 Array.Empty<BattleInteriorPressureShareAssessment>()).ToArray());
             LocalizedPressureUnits = PressureShares.Sum(item => item.LocalizedUnits);
@@ -164,8 +172,12 @@ namespace BastionMarch.Simulation.Combat
             var moduleEffects = BattleInteriorModuleEffectResolver.Resolve(participant, plan, shares);
             var fragmentEffect = BattleInteriorModuleEffectResolver.ResolveOriginFragments(participant, plan, origin);
             var neighborFragments = ResolveNeighborFragments(participant, plan, origin);
+            // Reuse the reached-share equipment resolver without replaying protection.
+            var neighborModuleEffects = plan.Effect.Launch.Action.ImpactProfile.AppliesNeighborFragmentModuleEffect
+                ? BattleInteriorModuleEffectResolver.Resolve(participant, plan, neighborFragments)
+                : Array.Empty<BattleInteriorModuleEffectResolution>();
             return new BattleInteriorAreaProtectionResolution(plan, shares, pressureShares, moduleEffects,
-                fragmentEffect, neighborFragments);
+                fragmentEffect, neighborFragments, neighborModuleEffects);
         }
 
         private static BattleInteriorAreaShareResolution[] ResolveNeighborFragments(BattleParticipant participant,
@@ -181,7 +193,7 @@ namespace BastionMarch.Simulation.Combat
 
             // Use the same geometry, but a separately reserved category. Each
             // sample follows current protection after the structural effects.
-            // No neighbor equipment or crew mutation is authorized here.
+            // This pass resolves only protection, not equipment or crew effects.
             return plan.Shares.Where(item => !item.IsOrigin).Select(item =>
             {
                 var fragmentShare = new BattleInteriorAreaShare(item.ParticipantId, item.ModuleId,

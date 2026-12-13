@@ -3376,12 +3376,16 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
         }
 
-        [TestCase(true, 3L, 3L, 2L)]
-        [TestCase(true, 5L, 5L, 0L)]
-        [TestCase(true, 25L, 5L, 0L)]
-        [TestCase(false, 3L, 0L, 0L)]
-        public void NeighborFragmentsResolveIndependentProtectionOnly(bool enabled, long resistance,
-            long absorbed, long available)
+        [TestCase(true, false, 3L, 3L, 2L, -1, 0L)]
+        [TestCase(true, false, 5L, 5L, 0L, -1, 0L)]
+        [TestCase(true, false, 25L, 5L, 0L, -1, 0L)]
+        [TestCase(false, false, 3L, 0L, 0L, -1, 0L)]
+        [TestCase(true, true, 3L, 3L, 2L, -1, 2L)]
+        [TestCase(true, true, 3L, 3L, 2L, 1, 1L)]
+        [TestCase(true, true, 3L, 3L, 2L, 0, 0L)]
+        [TestCase(true, true, 5L, 5L, 0L, -1, 0L)]
+        public void NeighborFragmentsResolveIndependentProtectionAndOptInEquipment(bool enabled, bool equipment,
+            long resistance, long absorbed, long available, int neighborCap, long expectedApplied)
         {
             var budget = new BattleInteriorEffectBudget(41L, 0L, 11L, 13L);
             _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
@@ -3389,12 +3393,18 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 204m, 204m,
                     releasesPayloadOnInteriorEntry: true),
                 impactProfile: new WeaponImpactProfile(12L, 41L, 0L, 15m, interiorEffectBudget: budget,
-                    appliesOriginFragmentModuleEffect: true, resolvesNeighborFragmentProtection: enabled),
+                    appliesOriginFragmentModuleEffect: true, resolvesNeighborFragmentProtection: enabled,
+                    appliesNeighborFragmentModuleEffect: equipment),
                 accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
             var defender = _second.Participant.Bastion;
             var origin = Install(defender, 3);
             var neighbor = Install(defender, 2);
             int originBefore = origin.CurrentDurability;
+            if (neighborCap >= 0)
+            {
+                Assert.That(neighbor.CurrentDurability, Is.GreaterThanOrEqualTo(neighborCap));
+                neighbor.ApplyDamage(neighbor.CurrentDurability - neighborCap);
+            }
             int neighborBefore = neighbor.CurrentDurability;
             Assert.That(originBefore, Is.GreaterThanOrEqualTo(5));
             Assert.That(defender.TryConfigureBaseArmor(new ArmorLayerDefinition("test.neighbor.fragments.hull", 100L, 5L, 5L, 1)), Is.True);
@@ -3412,15 +3422,18 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(result.Shares.All(item => item.Share.AllocatedUnits == 0L), Is.True);
             Assert.That(result.AbsorbedUnits, Is.Zero);
             Assert.That(result.AppliedModuleUnits, Is.Zero);
-            Assert.That(result.AppliedFragmentModuleUnits, Is.EqualTo(5L));
+            Assert.That(result.AppliedOriginFragmentModuleUnits, Is.EqualTo(5L));
+            Assert.That(result.AppliedNeighborFragmentModuleUnits, Is.EqualTo(expectedApplied));
+            Assert.That(result.AppliedFragmentModuleUnits, Is.EqualTo(5L + expectedApplied));
             Assert.That(result.FragmentAbsorbedUnits, Is.EqualTo(absorbed));
             Assert.That(result.FragmentProtectionAvailableUnits, Is.EqualTo(available));
+            Assert.That(result.FragmentAvailableUnits, Is.EqualTo(available - expectedApplied));
             Assert.That(result.PendingFragmentUnits, Is.EqualTo(11L - 5L - absorbed - available));
             Assert.That(result.LocalizedPressureUnits, Is.EqualTo(6L));
             Assert.That(origin.CurrentDurability, Is.EqualTo(originBefore - 5));
-            Assert.That(neighbor.CurrentDurability, Is.EqualTo(neighborBefore));
+            Assert.That(neighbor.CurrentDurability, Is.EqualTo(neighborBefore - expectedApplied));
             Assert.That(result.AbsorbedUnits + result.AppliedModuleUnits + result.AppliedFragmentModuleUnits +
-                result.AvailableUnits + result.FragmentAbsorbedUnits + result.FragmentProtectionAvailableUnits +
+                result.AvailableUnits + result.FragmentAbsorbedUnits + result.FragmentAvailableUnits +
                 result.UnresolvedUnits, Is.EqualTo(41L));
             Assert.That(result.AllocationUnresolvedUnits + result.PendingFragmentUnits + result.UnassignedEffectUnits +
                 result.LocalizedPressureUnits + result.PendingPressureUnits, Is.EqualTo(result.UnresolvedUnits));
@@ -3438,6 +3451,20 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             }
             else
                 Assert.That(result.NeighborFragmentShares, Is.Empty);
+            if (equipment && available > 0L)
+            {
+                var effect = result.NeighborFragmentModuleEffects.Single();
+                Assert.That(effect.Source, Is.SameAs(result.NeighborFragmentShares.Single()));
+                Assert.That(effect.ModuleId, Is.EqualTo(neighbor.Id));
+                Assert.That(effect.DurabilityBefore, Is.EqualTo(neighborBefore));
+                Assert.That(effect.DurabilityAfter, Is.EqualTo(neighbor.CurrentDurability));
+                Assert.That(effect.AppliedUnits, Is.EqualTo(expectedApplied));
+                Assert.That(effect.RemainingUnits, Is.EqualTo(available - expectedApplied));
+            }
+            else
+                Assert.That(result.NeighborFragmentModuleEffects, Is.Empty);
+            Assert.Throws<NotSupportedException>(() =>
+                ((IList<BattleInteriorModuleEffectResolution>)result.NeighborFragmentModuleEffects).Clear());
             Assert.That(defender.TryGetPartitionArmor(edge, out var armor), Is.True);
             Assert.That(armor.CurrentIntegrity, Is.EqualTo(100L - absorbed));
             Assert.Throws<NotSupportedException>(() =>
@@ -3447,7 +3474,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(defender.TryGetPartitionArmor(edge, out var laterArmor), Is.True);
             Assert.That(laterArmor.CurrentIntegrity, Is.EqualTo(100L - absorbed));
             Assert.That(origin.CurrentDurability, Is.EqualTo(originBefore - 5));
-            Assert.That(neighbor.CurrentDurability, Is.EqualTo(neighborBefore));
+            Assert.That(neighbor.CurrentDurability, Is.EqualTo(neighborBefore - expectedApplied));
             Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
         }
 
