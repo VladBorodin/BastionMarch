@@ -23,11 +23,15 @@ namespace BastionMarch.Simulation.Combat
         // Abstract game event; no physical fuse mechanics or timing.
         public bool ReleasesPayloadOnShieldContact { get; }
 
+        // Reserved explicit game rule. Until the phase resolver supports it,
+        // this profile must remain diagnostic rather than act as a plain shot.
+        public bool ReleasesPayloadOnInteriorEntry { get; }
+
         public bool IsInstantaneous => Mode == WeaponDeliveryMode.InstantBeam;
 
         public WeaponDeliveryProfile(WeaponDeliveryMode mode, decimal maximumRange,
             decimal? travelDistancePerPhase = null, bool bypassesShields = false,
-            bool releasesPayloadOnShieldContact = false)
+            bool releasesPayloadOnShieldContact = false, bool releasesPayloadOnInteriorEntry = false)
         {
             if (!Enum.IsDefined(typeof(WeaponDeliveryMode), mode))
                 throw new ArgumentOutOfRangeException(nameof(mode));
@@ -37,6 +41,11 @@ namespace BastionMarch.Simulation.Combat
             if (releasesPayloadOnShieldContact && (bypassesShields || mode == WeaponDeliveryMode.InstantBeam))
                 throw new ArgumentException("Shield-contact payload requires an interacting projectile delivery.",
                     nameof(releasesPayloadOnShieldContact));
+
+            if (releasesPayloadOnInteriorEntry &&
+                (mode != WeaponDeliveryMode.DirectProjectile || releasesPayloadOnShieldContact))
+                throw new ArgumentException("Interior-entry payload requires a direct delivery and an exclusive release rule.",
+                    nameof(releasesPayloadOnInteriorEntry));
 
             if (mode == WeaponDeliveryMode.InstantBeam)
             {
@@ -55,6 +64,7 @@ namespace BastionMarch.Simulation.Combat
 
             BypassesShields = bypassesShields;
             ReleasesPayloadOnShieldContact = releasesPayloadOnShieldContact;
+            ReleasesPayloadOnInteriorEntry = releasesPayloadOnInteriorEntry;
             Mode = mode;
             MaximumRange = maximumRange;
             TravelDistancePerPhase = travelDistancePerPhase;

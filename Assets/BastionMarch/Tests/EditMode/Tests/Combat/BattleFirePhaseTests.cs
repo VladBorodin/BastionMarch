@@ -2839,6 +2839,43 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(2000 - rounds));
         }
 
+        [TestCase(1, 0L)]
+        [TestCase(1, 10L)]
+        [TestCase(3, 0L)]
+        [TestCase(3, 10L)]
+        public void PendingInteriorPayloadProfileDoesNotFallBackToDirectedDamage(int rounds, long explosive)
+        {
+            var delivery = new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 193m, 190m,
+                releasesPayloadOnInteriorEntry: true);
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                magazine: true, roundsPerShot: rounds, deliveryProfile: delivery,
+                impactProfile: new WeaponImpactProfile(2L, explosive, 0L),
+                accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
+            var defender = _second.Participant.Bastion;
+            Assert.That(defender.TryConfigureBaseArmor(new ArmorLayerDefinition("test.pending.interior", 100L, 5L, 5L, 1)), Is.True);
+            var face = new BastionHullFace(new GridPosition(3, 0), GridDirection.Right);
+            Assert.That(defender.TryGetBaseArmor(face, out var before), Is.True);
+            StartPlanning();
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(284m, 5m)))));
+            OpenBudgets();
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            var launch = phase.FireExecutions.Single();
+            Assert.That(launch.Action.DeliveryProfile, Is.SameAs(delivery));
+            Assert.That(launch.Action.DeliveryProfile.ReleasesPayloadOnInteriorEntry, Is.True);
+            Assert.That(launch.Action.DeliveryProfile.ReleasesPayloadOnShieldContact, Is.False);
+            var result = phase.DeliveryImpactResolutions.Single();
+            Assert.That(result.Status, Is.EqualTo(rounds == 1 ? BattleDeliveryImpactStatus.ComponentsUnsupported :
+                BattleDeliveryImpactStatus.GroupedImpactUnsupported));
+            Assert.That(result.DirectedComponents, Is.Null);
+            Assert.That(phase.ReleasedAreaEffects, Is.Empty);
+            Assert.That(phase.InteriorEntryAssessments, Is.Empty);
+            Assert.That(defender.TryGetBaseArmor(face, out var after), Is.True);
+            Assert.That(after.CurrentIntegrity, Is.EqualTo(before.CurrentIntegrity));
+            Assert.That(launch.Action.RoundsSpent, Is.EqualTo(rounds));
+            Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(2000 - rounds));
+        }
+
         [Test]
         public void ActualDirectedProjectileStoppedByArmorDoesNotAdvanceAgain()
         {

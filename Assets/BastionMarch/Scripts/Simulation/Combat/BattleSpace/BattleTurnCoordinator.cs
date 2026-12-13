@@ -186,6 +186,10 @@ namespace BastionMarch.Simulation.Combat
             if (impact.IsDepleted)
                 return new BattleDeliveryImpactResolution(order, BattleDeliveryImpactStatus.ImpactDepleted);
             var delivery = segment.Launch.Action.DeliveryProfile;
+            // A declared but not yet integrated rule must never silently
+            // degrade to ordinary directed damage, even with no area units.
+            if (delivery?.ReleasesPayloadOnInteriorEntry == true)
+                return new BattleDeliveryImpactResolution(order, BattleDeliveryImpactStatus.ComponentsUnsupported);
             bool releasesOnShield = delivery?.ReleasesPayloadOnShieldContact == true;
             // Only the already defined shield-contact release policy is supported.
             // Other explosive profiles and payload-only delivery stay diagnostic.

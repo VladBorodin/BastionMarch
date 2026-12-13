@@ -56,7 +56,7 @@ namespace BastionMarch.Simulation.Combat
             var delivery = launch.Action.DeliveryProfile;
             // Same supported profile boundary as actual single-impact resolution.
             // A release belongs to one individual, never the whole firing action.
-            bool supported = profile != null && delivery != null &&
+            bool supported = profile != null && delivery != null && !delivery.ReleasesPayloadOnInteriorEntry &&
                 (profile.KineticUnits > 0L || profile.ThermalUnits > 0L) &&
                 (delivery.ReleasesPayloadOnShieldContact
                     ? delivery.Mode == WeaponDeliveryMode.DirectProjectile && profile.ExplosiveUnits > 0L

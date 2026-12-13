@@ -656,6 +656,24 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 new WeaponImpactProfile(10, 0, 0)));
         }
 
+        [Test]
+        public void InteriorEntryReleaseRuleIsExplicitAndExclusive()
+        {
+            var ordinary = new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 100m, 20m);
+            var configured = new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 100m, 20m,
+                releasesPayloadOnInteriorEntry: true);
+            Assert.That(ordinary.ReleasesPayloadOnInteriorEntry, Is.False);
+            Assert.That(configured.ReleasesPayloadOnInteriorEntry, Is.True);
+            Assert.That(configured.ReleasesPayloadOnShieldContact, Is.False);
+            Assert.That(configured.BypassesShields, Is.False);
+            Assert.Throws<ArgumentException>(() => new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam,
+                100m, releasesPayloadOnInteriorEntry: true));
+            Assert.Throws<ArgumentException>(() => new WeaponDeliveryProfile(WeaponDeliveryMode.BallisticProjectile,
+                100m, 20m, releasesPayloadOnInteriorEntry: true));
+            Assert.Throws<ArgumentException>(() => new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile,
+                100m, 20m, releasesPayloadOnShieldContact: true, releasesPayloadOnInteriorEntry: true));
+        }
+
         [TestCase(ArmorDirectedImpactKind.Kinetic)]
         [TestCase(ArmorDirectedImpactKind.Thermal)]
         public void ExplicitDeliveryBypassPreservesEveryActiveLayer(ArmorDirectedImpactKind kind)
