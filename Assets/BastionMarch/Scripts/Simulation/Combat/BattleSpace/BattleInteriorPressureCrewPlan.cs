@@ -122,7 +122,17 @@ namespace BastionMarch.Simulation.Combat
                 module.Definition.Size.Height != share.Size.Height)
                 return false;
 
-            var shelter = CrewShelterAssessment.Assess(participant.Bastion, module.Id);
+            AssessConfirmedModule(participant, module.Id, available, profile, out allocation,
+                out reserved, out assessments);
+            return true;
+        }
+
+        // The channel caller must confirm delivery, module identity and geometry.
+        internal static void AssessConfirmedModule(BattleParticipant participant, Guid moduleId,
+            long available, BattleInteriorCrewOutcomeProfile profile, out CrewCasualtyAllocation allocation,
+            out long reserved, out CrewBrigadeInjuryAssessment[] assessments)
+        {
+            var shelter = CrewShelterAssessment.Assess(participant.Bastion, moduleId);
             int count = (int)Math.Min((long)shelter.OccupyingPersonnel, available / profile.UnitsPerOutcome);
             var remaining = new[] { shelter.PotentiallyShelteredPersonnel, shelter.PersonnelBeyondShelterCapacity };
             var counts = CrewCasualtyAllocation.AllocateCategory(remaining, count);
@@ -136,7 +146,6 @@ namespace BastionMarch.Simulation.Combat
                 return CrewBrigadeInjuryAssessment.Assess(brigade, item);
             }).ToArray();
             reserved = count * profile.UnitsPerOutcome;
-            return true;
         }
     }
 }

@@ -36,6 +36,7 @@ namespace BastionMarch.Simulation.Combat
 
         public BattleInteriorPressureCrewProfile PressureCrewProfile { get; }
         public BattleInteriorFragmentCrewProfile FragmentCrewProfile { get; }
+        public BattleTerminalBeamCrewProfile TerminalBeamCrewProfile { get; }
 
         public WeaponImpactProfile(long kineticUnits, long explosiveUnits, long thermalUnits,
             decimal? explosiveRadius = null, BattleInteriorEffectBudget interiorEffectBudget = null,
@@ -43,7 +44,8 @@ namespace BastionMarch.Simulation.Combat
             bool resolvesNeighborFragmentProtection = false, bool appliesNeighborFragmentModuleEffect = false,
             bool resolvesInteriorPressureDelivery = false, bool appliesInteriorPressureModuleEffect = false,
             BattleInteriorPressureCrewProfile pressureCrewProfile = null,
-            BattleInteriorFragmentCrewProfile fragmentCrewProfile = null)
+            BattleInteriorFragmentCrewProfile fragmentCrewProfile = null,
+            BattleTerminalBeamCrewProfile terminalBeamCrewProfile = null)
         {
             if (kineticUnits < 0)
                 throw new ArgumentOutOfRangeException(nameof(kineticUnits));
@@ -91,6 +93,10 @@ namespace BastionMarch.Simulation.Combat
             if (fragmentCrewProfile != null && pressureCrewProfile != null)
                 throw new ArgumentException("Combined crew channels require ordered phase application.", nameof(fragmentCrewProfile));
 
+            if (terminalBeamCrewProfile != null && !appliesTerminalBeamModuleEffect)
+                throw new ArgumentException("Terminal beam crew planning requires the terminal module effect.", nameof(terminalBeamCrewProfile));
+
+            TerminalBeamCrewProfile = terminalBeamCrewProfile;
             FragmentCrewProfile = fragmentCrewProfile;
             PressureCrewProfile = pressureCrewProfile;
             KineticUnits = kineticUnits;

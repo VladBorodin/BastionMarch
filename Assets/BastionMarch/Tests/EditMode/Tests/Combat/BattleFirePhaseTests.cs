@@ -1980,6 +1980,70 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
         }
 
+        [Test]
+        public void TerminalBeamCrewProfileRequiresTerminalModuleRule()
+        {
+            var profile = new BattleTerminalBeamCrewProfile(1L, CrewImpactOutcomeKind.Light, CrewImpactOutcomeKind.Severe);
+            Assert.Throws<ArgumentException>(() => new WeaponImpactProfile(0L, 0L, 12L, terminalBeamCrewProfile: profile));
+        }
+
+        [TestCase(12L, true, 2, true, 1L, 2)]
+        [TestCase(12L, true, 0, true, 1L, 3)]
+        [TestCase(12L, true, 20, true, 1L, 0)]
+        [TestCase(12L, true, 2, true, 3L, 0)]
+        [TestCase(12L, false, 2, true, 1L, 0)]
+        [TestCase(7L, true, 2, true, 1L, 0)]
+        [TestCase(12L, true, 2, false, 1L, 0)]
+        public void TerminalBeamCrewPlanningUsesOnlyConfirmedTerminalRemainder(long units,
+            bool enabled, int before, bool installed, long unitsPerOutcome, int expectedCount)
+        {
+            var profile = enabled ? new BattleTerminalBeamCrewProfile(unitsPerOutcome,
+                CrewImpactOutcomeKind.Light, CrewImpactOutcomeKind.Severe) : null;
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 204m),
+                impactProfile: new WeaponImpactProfile(0L, 0L, units, appliesTerminalBeamModuleEffect: true,
+                    terminalBeamCrewProfile: profile), accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
+            var defender = _second.Participant.Bastion;
+            var origin = Install(defender, 3);
+            var endpoint = installed ? Install(defender, 2, new CrewShelterFeatureDefinition(3)) : null;
+            var originCrew = new Brigade(11, BrigadeType.Mechanic, 3, 3);
+            Assert.That(defender.TryAddBrigade(originCrew), Is.True);
+            Assert.That(defender.TryDeployBrigadeToModule(originCrew.Id, origin.Id).IsSuccess, Is.True);
+            Brigade endpointCrew = null;
+            if (endpoint != null)
+            {
+                endpointCrew = new Brigade(12, BrigadeType.Mechanic, 3, 3);
+                Assert.That(defender.TryAddBrigade(endpointCrew), Is.True);
+                Assert.That(defender.TryDeployBrigadeToModule(endpointCrew.Id, endpoint.Id).IsSuccess, Is.True);
+                endpoint.ApplyDamage(endpoint.CurrentDurability - before);
+            }
+            Assert.That(defender.TryConfigureBaseArmor(new ArmorLayerDefinition("test.terminal.beam.hull", 100L, 50L, 5L, 1)), Is.True);
+            Assert.That(defender.TryConfigurePartitionArmor(new ArmorLayerDefinition("test.terminal.beam.partition", 100L, 40L, 3L, 1)), Is.True);
+            StartPlanning(actionPhaseCount: 4);
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(294m, 5m)))));
+            OpenBudgets();
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            Assert.That(phase.TerminalBeamModuleEffects.Sum(item => item.PlannedCrewUnits), Is.EqualTo(expectedCount * unitsPerOutcome));
+            var plans = phase.TerminalBeamModuleEffects.Where(item => item.CrewPlan != null).ToArray();
+            Assert.That(plans.Length, Is.EqualTo(enabled && installed && units == 12L && before < 4 ? 1 : 0));
+            foreach (var effect in plans)
+            {
+                var plan = effect.CrewPlan;
+                Assert.That(effect.ModuleId, Is.EqualTo(endpoint.Id));
+                Assert.That(plan.AvailableUnits, Is.EqualTo(effect.RemainingUnits));
+                Assert.That(plan.AvailableUnits, Is.EqualTo(plan.ReservedUnits + plan.UnreservedUnits));
+                Assert.That(plan.Allocation.ShelteredBudget.Total, Is.Zero);
+                Assert.That(plan.Allocation.ExposedBudget.Severe, Is.EqualTo(expectedCount));
+                Assert.That(plan.InjuryAssessments.Sum(item => item.Outcomes.Total), Is.EqualTo(expectedCount));
+                Assert.That(plan.InjuryAssessments.All(item => item.BrigadeId == endpointCrew.Id), Is.True);
+            }
+            Assert.That(originCrew.HealthyPersonnel, Is.EqualTo(3));
+            if (endpointCrew != null)
+                Assert.That(endpointCrew.HealthyPersonnel, Is.EqualTo(3));
+            Assert.That(ResolveFire().TerminalBeamModuleEffects, Is.Empty);
+        }
+
         [TestCase(2L, 1, 0, 0L)]
         [TestCase(7L, 2, 1, 0L)]
         [TestCase(12L, 2, 2, 4L)]

@@ -1,9 +1,37 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using BastionMarch.Simulation.Crew;
 
 namespace BastionMarch.Simulation.Combat
 {
+    public sealed class BattleTerminalBeamCrewProfile : BattleInteriorCrewOutcomeProfile
+    {
+        public BattleTerminalBeamCrewProfile(long unitsPerOutcome,
+            CrewImpactOutcomeKind shelteredOutcome, CrewImpactOutcomeKind exposedOutcome)
+            : base(unitsPerOutcome, shelteredOutcome, exposedOutcome) { }
+    }
+
+    /// <summary>Read-only crew outcomes from the unused terminal game budget.
+    /// Its owning equipment resolution provides the confirmed delivery evidence.</summary>
+    public sealed class BattleTerminalBeamCrewPlan
+    {
+        public CrewCasualtyAllocation Allocation { get; }
+        public long AvailableUnits { get; }
+        public long ReservedUnits { get; }
+        public long UnreservedUnits => AvailableUnits - ReservedUnits;
+        public IReadOnlyList<CrewBrigadeInjuryAssessment> InjuryAssessments { get; }
+
+        internal BattleTerminalBeamCrewPlan(CrewCasualtyAllocation allocation, long available,
+            long reserved, CrewBrigadeInjuryAssessment[] assessments)
+        {
+            Allocation = allocation;
+            AvailableUnits = available;
+            ReservedUnits = reserved;
+            InjuryAssessments = Array.AsReadOnly(assessments);
+        }
+    }
+
     /// <summary>One committed, opt-in game durability effect from the terminal
     /// residual of an instantaneous beam. Path entries are historical evidence,
     /// not additional spendable amounts. The beam has no continuing flight.</summary>
@@ -17,15 +45,20 @@ namespace BastionMarch.Simulation.Combat
         public int DurabilityAfter { get; }
         public long AppliedUnits => (long)DurabilityBefore - DurabilityAfter;
         public long RemainingUnits => ReservedUnits - AppliedUnits;
+        // A planned subset of RemainingUnits, not a committed crew effect.
+        public BattleTerminalBeamCrewPlan CrewPlan { get; }
+        public long PlannedCrewUnits => CrewPlan?.ReservedUnits ?? 0L;
 
         internal BattleTerminalBeamModuleEffectResolution(BattleDeliveryImpactResolution impact,
-            BattleInteriorEntry entry, long reservedUnits, int before, int after)
+            BattleInteriorEntry entry, long reservedUnits, int before, int after,
+            BattleTerminalBeamCrewPlan crewPlan = null)
         {
             Impact = impact;
             Entry = entry;
             ReservedUnits = reservedUnits;
             DurabilityBefore = before;
             DurabilityAfter = after;
+            CrewPlan = crewPlan;
         }
     }
 
@@ -76,8 +109,17 @@ namespace BastionMarch.Simulation.Combat
                 int applied = (int)Math.Min(reserved, (long)before);
                 if (applied > 0)
                     module.ApplyDamage(applied);
+                long available = reserved - applied;
+                var profile = beam.Segment.Launch.Action.ImpactProfile.TerminalBeamCrewProfile;
+                BattleTerminalBeamCrewPlan crewPlan = null;
+                if (profile != null && available > 0L)
+                {
+                    BattleInteriorCrewOutcomePlanner.AssessConfirmedModule(participant, module.Id,
+                        available, profile, out var allocation, out long crewReserved, out var assessmentsForCrew);
+                    crewPlan = new BattleTerminalBeamCrewPlan(allocation, available, crewReserved, assessmentsForCrew);
+                }
                 results.Add(new BattleTerminalBeamModuleEffectResolution(impact, entry, reserved,
-                    before, module.CurrentDurability));
+                    before, module.CurrentDurability, crewPlan));
             }
             return results.ToArray();
         }
