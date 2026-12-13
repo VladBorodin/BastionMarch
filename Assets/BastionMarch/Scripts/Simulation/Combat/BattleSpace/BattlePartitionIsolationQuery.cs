@@ -4,13 +4,22 @@ using BastionMarch.Simulation.Bastions;
 namespace BastionMarch.Simulation.Combat
 {
     /// <summary>Conservative game-state adapter for one existing partition.
-    /// The caller supplies its explicitly configured isolation rule; integrity
+    /// The default overload reads the stored edge rule; integrity
     /// and passage state alone never grant isolation. This is not a physical
     /// protection assessment or authorization to transfer an effect.</summary>
     public static class BattlePartitionIsolationQuery
     {
+        public static BattleInteriorIsolationState Assess(Bastion bastion, GridBoundarySegment boundary)
+        {
+            if (bastion == null)
+                throw new ArgumentNullException(nameof(bastion));
+            bastion.TryGetPartitionIsolation(boundary, out var declaredState);
+            return Assess(bastion, boundary, declaredState);
+        }
+
+        // Explicit-input overload for isolated scenario queries.
         public static BattleInteriorIsolationState Assess(Bastion bastion, GridBoundarySegment boundary,
-            BattleInteriorIsolationState declaredState = BattleInteriorIsolationState.Unknown)
+            BattleInteriorIsolationState declaredState)
         {
             if (bastion == null)
                 throw new ArgumentNullException(nameof(bastion));

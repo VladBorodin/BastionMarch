@@ -79,6 +79,64 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 new Bastion("Hull", 2, 1), Edge, (BattleInteriorIsolationState)99));
         }
 
+        [TestCase(BattleInteriorIsolationState.Isolated)]
+        [TestCase(BattleInteriorIsolationState.NotIsolated)]
+        public void StoredRuleIsLocalCanonicalAndOneTime(BattleInteriorIsolationState rule)
+        {
+            var bastion = new Bastion("Hull", 3, 1);
+            var reverse = new GridBoundarySegment(Edge.CellB, Edge.CellA);
+            var other = new GridBoundarySegment(new GridPosition(1, 0), new GridPosition(2, 0));
+            Assert.That(bastion.TryConfigurePartitionArmor(Armor("partition")), Is.True);
+            Assert.That(bastion.TryGetPartitionIsolation(Edge, out var missing), Is.False);
+            Assert.That(missing, Is.EqualTo(BattleInteriorIsolationState.Unknown));
+            Assert.That(bastion.TryConfigurePartitionIsolation(Edge, rule), Is.True);
+            Assert.That(bastion.TryConfigurePartitionIsolation(reverse, rule), Is.False);
+            Assert.That(bastion.TryGetPartitionIsolation(reverse, out var stored), Is.True);
+            Assert.That(stored, Is.EqualTo(rule));
+            Assert.That(BattlePartitionIsolationQuery.Assess(bastion, reverse), Is.EqualTo(rule));
+            Assert.That(BattlePartitionIsolationQuery.Assess(bastion, other), Is.EqualTo(BattleInteriorIsolationState.Unknown));
+        }
+
+        [Test]
+        public void StoredRuleDoesNotReplaceCurrentPassageState()
+        {
+            var bastion = CreateWithPassage(out var passage);
+            Assert.That(bastion.TryConfigurePassageProtection(passage.Id, 0m, 0.7m, Armor("cover")), Is.True);
+            Assert.That(bastion.TryConfigurePartitionIsolation(Edge, BattleInteriorIsolationState.Isolated), Is.True);
+            Assert.That(BattlePartitionIsolationQuery.Assess(bastion, Edge), Is.EqualTo(BattleInteriorIsolationState.NotIsolated));
+            passage.SetState(ModulePassageState.Closed);
+            Assert.That(BattlePartitionIsolationQuery.Assess(bastion, Edge), Is.EqualTo(BattleInteriorIsolationState.Isolated));
+            Assert.That(bastion.TryApplyPassageCoverDamage(passage.Id, 1L, out _), Is.True);
+            Assert.That(BattlePartitionIsolationQuery.Assess(bastion, Edge), Is.EqualTo(BattleInteriorIsolationState.Unknown));
+            Assert.That(bastion.TryGetPartitionIsolation(Edge, out var rule), Is.True);
+            Assert.That(rule, Is.EqualTo(BattleInteriorIsolationState.Isolated));
+        }
+
+        [Test]
+        public void HiddenEdgeDoesNotExposeStoredRule()
+        {
+            var bastion = new Bastion("Hull", 2, 2);
+            Assert.That(bastion.TryConfigurePartitionArmor(Armor("partition")), Is.True);
+            Assert.That(bastion.TryConfigurePartitionIsolation(Edge, BattleInteriorIsolationState.Isolated), Is.True);
+            var definition = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.LargeMachineRoom);
+            var placed = bastion.TryInstallModule(definition, new GridPosition(0, 0));
+            Assert.That(placed.IsSuccess, Is.True);
+            Assert.That(bastion.TryGetPartitionIsolation(Edge, out var hidden), Is.False);
+            Assert.That(hidden, Is.EqualTo(BattleInteriorIsolationState.Unknown));
+            Assert.That(bastion.TryConfigurePartitionIsolation(Edge, BattleInteriorIsolationState.NotIsolated), Is.False);
+            Assert.That(bastion.TryRemoveModule(placed.Module.Id, out _), Is.True);
+            Assert.That(BattlePartitionIsolationQuery.Assess(bastion, Edge), Is.EqualTo(BattleInteriorIsolationState.Isolated));
+        }
+
+        [Test]
+        public void UnknownCannotBeConfiguredAsAnExplicitRule()
+        {
+            var bastion = new Bastion("Hull", 2, 1);
+            Assert.Throws<ArgumentOutOfRangeException>(() => bastion.TryConfigurePartitionIsolation(Edge, BattleInteriorIsolationState.Unknown));
+            Assert.Throws<ArgumentOutOfRangeException>(() => bastion.TryConfigurePartitionIsolation(Edge, (BattleInteriorIsolationState)99));
+            Assert.That(bastion.TryGetPartitionIsolation(Edge, out _), Is.False);
+        }
+
         private static Bastion CreateWithPassage(out ModulePassage passage)
         {
             var bastion = new Bastion("Hull", 2, 1);

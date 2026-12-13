@@ -175,6 +175,28 @@ namespace BastionMarch.Simulation.Bastions
         private readonly Dictionary<GridBoundarySegment, ArmorLayerState> _partitionArmorDamage = new();
         private readonly Dictionary<GridBoundarySegment, ArmorLayerState> _partitionReinforcements = new();
 
+        // A declared game rule belongs to the canonical edge, not its HP.
+        private readonly Dictionary<GridBoundarySegment, BattleInteriorIsolationState> _partitionIsolation = new();
+
+        public bool TryConfigurePartitionIsolation(GridBoundarySegment boundary, BattleInteriorIsolationState declaredState)
+        {
+            if (declaredState != BattleInteriorIsolationState.Isolated &&
+                declaredState != BattleInteriorIsolationState.NotIsolated)
+                throw new ArgumentOutOfRangeException(nameof(declaredState));
+            if (_turnSessionOwner != null || !BastionPartitionTopology.IsPartition(this, boundary) ||
+                _partitionIsolation.ContainsKey(boundary))
+                return false;
+            _partitionIsolation.Add(boundary, declaredState);
+            return true;
+        }
+
+        public bool TryGetPartitionIsolation(GridBoundarySegment boundary, out BattleInteriorIsolationState declaredState)
+        {
+            declaredState = BattleInteriorIsolationState.Unknown;
+            return BastionPartitionTopology.IsPartition(this, boundary) &&
+                _partitionIsolation.TryGetValue(boundary, out declaredState);
+        }
+
         public ArmorLayerDefinition PartitionArmorDefinition => _partitionArmorDefinition;
 
         public bool TryConfigurePartitionArmor(ArmorLayerDefinition definition)
