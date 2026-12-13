@@ -37,6 +37,7 @@ namespace BastionMarch.Simulation.Combat
         public BattleInteriorPressureCrewProfile PressureCrewProfile { get; }
         public BattleInteriorFragmentCrewProfile FragmentCrewProfile { get; }
         public BattleTerminalBeamCrewProfile TerminalBeamCrewProfile { get; }
+        public bool AppliesPressureCrewEffects { get; }
 
         public WeaponImpactProfile(long kineticUnits, long explosiveUnits, long thermalUnits,
             decimal? explosiveRadius = null, BattleInteriorEffectBudget interiorEffectBudget = null,
@@ -45,7 +46,8 @@ namespace BastionMarch.Simulation.Combat
             bool resolvesInteriorPressureDelivery = false, bool appliesInteriorPressureModuleEffect = false,
             BattleInteriorPressureCrewProfile pressureCrewProfile = null,
             BattleInteriorFragmentCrewProfile fragmentCrewProfile = null,
-            BattleTerminalBeamCrewProfile terminalBeamCrewProfile = null)
+            BattleTerminalBeamCrewProfile terminalBeamCrewProfile = null,
+            bool appliesPressureCrewEffects = false)
         {
             if (kineticUnits < 0)
                 throw new ArgumentOutOfRangeException(nameof(kineticUnits));
@@ -96,6 +98,10 @@ namespace BastionMarch.Simulation.Combat
             if (terminalBeamCrewProfile != null && !appliesTerminalBeamModuleEffect)
                 throw new ArgumentException("Terminal beam crew planning requires the terminal module effect.", nameof(terminalBeamCrewProfile));
 
+            if (appliesPressureCrewEffects && pressureCrewProfile == null)
+                throw new ArgumentException("Pressure crew application requires a crew profile.", nameof(appliesPressureCrewEffects));
+
+            AppliesPressureCrewEffects = appliesPressureCrewEffects;
             TerminalBeamCrewProfile = terminalBeamCrewProfile;
             FragmentCrewProfile = fragmentCrewProfile;
             PressureCrewProfile = pressureCrewProfile;

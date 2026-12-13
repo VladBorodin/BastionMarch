@@ -148,4 +148,29 @@ namespace BastionMarch.Simulation.Combat
             reserved = count * profile.UnitsPerOutcome;
         }
     }
+
+    // Only the owning phase's event resolver calls this. Validate the entire
+    // batch before changing any brigade. Historical assessments are not replay tokens.
+    internal static class BattleCrewInjuryCommitter
+    {
+        internal static void Apply(BattleParticipant participant,
+            IEnumerable<CrewBrigadeInjuryAssessment> assessments)
+        {
+            var seen = new HashSet<Guid>();
+            var pending = new List<(Brigade Brigade, CrewBrigadeInjuryAssessment Assessment)>();
+            foreach (var assessment in assessments)
+            {
+                if (!seen.Add(assessment.BrigadeId) ||
+                    !participant.Bastion.TryGetBrigade(assessment.BrigadeId, out var brigade) ||
+                    assessment.HealthyBefore != brigade.HealthyPersonnel ||
+                    assessment.LightBefore != brigade.LightlyWoundedPersonnel ||
+                    assessment.SevereBefore != brigade.SeverelyWoundedPersonnel)
+                    throw new InvalidOperationException("Crew changed during impact application.");
+                pending.Add((brigade, assessment));
+            }
+
+            foreach (var item in pending)
+                item.Brigade.ApplyInjuryAssessment(item.Assessment);
+        }
+    }
 }
