@@ -2884,6 +2884,9 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         [TestCase(200, 12L, true, 15, 2, 3L)]
         [TestCase(200, 12L, true, 15, 2, 25L)]
         [TestCase(100, 12L, true, 15, 2, 3L)]
+        [TestCase(200, 12L, true, 25, 3, 3L)]
+        [TestCase(200, 12L, true, 25, 3, 8L)]
+        [TestCase(200, 12L, true, 25, 3, 25L)]
         public void InteriorPayloadEventTerminatesOnlyAfterConfirmedEntry(int travel, long kinetic,
             bool releases, int radius, int candidateCount, long partitionResistance)
         {
@@ -2989,6 +2992,29 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                         Assert.That(protection.AvailableUnits, Is.EqualTo(40L - absorbed));
                         Assert.That(protection.UnresolvedUnits, Is.EqualTo(1L));
                     }
+                    if (candidateCount == 3)
+                    {
+                        var ordered = protection.Shares.OrderBy(item => item.Share.Distance).ToArray();
+                        var middle = ordered[1];
+                        var far = ordered[2];
+                        const long shareUnits = 13L;
+                        long firstAbsorbed = Math.Min(shareUnits, partitionResistance);
+                        long afterFirst = shareUnits - firstAbsorbed;
+                        long secondAbsorbed = Math.Min(afterFirst, partitionResistance);
+                        Assert.That(middle.PartitionContacts.Count, Is.EqualTo(1));
+                        Assert.That(middle.AvailableUnits, Is.EqualTo(afterFirst));
+                        Assert.That(far.PartitionContacts.Count, Is.EqualTo(afterFirst == 0L ? 1 : 2));
+                        Assert.That(far.PartitionContacts[0].Partition,
+                            Is.EqualTo(middle.PartitionContacts[0].Partition));
+                        Assert.That(far.PartitionContacts[0].IncomingUnits, Is.EqualTo(shareUnits));
+                        if (afterFirst > 0L)
+                            Assert.That(far.PartitionContacts[1].IncomingUnits, Is.EqualTo(afterFirst));
+                        Assert.That(far.AvailableUnits, Is.EqualTo(afterFirst - secondAbsorbed));
+                        Assert.That(protection.AbsorbedUnits, Is.EqualTo(2L * firstAbsorbed + secondAbsorbed));
+                        Assert.That(protection.UnresolvedUnits, Is.EqualTo(2L));
+                        Assert.Throws<NotSupportedException>(() =>
+                            ((IList<BattleArmorBoundaryContactAssessment>)far.PartitionContacts).Clear());
+                    }
                 }
                 Assert.Throws<NotSupportedException>(() => ((IList<BattleInteriorAreaShareResolution>)protection.Shares).Clear());
             }
@@ -3005,10 +3031,12 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(later.InteriorAreaProtectionResolutions, Is.Empty);
             Assert.That(_battle.LastInteriorAreaProtectionResolutions, Is.SameAs(later.InteriorAreaProtectionResolutions));
             foreach (var contact in phase.InteriorAreaProtectionResolutions.SelectMany(item => item.Shares)
-                .Select(item => item.PartitionContact).Where(item => item != null && item.IsResolved))
+                .SelectMany(item => item.PartitionContacts).Where(item => item.IsResolved)
+                .GroupBy(item => item.Partition.Value))
             {
-                Assert.That(defender.TryGetPartitionArmor(contact.Partition.Value, out var unchanged), Is.True);
-                Assert.That(unchanged.CurrentIntegrity, Is.EqualTo(100L - (contact.IncomingUnits - contact.ResidualUnits.Value)));
+                Assert.That(defender.TryGetPartitionArmor(contact.Key, out var unchanged), Is.True);
+                Assert.That(unchanged.CurrentIntegrity, Is.EqualTo(100L - contact.Sum(item =>
+                    item.IncomingUnits - item.ResidualUnits.Value)));
             }
             Assert.That(_battle.LastInteriorAreaPlans, Is.SameAs(later.InteriorAreaPlans));
             Assert.That(_battle.FireJournal.Single(), Is.SameAs(launch));
