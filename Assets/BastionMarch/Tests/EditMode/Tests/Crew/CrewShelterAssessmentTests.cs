@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Modules;
@@ -44,6 +45,11 @@ namespace BastionMarch.Simulation.EditModeTests.Crew
             Assert.That(result.AvailableShelterCapacity, Is.EqualTo(capacity));
             Assert.That(result.PotentiallyShelteredPersonnel, Is.EqualTo(sheltered));
             Assert.That(result.PersonnelBeyondShelterCapacity, Is.EqualTo(excess));
+            Assert.That(result.BrigadeShares.Count, Is.EqualTo(2));
+            Assert.That(result.BrigadeShares.Sum(item => item.OccupyingPersonnel), Is.EqualTo(6));
+            Assert.That(result.BrigadeShares.Sum(item => item.PotentiallyShelteredPersonnel), Is.EqualTo(sheltered));
+            Assert.That(result.BrigadeShares.Sum(item => item.PersonnelBeyondShelterCapacity), Is.EqualTo(excess));
+            Assert.That(result.BrigadeShares.Single(item => item.BrigadeId == idle.Id).OccupyingPersonnel, Is.EqualTo(3));
             Assert.That(idle.SeverelyWoundedPersonnel, Is.EqualTo(3));
             Assert.That(workers.CurrentPersonnel, Is.EqualTo(3));
         }
@@ -54,6 +60,7 @@ namespace BastionMarch.Simulation.EditModeTests.Crew
             var bastion = new Bastion("shelter-test", 8, 3);
             var module = Install(bastion, 4);
             var result = CrewShelterAssessment.Assess(bastion, module.Id);
+            Assert.That(result.BrigadeShares, Is.Empty);
             Assert.That(result.AvailableShelterCapacity, Is.EqualTo(4));
             Assert.That(result.PotentiallyShelteredPersonnel, Is.Zero);
             Assert.That(result.PersonnelBeyondShelterCapacity, Is.Zero);
@@ -74,6 +81,8 @@ namespace BastionMarch.Simulation.EditModeTests.Crew
             Assert.That(after.PotentiallyShelteredPersonnel, Is.Zero);
             Assert.That(after.OccupyingPersonnel, Is.EqualTo(3));
             Assert.That(after.PersonnelBeyondShelterCapacity, Is.EqualTo(3));
+            Assert.That(before.BrigadeShares.Single().PotentiallyShelteredPersonnel, Is.EqualTo(3));
+            Assert.That(after.BrigadeShares.Single().PotentiallyShelteredPersonnel, Is.Zero);
         }
 
         [Test]
@@ -82,6 +91,67 @@ namespace BastionMarch.Simulation.EditModeTests.Crew
             var bastion = new Bastion("shelter-test", 8, 3);
             Assert.Throws<KeyNotFoundException>(() => CrewShelterAssessment.Assess(bastion, Guid.NewGuid()));
             Assert.Throws<ArgumentNullException>(() => CrewShelterAssessment.Assess(null, Guid.NewGuid()));
+        }
+
+        [TestCase(0, 0, 0, 0)]
+        [TestCase(5, 1, 2, 2)]
+        [TestCase(6, 2, 2, 2)]
+        [TestCase(12, 3, 4, 5)]
+        [TestCase(int.MaxValue, 3, 4, 5)]
+        public void ShelterSharesPreserveTotalAndRespectLargestRemainders(int capacity,
+            int firstShare, int secondShare, int thirdShare)
+        {
+            var bastion = new Bastion("shelter-shares", 8, 3);
+            var module = Install(bastion, capacity);
+            var first = Deploy(bastion, module, 1, 3, new Guid("00000000-0000-0000-0000-000000000001"));
+            var second = Deploy(bastion, module, 2, 4, new Guid("00000000-0000-0000-0000-000000000002"));
+            var third = Deploy(bastion, module, 3, 5, new Guid("00000000-0000-0000-0000-000000000003"));
+            var result = CrewShelterAssessment.Assess(bastion, module.Id);
+            Assert.That(result.BrigadeShares.Select(item => item.BrigadeId),
+                Is.EqualTo(new[] { first.Id, second.Id, third.Id }));
+            Assert.That(result.BrigadeShares.Select(item => item.PotentiallyShelteredPersonnel),
+                Is.EqualTo(new[] { firstShare, secondShare, thirdShare }));
+            Assert.That(result.BrigadeShares.Sum(item => item.PotentiallyShelteredPersonnel),
+                Is.EqualTo(result.PotentiallyShelteredPersonnel));
+            Assert.That(result.BrigadeShares.Sum(item => item.PersonnelBeyondShelterCapacity),
+                Is.EqualTo(result.PersonnelBeyondShelterCapacity));
+            Assert.That(result.BrigadeShares.All(item => item.PotentiallyShelteredPersonnel >= 0 &&
+                item.PersonnelBeyondShelterCapacity >= 0), Is.True);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void EqualRemainderTieIsIndependentOfDeploymentOrder(bool reverse)
+        {
+            var bastion = new Bastion("shelter-tie", 8, 3);
+            var module = Install(bastion, 1);
+            var low = new Guid("00000000-0000-0000-0000-000000000001");
+            var high = new Guid("00000000-0000-0000-0000-000000000002");
+            Deploy(bastion, module, 1, 3, reverse ? high : low);
+            Deploy(bastion, module, 2, 3, reverse ? low : high);
+            var result = CrewShelterAssessment.Assess(bastion, module.Id);
+            Assert.That(result.BrigadeShares.Select(item => item.BrigadeId), Is.EqualTo(new[] { low, high }));
+            Assert.That(result.BrigadeShares.Select(item => item.PotentiallyShelteredPersonnel), Is.EqualTo(new[] { 1, 0 }));
+        }
+
+        [Test]
+        public void SharesAreImmutableAndExcludeAbsentOrDisbandedBrigades()
+        {
+            var bastion = new Bastion("shelter-snapshot", 8, 3);
+            var module = Install(bastion, 3);
+            var first = Deploy(bastion, module, 1);
+            var second = Deploy(bastion, module, 2);
+            Assert.That(bastion.TryAddBrigade(new Brigade(3, BrigadeType.Mechanic, 3, 3)), Is.True);
+            var before = CrewShelterAssessment.Assess(bastion, module.Id);
+            first.ApplyCasualties(3);
+            second.ApplyWounds(0, 3);
+            var after = CrewShelterAssessment.Assess(bastion, module.Id);
+            Assert.That(before.BrigadeShares.Count, Is.EqualTo(2));
+            Assert.That(before.BrigadeShares.Sum(item => item.OccupyingPersonnel), Is.EqualTo(6));
+            Assert.That(after.BrigadeShares.Single().BrigadeId, Is.EqualTo(second.Id));
+            Assert.That(after.BrigadeShares.Single().PotentiallyShelteredPersonnel, Is.EqualTo(3));
+            Assert.Throws<NotSupportedException>(() => ((IList<CrewShelterBrigadeShare>)before.BrigadeShares).Clear());
+            Assert.That(second.SeverelyWoundedPersonnel, Is.EqualTo(3));
         }
 
         private static ModuleDefinition Definition(params IModuleFeatureDefinition[] features)
@@ -101,9 +171,11 @@ namespace BastionMarch.Simulation.EditModeTests.Crew
             return placement.Module;
         }
 
-        private static Brigade Deploy(Bastion bastion, ModuleInstance module, int number)
+        private static Brigade Deploy(Bastion bastion, ModuleInstance module, int number,
+            int personnel = 3, Guid? id = null)
         {
-            var brigade = new Brigade(number, BrigadeType.Mechanic, 3, 3);
+            var brigade = new Brigade(id ?? Guid.NewGuid(), number, BrigadeType.Mechanic,
+                personnel, Math.Max(3, personnel));
             Assert.That(bastion.TryAddBrigade(brigade), Is.True);
             Assert.That(bastion.TryDeployBrigadeToModule(brigade.Id, module.Id).IsSuccess, Is.True);
             return brigade;
