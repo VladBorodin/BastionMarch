@@ -3340,6 +3340,82 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
         }
 
+        [Test]
+        public void PressureCrewProfileRequiresExplicitDeliveryAndValidGameRules()
+        {
+            var profile = new BattleInteriorPressureCrewProfile(2L, CrewImpactOutcomeKind.Light, CrewImpactOutcomeKind.Severe);
+            Assert.Throws<ArgumentException>(() => new WeaponImpactProfile(1L, 0L, 0L, pressureCrewProfile: profile));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new BattleInteriorPressureCrewProfile(0L,
+                CrewImpactOutcomeKind.Light, CrewImpactOutcomeKind.Severe));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new BattleInteriorPressureCrewProfile(2L,
+                (CrewImpactOutcomeKind)99, CrewImpactOutcomeKind.Severe));
+            Assert.Throws<ArgumentException>(() => new BattleInteriorPressureCrewProfile(2L,
+                CrewImpactOutcomeKind.Fatal, CrewImpactOutcomeKind.Light));
+        }
+
+        [TestCase(false, false, BattleInteriorIsolationState.NotIsolated, 20, 2L, 0, 0, 0)]
+        [TestCase(true, false, BattleInteriorIsolationState.NotIsolated, 20, 2L, 3, 3, 2)]
+        [TestCase(true, false, BattleInteriorIsolationState.Isolated, 20, 2L, 3, 0, 2)]
+        [TestCase(true, false, BattleInteriorIsolationState.Unknown, 20, 2L, 3, 0, 2)]
+        [TestCase(true, true, BattleInteriorIsolationState.NotIsolated, 20, 2L, 0, 0, 0)]
+        [TestCase(true, true, BattleInteriorIsolationState.NotIsolated, 2, 2L, 2, 0, 0)]
+        [TestCase(true, false, BattleInteriorIsolationState.NotIsolated, 20, 7L, 0, 0, 0)]
+        public void InteriorPressureCrewPlansUseOnlyUnspentDeliveredShares(bool enabled, bool equipment,
+            BattleInteriorIsolationState isolation, int originBefore, long unitsPerOutcome,
+            int originCount, int neighborCount, int originLight)
+        {
+            var budget = new BattleInteriorEffectBudget(41L, 0L, 11L, 13L);
+            var profile = enabled ? new BattleInteriorPressureCrewProfile(unitsPerOutcome,
+                CrewImpactOutcomeKind.Light, CrewImpactOutcomeKind.Severe) : null;
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                magazine: true, roundsPerShot: 1,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 204m, 204m,
+                    releasesPayloadOnInteriorEntry: true),
+                impactProfile: new WeaponImpactProfile(12L, 41L, 0L, 15m, interiorEffectBudget: budget,
+                    resolvesInteriorPressureDelivery: true, appliesInteriorPressureModuleEffect: equipment,
+                    pressureCrewProfile: profile), accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
+            var defender = _second.Participant.Bastion;
+            var origin = Install(defender, 3, new CrewShelterFeatureDefinition(2));
+            var neighbor = Install(defender, 2);
+            var firstCrew = new Brigade(11, BrigadeType.Mechanic, 3, 3);
+            var secondCrew = new Brigade(12, BrigadeType.Mechanic, 3, 3);
+            Assert.That(defender.TryAddBrigade(firstCrew), Is.True);
+            Assert.That(defender.TryAddBrigade(secondCrew), Is.True);
+            Assert.That(defender.TryDeployBrigadeToModule(firstCrew.Id, origin.Id).IsSuccess, Is.True);
+            Assert.That(defender.TryDeployBrigadeToModule(secondCrew.Id, neighbor.Id).IsSuccess, Is.True);
+            origin.ApplyDamage(origin.CurrentDurability - originBefore);
+            Assert.That(defender.TryConfigureBaseArmor(new ArmorLayerDefinition("test.pressure.hull", 100L, 5L, 5L, 1)), Is.True);
+            Assert.That(defender.TryConfigurePartitionArmor(new ArmorLayerDefinition("test.pressure.partition", 100L, 3L, 3L, 1)), Is.True);
+            var edge = new GridBoundarySegment(new GridPosition(2, 0), new GridPosition(3, 0));
+            if (isolation != BattleInteriorIsolationState.Unknown)
+                Assert.That(defender.TryConfigurePartitionIsolation(edge, isolation), Is.True);
+            StartPlanning(actionPhaseCount: 4);
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(294m, 5m)))));
+            OpenBudgets();
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            var result = phase.InteriorAreaProtectionResolutions.Single();
+            var originPlans = result.PressureCrewPlans.Where(item => item.Source.Share.IsOrigin).ToArray();
+            var neighborPlans = result.PressureCrewPlans.Where(item => !item.Source.Share.IsOrigin).ToArray();
+            Assert.That(originPlans.Sum(item => item.Allocation.ShelteredBudget.Total + item.Allocation.ExposedBudget.Total), Is.EqualTo(originCount));
+            Assert.That(neighborPlans.Sum(item => item.Allocation.ShelteredBudget.Total + item.Allocation.ExposedBudget.Total), Is.EqualTo(neighborCount));
+            Assert.That(originPlans.Sum(item => item.Allocation.ShelteredBudget.Light), Is.EqualTo(originLight));
+            Assert.That(result.PlannedPressureCrewUnits, Is.EqualTo((originCount + neighborCount) * unitsPerOutcome));
+            Assert.That(result.PlannedPressureCrewUnits, Is.LessThanOrEqualTo(result.PressureRemainingUnits));
+            foreach (var item in result.PressureCrewPlans)
+            {
+                Assert.That(item.Source.AvailableUnits, Is.Positive);
+                Assert.That(item.AvailableUnits, Is.EqualTo(item.ReservedUnits + item.UnreservedUnits));
+                Assert.That(item.InjuryAssessments.Sum(value => value.Outcomes.Total),
+                    Is.EqualTo(item.Allocation.ShelteredBudget.Total + item.Allocation.ExposedBudget.Total));
+            }
+            Assert.That(firstCrew.HealthyPersonnel, Is.EqualTo(3));
+            Assert.That(secondCrew.HealthyPersonnel, Is.EqualTo(3));
+            Assert.That(firstCrew.Morale, Is.EqualTo(100));
+            Assert.That(secondCrew.Morale, Is.EqualTo(100));
+            Assert.That(ResolveFire().InteriorAreaProtectionResolutions, Is.Empty);
+        }
+
         [TestCase(true, 20, 3L, 5L, 2L)]
         [TestCase(true, 2, 3L, 2L, 2L)]
         [TestCase(true, 20, 25L, 5L, 0L)]

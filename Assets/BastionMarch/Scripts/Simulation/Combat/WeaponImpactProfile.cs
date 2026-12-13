@@ -34,11 +34,14 @@ namespace BastionMarch.Simulation.Combat
         // Separate opt-in: spend only confirmed interior pressure shares.
         public bool AppliesInteriorPressureModuleEffect { get; }
 
+        public BattleInteriorPressureCrewProfile PressureCrewProfile { get; }
+
         public WeaponImpactProfile(long kineticUnits, long explosiveUnits, long thermalUnits,
             decimal? explosiveRadius = null, BattleInteriorEffectBudget interiorEffectBudget = null,
             bool appliesTerminalBeamModuleEffect = false, bool appliesOriginFragmentModuleEffect = false,
             bool resolvesNeighborFragmentProtection = false, bool appliesNeighborFragmentModuleEffect = false,
-            bool resolvesInteriorPressureDelivery = false, bool appliesInteriorPressureModuleEffect = false)
+            bool resolvesInteriorPressureDelivery = false, bool appliesInteriorPressureModuleEffect = false,
+            BattleInteriorPressureCrewProfile pressureCrewProfile = null)
         {
             if (kineticUnits < 0)
                 throw new ArgumentOutOfRangeException(nameof(kineticUnits));
@@ -76,6 +79,10 @@ namespace BastionMarch.Simulation.Combat
             if (appliesInteriorPressureModuleEffect && !resolvesInteriorPressureDelivery)
                 throw new ArgumentException("Interior pressure module effect requires resolved pressure delivery.", nameof(appliesInteriorPressureModuleEffect));
 
+            if (pressureCrewProfile != null && !resolvesInteriorPressureDelivery)
+                throw new ArgumentException("Pressure crew planning requires resolved pressure delivery.", nameof(pressureCrewProfile));
+
+            PressureCrewProfile = pressureCrewProfile;
             KineticUnits = kineticUnits;
             ExplosiveUnits = explosiveUnits;
             ThermalUnits = thermalUnits;

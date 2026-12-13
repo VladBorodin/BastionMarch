@@ -92,6 +92,10 @@ namespace BastionMarch.Simulation.Combat
         public IReadOnlyList<BattleInteriorPressureModuleEffectResolution> PressureModuleEffects { get; }
         public long AppliedPressureModuleUnits { get; }
         public long PressureRemainingUnits => PressureAvailableUnits - AppliedPressureModuleUnits;
+        // Planning evidence only: reserved units are a subset of the remaining
+        // delivery, not a second spend or an already applied crew effect.
+        public IReadOnlyList<BattleInteriorPressureCrewPlan> PressureCrewPlans { get; }
+        public long PlannedPressureCrewUnits { get; }
         public long PendingPressureUnits => (Plan.Effect.InteriorEffectBudget?.PressureUnits ?? 0L) -
             LocalizedPressureUnits - PressureAvailableUnits;
         public long AbsorbedUnits { get; }
@@ -136,7 +140,8 @@ namespace BastionMarch.Simulation.Combat
             BattleOriginFragmentModuleEffectResolution originFragmentModuleEffect = null,
             IEnumerable<BattleInteriorAreaShareResolution> neighborFragmentShares = null,
             IEnumerable<BattleInteriorModuleEffectResolution> neighborFragmentModuleEffects = null,
-            IEnumerable<BattleInteriorPressureModuleEffectResolution> pressureModuleEffects = null)
+            IEnumerable<BattleInteriorPressureModuleEffectResolution> pressureModuleEffects = null,
+            IEnumerable<BattleInteriorPressureCrewPlan> pressureCrewPlans = null)
         {
             Plan = plan;
             OriginFragmentModuleEffect = originFragmentModuleEffect;
@@ -155,6 +160,9 @@ namespace BastionMarch.Simulation.Combat
             PressureModuleEffects = Array.AsReadOnly((pressureModuleEffects ??
                 Array.Empty<BattleInteriorPressureModuleEffectResolution>()).ToArray());
             AppliedPressureModuleUnits = PressureModuleEffects.Sum(item => item.AppliedUnits);
+            PressureCrewPlans = Array.AsReadOnly((pressureCrewPlans ??
+                Array.Empty<BattleInteriorPressureCrewPlan>()).ToArray());
+            PlannedPressureCrewUnits = PressureCrewPlans.Sum(item => item.ReservedUnits);
             Shares = Array.AsReadOnly(shares.ToArray());
             AbsorbedUnits = Shares.Sum(item => item.AbsorbedUnits);
             ProtectionAvailableUnits = Shares.Sum(item => item.AvailableUnits);
@@ -193,8 +201,10 @@ namespace BastionMarch.Simulation.Combat
                 : Array.Empty<BattleInteriorModuleEffectResolution>();
             // Use the frozen pre-mutation pressure assessment, not a second path query.
             var pressureModuleEffects = BattleInteriorModuleEffectResolver.ResolvePressure(participant, plan, pressureShares);
+            var pressureCrewPlans = BattleInteriorPressureCrewPlanner.Assess(participant, plan,
+                pressureShares, pressureModuleEffects);
             return new BattleInteriorAreaProtectionResolution(plan, shares, pressureShares, moduleEffects,
-                fragmentEffect, neighborFragments, neighborModuleEffects, pressureModuleEffects);
+                fragmentEffect, neighborFragments, neighborModuleEffects, pressureModuleEffects, pressureCrewPlans);
         }
 
         private static BattleInteriorAreaShareResolution[] ResolveNeighborFragments(BattleParticipant participant,
