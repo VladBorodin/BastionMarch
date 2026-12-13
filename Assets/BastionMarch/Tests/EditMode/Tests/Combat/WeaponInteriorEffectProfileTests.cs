@@ -1,0 +1,40 @@
+using System;
+using BastionMarch.Simulation.Combat;
+using NUnit.Framework;
+
+namespace BastionMarch.Simulation.EditModeTests.Combat
+{
+    [TestFixture]
+    public sealed class WeaponInteriorEffectProfileTests
+    {
+        [Test]
+        public void LegacyProfileHasNoImplicitAllocation()
+        {
+            var profile = new WeaponImpactProfile(1L, 10L, 0L, 4m);
+            Assert.That(profile.InteriorEffectBudget, Is.Null);
+            Assert.That(profile.ExplosiveUnits, Is.EqualTo(10L));
+        }
+
+        [Test]
+        public void ExplicitAllocationIsFrozenWithoutCreatingAdditionalUnits()
+        {
+            var budget = new BattleInteriorEffectBudget(10L, 2L, 3L, 4L);
+            var profile = new WeaponImpactProfile(1L, 10L, 0L, interiorEffectBudget: budget);
+            Assert.That(profile.InteriorEffectBudget, Is.SameAs(budget));
+            Assert.That(profile.ExplosiveUnits, Is.EqualTo(budget.TotalUnits));
+            Assert.That(profile.InteriorEffectBudget.UnassignedUnits, Is.EqualTo(1L));
+            Assert.That(profile.ExplosiveRadius, Is.Null);
+        }
+
+        [TestCase(0L, 0L)]
+        [TestCase(10L, 9L)]
+        [TestCase(10L, 11L)]
+        public void InvalidProfileAllocationIsRejected(long total, long allocationTotal)
+        {
+            var budget = new BattleInteriorEffectBudget(allocationTotal, 0L, 0L, 0L);
+            var error = Assert.Throws<ArgumentException>(() =>
+                new WeaponImpactProfile(1L, total, 0L, interiorEffectBudget: budget));
+            Assert.That(error.ParamName, Is.EqualTo("interiorEffectBudget"));
+        }
+    }
+}

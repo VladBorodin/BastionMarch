@@ -14,9 +14,11 @@ namespace BastionMarch.Simulation.Combat
         public long ThermalUnits { get; }
         // Explicit game-space radius. Missing is not a default or a zero-size effect.
         public decimal? ExplosiveRadius { get; }
+        // Optional explicit accounting metadata, not an additional effect.
+        public BattleInteriorEffectBudget InteriorEffectBudget { get; }
 
         public WeaponImpactProfile(long kineticUnits, long explosiveUnits, long thermalUnits,
-            decimal? explosiveRadius = null)
+            decimal? explosiveRadius = null, BattleInteriorEffectBudget interiorEffectBudget = null)
         {
             if (kineticUnits < 0)
                 throw new ArgumentOutOfRangeException(nameof(kineticUnits));
@@ -31,10 +33,15 @@ namespace BastionMarch.Simulation.Combat
             if (explosiveRadius.HasValue && explosiveUnits == 0L)
                 throw new ArgumentException("An explosive radius requires an explosive component.", nameof(explosiveRadius));
 
+            if (interiorEffectBudget != null && (explosiveUnits == 0L ||
+                interiorEffectBudget.TotalUnits != explosiveUnits))
+                throw new ArgumentException("Interior allocation must match a positive area budget.", nameof(interiorEffectBudget));
+
             KineticUnits = kineticUnits;
             ExplosiveUnits = explosiveUnits;
             ThermalUnits = thermalUnits;
             ExplosiveRadius = explosiveRadius;
+            InteriorEffectBudget = interiorEffectBudget;
         }
     }
 }

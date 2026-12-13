@@ -144,6 +144,8 @@ namespace BastionMarch.Simulation.Combat
         public BattlePosition Position => Entry.EntryPosition;
         public long ExplosiveUnits => Segment.ImpactBefore.ExplosiveUnits;
         public decimal? Radius => Launch.Action.ImpactProfile.ExplosiveRadius;
+        // Frozen source metadata only; not a second budget or a replay token.
+        public BattleInteriorEffectBudget InteriorEffectBudget => Launch.Action.ImpactProfile.InteriorEffectBudget;
 
         internal BattleInteriorPayloadRelease(BattleDeliverySegment segment, BattleInteriorEntry entry)
         {
