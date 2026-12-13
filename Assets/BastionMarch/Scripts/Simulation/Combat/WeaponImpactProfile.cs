@@ -35,13 +35,15 @@ namespace BastionMarch.Simulation.Combat
         public bool AppliesInteriorPressureModuleEffect { get; }
 
         public BattleInteriorPressureCrewProfile PressureCrewProfile { get; }
+        public BattleInteriorFragmentCrewProfile FragmentCrewProfile { get; }
 
         public WeaponImpactProfile(long kineticUnits, long explosiveUnits, long thermalUnits,
             decimal? explosiveRadius = null, BattleInteriorEffectBudget interiorEffectBudget = null,
             bool appliesTerminalBeamModuleEffect = false, bool appliesOriginFragmentModuleEffect = false,
             bool resolvesNeighborFragmentProtection = false, bool appliesNeighborFragmentModuleEffect = false,
             bool resolvesInteriorPressureDelivery = false, bool appliesInteriorPressureModuleEffect = false,
-            BattleInteriorPressureCrewProfile pressureCrewProfile = null)
+            BattleInteriorPressureCrewProfile pressureCrewProfile = null,
+            BattleInteriorFragmentCrewProfile fragmentCrewProfile = null)
         {
             if (kineticUnits < 0)
                 throw new ArgumentOutOfRangeException(nameof(kineticUnits));
@@ -82,6 +84,14 @@ namespace BastionMarch.Simulation.Combat
             if (pressureCrewProfile != null && !resolvesInteriorPressureDelivery)
                 throw new ArgumentException("Pressure crew planning requires resolved pressure delivery.", nameof(pressureCrewProfile));
 
+            if (fragmentCrewProfile != null && !appliesOriginFragmentModuleEffect)
+                throw new ArgumentException("Fragment crew planning requires the resolved origin fragment rule.", nameof(fragmentCrewProfile));
+            // Until the phase owns ordered application, do not produce two
+            // independent injury snapshots of the same living composition.
+            if (fragmentCrewProfile != null && pressureCrewProfile != null)
+                throw new ArgumentException("Combined crew channels require ordered phase application.", nameof(fragmentCrewProfile));
+
+            FragmentCrewProfile = fragmentCrewProfile;
             PressureCrewProfile = pressureCrewProfile;
             KineticUnits = kineticUnits;
             ExplosiveUnits = explosiveUnits;

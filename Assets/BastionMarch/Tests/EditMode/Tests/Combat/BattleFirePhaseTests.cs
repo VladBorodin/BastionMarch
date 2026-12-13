@@ -3416,6 +3416,96 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(ResolveFire().InteriorAreaProtectionResolutions, Is.Empty);
         }
 
+        [Test]
+        public void FragmentCrewProfileRequiresResolvedOriginAndRejectsCombinedCrewPlans()
+        {
+            var fragment = new BattleInteriorFragmentCrewProfile(1L, CrewImpactOutcomeKind.Light, CrewImpactOutcomeKind.Severe);
+            Assert.Throws<ArgumentException>(() => new WeaponImpactProfile(1L, 0L, 0L, fragmentCrewProfile: fragment));
+            var budget = new BattleInteriorEffectBudget(41L, 0L, 11L, 13L);
+            var pressure = new BattleInteriorPressureCrewProfile(1L, CrewImpactOutcomeKind.Light, CrewImpactOutcomeKind.Severe);
+            Assert.Throws<ArgumentException>(() => new WeaponImpactProfile(12L, 41L, 0L, 15m,
+                interiorEffectBudget: budget, appliesOriginFragmentModuleEffect: true,
+                resolvesInteriorPressureDelivery: true, pressureCrewProfile: pressure, fragmentCrewProfile: fragment));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new BattleInteriorFragmentCrewProfile(0L,
+                CrewImpactOutcomeKind.Light, CrewImpactOutcomeKind.Severe));
+        }
+
+        [TestCase(false, true, false, 3L, 2, 20, 0, 0)]
+        [TestCase(true, false, false, 3L, 2, 20, 3, 0)]
+        [TestCase(true, true, false, 3L, 2, 20, 3, 2)]
+        [TestCase(true, true, false, 5L, 2, 20, 3, 0)]
+        [TestCase(true, true, true, 3L, 2, 20, 3, 0)]
+        [TestCase(true, true, true, 3L, 2, 1, 3, 1)]
+        [TestCase(true, true, false, 3L, 20, 20, 0, 2)]
+        public void InteriorFragmentCrewPlansUseOnlyConfirmedUnspentShares(bool enabled, bool neighborProtection,
+            bool equipment, long resistance, int originBefore, int neighborBefore, int originCount, int neighborCount)
+        {
+            var budget = new BattleInteriorEffectBudget(41L, 0L, 11L, 13L);
+            var profile = enabled ? new BattleInteriorFragmentCrewProfile(1L,
+                CrewImpactOutcomeKind.Light, CrewImpactOutcomeKind.Severe) : null;
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                magazine: true, roundsPerShot: 1,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 204m, 204m,
+                    releasesPayloadOnInteriorEntry: true),
+                impactProfile: new WeaponImpactProfile(12L, 41L, 0L, 15m, interiorEffectBudget: budget,
+                    appliesOriginFragmentModuleEffect: true, resolvesNeighborFragmentProtection: neighborProtection,
+                    appliesNeighborFragmentModuleEffect: equipment, fragmentCrewProfile: profile),
+                accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
+            var defender = _second.Participant.Bastion;
+            var origin = Install(defender, 3, new CrewShelterFeatureDefinition(2));
+            var neighbor = Install(defender, 2, new CrewShelterFeatureDefinition(2));
+            var firstCrew = new Brigade(11, BrigadeType.Mechanic, 3, 3);
+            var secondCrew = new Brigade(12, BrigadeType.Mechanic, 3, 3);
+            Assert.That(defender.TryAddBrigade(firstCrew), Is.True);
+            Assert.That(defender.TryAddBrigade(secondCrew), Is.True);
+            Assert.That(defender.TryDeployBrigadeToModule(firstCrew.Id, origin.Id).IsSuccess, Is.True);
+            Assert.That(defender.TryDeployBrigadeToModule(secondCrew.Id, neighbor.Id).IsSuccess, Is.True);
+            origin.ApplyDamage(origin.CurrentDurability - originBefore);
+            neighbor.ApplyDamage(neighbor.CurrentDurability - neighborBefore);
+            Assert.That(defender.TryConfigureBaseArmor(new ArmorLayerDefinition("test.fragments.hull", 100L, 5L, 5L, 1)), Is.True);
+            Assert.That(defender.TryConfigurePartitionArmor(new ArmorLayerDefinition("test.fragments.partition", 100L, resistance, resistance, 1)), Is.True);
+            StartPlanning(actionPhaseCount: 4);
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(294m, 5m)))));
+            OpenBudgets();
+            var time = _battle.CurrentTime;
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            var result = phase.InteriorAreaProtectionResolutions.Single();
+            Assert.That(result.PressureCrewPlans, Is.Empty);
+            Assert.That(result.PlannedOriginFragmentCrewUnits, Is.EqualTo(originCount));
+            Assert.That(result.PlannedNeighborFragmentCrewUnits, Is.EqualTo(neighborCount));
+            Assert.That(result.PlannedFragmentCrewUnits, Is.EqualTo(originCount + neighborCount));
+            Assert.That(result.PlannedOriginFragmentCrewUnits, Is.LessThanOrEqualTo(result.PendingFragmentUnits));
+            Assert.That(result.PlannedNeighborFragmentCrewUnits, Is.LessThanOrEqualTo(result.FragmentAvailableUnits));
+            foreach (var item in result.FragmentCrewPlans)
+            {
+                Assert.That(item.ReservedUnits + item.UnreservedUnits, Is.EqualTo(item.AvailableUnits));
+                Assert.That(item.InjuryAssessments.Sum(value => value.Outcomes.Total), Is.EqualTo(item.ReservedUnits));
+                if (item.Source.IsOrigin)
+                {
+                    Assert.That(item.OriginEffect, Is.SameAs(result.OriginFragmentModuleEffect));
+                    Assert.That(item.AvailableUnits, Is.EqualTo(item.OriginEffect.RemainingUnits));
+                    Assert.That(item.Allocation.ShelteredBudget.Total, Is.Zero); // destroyed by equipment effect
+                }
+                else
+                {
+                    Assert.That(item.NeighborProtection, Is.SameAs(result.NeighborFragmentShares.Single()));
+                    Assert.That(item.AvailableUnits, Is.EqualTo(item.NeighborProtection.AvailableUnits -
+                        (item.NeighborEquipmentEffect?.AppliedUnits ?? 0L)));
+                    Assert.That(item.Allocation.ShelteredBudget.Total, Is.EqualTo(equipment ? 0 : 1));
+                }
+            }
+            Assert.That(firstCrew.HealthyPersonnel, Is.EqualTo(3));
+            Assert.That(secondCrew.HealthyPersonnel, Is.EqualTo(3));
+            Assert.That(firstCrew.Morale, Is.EqualTo(100));
+            Assert.That(secondCrew.Morale, Is.EqualTo(100));
+            Assert.That(result.AbsorbedUnits + result.AppliedModuleUnits + result.AppliedFragmentModuleUnits +
+                result.AvailableUnits + result.FragmentAbsorbedUnits + result.FragmentAvailableUnits +
+                result.AppliedPressureModuleUnits + result.PressureRemainingUnits + result.UnresolvedUnits, Is.EqualTo(41L));
+            Assert.Throws<InvalidOperationException>(() => _battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()));
+            Assert.That(ResolveFire().InteriorAreaProtectionResolutions, Is.Empty);
+        }
+
         [TestCase(true, 20, 3L, 5L, 2L)]
         [TestCase(true, 2, 3L, 2L, 2L)]
         [TestCase(true, 20, 25L, 5L, 0L)]

@@ -117,6 +117,12 @@ namespace BastionMarch.Simulation.Combat
         // Historical reached neighbor residual before equipment effects.
         public long FragmentProtectionAvailableUnits { get; }
         public long FragmentAvailableUnits => FragmentProtectionAvailableUnits - AppliedNeighborFragmentModuleUnits;
+        // Read-only reservations, not committed effects. Origin is part of the
+        // pending fragment budget; neighbor reservations are part of its reached residual.
+        public IReadOnlyList<BattleInteriorFragmentCrewPlan> FragmentCrewPlans { get; }
+        public long PlannedOriginFragmentCrewUnits { get; }
+        public long PlannedNeighborFragmentCrewUnits { get; }
+        public long PlannedFragmentCrewUnits => PlannedOriginFragmentCrewUnits + PlannedNeighborFragmentCrewUnits;
         public long UnresolvedUnits => Plan.Effect.ExplosiveUnits - AbsorbedUnits - ProtectionAvailableUnits -
             AppliedOriginFragmentModuleUnits - FragmentAbsorbedUnits - FragmentProtectionAvailableUnits -
             PressureAvailableUnits;
@@ -141,7 +147,8 @@ namespace BastionMarch.Simulation.Combat
             IEnumerable<BattleInteriorAreaShareResolution> neighborFragmentShares = null,
             IEnumerable<BattleInteriorModuleEffectResolution> neighborFragmentModuleEffects = null,
             IEnumerable<BattleInteriorPressureModuleEffectResolution> pressureModuleEffects = null,
-            IEnumerable<BattleInteriorPressureCrewPlan> pressureCrewPlans = null)
+            IEnumerable<BattleInteriorPressureCrewPlan> pressureCrewPlans = null,
+            IEnumerable<BattleInteriorFragmentCrewPlan> fragmentCrewPlans = null)
         {
             Plan = plan;
             OriginFragmentModuleEffect = originFragmentModuleEffect;
@@ -152,6 +159,10 @@ namespace BastionMarch.Simulation.Combat
             NeighborFragmentModuleEffects = Array.AsReadOnly((neighborFragmentModuleEffects ??
                 Array.Empty<BattleInteriorModuleEffectResolution>()).ToArray());
             AppliedNeighborFragmentModuleUnits = NeighborFragmentModuleEffects.Sum(item => item.AppliedUnits);
+            FragmentCrewPlans = Array.AsReadOnly((fragmentCrewPlans ??
+                Array.Empty<BattleInteriorFragmentCrewPlan>()).ToArray());
+            PlannedOriginFragmentCrewUnits = FragmentCrewPlans.Where(item => item.Source.IsOrigin).Sum(item => item.ReservedUnits);
+            PlannedNeighborFragmentCrewUnits = FragmentCrewPlans.Where(item => !item.Source.IsOrigin).Sum(item => item.ReservedUnits);
             PressureShares = Array.AsReadOnly((pressureShares ??
                 Array.Empty<BattleInteriorPressureShareAssessment>()).ToArray());
             LocalizedPressureUnits = PressureShares.Sum(item => item.LocalizedUnits);
@@ -203,8 +214,10 @@ namespace BastionMarch.Simulation.Combat
             var pressureModuleEffects = BattleInteriorModuleEffectResolver.ResolvePressure(participant, plan, pressureShares);
             var pressureCrewPlans = BattleInteriorPressureCrewPlanner.Assess(participant, plan,
                 pressureShares, pressureModuleEffects);
+            var fragmentCrewPlans = BattleInteriorFragmentCrewPlanner.Assess(participant, plan,
+                fragmentEffect, neighborFragments, neighborModuleEffects);
             return new BattleInteriorAreaProtectionResolution(plan, shares, pressureShares, moduleEffects,
-                fragmentEffect, neighborFragments, neighborModuleEffects, pressureModuleEffects, pressureCrewPlans);
+                fragmentEffect, neighborFragments, neighborModuleEffects, pressureModuleEffects, pressureCrewPlans, fragmentCrewPlans);
         }
 
         private static BattleInteriorAreaShareResolution[] ResolveNeighborFragments(BattleParticipant participant,

@@ -14,13 +14,13 @@ namespace BastionMarch.Simulation.Combat
 
     /// <summary>Explicit prototype game rules, not physical quantities or
     /// medical probabilities. No default mapping is assigned to old weapons.</summary>
-    public sealed class BattleInteriorPressureCrewProfile
+    public abstract class BattleInteriorCrewOutcomeProfile
     {
         public long UnitsPerOutcome { get; }
         public CrewImpactOutcomeKind ShelteredOutcome { get; }
         public CrewImpactOutcomeKind ExposedOutcome { get; }
 
-        public BattleInteriorPressureCrewProfile(long unitsPerOutcome,
+        protected BattleInteriorCrewOutcomeProfile(long unitsPerOutcome,
             CrewImpactOutcomeKind shelteredOutcome, CrewImpactOutcomeKind exposedOutcome)
         {
             if (unitsPerOutcome <= 0L)
@@ -40,6 +40,20 @@ namespace BastionMarch.Simulation.Combat
             new CrewCasualtyCounts(kind == CrewImpactOutcomeKind.Light ? count : 0,
                 kind == CrewImpactOutcomeKind.Severe ? count : 0,
                 kind == CrewImpactOutcomeKind.Fatal ? count : 0);
+    }
+
+    public sealed class BattleInteriorPressureCrewProfile : BattleInteriorCrewOutcomeProfile
+    {
+        public BattleInteriorPressureCrewProfile(long unitsPerOutcome,
+            CrewImpactOutcomeKind shelteredOutcome, CrewImpactOutcomeKind exposedOutcome)
+            : base(unitsPerOutcome, shelteredOutcome, exposedOutcome) { }
+    }
+
+    public sealed class BattleInteriorFragmentCrewProfile : BattleInteriorCrewOutcomeProfile
+    {
+        public BattleInteriorFragmentCrewProfile(long unitsPerOutcome,
+            CrewImpactOutcomeKind shelteredOutcome, CrewImpactOutcomeKind exposedOutcome)
+            : base(unitsPerOutcome, shelteredOutcome, exposedOutcome) { }
     }
 
     /// <summary>One read-only plan from the residual of one delivered share.
@@ -78,42 +92,51 @@ namespace BastionMarch.Simulation.Combat
             var results = new List<BattleInteriorPressureCrewPlan>();
             foreach (var source in shares)
             {
-                var share = source.Share;
-                if (source.AvailableUnits == 0L || !share.ModuleId.HasValue ||
-                    share.ParticipantId != participant.Id ||
-                    !participant.Bastion.TryGetModule(share.ModuleId.Value, out var module) ||
-                    !module.Position.Equals(share.Anchor) ||
-                    module.Definition.Size.Width != share.Size.Width ||
-                    module.Definition.Size.Height != share.Size.Height)
-                    continue;
-
                 // Match the exact delivery assessment, never a global remainder.
                 var effect = equipment.SingleOrDefault(item => ReferenceEquals(item.Source, source));
                 long available = source.AvailableUnits - (effect?.AppliedUnits ?? 0L);
-                if (available == 0L)
+                if (!BattleInteriorCrewOutcomePlanner.TryAssess(participant, source.Share, available, profile,
+                    out var allocation, out long reserved, out var assessments))
                     continue;
-
-                // Snapshot after this event's equipment effects, including loss
-                // of credited shelter when a module was destroyed.
-                var shelter = CrewShelterAssessment.Assess(participant.Bastion, module.Id);
-                int count = (int)Math.Min((long)shelter.OccupyingPersonnel, available / profile.UnitsPerOutcome);
-                // Proportional division of a single count, not separate budgets
-                // for each pool. In an exact tie the sheltered pool comes first.
-                var remaining = new[] { shelter.PotentiallyShelteredPersonnel, shelter.PersonnelBeyondShelterCapacity };
-                var counts = CrewCasualtyAllocation.AllocateCategory(remaining, count);
-                var allocation = CrewCasualtyAllocation.Assess(shelter,
-                    BattleInteriorPressureCrewProfile.Counts(counts[0], profile.ShelteredOutcome),
-                    BattleInteriorPressureCrewProfile.Counts(counts[1], profile.ExposedOutcome));
-                var assessments = allocation.BrigadeShares.Where(item => item.Total > 0L).Select(item =>
-                {
-                    if (!participant.Bastion.TryGetBrigade(item.BrigadeId, out var brigade))
-                        throw new InvalidOperationException("Crew changed during pressure planning.");
-                    return CrewBrigadeInjuryAssessment.Assess(brigade, item);
-                }).ToArray();
-                results.Add(new BattleInteriorPressureCrewPlan(source, allocation, available,
-                    count * profile.UnitsPerOutcome, assessments));
+                results.Add(new BattleInteriorPressureCrewPlan(source, allocation, available, reserved, assessments));
             }
             return results.ToArray();
+        }
+    }
+
+    // Shared game outcome allocation. The channel-specific caller owns delivery
+    // evidence and determines the exact unused budget before invoking this method.
+    internal static class BattleInteriorCrewOutcomePlanner
+    {
+        internal static bool TryAssess(BattleParticipant participant, BattleInteriorAreaShare share,
+            long available, BattleInteriorCrewOutcomeProfile profile, out CrewCasualtyAllocation allocation,
+            out long reserved, out CrewBrigadeInjuryAssessment[] assessments)
+        {
+            allocation = null;
+            reserved = 0L;
+            assessments = Array.Empty<CrewBrigadeInjuryAssessment>();
+            if (available <= 0L || !share.ModuleId.HasValue || share.ParticipantId != participant.Id ||
+                !participant.Bastion.TryGetModule(share.ModuleId.Value, out var module) ||
+                !module.Position.Equals(share.Anchor) ||
+                module.Definition.Size.Width != share.Size.Width ||
+                module.Definition.Size.Height != share.Size.Height)
+                return false;
+
+            var shelter = CrewShelterAssessment.Assess(participant.Bastion, module.Id);
+            int count = (int)Math.Min((long)shelter.OccupyingPersonnel, available / profile.UnitsPerOutcome);
+            var remaining = new[] { shelter.PotentiallyShelteredPersonnel, shelter.PersonnelBeyondShelterCapacity };
+            var counts = CrewCasualtyAllocation.AllocateCategory(remaining, count);
+            allocation = CrewCasualtyAllocation.Assess(shelter,
+                BattleInteriorCrewOutcomeProfile.Counts(counts[0], profile.ShelteredOutcome),
+                BattleInteriorCrewOutcomeProfile.Counts(counts[1], profile.ExposedOutcome));
+            assessments = allocation.BrigadeShares.Where(item => item.Total > 0L).Select(item =>
+            {
+                if (!participant.Bastion.TryGetBrigade(item.BrigadeId, out var brigade))
+                    throw new InvalidOperationException("Crew changed during impact planning.");
+                return CrewBrigadeInjuryAssessment.Assess(brigade, item);
+            }).ToArray();
+            reserved = count * profile.UnitsPerOutcome;
+            return true;
         }
     }
 }
