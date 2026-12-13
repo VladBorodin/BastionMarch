@@ -3122,6 +3122,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         [TestCase(0L, BattleInteriorIsolationState.Isolated, BattleInteriorPressureShareStatus.Localized)]
         [TestCase(10L, BattleInteriorIsolationState.Isolated, BattleInteriorPressureShareStatus.Localized)]
         [TestCase(10L, BattleInteriorIsolationState.NotIsolated, BattleInteriorPressureShareStatus.NotLocalized)]
+        [TestCase(11L, BattleInteriorIsolationState.Isolated, BattleInteriorPressureShareStatus.Localized)]
         public void CategorizedInteriorEventReservesOnlyStructuralUnits(long structural,
             BattleInteriorIsolationState declared, BattleInteriorPressureShareStatus expected)
         {
@@ -3149,13 +3150,14 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(plan.DeferredUnits, Is.EqualTo(41L - structural));
             Assert.That(plan.Shares.Count, Is.EqualTo(2));
             Assert.That(plan.Shares.All(item => item.AllocatedUnits == structural / 2L), Is.True);
-            Assert.That(plan.AssignedUnits, Is.EqualTo(structural));
-            Assert.That(plan.UnassignedUnits, Is.EqualTo(plan.DeferredUnits));
+            long assigned = structural / 2L * 2L;
+            Assert.That(plan.AssignedUnits, Is.EqualTo(assigned));
+            Assert.That(plan.UnassignedUnits, Is.EqualTo(plan.DeferredUnits + structural - assigned));
             var protection = phase.InteriorAreaProtectionResolutions.Single();
             var neighbor = protection.Shares.Single(item => !item.Share.IsOrigin);
             Assert.That(neighbor.PartitionContacts.Count, Is.EqualTo(structural == 0L ? 0 : 1));
-            Assert.That(protection.AbsorbedUnits + protection.AvailableUnits, Is.EqualTo(structural));
-            Assert.That(protection.UnresolvedUnits, Is.EqualTo(plan.DeferredUnits));
+            Assert.That(protection.AbsorbedUnits + protection.AvailableUnits, Is.EqualTo(assigned));
+            Assert.That(protection.UnresolvedUnits, Is.EqualTo(plan.UnassignedUnits));
             Assert.That(protection.PressureShares.Count, Is.EqualTo(2));
             Assert.That(protection.PressureShares.Single(item => item.Share.IsOrigin).Status,
                 Is.EqualTo(BattleInteriorPressureShareStatus.OriginPending));
@@ -3166,6 +3168,14 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(protection.LocalizedPressureUnits, Is.EqualTo(expected ==
                 BattleInteriorPressureShareStatus.Localized ? 6L : 0L));
             Assert.That(protection.PendingPressureUnits + protection.LocalizedPressureUnits, Is.EqualTo(13L));
+            Assert.That(protection.AllocationUnresolvedUnits, Is.EqualTo(structural - assigned));
+            Assert.That(protection.PendingFragmentUnits, Is.EqualTo(11L));
+            Assert.That(protection.UnassignedEffectUnits, Is.EqualTo(budget.UnassignedUnits));
+            Assert.That(protection.AllocatedPressureUnits, Is.EqualTo(12L));
+            Assert.That(protection.UnallocatedPressureUnits, Is.EqualTo(1L));
+            Assert.That(protection.AllocationUnresolvedUnits + protection.PendingFragmentUnits +
+                protection.UnassignedEffectUnits + protection.LocalizedPressureUnits + protection.PendingPressureUnits,
+                Is.EqualTo(protection.UnresolvedUnits));
             Assert.Throws<NotSupportedException>(() =>
                 ((IList<BattleInteriorPressureShareAssessment>)protection.PressureShares).Clear());
             if (structural > 0L)

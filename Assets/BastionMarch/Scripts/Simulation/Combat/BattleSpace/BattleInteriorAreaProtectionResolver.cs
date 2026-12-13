@@ -89,6 +89,17 @@ namespace BastionMarch.Simulation.Combat
         public long AvailableUnits { get; }
         public long UnresolvedUnits => Plan.Effect.ExplosiveUnits - AbsorbedUnits - AvailableUnits;
 
+        // Disjoint accounting projections of the unresolved total. For a
+        // legacy profile AllocationUnresolvedUnits covers the entire legacy
+        // remainder; it does not retroactively label that budget structural.
+        public long AllocationUnresolvedUnits => Plan.AllocationUnits - AbsorbedUnits - AvailableUnits;
+        public long PendingFragmentUnits => Plan.Effect.InteriorEffectBudget?.FragmentUnits ?? 0L;
+        public long UnassignedEffectUnits => Plan.Effect.InteriorEffectBudget?.UnassignedUnits ?? 0L;
+        // Included in PendingPressureUnits; not an additional pending category.
+        public long AllocatedPressureUnits { get; }
+        public long UnallocatedPressureUnits => (Plan.Effect.InteriorEffectBudget?.PressureUnits ?? 0L) -
+            AllocatedPressureUnits;
+
         internal BattleInteriorAreaProtectionResolution(BattleInteriorAreaPlan plan,
             IEnumerable<BattleInteriorAreaShareResolution> shares,
             IEnumerable<BattleInteriorPressureShareAssessment> pressureShares = null)
@@ -97,6 +108,7 @@ namespace BastionMarch.Simulation.Combat
             PressureShares = Array.AsReadOnly((pressureShares ??
                 Array.Empty<BattleInteriorPressureShareAssessment>()).ToArray());
             LocalizedPressureUnits = PressureShares.Sum(item => item.LocalizedUnits);
+            AllocatedPressureUnits = PressureShares.Sum(item => item.AllocatedUnits);
             Shares = Array.AsReadOnly(shares.ToArray());
             AbsorbedUnits = Shares.Sum(item => item.AbsorbedUnits);
             AvailableUnits = Shares.Sum(item => item.AvailableUnits);
