@@ -221,6 +221,9 @@ namespace BastionMarch.Simulation.Combat
                 : Array.Empty<BattleInteriorModuleEffectResolution>();
             // Use the frozen pre-mutation pressure assessment, not a second path query.
             var pressureModuleEffects = BattleInteriorModuleEffectResolver.ResolvePressure(participant, plan, pressureShares);
+            // Provisional game ordering: finish the pressure crew commit before
+            // assessing fragment crew outcomes. Never precompute both transitions
+            // from the same composition or reuse the earlier shelter snapshot.
             var pressureCrewPlans = BattleInteriorPressureCrewPlanner.Assess(participant, plan,
                 pressureShares, pressureModuleEffects);
             bool applyPressureCrew = plan.Effect.Launch.Action.ImpactProfile.AppliesPressureCrewEffects;

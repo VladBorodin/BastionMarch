@@ -93,9 +93,10 @@ namespace BastionMarch.Simulation.Combat
 
             if (fragmentCrewProfile != null && !appliesOriginFragmentModuleEffect)
                 throw new ArgumentException("Fragment crew planning requires the resolved origin fragment rule.", nameof(fragmentCrewProfile));
-            // Until the phase owns ordered application, do not produce two
-            // independent injury snapshots of the same living composition.
-            if (fragmentCrewProfile != null && pressureCrewProfile != null)
+            // Combined channels require both commits: the second plan must
+            // observe the living composition after the first committed effect.
+            if (fragmentCrewProfile != null && pressureCrewProfile != null &&
+                (!appliesPressureCrewEffects || !appliesFragmentCrewEffects))
                 throw new ArgumentException("Combined crew channels require ordered phase application.", nameof(fragmentCrewProfile));
 
             if (terminalBeamCrewProfile != null && !appliesTerminalBeamModuleEffect)
