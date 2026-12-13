@@ -119,6 +119,10 @@ MonoBehaviour:
     m_Key: enum.WeaponMountPreparationFailureReason.MountContested
     m_Metadata:
       m_Items: []
+  - m_Id: 7703694116786188
+    m_Key: enum.WeaponMountPreparationFailureReason.UnsupportedAimKind
+    m_Metadata:
+      m_Items: []
   - m_Id: 26857496514560
     m_Key: turn.confirm_plan
     m_Metadata:

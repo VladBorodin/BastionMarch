@@ -702,6 +702,10 @@ MonoBehaviour:
     m_Localized: Multiple orders assigned to the same weapon mount
     m_Metadata:
       m_Items: []
+  - m_Id: 7703694116786188
+    m_Localized: Unsupported aim type
+    m_Metadata:
+      m_Items: []
   - m_Id: 8028773048520704
     m_Localized: Weapon reload rejected
     m_Metadata:
