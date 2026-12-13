@@ -36,6 +36,7 @@ namespace BastionMarch.Simulation.Combat
         public IReadOnlyList<BattleEnvelopeContactResult> LastEnvelopeContacts { get; private set; } = Array.Empty<BattleEnvelopeContactResult>();
         public IReadOnlyList<BattleDeliveryContactOrder> LastDeliveryContactOrders { get; private set; } = Array.Empty<BattleDeliveryContactOrder>();
         public IReadOnlyList<BattleDeliveryImpactResolution> LastDeliveryImpactResolutions { get; private set; } = Array.Empty<BattleDeliveryImpactResolution>();
+        public IReadOnlyList<BattleInteriorEntryAssessment> LastInteriorEntryAssessments { get; private set; } = Array.Empty<BattleInteriorEntryAssessment>();
         public IReadOnlyList<BattleAreaEffectGeometry> LastAreaEffectGeometries { get; private set; } = Array.Empty<BattleAreaEffectGeometry>();
         public IReadOnlyList<BattleAreaPropagationPlan> LastAreaPropagationPlans { get; private set; } = Array.Empty<BattleAreaPropagationPlan>();
         public IReadOnlyList<BattleAreaProtectionResolution> LastAreaProtectionResolutions { get; private set; } = Array.Empty<BattleAreaProtectionResolution>();
@@ -1234,6 +1235,9 @@ namespace BastionMarch.Simulation.Combat
                 }).ToArray();
                 beamSteps = beamSteps.Select(item => item.Segment == null ? item :
                     item.WithImpactResolution(impactsBySegment[item.Segment])).ToArray();
+                // Project access from the actual committed contacts and the same pose.
+                // No interior damage or additional resource consumption yet.
+                var interiorEntries = CaptureInteriorEntries(movement.Space, flightSteps, beamSteps);
                 var nextFlights = Array.AsReadOnly(flightSteps.Where(item => item.IsActive)
                     .Select(item => item.After).ToArray());
                 var nextJournal = executions.Count == 0 ? FireJournal : Array.AsReadOnly(FireJournal.Concat(executions).ToArray());
@@ -1271,7 +1275,8 @@ namespace BastionMarch.Simulation.Combat
                     fireAssessment: fire, fireExecutions: executions.ToArray(), directFlightSteps: flightSteps,
                     instantBeamSteps: beamSteps, envelopeContacts: envelopeContacts, deliveryContactOrders: deliveryContactOrders,
                     deliveryImpactResolutions: impactResolutions, areaEffectGeometries: areaEffectGeometries,
-                    areaPropagationPlans: areaPropagationPlans, areaProtectionResolutions: areaProtectionResolutions);
+                    areaPropagationPlans: areaPropagationPlans, areaProtectionResolutions: areaProtectionResolutions,
+                    interiorEntryAssessments: interiorEntries);
                 FireJournal = nextJournal;
                 ActiveDirectFlights = nextFlights;
                 LastDirectFlightSteps = result.DirectFlightSteps;
@@ -1279,6 +1284,7 @@ namespace BastionMarch.Simulation.Combat
                 LastEnvelopeContacts = result.EnvelopeContacts;
                 LastDeliveryContactOrders = result.DeliveryContactOrders;
                 LastDeliveryImpactResolutions = result.DeliveryImpactResolutions;
+                LastInteriorEntryAssessments = result.InteriorEntryAssessments;
                 LastAreaEffectGeometries = result.AreaEffectGeometries;
                 LastAreaPropagationPlans = result.AreaPropagationPlans;
                 LastAreaProtectionResolutions = result.AreaProtectionResolutions;
@@ -1289,6 +1295,51 @@ namespace BastionMarch.Simulation.Combat
                 IsFaulted = true;
                 throw;
             }
+        }
+
+        // Retain only the last committed phase. Adjacent flight snapshots, not
+        // order ids or group indices alone, identify the individual continuation.
+        private BattleInteriorEntryAssessment[] CaptureInteriorEntries(BattleSpace pose,
+            BattleDirectFlightStep[] flights, BattleInstantBeamStep[] beams)
+        {
+            var previousSteps = LastDirectFlightSteps.Where(item => item.IsActive && item.ImpactResolution != null)
+                .ToDictionary(item => item.After);
+            var previousAssessments = LastInteriorEntryAssessments.ToLookup(item => item.Impact);
+            var assessments = new List<BattleInteriorEntryAssessment>();
+
+            void Capture(BattleDeliveryImpactResolution impact, BattleDirectFlightStep current = null)
+            {
+                if (impact?.DirectedComponents == null)
+                    return;
+                var segment = impact.Order.Geometry.Segment;
+                BattleDirectFlightStep previous = null;
+                if (current != null && !segment.IsLaunchSegment)
+                    previousSteps.TryGetValue(current.Before, out previous);
+                var history = previous == null ? Array.Empty<BattleInteriorEntryAssessment>() :
+                    previousAssessments[previous.ImpactResolution].Where(item =>
+                        item.Status == BattleInteriorEntryStatus.Assessed &&
+                        (item.Entries.Count != 0 || item.Continuations.Count != 0)).ToArray();
+                // Only bastions with committed structural contacts or prior
+                // access need an interior geometry query. No arbitrary target.
+                var ids = impact.DirectedComponents.Entries.Where(item => item.Armor != null)
+                    .Select(item => item.Armor.ParticipantId)
+                    .Concat(history.Select(item => item.Geometry.ParticipantId)).Distinct().OrderBy(id => id);
+                foreach (var id in ids)
+                {
+                    if (!pose.TryGetParticipant(id, out var participant) || participant.Bastion == null)
+                        continue;
+                    var geometry = BattleInteriorVolumeQuery.Assess(participant, segment.Start, segment.End);
+                    var prior = history.SingleOrDefault(item => item.Geometry.ParticipantId == id);
+                    assessments.Add(prior == null ? BattleInteriorEntryQuery.Assess(geometry, impact) :
+                        BattleInteriorEntryQuery.AssessContinuation(geometry, previous, current, prior));
+                }
+            }
+
+            foreach (var flight in flights)
+                Capture(flight.ImpactResolution, flight);
+            foreach (var beam in beams)
+                Capture(beam.ImpactResolution);
+            return assessments.ToArray();
         }
 
         private BattleExternalEncounterFailureReason AssessExternalEncounter(BattleExternalEncounterRequest request, out Brigade brigade)

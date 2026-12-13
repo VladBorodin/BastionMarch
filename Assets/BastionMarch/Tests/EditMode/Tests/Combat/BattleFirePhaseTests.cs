@@ -1981,7 +1981,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             var defender = _second.Participant.Bastion;
             Assert.That(defender.TryConfigureBaseArmor(new ArmorLayerDefinition("test.continuation.hull", 100L, 5L, 5L, 1)), Is.True);
             Assert.That(defender.TryConfigurePartitionArmor(new ArmorLayerDefinition("test.continuation.partition", 100L, 3L, 3L, 1)), Is.True);
-            StartPlanning();
+            StartPlanning(actionPhaseCount: 4);
             ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(294m, 5m)))));
             OpenBudgets();
             var phase = ResolveFire(ConfirmedSources());
@@ -1990,11 +1990,16 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(first.IsActive, Is.True);
             var previous = BattleInteriorEntryQuery.Assess(BattleInteriorVolumeQuery.Assess(_second.Participant,
                 first.Segment.Start, first.Segment.End), first.ImpactResolution);
+            var publishedPrevious = phase.InteriorEntryAssessments.Single();
+            Assert.That(publishedPrevious.Impact, Is.SameAs(first.ImpactResolution));
+            Assert.That(publishedPrevious.Entries.Single().Volume.Anchor, Is.EqualTo(previous.Entries.Single().Volume.Anchor));
+            Assert.That(_battle.LastInteriorEntryAssessments, Is.SameAs(phase.InteriorEntryAssessments));
             Assert.That(previous.Status, Is.EqualTo(BattleInteriorEntryStatus.Assessed));
             Assert.That(previous.Continuations, Is.Empty);
             var entry = previous.Entries.Single();
             Assert.That(entry.EnteringUnits, Is.EqualTo(units - 5L));
             Assert.That(entry.Volume.ExitFraction, Is.EqualTo(1m));
+            var time = _battle.CurrentTime;
             var next = ResolveFire();
             Assert.That(next.IsSuccess, Is.True);
             var second = next.DirectFlightSteps.Single();
@@ -2005,6 +2010,15 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(withoutHistory.Entries, Is.Empty);
             Assert.That(withoutHistory.Continuations, Is.Empty);
             var access = BattleInteriorEntryQuery.AssessContinuation(geometry, first, second, previous);
+            var published = next.InteriorEntryAssessments.Single();
+            Assert.That(published.Impact, Is.SameAs(second.ImpactResolution));
+            Assert.That(published.Status, Is.EqualTo(access.Status));
+            CollectionAssert.AreEqual(access.Entries.Select(item => item.EnteringUnits),
+                published.Entries.Select(item => item.EnteringUnits));
+            CollectionAssert.AreEqual(access.Continuations.Select(item => item.StartingUnits),
+                published.Continuations.Select(item => item.StartingUnits));
+            Assert.That(_battle.LastInteriorEntryAssessments, Is.SameAs(next.InteriorEntryAssessments));
+            Assert.Throws<NotSupportedException>(() => ((IList<BattleInteriorEntryAssessment>)next.InteriorEntryAssessments).Clear());
             Assert.That(access.Status, Is.EqualTo(BattleInteriorEntryStatus.Assessed));
             var continued = access.Continuations.Single();
             Assert.That(continued.Volume.Anchor, Is.EqualTo(entry.Volume.Anchor));
@@ -2024,6 +2038,13 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.ActiveDirectFlights, Is.Empty);
             Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
             Assert.That(previous.Entries.Single(), Is.SameAs(entry));
+            Assert.Throws<InvalidOperationException>(() => _battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()));
+            Assert.That(_battle.LastInteriorEntryAssessments, Is.SameAs(next.InteriorEntryAssessments));
+            var later = ResolveFire();
+            Assert.That(later.IsSuccess, Is.True);
+            Assert.That(later.InteriorEntryAssessments, Is.Empty);
+            Assert.That(_battle.LastInteriorEntryAssessments, Is.SameAs(later.InteriorEntryAssessments));
+            Assert.That(publishedPrevious.Entries.Count, Is.EqualTo(1));
         }
 
         [TestCase(false)]
