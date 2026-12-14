@@ -327,6 +327,38 @@ namespace BastionMarch.Simulation.EditModeTests.Power
                 Is.EqualTo(70));
         }
 
+        [TestCase(81, 80L, ModulePowerMode.Offline)]
+        [TestCase(10, 70L, ModulePowerMode.Standby)]
+        public void FailedBudgetConversionPreservesPowerModesAndAllowsRetry(
+            int idlePower, long expectedReserve, ModulePowerMode expectedMode)
+        {
+            var generator = InstallGenerator();
+            var module = InstallAccumulator(1, idlePower);
+            Assert.That(module.RequestedPowerMode, Is.EqualTo(ModulePowerMode.Standby));
+            Assert.That(module.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Standby));
+
+            Assert.Throws<OverflowException>(() =>
+                _bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, long.MaxValue));
+            Assert.That(generator.RequestedPowerMode, Is.EqualTo(ModulePowerMode.Active));
+            Assert.That(generator.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Active));
+            Assert.That(module.RequestedPowerMode, Is.EqualTo(ModulePowerMode.Standby));
+            Assert.That(module.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Standby));
+            Assert.That(GetAccumulator(module).StoredEnergyUnits, Is.Zero);
+
+            var budget = _bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, 1);
+            Assert.That(budget.InitialEnergyUnits, Is.EqualTo(expectedReserve));
+            Assert.That(module.RequestedPowerMode, Is.EqualTo(ModulePowerMode.Standby));
+            Assert.That(module.EffectivePowerMode, Is.EqualTo(expectedMode));
+            Assert.That(budget.TrySpendForDirectGrid(10), Is.True);
+
+            Assert.Throws<InvalidOperationException>(() =>
+                _bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, long.MaxValue));
+            Assert.That(_bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, 1), Is.SameAs(budget));
+            Assert.That(budget.RemainingEnergyUnits, Is.EqualTo(expectedReserve - 10));
+            Assert.That(budget.DirectGridSpentEnergyUnits, Is.EqualTo(10));
+            Assert.That(module.EffectivePowerMode, Is.EqualTo(expectedMode));
+        }
+
         private ModuleInstance InstallGenerator()
         {
             var definition = CreateDefinition(

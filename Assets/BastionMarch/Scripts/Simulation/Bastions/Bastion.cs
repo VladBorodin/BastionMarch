@@ -949,14 +949,18 @@ namespace BastionMarch.Simulation.Bastions
 
             // Reading an existing budget is permitted; creating a new one is a phase mutation.
             RequireTurnSessionAuthority(authority);
-            _phaseGridEnergyBudget = new PhaseGridEnergyBudget(
-                ResolvePowerDistribution(),
+            var distribution = PreviewPowerDistribution();
+            var budget = new PhaseGridEnergyBudget(
+                distribution,
                 turnNumber,
                 actionPhase,
                 energyUnitsPerPowerUnitPerPhase,
                 RequireTurnSessionAuthority);
 
-            return _phaseGridEnergyBudget;
+            // Validate conversion before publishing either the modes or the budget.
+            ApplyPowerDistribution(distribution);
+            _phaseGridEnergyBudget = budget;
+            return budget;
         }
 
         // Preview the same allocation that the phase will spend from. If a
