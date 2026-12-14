@@ -375,8 +375,7 @@ namespace BastionMarch.Simulation.Bastions
                 GridPosition origin)
         {
             var cells = new List<GridPosition>(
-                definition.Size.Width *
-                definition.Size.Height);
+                definition.Size.CellCount);
 
             for (int deckOffset = 0;
                  deckOffset < definition.Size.Height;

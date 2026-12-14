@@ -65,6 +65,15 @@ namespace BastionMarch.Simulation.Modules
                     nameof(nameLocalizationKey));
             }
 
+            // A default GridSize bypasses its parameterized constructor.
+            // Validate before a definition can enter a placement index.
+            if (size.Width <= 0 || size.Height <= 0 ||
+                (long)size.Width * size.Height > int.MaxValue)
+            {
+                throw new ArgumentOutOfRangeException(nameof(size),
+                    "Module footprint must contain a positive, representable number of cells.");
+            }
+
             if (massKg < 0)
             {
                 throw new ArgumentOutOfRangeException(nameof(massKg));

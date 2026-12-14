@@ -24,6 +24,39 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
         }
 
         [Test]
+        public void RejectedFootprintsPreserveCellAndModuleIndexes()
+        {
+            var origin = new GridPosition(0, 0);
+            var freeCell = new GridPosition(1, 0);
+            var thirdCell = new GridPosition(0, 1);
+            var hole = new GridPosition(1, 1);
+            var grid = new BastionGrid(2, 2, new BastionHullMask(2, 2,
+                new[] { origin, freeCell, thirdCell }));
+            var small = _catalog.GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            var large = _catalog.GetRequired(ModuleDefinitionIds.LargeMachineRoom);
+
+            var rejected = grid.TryPlaceModule(large, origin);
+            Assert.That(rejected.FailureReason, Is.EqualTo(ModulePlacementFailureReason.OutsideHull));
+            Assert.That(rejected.Module, Is.Null);
+            Assert.That(grid.ModuleCount, Is.Zero);
+            foreach (var cell in new[] { origin, freeCell, thirdCell, hole })
+                Assert.That(grid.TryGetModuleAt(cell, out _), Is.False);
+
+            var placed = grid.TryPlaceModule(small, origin);
+            Assert.That(placed.IsSuccess, Is.True);
+            var overlap = grid.TryPlaceModule(small, origin);
+            Assert.That(overlap.FailureReason, Is.EqualTo(ModulePlacementFailureReason.Occupied));
+            Assert.That(overlap.Module, Is.Null);
+            Assert.That(grid.ModuleCount, Is.EqualTo(1));
+            Assert.That(grid.TryGetModule(placed.Module.Id, out var byId), Is.True);
+            Assert.That(grid.TryGetModuleAt(origin, out var byCell), Is.True);
+            Assert.That(byId, Is.SameAs(placed.Module));
+            Assert.That(byCell, Is.SameAs(placed.Module));
+            foreach (var cell in new[] { freeCell, thirdCell, hole })
+                Assert.That(grid.TryGetModuleAt(cell, out _), Is.False);
+        }
+
+        [Test]
         public void ConstructorRejectsNonPositiveWidth()
         {
             Assert.Throws<ArgumentOutOfRangeException>(

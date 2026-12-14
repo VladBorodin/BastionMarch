@@ -11,6 +11,40 @@ namespace BastionMarch.Simulation.EditModeTests.Modules
     public sealed class ModuleDefinitionCatalogTests
     {
         [Test]
+        public void DefinitionRejectsDefaultFootprint()
+        {
+            var error = Assert.Throws<ArgumentOutOfRangeException>(() => CreateWithSize(default));
+            Assert.That(error.ParamName, Is.EqualTo("size"));
+        }
+
+        [TestCase(46341, 46341)]
+        [TestCase(int.MaxValue, 2)]
+        public void DefinitionRejectsUnrepresentableFootprint(int width, int height)
+        {
+            var error = Assert.Throws<ArgumentOutOfRangeException>(() => CreateWithSize(new GridSize(width, height)));
+            Assert.That(error.ParamName, Is.EqualTo("size"));
+        }
+
+        [TestCase(1, 1, 1)]
+        [TestCase(2, 2, 4)]
+        [TestCase(int.MaxValue, 1, int.MaxValue)]
+        public void DefinitionAcceptsRepresentableFootprint(int width, int height, int expectedCells)
+        {
+            var definition = CreateWithSize(new GridSize(width, height));
+            Assert.That(definition.Size.CellCount, Is.EqualTo(expectedCells));
+        }
+
+        private static ModuleDefinition CreateWithSize(GridSize size)
+        {
+            var source = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            return new ModuleDefinition("test.footprint", "test.footprint", source.Category, source.Type,
+                size, source.MassKg, source.Cost, source.MaxDurability,
+                source.DamagedDurabilityThreshold, source.CriticalDurabilityThreshold,
+                source.IdlePowerConsumption, source.ActivePowerConsumption, source.HeatGeneration,
+                source.CrewRequirement, null);
+        }
+
+        [Test]
         public void InitialCatalogContainsExpectedDefinitions()
         {
             ModuleDefinitionCatalog catalog =
