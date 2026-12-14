@@ -466,9 +466,26 @@ namespace BastionMarch.Simulation.Combat
                     return BattleFirePlanningFailureReason.MountNotFound;
                 if ((mount.Definition.RequiredGunners > 0) != request.BrigadeId.HasValue)
                     return BattleFirePlanningFailureReason.CrewAssignmentMismatch;
-                // Configured weapons use an authoritative anchor at execution.
-                if (!BattleFireOrderAssessor.HasConfiguredExteriorSocket(module, request.MountKey) &&
-                    (!entry.Mapping.TryGetModuleLocalBounds(module.Id, out var bounds) || !bounds.Contains(order.LocalLaunchPoint)))
+                // Validate only the static geometry contract here. Availability
+                // of the authoritative exterior anchor and path is dynamic.
+                if (BattleFireOrderAssessor.HasConfiguredExteriorSocket(module, request.MountKey))
+                {
+                    try
+                    {
+                        if (!entry.Mapping.Rebind(Space).CoversEntireEnvelope)
+                            return BattleFirePlanningFailureReason.SourceMappingConflict;
+                    }
+                    catch (ArgumentException)
+                    {
+                        return BattleFirePlanningFailureReason.SourceMappingConflict;
+                    }
+                    catch (OverflowException)
+                    {
+                        return BattleFirePlanningFailureReason.SourceMappingConflict;
+                    }
+                }
+                else if (!entry.Mapping.TryGetModuleLocalBounds(module.Id, out var bounds) ||
+                    !bounds.Contains(order.LocalLaunchPoint))
                     return BattleFirePlanningFailureReason.LaunchPointOutsideModule;
 
                 if (!mount.Definition.SupportsAimKind(order.Target.Kind))

@@ -6134,6 +6134,80 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 new BattleFirePlanEntry(other, Order(_first, phase: 2)));
         }
 
+        [TestCase(BattleFacing.Right, false)]
+        [TestCase(BattleFacing.Right, true)]
+        [TestCase(BattleFacing.Left, false)]
+        [TestCase(BattleFacing.Left, true)]
+        public void ExteriorFirePlanRejectsPartialMappingBeforeEitherClockAdvances(BattleFacing facing, bool offset)
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, facing,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 1000m),
+                accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
+            StartPlanning();
+            var time = _battle.CurrentTime;
+            var order = Order(_first);
+            var partial = new BastionBattleGridMapping(_first.Participant, 5m, 10m,
+                new BattlePosition(offset ? 5m : 0m, 0m));
+
+            RejectPlan(BattleFirePlanningFailureReason.SourceMappingConflict, new BattleFirePlanEntry(partial, order));
+            Assert.That(_battle.CurrentTime, Is.SameAs(time));
+            Assert.That(_battle.CurrentTime.Stage, Is.EqualTo(TurnStage.Planning));
+            Assert.That(_first.Local.Cycle.Stage, Is.EqualTo(TurnStage.Planning));
+            Assert.That(_second.Local.Cycle.Stage, Is.EqualTo(TurnStage.Planning));
+
+            ConfirmFire(Entry(_first, order));
+            Assert.That(_battle.ConfirmedFirePlan.Single().Mapping, Is.SameAs(_first.Mapping));
+            Assert.That(_battle.CurrentTime.Stage, Is.EqualTo(TurnStage.ActionResolution));
+            Assert.That(_first.Local.Cycle.Stage, Is.EqualTo(TurnStage.ActionResolution));
+            Assert.That(_second.Local.Cycle.Stage, Is.EqualTo(TurnStage.ActionResolution));
+            OpenBudgets();
+            var result = Assess(new BattleFireSourceRequest(partial, _first.Budget, new[] { order }));
+            Assert.That(result.FailureReason, Is.EqualTo(BattleFirePhaseFailureReason.ConfirmedPlanMismatch));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+            Assert.That(_battle.FireJournal, Is.Empty);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ScenarioExteriorFireRejectsPartialMappingWithoutSpending(bool offset)
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 1000m),
+                accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
+            Start();
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            var partial = new BastionBattleGridMapping(_first.Participant, 5m, 10m,
+                new BattlePosition(offset ? 5m : 0m, 0m));
+            var sources = new[] { new BattleFireSourceRequest(partial, _first.Budget, new[] { Order(_first) }) };
+            var preview = Assess(sources);
+            Assert.That(preview.FailureReason, Is.EqualTo(BattleFirePhaseFailureReason.ReadinessRejected));
+            Assert.That(preview.ReadinessFailure.SpatialFailure.FailureReason,
+                Is.EqualTo(BattleFireOrderFailureReason.SourceMappingInvalid));
+            Assert.That(ResolveFire(sources).IsSuccess, Is.False);
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+            Assert.That(_battle.FireJournal, Is.Empty);
+            AssertUnchanged(time, space);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void LegacyLocalLaunchStillAcceptsPartialMapping(bool offset)
+        {
+            StartPlanning();
+            var partial = new BastionBattleGridMapping(_first.Participant, 8m, 10m,
+                new BattlePosition(offset ? 4m : 0m, 0m));
+            var order = Order(_first);
+            ConfirmFire(new BattleFirePlanEntry(partial, order));
+            OpenBudgets();
+            var result = ResolveFire(ConfirmedSources());
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.FireExecutions.Single().OrderId, Is.EqualTo(order.OrderId));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(100));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
         [Test]
         public void PlanRejectsMissingRequiredCrew()
         {

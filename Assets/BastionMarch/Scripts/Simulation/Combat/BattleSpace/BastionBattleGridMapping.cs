@@ -17,6 +17,11 @@ namespace BastionMarch.Simulation.Combat
         public BattlePosition LocalGridOrigin { get; }
         public BattleBounds LocalGridBounds { get; }
 
+        // Configured exterior anchors use the full local envelope, unlike
+        // legacy launch points which may use an offset or partial grid.
+        public bool CoversEntireEnvelope => LocalGridBounds.Min == default(BattlePosition) &&
+            LocalGridBounds.Max == new BattlePosition(Participant.Geometry.Width, Participant.Geometry.Height);
+
         public BastionBattleGridMapping(
             BattleParticipant participant, decimal cellWidth, decimal deckHeight,
             BattlePosition localGridOrigin)

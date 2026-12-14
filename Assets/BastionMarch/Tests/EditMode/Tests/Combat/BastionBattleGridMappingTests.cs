@@ -30,6 +30,22 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             AssertBounds(mapping.LocalGridBounds, 0m, 0m, 16m, 12m);
         }
 
+        [TestCase(BattleFacing.Right)]
+        [TestCase(BattleFacing.Left)]
+        public void FullEnvelopeCoverageDistinguishesPartialAndOffsetGrid(BattleFacing facing)
+        {
+            var participant = CreateParticipant(new Bastion("Test", 4, 3), facing);
+            var full = new BastionBattleGridMapping(participant, 4m, 4m, default);
+            var partial = new BastionBattleGridMapping(participant, 3m, 4m, default);
+            // Ends at the envelope maximum, but does not start at its minimum.
+            var offset = new BastionBattleGridMapping(participant, 3m, 4m, new BattlePosition(4m, 0m));
+            var space = new BattleSpace(new[] { participant });
+
+            Assert.That(full.Rebind(space).CoversEntireEnvelope, Is.True);
+            Assert.That(partial.Rebind(space).CoversEntireEnvelope, Is.False);
+            Assert.That(offset.Rebind(space).CoversEntireEnvelope, Is.False);
+        }
+
         [Test]
         public void MappingRejectsMissingBastionOrGeometry()
         {

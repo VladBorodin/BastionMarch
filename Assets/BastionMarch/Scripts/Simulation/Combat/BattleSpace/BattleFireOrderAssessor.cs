@@ -68,10 +68,7 @@ namespace BastionMarch.Simulation.Combat
 
                 if (HasConfiguredExteriorSocket(module, order.Resources.MountKey))
                 {
-                    // The new geometry maps the whole grid to the envelope.
-                    // Do not mix it with an offset or partially scaled legacy grid.
-                    if (currentMapping.LocalGridBounds.Min != default(BattlePosition) ||
-                        currentMapping.LocalGridBounds.Max != new BattlePosition(source.Geometry.Width, source.Geometry.Height))
+                    if (!currentMapping.CoversEntireEnvelope)
                         return Reject(BattleFireOrderFailureReason.SourceMappingInvalid);
 
                     configuredLaunch = BattleWeaponLaunchPositionQuery.Assess(source, module.Id, order.Resources.MountKey);
