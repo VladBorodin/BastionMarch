@@ -18,6 +18,17 @@ namespace BastionMarch.Simulation.Turns.Planning
     /// </summary>
     public sealed class TurnPlanDraft
     {
+        private Action _requireMutationAllowed;
+
+        internal void BindMutationGuard(Action requireMutationAllowed)
+        {
+            if (requireMutationAllowed == null)
+                throw new ArgumentNullException(nameof(requireMutationAllowed));
+            if (_requireMutationAllowed != null)
+                throw new InvalidOperationException("Draft mutation guard is already bound.");
+
+            _requireMutationAllowed = requireMutationAllowed;
+        }
 
         private readonly List<PhaseReservation>
             _phaseReservations;
@@ -161,6 +172,8 @@ namespace BastionMarch.Simulation.Turns.Planning
             TryAddReservation(
                 PhaseReservation reservation)
         {
+            _requireMutationAllowed?.Invoke();
+
             if (reservation == null)
             {
                 throw new ArgumentNullException(
@@ -276,6 +289,8 @@ namespace BastionMarch.Simulation.Turns.Planning
 
         public bool TryAddOrderWithReservation(ITurnOrder order, PhaseReservation reservation)
         {
+            _requireMutationAllowed?.Invoke();
+
             if (order == null)
                 throw new ArgumentNullException(nameof(order));
 
@@ -329,10 +344,13 @@ namespace BastionMarch.Simulation.Turns.Planning
         public bool TryAddOrdersWithReservations(
             IEnumerable<(ITurnOrder Order, PhaseReservation Reservation)> registrations)
         {
+            _requireMutationAllowed?.Invoke();
+
             if (registrations == null)
                 throw new ArgumentNullException(nameof(registrations));
 
             var batch = registrations.ToArray();
+            _requireMutationAllowed?.Invoke();
 
             if (batch.Length == 0)
                 return false;
@@ -410,6 +428,8 @@ namespace BastionMarch.Simulation.Turns.Planning
         public TurnPlanOrderResult TryAddOrder(
             ITurnOrder order)
         {
+            _requireMutationAllowed?.Invoke();
+
             if (order == null)
             {
                 throw new ArgumentNullException(

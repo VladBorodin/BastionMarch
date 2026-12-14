@@ -6526,6 +6526,9 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(2000));
             Assert.That(_second.Gun.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Active));
 
+            Assert.That(_battle.IsFaulted, Is.False);
+            Assert.That(_first.Local.GetCurrentPhaseGridEnergyBudget(), Is.SameAs(_first.Budget));
+
             // Correct the scenario and retry the exact same time token and intentions.
             Assert.That(_second.Participant.Bastion.TryUndeployBrigade(missingProfile.Id).IsSuccess, Is.True);
             var result = ResolveFireAt(time, moves, sources);
@@ -6591,6 +6594,12 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.Throws<InvalidOperationException>(() => ResolveFireAt(time, moves, sources));
             AssertFaultedState();
             Assert.Throws<InvalidOperationException>(() => _battle.TryResolvePhase(time, moves));
+            AssertFaultedState();
+
+            // The already issued budgets remain inspectable, but reopening through
+            // either retained local session is forbidden after the fault.
+            Assert.Throws<InvalidOperationException>(() => _first.Local.GetCurrentPhaseGridEnergyBudget());
+            Assert.Throws<InvalidOperationException>(() => _second.Local.GetCurrentPhaseGridEnergyBudget());
             AssertFaultedState();
 
             void AssertFaultedState()

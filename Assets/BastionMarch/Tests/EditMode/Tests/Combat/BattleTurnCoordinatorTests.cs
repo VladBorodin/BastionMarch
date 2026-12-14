@@ -1479,6 +1479,61 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         [Test]
+        public void FaultedBattleRejectsRetainedSessionAndDraftCommandsBeforeBudgetCreation()
+        {
+            var first = CreateBastion(FirstId);
+            var second = CreateBastion(SecondId);
+            var engine = InstallEngine(first.Bastion);
+            second.Bastion.ResolveAccumulatorCharging(2, 1, 1);
+            var battle = Create(first, second);
+            var local = Local(battle, first);
+            var draft = local.Draft;
+            var brigade = first.Bastion.Brigades.Single();
+            var order = new PrepareWeaponMountOrder(Guid.NewGuid(), brigade.Id, engine.Id, "test");
+            var reservation = new PhaseReservation(order.OrderId, 1, brigade.Id);
+            Confirm(battle);
+            var time = battle.CurrentTime;
+            var space = battle.Space;
+            var journal = battle.FireJournal;
+            var plan = local.ConfirmedPlan;
+            Assert.That(engine.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Active));
+            Assert.That(battle.IsFaulted, Is.False);
+            Assert.Throws<InvalidOperationException>(() => battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()));
+            Assert.That(battle.IsFaulted, Is.True);
+
+            // The retained session previously opened a new budget here and shed the engine.
+            Assert.Throws<InvalidOperationException>(() => local.GetCurrentPhaseGridEnergyBudget());
+            // A public Bastion read may return an existing budget, but cannot create one.
+            Assert.Throws<InvalidOperationException>(() => first.Bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, 1));
+            Assert.Throws<InvalidOperationException>(() => local.TryPlanMove(brigade.Id, engine.Id, 1));
+            Assert.Throws<InvalidOperationException>(() => local.TryPlanRoute(brigade.Id, engine.Id, 1));
+            Assert.Throws<InvalidOperationException>(() => local.TryPlanWeaponPreparation(brigade.Id, engine.Id, "test", 1));
+            Assert.Throws<InvalidOperationException>(() => local.TryPlanWeaponReload(brigade.Id, engine.Id, "test", 1));
+            Assert.Throws<InvalidOperationException>(() => local.TryPlanAmmoFeedDelivery(null, null, out _));
+            Assert.Throws<InvalidOperationException>(() => local.TryCancelAmmoFeedDelivery(Guid.NewGuid()));
+            Assert.Throws<InvalidOperationException>(() => draft.TryAddOrder(order));
+            Assert.Throws<InvalidOperationException>(() => draft.TryAddReservation(reservation));
+            Assert.Throws<InvalidOperationException>(() => draft.TryAddOrderWithReservation(order, reservation));
+            Assert.Throws<InvalidOperationException>(() => draft.TryAddOrdersWithReservations(
+                new[] { ((ITurnOrder)order, reservation) }));
+
+            Assert.That(engine.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Active));
+            Assert.That(local.Draft, Is.SameAs(draft));
+            Assert.That(draft.OrderCount, Is.Zero);
+            Assert.That(draft.ReservationCount, Is.Zero);
+            Assert.That(local.ConfirmedPlan, Is.SameAs(plan));
+            Assert.That(local.ActiveAmmoFeedDeliveryJobs, Is.Empty);
+            Assert.That(local.RoutePlans, Is.Empty);
+            Assert.That(local.ExecutionRegistry.Count, Is.Zero);
+            Assert.That(local.LastPhaseResult, Is.Null);
+            Assert.That(Local(battle, first), Is.SameAs(local));
+            Assert.That(battle.CurrentTime, Is.SameAs(time));
+            Assert.That(battle.Space, Is.SameAs(space));
+            Assert.That(battle.FireJournal, Is.SameAs(journal));
+            Assert.That(battle.IsFaulted, Is.True);
+        }
+
+        [Test]
         public void StandaloneLocalSessionCanStillAdvanceNormally()
         {
             var local = new BastionTurnSession(new Bastion("Standalone", 4, 1), Profiles());

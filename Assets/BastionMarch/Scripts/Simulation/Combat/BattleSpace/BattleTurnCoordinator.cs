@@ -65,7 +65,7 @@ namespace BastionMarch.Simulation.Combat
 
                     var session = new BastionTurnSession(participant.Bastion, profiles, actionPhaseCount);
                     _localSessions.Add(participant.Id, session);
-                    session.BindToBattle();
+                    session.BindToBattle(() => IsFaulted);
                 }
 
                 CollectExternalBrigades();

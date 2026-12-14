@@ -49,6 +49,7 @@ namespace BastionMarch.Simulation.Turns
 
         private TurnPhaseResolver _resolver;
         private bool _managedByBattle;
+        private Func<bool> _isBattleFaulted;
         private readonly object _clockAuthority = new object();
 
         private readonly Dictionary<Guid, ShieldConfigurationOrder> _plannedShieldOrders =
@@ -67,13 +68,18 @@ namespace BastionMarch.Simulation.Turns
         public IReadOnlyList<ShieldConfigurationExecution> ShieldConfigurationJournal =>
             Array.AsReadOnly(_shieldConfigurationJournal.ToArray());
 
-        internal void BindToBattle()
+        internal void BindToBattle(Func<bool> isBattleFaulted)
         {
             if (_managedByBattle)
                 throw new InvalidOperationException("Local session is already managed by a battle.");
 
+            if (isBattleFaulted == null)
+                throw new ArgumentNullException(nameof(isBattleFaulted));
+
             Bastion.BindBattleWeaponAuthority(_clockAuthority);
+            _isBattleFaulted = isBattleFaulted;
             _managedByBattle = true;
+            Draft.BindMutationGuard(RequireOperationalBattle);
         }
 
         internal bool TryExecuteBattleFire(WeaponActionResourceBatch batch,
@@ -307,6 +313,15 @@ namespace BastionMarch.Simulation.Turns
         {
             if (!_managedByBattle)
                 throw new InvalidOperationException("Local session is not managed by a battle.");
+            RequireOperationalBattle();
+        }
+
+        // The coordinator owns the only fault flag. Retained session references
+        // must not authorize new writes after an irreversible phase failure.
+        private void RequireOperationalBattle()
+        {
+            if (_managedByBattle && _isBattleFaulted())
+                throw new InvalidOperationException("Faulted battle cannot be modified.");
         }
 
         public Bastion Bastion { get; }
@@ -385,6 +400,8 @@ namespace BastionMarch.Simulation.Turns
             AmmoPackageDefinition package,
             out AmmoFeedDeliveryJob job)
         {
+            RequireOperationalBattle();
+
             job = null;
             if (Cycle.Stage != TurnStage.Planning)
                 return AmmoFeedDeliveryStartFailureReason.PlanningNotActive;
@@ -404,6 +421,8 @@ namespace BastionMarch.Simulation.Turns
         /// </summary>
         public bool TryCancelAmmoFeedDelivery(Guid jobId)
         {
+            RequireOperationalBattle();
+
             return Cycle.Stage == TurnStage.Planning &&
                 _ammoDeliveryManager.TryCancel(jobId);
         }
@@ -413,6 +432,8 @@ namespace BastionMarch.Simulation.Turns
             Guid targetModuleId,
             int actionPhase)
         {
+            RequireOperationalBattle();
+
             MovePlanningResult Reject(MovePlanningFailureReason reason)
             {
                 return MovePlanningResult.Rejected(reason);
@@ -543,6 +564,8 @@ namespace BastionMarch.Simulation.Turns
             string mountKey,
             int actionPhase)
         {
+            RequireOperationalBattle();
+
             WeaponPreparationPlanningResult Reject(
                 WeaponPreparationPlanningFailureReason reason)
             {
@@ -627,6 +650,8 @@ namespace BastionMarch.Simulation.Turns
             string mountKey,
             int actionPhase)
         {
+            RequireOperationalBattle();
+
             WeaponReloadPlanningResult Reject(
                 WeaponReloadPlanningFailureReason reason)
             {
@@ -710,6 +735,8 @@ namespace BastionMarch.Simulation.Turns
             Guid targetModuleId,
             int startActionPhase)
         {
+            RequireOperationalBattle();
+
             RoutePlanningResult Reject(MovePlanningFailureReason reason)
             {
                 return RoutePlanningResult.Rejected(reason);
@@ -845,6 +872,8 @@ namespace BastionMarch.Simulation.Turns
         /// </summary>
         public PhaseGridEnergyBudget GetCurrentPhaseGridEnergyBudget()
         {
+            RequireOperationalBattle();
+
             if (_resolver == null ||
                 Cycle.Stage != TurnStage.ActionResolution ||
                 !Cycle.CurrentActionPhase.HasValue)
@@ -1148,10 +1177,13 @@ namespace BastionMarch.Simulation.Turns
 
         private TurnPlanDraft CreateDraft()
         {
-            return new TurnPlanDraft(
+            var draft = new TurnPlanDraft(
                 Cycle.TurnNumber,
                 Cycle.ActionPhaseCount,
                 Cycle.ActiveBrigades);
+            if (_managedByBattle)
+                draft.BindMutationGuard(RequireOperationalBattle);
+            return draft;
         }
 
         private TurnBrigadeParticipant[] CaptureParticipants()
