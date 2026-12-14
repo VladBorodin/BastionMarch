@@ -238,6 +238,22 @@ namespace BastionMarch.Simulation.EditModeTests.Combat.Resources
             Assert.That(t.Energy.StoredEnergyUnits, Is.EqualTo(700));
         }
 
+        [TestCase(false, 299L, false)]
+        [TestCase(false, 300L, true)]
+        [TestCase(true, 299L, false)]
+        [TestCase(true, 300L, true)]
+        public void PulseDischargeBoundaryRemainsStrictForBothModes(bool shared, long limit, bool approved)
+        {
+            var t = shared ? SetupShared(maxDischarge: limit) : SetupLocal(maxDischarge: limit);
+            var batch = Prepare(t.Bastion, Pulse(t.Weapon1, t.Link1));
+            Assert.That(t.Energy.StoredEnergyUnits, Is.EqualTo(700));
+            if (approved)
+                AssertCommit(batch);
+            else
+                AssertRejected(batch, WeaponCapacitorAllocationFailureReason.DischargeLimitExceeded);
+            Assert.That(t.Energy.StoredEnergyUnits, Is.EqualTo(approved ? 400 : 700));
+        }
+
         [Test]
         public void WeaponMustBeReadyBeforeEnergyCanBeSpent()
         {
@@ -350,11 +366,11 @@ namespace BastionMarch.Simulation.EditModeTests.Combat.Resources
         }
 
         private static SetupData SetupLocal(
-            WeaponEnergySupplyMode mode = WeaponEnergySupplyMode.LocalAccumulator)
+            WeaponEnergySupplyMode mode = WeaponEnergySupplyMode.LocalAccumulator, long maxDischarge = 1000)
         {
             var bastion = new Bastion("breech-capacitor-tests", 3, 1);
             var capacitor = new EnergyAccumulatorFeatureDefinition(
-                "breech", 1000, 1000, 1000);
+                "breech", 1000, 1000, maxDischarge);
             var gun = bastion.TryInstallModule(
                 Module("module.integrated-weapon", capacitor,
                     Weapon(mode, mode == WeaponEnergySupplyMode.LocalAccumulator ? "breech" : null)),

@@ -5166,6 +5166,64 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             ConfirmFire(Entry(_first, MakeOrder(disconnectedLink)));
         }
 
+        [TestCase(false, "missing-key")]
+        [TestCase(false, "limit")]
+        [TestCase(false, "legacy-unbound")]
+        [TestCase(true, "missing-key")]
+        [TestCase(true, "missing-source")]
+        [TestCase(true, "limit")]
+        public void PlanRejectsImpossibleAccumulatorBindingBeforeConfirmation(bool shared, string scenario)
+        {
+            var bastion = _first.Participant.Bastion;
+            var mode = shared ? WeaponEnergySupplyMode.SharedAccumulator : WeaponEnergySupplyMode.LocalAccumulator;
+            var features = new List<IModuleFeatureDefinition>
+            {
+                new EnergyAccumulatorFeatureDefinition("valid", 150, 150, 100)
+            };
+            if (scenario == "limit")
+                features.Add(new EnergyAccumulatorFeatureDefinition("invalid", 150, 150, 99));
+            var bank = shared ? Install(bastion, 2, features.ToArray()) : null;
+            if (shared)
+                features.Clear();
+            bool legacy = scenario == "legacy-unbound";
+            features.Add(new WeaponMountFeatureDefinition("invalid", "test.invalid", WeaponDeliveryMode.InstantBeam,
+                0, 0, 0, 1, 1, 100, energySupplyMode: legacy ? (WeaponEnergySupplyMode?)null : mode,
+                energyAccumulatorKey: legacy ? null : "invalid"));
+            features.Add(new WeaponMountFeatureDefinition("valid", "test.valid", WeaponDeliveryMode.InstantBeam,
+                0, 0, 0, 1, 1, 100, energySupplyMode: mode, energyAccumulatorKey: "valid"));
+            var gun = Install(bastion, 3, features.ToArray());
+            var source = shared ? bank : gun;
+            Assert.That(source.TryGetEnergyAccumulator("valid", out var energy), Is.True);
+            Assert.That(energy.StoredEnergyUnits, Is.Zero);
+            StartPlanning();
+            var time = _battle.CurrentTime;
+            var independent = Entry(_second);
+            BattleFireOrder MakeOrder(string key, Guid sourceId) => new BattleFireOrder(_first.Participant.Id,
+                new WeaponActionResourceRequest(Guid.NewGuid(), gun.Id, key,
+                    capacitorLink: shared ? new WeaponCapacitorLink(sourceId, key, gun.Id, key, isConnected: false) : null),
+                Order(_first).Target, 1, 2, new BattlePosition(35m, 5m));
+            var invalid = MakeOrder("invalid", scenario == "missing-source" ? Guid.NewGuid() : source.Id);
+            Assert.That(_battle.TryConfirmPlanningWithFire(time, new[] { independent, Entry(_first, invalid) },
+                out var failure, out var failedId), Is.False);
+            Assert.That(failure, Is.EqualTo(BattleFirePlanningFailureReason.InvalidResourceConfiguration));
+            Assert.That(failedId, Is.EqualTo(invalid.OrderId));
+            Assert.That(_battle.CurrentTime, Is.SameAs(time));
+            Assert.That(_battle.CurrentTime.Stage, Is.EqualTo(TurnStage.Planning));
+            Assert.That(_first.Local.Cycle.Stage, Is.EqualTo(TurnStage.Planning));
+            Assert.That(_second.Local.Cycle.Stage, Is.EqualTo(TurnStage.Planning));
+            Assert.That(_first.Local.ConfirmedPlan, Is.Null);
+            Assert.That(_second.Local.ConfirmedPlan, Is.Null);
+            Assert.That(_battle.ConfirmedFirePlan, Is.Null);
+            Assert.That(_battle.FireJournal, Is.Empty);
+            Assert.That(_battle.IsFaulted, Is.False);
+            // A matching design at the exact limit is valid even while empty,
+            // disconnected or not yet prepared.
+            ConfirmFire(independent, Entry(_first, MakeOrder("valid", source.Id)));
+            Assert.That(_battle.CurrentTime.Stage, Is.EqualTo(TurnStage.ActionResolution));
+            Assert.That(energy.StoredEnergyUnits, Is.Zero);
+            Assert.That(_battle.FireJournal, Is.Empty);
+        }
+
         [TestCase(2, 1)]
         [TestCase(1, 3)]
         public void PlanRejectsOrderOutsideCurrentTurn(int turn, int phase)

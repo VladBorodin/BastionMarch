@@ -159,6 +159,25 @@ namespace BastionMarch.Simulation.Combat.Resources
             if (!mount.IsReadyToFire)
                 return WeaponCapacitorAllocationFailureReason.WeaponNotReady;
 
+            var reason = ResolveSource(bastion, request, weaponModule, mount, true,
+                out sourceModule, out accumulator);
+            if (reason != WeaponCapacitorAllocationFailureReason.None)
+                return reason;
+            if (mount.Definition.EnergyPerShot > accumulator.StoredEnergyUnits)
+                return WeaponCapacitorAllocationFailureReason.InsufficientEnergy;
+            return WeaponCapacitorAllocationFailureReason.None;
+        }
+
+        // Shared by planning and allocation. Planning checks immutable bindings
+        // and design limits, not operational availability or stored charge.
+        // The caller has already resolved the weapon module and mount.
+        internal static WeaponCapacitorAllocationFailureReason ResolveSource(
+            Bastion bastion, WeaponCapacitorPulseRequest request, ModuleInstance weaponModule,
+            WeaponMountState mount, bool requireOperationalState,
+            out ModuleInstance sourceModule, out EnergyAccumulatorState accumulator)
+        {
+            sourceModule = null;
+            accumulator = null;
             WeaponMountFeatureDefinition weapon = mount.Definition;
             if (weapon.EnergyPerShot <= 0 ||
                 (weapon.EnergySupplyMode != WeaponEnergySupplyMode.LocalAccumulator &&
@@ -182,11 +201,11 @@ namespace BastionMarch.Simulation.Combat.Resources
                     !string.Equals(link.MountKey, request.MountKey, StringComparison.Ordinal) ||
                     !string.Equals(link.AccumulatorKey, weapon.EnergyAccumulatorKey, StringComparison.Ordinal))
                     return WeaponCapacitorAllocationFailureReason.SharedConnectionMismatch;
-                if (!link.IsConnected)
+                if (requireOperationalState && !link.IsConnected)
                     return WeaponCapacitorAllocationFailureReason.SharedConnectionBroken;
                 if (!bastion.TryGetModule(link.SourceModuleId, out sourceModule))
                     return WeaponCapacitorAllocationFailureReason.SourceModuleMissing;
-                if (!IsAvailable(sourceModule))
+                if (requireOperationalState && !IsAvailable(sourceModule))
                     return WeaponCapacitorAllocationFailureReason.SourceModuleUnavailable;
             }
 
@@ -195,8 +214,6 @@ namespace BastionMarch.Simulation.Combat.Resources
                 return WeaponCapacitorAllocationFailureReason.AccumulatorMissing;
             if (weapon.EnergyPerShot > accumulator.Definition.MaxDischargeUnitsPerAction)
                 return WeaponCapacitorAllocationFailureReason.DischargeLimitExceeded;
-            if (weapon.EnergyPerShot > accumulator.StoredEnergyUnits)
-                return WeaponCapacitorAllocationFailureReason.InsufficientEnergy;
             return WeaponCapacitorAllocationFailureReason.None;
         }
 

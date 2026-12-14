@@ -495,7 +495,7 @@ namespace BastionMarch.Simulation.Combat
                 // Resource amounts and the mount's stage may change before execution.
                 if (!order.Target.Resolve(Space).IsSuccess)
                     return BattleFirePlanningFailureReason.TargetUnresolved;
-                if (!HasCompatibleFireResources(mount, request))
+                if (!HasCompatibleFireResources(session.Bastion, module, mount, request))
                     return BattleFirePlanningFailureReason.InvalidResourceConfiguration;
 
                 var draft = session.Draft;
@@ -515,7 +515,8 @@ namespace BastionMarch.Simulation.Combat
             return BattleFirePlanningFailureReason.None;
         }
 
-        private static bool HasCompatibleFireResources(WeaponMountState mount, WeaponActionResourceRequest request)
+        private static bool HasCompatibleFireResources(Bastion bastion, ModuleInstance module,
+            WeaponMountState mount, WeaponActionResourceRequest request)
         {
             var magazine = mount.Magazine;
             if (magazine == null && (request.RequestedRounds.HasValue || mount.Definition.EnergyPerShot == 0))
@@ -524,15 +525,16 @@ namespace BastionMarch.Simulation.Combat
                 request.RequestedRounds.Value > magazine.Definition.CapacityRounds)
                 return false;
 
-            var link = request.CapacitorLink;
-            if (mount.Definition.EnergySupplyMode != WeaponEnergySupplyMode.SharedAccumulator)
-                return link == null;
+            var mode = mount.Definition.EnergySupplyMode;
+            if (mode != WeaponEnergySupplyMode.LocalAccumulator && mode != WeaponEnergySupplyMode.SharedAccumulator)
+                return request.CapacitorLink == null;
 
-            // A disconnected link may be repaired before the shot. Its binding,
-            // unlike its operational state, must already match the weapon.
-            return link != null && link.WeaponModuleId == request.WeaponModuleId &&
-                string.Equals(link.MountKey, request.MountKey, StringComparison.Ordinal) &&
-                string.Equals(link.AccumulatorKey, mount.Definition.EnergyAccumulatorKey, StringComparison.Ordinal);
+            // The source identity, key and discharge limit must already be valid.
+            // Connection, readiness and stored charge remain execution-time checks.
+            var pulse = new WeaponCapacitorPulseRequest(request.RequestId, request.WeaponModuleId,
+                request.MountKey, request.CapacitorLink);
+            return WeaponCapacitorPulseAllocation.ResolveSource(bastion, pulse, module, mount,
+                false, out _, out _) == WeaponCapacitorAllocationFailureReason.None;
         }
 
         private bool TryConfirmLocalPlanning(BattleTimeSnapshot expectedTime, out Guid? failedParticipantId)
