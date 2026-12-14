@@ -889,6 +889,7 @@ namespace BastionMarch.Simulation.Combat
                 case BattleFireReadinessFailureReason.CrewNotReady:
                     return readiness.CrewFailureReason == WeaponActionCrewFailureReason.BrigadeNotFound ||
                         readiness.CrewFailureReason == WeaponActionCrewFailureReason.BrigadeDisbanded ||
+                        readiness.CrewFailureReason == WeaponActionCrewFailureReason.InsufficientPersonnel ||
                         readiness.CrewFailureReason == WeaponActionCrewFailureReason.BrigadeNotDeployed ||
                         readiness.CrewFailureReason == WeaponActionCrewFailureReason.BrigadeInOtherModule;
 

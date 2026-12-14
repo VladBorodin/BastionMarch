@@ -179,6 +179,31 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         [Test]
+        public void IncapacitatedLivingCrewStillRejectsStrictReadiness()
+        {
+            Start();
+            _crew.ApplyWounds(0, _crew.CurrentPersonnel);
+            var order = Order();
+            var result = Reject(BattleFireReadinessFailureReason.CrewNotReady, order);
+            Assert.That(result.CrewFailureReason, Is.EqualTo(WeaponActionCrewFailureReason.InsufficientPersonnel));
+            Assert.That(result.FailedOrderId, Is.EqualTo(order.OrderId));
+            Assert.That(_crew.IsDisbanded, Is.False);
+            Assert.That(_crew.WorkCapablePersonnel, Is.Zero);
+            var time = _battle.CurrentTime;
+            var phase = _battle.AssessFirePhase(time, Array.Empty<BattleMoveRequest>(),
+                new[] { new BattleFireSourceRequest(_mapping, _budget, new[] { order }) },
+                Array.Empty<BattleBrigadeTransferRequest>());
+            Assert.That(phase.IsReady, Is.False);
+            Assert.That(phase.FailureReason, Is.EqualTo(BattleFirePhaseFailureReason.ReadinessRejected));
+            Assert.That(phase.ReadinessFailure.CrewFailureReason, Is.EqualTo(WeaponActionCrewFailureReason.InsufficientPersonnel));
+            Assert.That(phase.FailedOrders, Is.Empty);
+            Assert.That(_budget.DirectGridSpentEnergyUnits, Is.Zero);
+            Assert.That(_battle.CurrentTime, Is.SameAs(time));
+            Assert.That(_battle.FireJournal, Is.Empty);
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
+        [Test]
         public void CrewAddedAfterPlanningIsNotAConfirmedParticipant()
         {
             Start();
