@@ -423,6 +423,73 @@ namespace BastionMarch.Simulation.EditModeTests.Turns
         }
 
         [Test]
+        public void ReserveJoinsOnlyAtNextTurnBoundaryAfterDeployment()
+        {
+            var reserve = new Brigade(2, BrigadeType.Mechanic, 6, 6);
+            Assert.That(_bastion.TryAddBrigade(reserve), Is.True);
+            var session = CreateSession();
+            var original = new[] { _brigade.Id };
+            CollectionAssert.AreEqual(original, session.Cycle.ActiveBrigades.Select(item => item.BrigadeId));
+            CollectionAssert.AreEqual(original, session.Draft.Participants.Select(item => item.BrigadeId));
+            Assert.That(session.TryPlanMove(reserve.Id, _target.Id, 1).FailureReason,
+                Is.EqualTo(MovePlanningFailureReason.BrigadeNotParticipant));
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            var confirmed = session.ConfirmedPlan;
+
+            Assert.That(_bastion.TryDeployBrigadeToModule(reserve.Id, _target.Id).IsSuccess, Is.True);
+            CollectionAssert.AreEqual(original, session.Cycle.ActiveBrigades.Select(item => item.BrigadeId));
+            CollectionAssert.AreEqual(original, confirmed.Participants.Select(item => item.BrigadeId));
+            Assert.That(session.ResolveCurrentPhase().ModuleWorkTicks.Any(item => item.BrigadeId == reserve.Id), Is.False);
+            Assert.That(session.ResolveCurrentPhase().ModuleWorkTicks.Any(item => item.BrigadeId == reserve.Id), Is.False);
+            Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+
+            var next = new[] { _brigade.Id, reserve.Id };
+            CollectionAssert.AreEqual(next, session.Cycle.ActiveBrigades.Select(item => item.BrigadeId));
+            CollectionAssert.AreEqual(next, session.Draft.Participants.Select(item => item.BrigadeId));
+            CollectionAssert.AreEqual(original, confirmed.Participants.Select(item => item.BrigadeId));
+            Assert.That(session.TryPlanMove(reserve.Id, _source.Id, 1).IsSuccess, Is.True);
+        }
+
+        [Test]
+        public void UndeployedParticipantKeepsSnapshotButCannotPlanMove()
+        {
+            var session = CreateSession();
+            Assert.That(_bastion.TryUndeployBrigade(_brigade.Id).IsSuccess, Is.True);
+            Assert.That(session.Cycle.ActiveBrigadeCount, Is.EqualTo(1));
+            Assert.That(session.Draft.ParticipantCount, Is.EqualTo(1));
+            Assert.That(session.TryPlanMove(_brigade.Id, _target.Id, 1).FailureReason,
+                Is.EqualTo(MovePlanningFailureReason.BrigadeNotDeployed));
+            Assert.That(session.Draft.OrderCount, Is.Zero);
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            var confirmed = session.ConfirmedPlan;
+            Assert.That(session.ResolveCurrentPhase().ModuleWorkTickCount, Is.Zero);
+            Assert.That(session.ResolveCurrentPhase().ModuleWorkTickCount, Is.Zero);
+            Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+            Assert.That(session.Cycle.ActiveBrigades, Is.Empty);
+            Assert.That(session.Draft.Participants, Is.Empty);
+            Assert.That(confirmed.ParticipantCount, Is.EqualTo(1));
+            Assert.That(_bastion.TryGetBrigade(_brigade.Id, out var owned), Is.True);
+            Assert.That(owned, Is.SameAs(_brigade));
+        }
+
+        [Test]
+        public void ReserveOnlyBastionCanCompleteEmptyTurn()
+        {
+            Assert.That(_bastion.TryUndeployBrigade(_brigade.Id).IsSuccess, Is.True);
+            var session = CreateSession();
+            Assert.That(session.Cycle.ActiveBrigades, Is.Empty);
+            Assert.That(session.Draft.Participants, Is.Empty);
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.ConfirmedPlan.ParticipantCount, Is.Zero);
+            Assert.That(session.ResolveCurrentPhase().ModuleWorkTickCount, Is.Zero);
+            Assert.That(session.ResolveCurrentPhase().ModuleWorkTickCount, Is.Zero);
+            Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+            Assert.That(session.Cycle.ActiveBrigades, Is.Empty);
+            Assert.That(_bastion.TryGetBrigade(_brigade.Id, out var owned), Is.True);
+            Assert.That(owned, Is.SameAs(_brigade));
+        }
+
+        [Test]
         public void SameBrigadeCannotReceiveSecondMoveThisTurn()
         {
             BastionTurnSession session = CreateSession();

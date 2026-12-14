@@ -234,6 +234,12 @@ namespace BastionMarch.Simulation.EditModeTests.Turns
                 participants[0].BrigadeId,
                 Is.EqualTo(
                     deployed.Id));
+
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog());
+            Assert.That(session.Cycle.ActiveBrigadeCount, Is.EqualTo(1));
+            Assert.That(session.Cycle.ActiveBrigades[0].BrigadeId, Is.EqualTo(deployed.Id));
+            Assert.That(session.Draft.ParticipantCount, Is.EqualTo(1));
+            Assert.That(session.Draft.Participants[0].BrigadeId, Is.EqualTo(deployed.Id));
         }
 
         [Test]

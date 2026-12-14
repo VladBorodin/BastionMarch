@@ -1156,13 +1156,8 @@ namespace BastionMarch.Simulation.Turns
 
         private TurnBrigadeParticipant[] CaptureParticipants()
         {
-            return Bastion.Brigades
-                .Where(brigade => !brigade.IsDisbanded && !Bastion.IsBrigadeExternal(brigade.Id))
-                .Select(brigade =>
-                    new TurnBrigadeParticipant(
-                        brigade.Id,
-                        brigade.Number))
-                .ToArray();
+            // One deployment policy for the initial and subsequent turn snapshots.
+            return TurnBrigadeParticipantFactory.CaptureActive(Bastion).ToArray();
         }
     }
 }
