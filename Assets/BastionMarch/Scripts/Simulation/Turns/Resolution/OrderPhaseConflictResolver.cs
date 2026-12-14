@@ -11,14 +11,9 @@ namespace BastionMarch.Simulation.Turns.Resolution
     /// Явная граница conflict resolution
     /// между read-only assessment и commit.
     ///
-    /// На текущем этапе дополнительных
-    /// меж-intent конфликтов ещё нет:
-    ///
-    /// passed assessment -> Approved
-    /// failed assessment -> RejectedByAssessment
-    ///
-    /// Будущие conflict rules добавляются здесь
-    /// без превращения порядка foreach в initiative.
+    /// Допущенные приказы подготовки одной установки конфликтуют
+    /// только в одной Action Phase. Для перезарядки действует то же правило.
+    /// Первичные отказы сохраняются; порядок обхода не задаёт инициативу.
     /// </summary>
     public static class OrderPhaseConflictResolver
     {
@@ -78,14 +73,16 @@ namespace BastionMarch.Simulation.Turns.Resolution
                             candidate.OrderId)
                         .ToArray();
 
-            HashSet<(Guid ModuleId, string MountKey)> contestedMounts =
+            HashSet<(int ActionPhase, Guid ModuleId, string MountKey)> contestedMounts =
                 orderedCandidates
                     .Where(candidate => candidate.PassedAssessment)
-                    .Select(candidate => candidate.Intent.Order)
-                    .OfType<PrepareWeaponMountOrder>()
-                    .GroupBy(order => (
-                        order.ModuleId,
-                        order.MountKey))
+                    .Select(candidate => candidate.Intent)
+                    .Where(intent => intent.Order is PrepareWeaponMountOrder)
+                    .Select(intent => (
+                        intent.ActionPhase,
+                        ((PrepareWeaponMountOrder)intent.Order).ModuleId,
+                        ((PrepareWeaponMountOrder)intent.Order).MountKey))
+                    .GroupBy(key => key)
                     .Where(group => group.Count() > 1)
                     .Select(group => group.Key)
                     .ToHashSet();
@@ -143,6 +140,7 @@ namespace BastionMarch.Simulation.Turns.Resolution
                 if (candidate.PassedAssessment &&
                     candidate.Intent.Order is PrepareWeaponMountOrder weapon &&
                     contestedMounts.Contains((
+                        candidate.ActionPhase,
                         weapon.ModuleId,
                         weapon.MountKey)))
                 {

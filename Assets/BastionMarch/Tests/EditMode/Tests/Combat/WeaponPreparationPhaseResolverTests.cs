@@ -166,6 +166,25 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         [Test]
+        public void DifferentBrigadesCanPrepareSameMountInSeparatePhases()
+        {
+            TurnPhaseResolver resolver = CreateResolver(null, (Order(_second), 2), (Order(_first), 1));
+
+            var first = resolver.ResolvePhase(1);
+            Assert.That(first.CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(first.RejectedOrderCount, Is.Zero);
+            Assert.That(GetMount("main").PreparationProgress, Is.EqualTo(1));
+
+            var second = resolver.ResolvePhase(2);
+            Assert.That(second.CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(second.RejectedOrderCount, Is.Zero);
+            Assert.That(GetMount("main").PreparationProgress, Is.EqualTo(2));
+            Assert.That(GetMount("main").Stage, Is.EqualTo(WeaponMountStage.Aiming));
+            Assert.That(_registry.Count, Is.EqualTo(2));
+            Assert.That(_cycle.Stage, Is.EqualTo(TurnStage.TurnEnd));
+        }
+
+        [Test]
         public void NextTurnContinuesExistingWeaponPreparation()
         {
             TurnPhaseResolver firstTurn = CreateResolver(

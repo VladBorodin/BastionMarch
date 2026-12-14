@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using BastionMarch.Simulation.Combat;
 using BastionMarch.Simulation.Turns.Orders;
 using BastionMarch.Simulation.Turns.Resolution;
 using NUnit.Framework;
@@ -210,6 +211,71 @@ namespace BastionMarch.Simulation.EditModeTests
                             first,
                             duplicate
                         }));
+        }
+
+        [TestCase(1, false)]
+        [TestCase(1, true)]
+        [TestCase(2, false)]
+        [TestCase(2, true)]
+        public void PreparationConflictsAreScopedToOneActionPhase(int secondPhase, bool reverse)
+        {
+            Guid moduleId = Guid.NewGuid();
+            var first = CreatePreparationCandidate(moduleId, 1, new Guid("00000000-0000-0000-0000-000000000001"));
+            var second = CreatePreparationCandidate(moduleId, secondPhase, new Guid("00000000-0000-0000-0000-000000000002"));
+            var later = CreatePreparationCandidate(moduleId, 3, new Guid("00000000-0000-0000-0000-000000000003"));
+            var candidates = new[] { first, second, later };
+            if (reverse)
+                Array.Reverse(candidates);
+
+            var results = OrderPhaseConflictResolver.Resolve(candidates);
+
+            CollectionAssert.AreEqual(new[] { first.OrderId, second.OrderId, later.OrderId },
+                results.Select(item => item.OrderId).ToArray());
+            Assert.That(results[0].IsApproved, Is.EqualTo(secondPhase != 1));
+            Assert.That(results[1].IsApproved, Is.EqualTo(secondPhase != 1));
+            Assert.That(results[2].IsApproved, Is.True);
+            Assert.That(results[2].Candidate, Is.SameAs(later));
+            if (secondPhase == 1)
+            {
+                foreach (var result in results.Take(2))
+                    Assert.That(result.Assessment.WeaponPreparationFailureReason,
+                        Is.EqualTo(WeaponMountPreparationFailureReason.MountContested));
+            }
+            else
+            {
+                Assert.That(results[0].Candidate, Is.SameAs(first));
+                Assert.That(results[1].Candidate, Is.SameAs(second));
+            }
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void InitiallyRejectedPreparationDoesNotContestReadyCandidate(bool reverse)
+        {
+            Guid moduleId = Guid.NewGuid();
+            var ready = CreatePreparationCandidate(moduleId, 1, Guid.NewGuid());
+            var rejected = CreatePreparationCandidate(moduleId, 1, Guid.NewGuid(), false);
+            var candidates = reverse ? new[] { rejected, ready } : new[] { ready, rejected };
+
+            var results = OrderPhaseConflictResolver.Resolve(candidates);
+
+            Assert.That(results.Single(item => item.OrderId == ready.OrderId).IsApproved, Is.True);
+            var failure = results.Single(item => item.OrderId == rejected.OrderId);
+            Assert.That(failure.IsApproved, Is.False);
+            Assert.That(failure.Candidate, Is.SameAs(rejected));
+            Assert.That(failure.Assessment.WeaponPreparationFailureReason,
+                Is.EqualTo(WeaponMountPreparationFailureReason.WeaponMountNotFound));
+        }
+
+        private static AssessedOrderPhaseIntent CreatePreparationCandidate(Guid moduleId, int phase,
+            Guid orderId, bool allowed = true)
+        {
+            Guid brigadeId = Guid.NewGuid();
+            var order = new PrepareWeaponMountOrder(orderId, brigadeId, moduleId, "main");
+            var intent = new OrderPhaseIntent(order, phase, new[] { brigadeId });
+            var assessment = allowed ? OrderPhaseAssessment.Allowed(orderId, phase, true) :
+                OrderPhaseAssessment.RejectedWeapon(orderId, phase, WeaponMountPreparationFailureReason.WeaponMountNotFound);
+            return new AssessedOrderPhaseIntent(intent, assessment);
         }
 
         private static AssessedOrderPhaseIntent
