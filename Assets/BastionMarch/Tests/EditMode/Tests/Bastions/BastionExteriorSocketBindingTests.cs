@@ -1,5 +1,6 @@
 using System;
 using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Modules.Catalog;
 using BastionMarch.Simulation.Modules.Features;
@@ -35,6 +36,43 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
         private static BastionExteriorOpening Opening(BastionHullFace face, BastionExteriorSocketBinding binding,
             BastionExteriorOpeningType type = BastionExteriorOpeningType.Hatch, decimal start = 0m, decimal end = 0.4m) =>
             new BastionExteriorOpening(Guid.NewGuid(), face, type, start, end, binding);
+
+        [Test]
+        public void RejectedModuleRemovalPreservesRetainedBrigadeMembershipViews()
+        {
+            var bastion = new Bastion("Hull", 1, 1);
+            var id = Install(bastion, 0, Socket("turret", ExteriorSocketFunction.WeaponMount, GridDirection.Up));
+            var face = Face(0, GridDirection.Up);
+            var attachment = Attachment(face, new BastionExteriorSocketBinding(id, "turret", face));
+            Assert.That(bastion.TryInstallExteriorAttachment(attachment), Is.True);
+            Assert.That(bastion.TryGetModule(id, out var module), Is.True);
+            var brigade = new Brigade(1, BrigadeType.Mechanic, 3, 3);
+            Assert.That(bastion.TryAddBrigade(brigade), Is.True);
+            var occupants = module.OccupyingBrigadeIds;
+            var workers = module.WorkingBrigadeIds;
+            Assert.That(bastion.TryDeployBrigadeToModule(brigade.Id, id).IsSuccess, Is.True);
+            Assert.That(bastion.TryStartBrigadeWork(brigade.Id).IsSuccess, Is.True);
+
+            Assert.That(bastion.TryRemoveModule(id, out var removed), Is.False);
+            Assert.That(removed, Is.Null);
+            Assert.That(bastion.TryGetModule(id, out var retained), Is.True);
+            Assert.That(retained, Is.SameAs(module));
+            CollectionAssert.AreEqual(new[] { brigade.Id }, occupants);
+            CollectionAssert.AreEqual(new[] { brigade.Id }, workers);
+            Assert.That(bastion.TryGetBrigadeLocation(brigade.Id, out var actual), Is.True);
+            Assert.That(actual, Is.SameAs(module));
+            Assert.That(bastion.TryGetBrigadeOperationalState(brigade.Id, out var state), Is.True);
+            Assert.That(state.CurrentModuleId, Is.EqualTo(id));
+            Assert.That(state.IsWorking, Is.True);
+
+            Assert.That(bastion.TryRemoveExteriorAttachment(attachment.Id, out _), Is.True);
+            Assert.That(bastion.TryRemoveModule(id, out _), Is.True);
+            Assert.That(occupants, Is.Empty);
+            Assert.That(workers, Is.Empty);
+            Assert.That(bastion.TryGetBrigadeLocation(brigade.Id, out _), Is.False);
+            Assert.That(bastion.TryGetBrigadeOperationalState(brigade.Id, out var final), Is.True);
+            Assert.That(final.IsDeployed || final.IsWorking, Is.False);
+        }
 
         [Test]
         public void AttachmentReservesMatchingSocketUntilRemoved()

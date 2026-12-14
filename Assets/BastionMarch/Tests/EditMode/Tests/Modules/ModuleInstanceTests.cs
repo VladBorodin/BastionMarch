@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Modules.Catalog;
 using NUnit.Framework;
@@ -21,6 +22,22 @@ namespace BastionMarch.Simulation.EditModeTests.Modules
             _instance = new ModuleInstance(
                 _definition,
                 new GridPosition(x: 0, deck: 0));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void BrigadeMembershipViewRejectsExternalMutation(bool working)
+        {
+            var view = working ? _instance.WorkingBrigadeIds : _instance.OccupyingBrigadeIds;
+            var id = Guid.NewGuid();
+            Assert.That(view is ISet<Guid>, Is.False);
+            Assert.That(view, Is.SameAs(working ? _instance.WorkingBrigadeIds : _instance.OccupyingBrigadeIds));
+            var collection = (ICollection<Guid>)view;
+            Assert.That(collection.IsReadOnly, Is.True);
+            Assert.Throws<NotSupportedException>(() => collection.Add(id));
+            Assert.Throws<NotSupportedException>(() => collection.Remove(id));
+            Assert.Throws<NotSupportedException>(() => collection.Clear());
+            Assert.That(view, Is.Empty);
         }
 
         [Test]

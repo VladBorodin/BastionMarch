@@ -6697,10 +6697,9 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_second.Participant.Bastion.TryDeployBrigadeToModule(mechanic.Id, _second.Gun.Id).IsSuccess, Is.True);
             Start();
 
-            // Deliberately corrupt one side of the occupancy relation. The current
-            // read-only interface exposes the underlying set; do not do this in gameplay.
-            var occupancy = (ICollection<Guid>)_second.Gun.OccupyingBrigadeIds;
-            Assert.That(occupancy.Remove(mechanic.Id), Is.True);
+            // Deliberately corrupt one side of the occupancy relation via test-only access.
+            Assert.That(BastionMarch.Simulation.EditModeTests.Support.PhaseTestAccess.SetModuleOccupancy(_second.Gun, mechanic.Id, false), Is.True);
+            Assert.That(_second.Gun.OccupyingBrigadeIds, Has.No.Member(mechanic.Id));
             var time = _battle.CurrentTime;
             var space = _battle.Space;
             var journal = _battle.FireJournal;
@@ -6717,7 +6716,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_first.Local.ExecutionRegistry.Count, Is.Zero);
             Assert.That(_second.Local.ExecutionRegistry.Count, Is.Zero);
 
-            occupancy.Add(mechanic.Id);
+            Assert.That(BastionMarch.Simulation.EditModeTests.Support.PhaseTestAccess.SetModuleOccupancy(_second.Gun, mechanic.Id, true), Is.True);
             Assert.That(ResolveFire(source).IsSuccess, Is.True);
             Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
             Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));

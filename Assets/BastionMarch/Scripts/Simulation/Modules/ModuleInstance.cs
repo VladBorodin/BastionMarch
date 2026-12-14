@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Power;
@@ -50,15 +51,15 @@ namespace BastionMarch.Simulation.Modules
         public int CurrentContinuousPowerDemand => GetContinuousPowerDemand(EffectivePowerMode);
         
         /// <summary>
-        /// Бригады, физически находящиеся в отсеке.
+        /// Бригады, физически находящиеся в отсеке. Живое представление без права записи.
         /// </summary>
-        public IReadOnlyCollection<Guid> OccupyingBrigadeIds => _occupyingBrigadeIds;
+        public IReadOnlyCollection<Guid> OccupyingBrigadeIds { get; }
 
         /// <summary>
         /// Бригады, занявшие рабочие места в отсеке.
         /// Рабочая бригада всегда также является находящейся в отсеке.
         /// </summary>
-        public IReadOnlyCollection<Guid> WorkingBrigadeIds => _workingBrigadeIds;
+        public IReadOnlyCollection<Guid> WorkingBrigadeIds { get; }
 
         private readonly Dictionary<string, WeaponMountState>
             _weaponMountsByKey =
@@ -182,6 +183,8 @@ namespace BastionMarch.Simulation.Modules
             GridPosition position)
         {
             Definition = definition ?? throw new ArgumentNullException(nameof(definition));
+            OccupyingBrigadeIds = new BrigadeMembershipView(_occupyingBrigadeIds);
+            WorkingBrigadeIds = new BrigadeMembershipView(_workingBrigadeIds);
 
             Id = Guid.NewGuid();
             Position = position;
@@ -382,6 +385,29 @@ namespace BastionMarch.Simulation.Modules
         {
             return _workingBrigadeIds.Remove(
                 brigadeId);
+        }
+
+        // The wrapper never exposes the backing set. ICollection.Contains keeps
+        // LINQ membership checks on the HashSet fast, without allocating snapshots.
+        private sealed class BrigadeMembershipView : IReadOnlyCollection<Guid>, ICollection<Guid>
+        {
+            private readonly HashSet<Guid> _members;
+
+            internal BrigadeMembershipView(HashSet<Guid> members)
+            {
+                _members = members;
+            }
+
+            public int Count => _members.Count;
+            public IEnumerator<Guid> GetEnumerator() => _members.GetEnumerator();
+            IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+            bool ICollection<Guid>.IsReadOnly => true;
+            bool ICollection<Guid>.Contains(Guid item) => _members.Contains(item);
+            void ICollection<Guid>.CopyTo(Guid[] array, int arrayIndex) => _members.CopyTo(array, arrayIndex);
+            void ICollection<Guid>.Add(Guid item) => throw new NotSupportedException();
+            bool ICollection<Guid>.Remove(Guid item) => throw new NotSupportedException();
+            void ICollection<Guid>.Clear() => throw new NotSupportedException();
         }
 
         private static void ValidateBrigadeId(
