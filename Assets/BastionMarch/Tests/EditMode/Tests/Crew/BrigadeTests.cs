@@ -421,6 +421,51 @@ namespace BastionMarch.Simulation.EditModeTests.Crew
         }
 
         [Test]
+        public void ExperienceGainSaturatesBeforeNarrowingAndPreservesPeak()
+        {
+            var brigade = new Brigade(1, BrigadeType.Mechanic, 3, 6, experience: 1);
+            brigade.GainExperience(int.MaxValue);
+            Assert.That(brigade.Experience, Is.EqualTo(100));
+            Assert.That(brigade.PeakExperience, Is.EqualTo(100));
+            Assert.That(brigade.HasVeteranTradition, Is.True);
+
+            brigade.GainExperience(int.MaxValue);
+            Assert.That(brigade.Experience, Is.EqualTo(100));
+            Assert.That(brigade.PeakExperience, Is.EqualTo(100));
+            Assert.That(brigade.Reinforce(3, reinforcementExperience: 0), Is.EqualTo(3));
+            Assert.That(brigade.Experience, Is.EqualTo(50));
+            brigade.GainExperience(0);
+            Assert.That(brigade.Experience, Is.EqualTo(50));
+            Assert.That(brigade.PeakExperience, Is.EqualTo(100));
+            Assert.That(brigade.HasVeteranTradition, Is.True);
+        }
+
+        [TestCase(-1)]
+        [TestCase(int.MinValue)]
+        public void NegativeExperienceGainDoesNotMutateStatistics(int amount)
+        {
+            var brigade = new Brigade(1, BrigadeType.Mechanic, 3, 3, experience: 70);
+            Assert.Throws<ArgumentOutOfRangeException>(() => brigade.GainExperience(amount));
+            Assert.That(brigade.Experience, Is.EqualTo(70));
+            Assert.That(brigade.PeakExperience, Is.EqualTo(70));
+        }
+
+        [TestCase(int.MaxValue, 100, 100)]
+        [TestCase(int.MinValue, 0, 0)]
+        [TestCase(0, 40, 60)]
+        public void SignedStatChangesClampBeforeNarrowing(int delta, int morale, int fatigue)
+        {
+            var brigade = new Brigade(1, BrigadeType.Mechanic, 3, 3,
+                experience: 70, morale: 40, fatigue: 60);
+            brigade.ChangeMorale(delta);
+            brigade.ChangeFatigue(delta);
+            Assert.That(brigade.Morale, Is.EqualTo(morale));
+            Assert.That(brigade.Fatigue, Is.EqualTo(fatigue));
+            Assert.That(brigade.Experience, Is.EqualTo(70));
+            Assert.That(brigade.PeakExperience, Is.EqualTo(70));
+        }
+
+        [Test]
         public void NicknameIsTrimmed()
         {
             var brigade = new Brigade(

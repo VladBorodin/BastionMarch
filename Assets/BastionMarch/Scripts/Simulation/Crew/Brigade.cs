@@ -325,7 +325,7 @@ namespace BastionMarch.Simulation.Crew
                 throw new ArgumentOutOfRangeException(nameof(amount));
             }
 
-            Experience = ClampStat(Experience + amount);
+            Experience = ClampStat((long)Experience + amount);
 
             if (Experience > PeakExperience)
             {
@@ -335,12 +335,12 @@ namespace BastionMarch.Simulation.Crew
 
         public void ChangeMorale(int delta)
         {
-            Morale = ClampStat(Morale + delta);
+            Morale = ClampStat((long)Morale + delta);
         }
 
         public void ChangeFatigue(int delta)
         {
-            Fatigue = ClampStat(Fatigue + delta);
+            Fatigue = ClampStat((long)Fatigue + delta);
         }
 
         public void SetNickname(string nickname)
@@ -378,7 +378,7 @@ namespace BastionMarch.Simulation.Crew
             }
         }
 
-        private static int ClampStat(int value)
+        private static int ClampStat(long value)
         {
             if (value < MinimumStatValue)
             {
@@ -390,7 +390,7 @@ namespace BastionMarch.Simulation.Crew
                 return MaximumStatValue;
             }
 
-            return value;
+            return (int)value;
         }
 
         private static string NormalizeNickname(string nickname)
