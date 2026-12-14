@@ -58,7 +58,7 @@ namespace BastionMarch.Simulation.Turns.Activities
             }
 
             // Keep the assignment and occupancy; suspend only the routine tick.
-            if (!module.CanHostRoutineWork)
+            if (!module.CanHostRoutineWork || brigade.WorkCapablePersonnel == 0)
                 return null;
 
             return new ModuleWorkActivity(brigadeId, module.Id);

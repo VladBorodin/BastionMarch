@@ -172,6 +172,50 @@ namespace BastionMarch.Simulation.EditModeTests.Turns.Resolution
                 Is.EqualTo(4));
         }
 
+        [TestCase(0, 0, 6)]
+        [TestCase(0, 2, 4)]
+        [TestCase(0, 6, 0)]
+        [TestCase(6, 0, 6)]
+        public void ExistingWorkUsesCapablePersonnelAndPreservesEarlierTick(int light, int severe, int capable)
+        {
+            StartWork();
+            var resolver = CreateResolver();
+            var first = resolver.ResolvePhase(1);
+            _brigade.ApplyWounds(light, severe);
+            var second = resolver.ResolvePhase(2);
+
+            Assert.That(first.ModuleWorkTicks.Single().WorkingPersonnel, Is.EqualTo(6));
+            Assert.That(second.SelectedActivityCount, Is.EqualTo(capable > 0 ? 1 : 0));
+            Assert.That(second.ModuleWorkTickCount, Is.EqualTo(capable > 0 ? 1 : 0));
+            if (capable > 0)
+                Assert.That(second.ModuleWorkTicks.Single().WorkingPersonnel, Is.EqualTo(capable));
+            AssertLocation(_source);
+            Assert.That(_source.WorkingBrigadeIds, Has.Member(_brigade.Id));
+            Assert.That(_source.OccupyingBrigadeIds, Has.Member(_brigade.Id));
+            Assert.That(_brigade.CurrentPersonnel, Is.EqualTo(6));
+            Assert.That(_bastion.CalculateModuleStaffing(_source.Id).TotalWorkingPersonnel, Is.EqualTo(capable));
+        }
+
+        [Test]
+        public void SuspendedWorkResumesAfterReinforcementWithoutNewAssignment()
+        {
+            StartWork();
+            _brigade.ApplyWounds(0, 6);
+            var resolver = CreateResolver();
+            var first = resolver.ResolvePhase(1);
+            Assert.That(first.ModuleWorkTickCount, Is.Zero);
+            Assert.That(_source.WorkingBrigadeIds, Has.Member(_brigade.Id));
+
+            _brigade.ApplyCasualties(1);
+            Assert.That(_brigade.Reinforce(1), Is.EqualTo(1));
+            Assert.That(_brigade.WorkCapablePersonnel, Is.EqualTo(1));
+            var second = resolver.ResolvePhase(2);
+            Assert.That(second.ModuleWorkTicks.Single().WorkingPersonnel, Is.EqualTo(1));
+            Assert.That(first.ModuleWorkTickCount, Is.Zero);
+            AssertLocation(_source);
+            Assert.That(_source.WorkingBrigadeIds, Has.Member(_brigade.Id));
+        }
+
         [Test]
         public void UnknownActivityIsSelectedButNotCountedAsModuleWork()
         {

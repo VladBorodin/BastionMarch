@@ -40,7 +40,7 @@ namespace BastionMarch.Simulation.Turns.Resolution
             }
 
             if (!bastion.TryGetBrigade(activity.BrigadeId, out Brigade brigade) ||
-                brigade.IsDisbanded)
+                brigade.WorkCapablePersonnel == 0)
             {
                 throw new InvalidOperationException(
                     "Working brigade is no longer available.");
@@ -50,7 +50,7 @@ namespace BastionMarch.Simulation.Turns.Resolution
                 activity.BrigadeId,
                 activity.ModuleId,
                 intent.ActionPhase,
-                brigade.CurrentPersonnel);
+                brigade.WorkCapablePersonnel);
         }
     }
 }

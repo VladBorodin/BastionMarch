@@ -11,6 +11,7 @@ namespace BastionMarch.Simulation.Turns.Activities
         ModuleNotFound,
         NoMatchingWork,
         AmbiguousWork,
-        ModuleUnavailable
+        ModuleUnavailable,
+        InsufficientPersonnel
     }
 }

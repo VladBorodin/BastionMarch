@@ -199,7 +199,7 @@ namespace BastionMarch.Simulation.Turns.Resolution
 
                     if (!_bastion.TryGetBrigade(
                             intent.BrigadeId, out Brigade brigade) ||
-                        brigade.IsDisbanded)
+                        brigade.WorkCapablePersonnel == 0)
                     {
                         throw new InvalidOperationException(
                             "Default work brigade is unavailable.");
@@ -212,7 +212,7 @@ namespace BastionMarch.Simulation.Turns.Resolution
                         intent.BrigadeId,
                         activity.ModuleId,
                         intent.ActionPhase,
-                        brigade.CurrentPersonnel));
+                        brigade.WorkCapablePersonnel));
                 }
                 else
                 {
@@ -427,23 +427,7 @@ namespace BastionMarch.Simulation.Turns.Resolution
             }
 
             
-            foreach (ModuleWorkDefaultAssessment selectedDefault in
-                    defaultWorkSelections.Values)
-            {
-                ModuleWorkDefaultAssessment current =
-                    ModuleWorkDefaultPolicy.Assess(
-                        _bastion,
-                        selectedDefault.BrigadeId,
-                        _defaultWorkProfiles);
-
-                if (!current.IsAllowed ||
-                    current.ModuleId != selectedDefault.ModuleId ||
-                    current.WorkType != selectedDefault.WorkType)
-                {
-                    throw new InvalidOperationException(
-                        "Default work eligibility changed before commit.");
-                }
-            }
+            ValidatePreparedWorkTicks();
 
             var weaponWorkUnits = new Dictionary<Guid, decimal>();
 
@@ -510,9 +494,34 @@ namespace BastionMarch.Simulation.Turns.Resolution
                     throw new InvalidOperationException("Prepared local phase is no longer active.");
             }
 
+            void ValidatePreparedWorkTicks()
+            {
+                foreach (ModuleWorkActivityTick tick in moduleWorkTicks)
+                {
+                    if (defaultWorkSelections.TryGetValue(tick.BrigadeId, out var selectedDefault))
+                    {
+                        var current = ModuleWorkDefaultPolicy.Assess(_bastion, tick.BrigadeId, _defaultWorkProfiles);
+                        if (!current.IsAllowed || current.ModuleId != selectedDefault.ModuleId ||
+                            current.WorkType != selectedDefault.WorkType)
+                            throw new InvalidOperationException("Default work eligibility changed before commit.");
+                    }
+                    else
+                    {
+                        var current = ModuleWorkActivityResolver.Resolve(_bastion, tick.BrigadeId);
+                        if (current == null || current.ModuleId != tick.ModuleId)
+                            throw new InvalidOperationException("Selected module work changed before commit.");
+                    }
+
+                    if (!_bastion.TryGetBrigade(tick.BrigadeId, out var brigade) ||
+                        brigade.WorkCapablePersonnel != tick.WorkingPersonnel)
+                        throw new InvalidOperationException("Working personnel changed before commit.");
+                }
+            }
+
             void CommitWorld()
             {
                 RequirePreparedPhase();
+                ValidatePreparedWorkTicks();
 
                 if (movesToCommit.Count > 0 || workStarts.Count > 0)
                 {

@@ -56,6 +56,9 @@ namespace BastionMarch.Simulation.Turns.Activities
             if (state.IsWorking)
                 return Reject(ModuleWorkDefaultFailureReason.BrigadeAlreadyWorking);
 
+            if (brigade.WorkCapablePersonnel == 0)
+                return Reject(ModuleWorkDefaultFailureReason.InsufficientPersonnel);
+
             if (!bastion.TryGetBrigadeLocation(
                     brigadeId, out ModuleInstance module))
             {

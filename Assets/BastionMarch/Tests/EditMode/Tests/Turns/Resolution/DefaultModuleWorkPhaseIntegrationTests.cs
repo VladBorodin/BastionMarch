@@ -89,6 +89,30 @@ namespace BastionMarch.Simulation.EditModeTests.Turns.Resolution
             Assert.That(_cycle.CurrentActionPhase, Is.EqualTo(2));
         }
 
+        [TestCase(0, 0, 6)]
+        [TestCase(0, 2, 4)]
+        [TestCase(0, 6, 0)]
+        [TestCase(6, 0, 6)]
+        public void DefaultWorkReportsOnlyCapablePersonnel(int light, int severe, int capable)
+        {
+            _brigade.ApplyWounds(light, severe);
+            var assessment = ModuleWorkDefaultPolicy.Assess(_bastion, _brigade.Id, _profiles);
+            Assert.That(assessment.IsAllowed, Is.EqualTo(capable > 0));
+            if (capable == 0)
+                Assert.That(assessment.FailureReason, Is.EqualTo(ModuleWorkDefaultFailureReason.InsufficientPersonnel));
+
+            var resolver = CreateResolver();
+            var result = resolver.ResolvePhase(1);
+            Assert.That(result.SelectedActivityCount, Is.EqualTo(capable > 0 ? 1 : 0));
+            Assert.That(result.ModuleWorkTickCount, Is.EqualTo(capable > 0 ? 1 : 0));
+            if (capable > 0)
+                Assert.That(result.ModuleWorkTicks.Single().WorkingPersonnel, Is.EqualTo(capable));
+            AssertWorking(_brigade, _source, capable > 0);
+            Assert.That(_brigade.CurrentPersonnel, Is.EqualTo(6));
+            Assert.That(_source.OccupyingBrigadeIds, Has.Member(_brigade.Id));
+            Assert.That(_bastion.CalculateModuleStaffing(_source.Id).TotalWorkingPersonnel, Is.EqualTo(capable));
+        }
+
         [TestCase(ModuleControlState.Friendly, true)]
         [TestCase(ModuleControlState.Contested, false)]
         [TestCase(ModuleControlState.Occupied, false)]
