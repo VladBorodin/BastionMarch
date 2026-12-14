@@ -313,6 +313,7 @@ namespace BastionMarch.Simulation.Crew
                  reinforcementExperienceTotal) /
                 newPersonnel);
 
+            PeakExperience = Math.Max(PeakExperience, Experience);
             CurrentPersonnel = newPersonnel;
 
             return addedPersonnel;

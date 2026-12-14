@@ -330,6 +330,63 @@ namespace BastionMarch.Simulation.EditModeTests.Crew
             Assert.That(brigade.PeakExperience, Is.EqualTo(90));
         }
 
+        [TestCase(1, 5, 0, 4, 100, 80)]
+        [TestCase(3, 4, 79, 1, 82, 79)]
+        [TestCase(3, 4, 79, 1, 83, 80)]
+        public void ExperiencedReinforcementUpdatesPeakAndVeteranTradition(int living, int capacity,
+            int experience, int requested, int recruitExperience, int expected)
+        {
+            var brigade = new Brigade(1, BrigadeType.Mechanic, living, capacity, experience: experience);
+
+            Assert.That(brigade.Reinforce(requested, recruitExperience), Is.EqualTo(requested));
+            Assert.That(brigade.CurrentPersonnel, Is.EqualTo(living + requested));
+            Assert.That(brigade.Experience, Is.EqualTo(expected));
+            Assert.That(brigade.PeakExperience, Is.EqualTo(expected));
+            Assert.That(brigade.HasVeteranTradition, Is.EqualTo(expected >= Brigade.VeteranExperienceThreshold));
+
+            brigade.GainExperience(0);
+            Assert.That(brigade.Experience, Is.EqualTo(expected));
+            Assert.That(brigade.PeakExperience, Is.EqualTo(expected));
+            Assert.That(brigade.HasVeteranTradition, Is.EqualTo(expected >= Brigade.VeteranExperienceThreshold));
+        }
+
+        [Test]
+        public void ReinforcementPreservesWoundsAndNeverReducesPeak()
+        {
+            var brigade = new Brigade(1, BrigadeType.Mechanic, 3, 6, experience: 40);
+            brigade.ApplyWounds(1, 1);
+            Assert.That(brigade.Reinforce(3, 100), Is.EqualTo(3));
+            Assert.That(brigade.Experience, Is.EqualTo(70));
+            Assert.That(brigade.PeakExperience, Is.EqualTo(70));
+            Assert.That(brigade.HealthyPersonnel, Is.EqualTo(4));
+            Assert.That(brigade.LightlyWoundedPersonnel, Is.EqualTo(1));
+            Assert.That(brigade.SeverelyWoundedPersonnel, Is.EqualTo(1));
+
+            brigade.ApplyCasualties(3);
+            Assert.That(brigade.Reinforce(3, 0), Is.EqualTo(3));
+            Assert.That(brigade.Experience, Is.EqualTo(35));
+            Assert.That(brigade.PeakExperience, Is.EqualTo(70));
+            brigade.GainExperience(0);
+            Assert.That(brigade.PeakExperience, Is.EqualTo(70));
+        }
+
+        [Test]
+        public void ReinforcementWithoutAddedPersonnelDoesNotChangeExperienceHistory()
+        {
+            var brigade = new Brigade(1, BrigadeType.Mechanic, 3, 4, experience: 79);
+            Assert.That(brigade.Reinforce(0, 100), Is.Zero);
+            Assert.That(brigade.Experience, Is.EqualTo(79));
+            Assert.That(brigade.PeakExperience, Is.EqualTo(79));
+            Assert.That(brigade.HasVeteranTradition, Is.False);
+
+            Assert.That(brigade.Reinforce(1, 79), Is.EqualTo(1));
+            Assert.That(brigade.Reinforce(1, 100), Is.Zero);
+            Assert.That(brigade.CurrentPersonnel, Is.EqualTo(4));
+            Assert.That(brigade.Experience, Is.EqualTo(79));
+            Assert.That(brigade.PeakExperience, Is.EqualTo(79));
+            Assert.That(brigade.HasVeteranTradition, Is.False);
+        }
+
         [Test]
         public void VeteranTraditionSurvivesRecruitReinforcement()
         {
