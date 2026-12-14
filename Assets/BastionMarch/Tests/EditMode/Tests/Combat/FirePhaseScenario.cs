@@ -214,5 +214,14 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 28000, 2200, original.FeedFormatId);
             Assert.That(magazine.TryInstallFullPackage(package), Is.True);
         }
+
+        internal static void AssertPublishedInjuryCannotBeApplied(Brigade crew, CrewBrigadeInjuryAssessment assessment)
+        {
+            var before = (crew.CurrentPersonnel, crew.LightlyWoundedPersonnel, crew.SeverelyWoundedPersonnel, crew.Morale);
+            var error = Assert.Throws<InvalidOperationException>(() => crew.ApplyInjuryAssessment(assessment));
+            Assert.That(error.Message, Does.Contain("owning battle session"));
+            Assert.That((crew.CurrentPersonnel, crew.LightlyWoundedPersonnel, crew.SeverelyWoundedPersonnel, crew.Morale),
+                Is.EqualTo(before));
+        }
     }
 }
