@@ -111,6 +111,41 @@ namespace BastionMarch.Simulation.EditModeTests.Modules
                 Is.EqualTo(ModuleTechnicalState.Operational));
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void RepairAtMaximumBoundaryDoesNotOverflow(bool excessive)
+        {
+            _instance.ApplyDamage(_definition.MaxDurability - 1);
+            Assert.That(_instance.CurrentDurability, Is.EqualTo(1));
+
+            _instance.RestoreDurability(excessive ? int.MaxValue : _definition.MaxDurability - 1);
+            Assert.That(_instance.CurrentDurability, Is.EqualTo(_definition.MaxDurability));
+            Assert.That(_instance.TechnicalState, Is.EqualTo(ModuleTechnicalState.Operational));
+
+            _instance.ApplyDamage(_definition.MaxDurability - _definition.CriticalDurabilityThreshold);
+            Assert.That(_instance.CurrentDurability, Is.EqualTo(_definition.CriticalDurabilityThreshold));
+            Assert.That(_instance.TechnicalState, Is.EqualTo(ModuleTechnicalState.Critical));
+        }
+
+        [Test]
+        public void ZeroAndNegativeRepairPreserveDurabilityAndState()
+        {
+            _instance.ApplyDamage(_definition.MaxDurability);
+            _instance.RestoreDurability(0);
+            Assert.That(_instance.CurrentDurability, Is.Zero);
+            Assert.That(_instance.TechnicalState, Is.EqualTo(ModuleTechnicalState.Destroyed));
+            Assert.Throws<ArgumentOutOfRangeException>(() => _instance.RestoreDurability(-1));
+            Assert.That(_instance.CurrentDurability, Is.Zero);
+            Assert.That(_instance.TechnicalState, Is.EqualTo(ModuleTechnicalState.Destroyed));
+
+            _instance.RestoreDurability(_definition.CriticalDurabilityThreshold);
+            Assert.That(_instance.CurrentDurability, Is.EqualTo(_definition.CriticalDurabilityThreshold));
+            Assert.That(_instance.TechnicalState, Is.EqualTo(ModuleTechnicalState.Critical));
+            _instance.RestoreDurability(0);
+            Assert.That(_instance.CurrentDurability, Is.EqualTo(_definition.CriticalDurabilityThreshold));
+            Assert.That(_instance.TechnicalState, Is.EqualTo(ModuleTechnicalState.Critical));
+        }
+
         [Test]
         public void ControlStateIsIndependentFromTechnicalState()
         {

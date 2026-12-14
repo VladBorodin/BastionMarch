@@ -335,9 +335,9 @@ namespace BastionMarch.Simulation.Modules
                 throw new ArgumentOutOfRangeException(nameof(amount));
             }
 
-            CurrentDurability = Math.Min(
+            CurrentDurability = (int)Math.Min(
                 Definition.MaxDurability,
-                CurrentDurability + amount);
+                (long)CurrentDurability + amount);
         }
 
         public void SetControlState(ModuleControlState controlState)
