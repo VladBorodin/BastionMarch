@@ -1981,6 +1981,77 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         [Test]
+        public void SendFromDamagedButSurvivingModuleCompletesWithConfirmedFire()
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 204m),
+                impactProfile: new WeaponImpactProfile(0L, 0L, 12L, appliesTerminalBeamModuleEffect: true),
+                accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
+            var defender = _second.Participant.Bastion;
+            var origin = Install(defender, 3);
+            var endpoint = Install(defender, 2);
+            var crew = new Brigade(11, BrigadeType.Mechanic, 2, 3);
+            Assert.That(defender.TryAddBrigade(crew), Is.True);
+            Assert.That(defender.TryDeployBrigadeToModule(crew.Id, endpoint.Id).IsSuccess, Is.True);
+            endpoint.ApplyDamage(endpoint.CurrentDurability - 20);
+            int originBefore = origin.CurrentDurability;
+            Assert.That(defender.TryConfigureBaseArmor(new ArmorLayerDefinition("test.terminal.beam.hull", 100L, 50L, 5L, 1)), Is.True);
+            Assert.That(defender.TryConfigurePartitionArmor(new ArmorLayerDefinition("test.terminal.beam.partition", 100L, 40L, 3L, 1)), Is.True);
+            StartPlanning(actionPhaseCount: 4);
+            var shot = Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(294m, 5m))));
+            ConfirmFire(shot);
+            OpenBudgets();
+            var time = _battle.CurrentTime;
+            var sources = ConfirmedSources();
+            var localPoint = new BattlePosition(0m, 0m);
+            var external = new BattleParticipant(Guid.NewGuid(), _second.Participant.SideId, "Crew",
+                _second.Participant.ToBattlePosition(localPoint));
+            var send = BattleBrigadeTransferRequest.Send(_second.Participant.Id, crew.Id, endpoint.Id,
+                external, new BattleBrigadeTransferAccess(localPoint, 0m));
+            var transfers = new[] { send };
+            var moves = Array.Empty<BattleMoveRequest>();
+            var previousSpace = _battle.Space;
+            Assert.That(_battle.AssessFirePhase(time, moves, sources, transfers).IsReady, Is.True);
+            Assert.That(endpoint.CurrentDurability, Is.EqualTo(20));
+            Assert.That(defender.IsBrigadeExternal(crew.Id), Is.False);
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+            Assert.That(_battle.FireJournal, Is.Empty);
+            AssertUnchanged(time, previousSpace);
+
+            var result = ResolveFireAt(time, moves, sources, transfers);
+
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.FireExecutions.Single().OrderId, Is.EqualTo(shot.Order.OrderId));
+            Assert.That(result.FireAssessment.FailedOrders, Is.Empty);
+            var effect = result.TerminalBeamModuleEffects.Single();
+            Assert.That(effect.ModuleId, Is.EqualTo(endpoint.Id));
+            Assert.That(effect.AppliedUnits, Is.EqualTo(4L));
+            Assert.That(endpoint.CurrentDurability, Is.EqualTo(16));
+            Assert.That(origin.CurrentDurability, Is.EqualTo(originBefore));
+            Assert.That(defender.IsBrigadeExternal(crew.Id), Is.True);
+            Assert.That(defender.TryGetBrigade(crew.Id, out var owned), Is.True);
+            Assert.That(owned, Is.SameAs(crew));
+            Assert.That(crew.CurrentPersonnel, Is.EqualTo(2));
+            Assert.That(crew.HealthyPersonnel, Is.EqualTo(2));
+            CollectionAssert.DoesNotContain(endpoint.OccupyingBrigadeIds, crew.Id);
+            Assert.That(previousSpace.TryGetParticipant(external.Id, out _), Is.False);
+            Assert.That(_battle.Space.TryGetParticipant(external.Id, out _), Is.True);
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(100));
+            Assert.That(_second.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(_first.Local.Cycle.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(_second.Local.Cycle.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(_battle.IsFaulted, Is.False);
+            Assert.Throws<InvalidOperationException>(() => ResolveFireAt(time, moves, sources, transfers));
+            Assert.That(endpoint.CurrentDurability, Is.EqualTo(16));
+            Assert.That(defender.IsBrigadeExternal(crew.Id), Is.True);
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(100));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+        }
+
+        [Test]
         public void TerminalBeamCrewProfileRequiresTerminalModuleRule()
         {
             var profile = new BattleTerminalBeamCrewProfile(1L, CrewImpactOutcomeKind.Light, CrewImpactOutcomeKind.Severe);
@@ -5224,6 +5295,58 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
             Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
             Assert.That(_battle.IsFaulted, Is.False);
+        }
+
+        [Test]
+        public void PartiallyAvailableCrewAndIndependentSourceCompleteConfirmedFire()
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right, magazine: true);
+            StartPlanning();
+            var first = Entry(_first);
+            var second = Entry(_second);
+            ConfirmFire(first, second);
+            _first.Crew.ApplyWounds(0, 1);
+            Assert.That(_first.Crew.CurrentPersonnel, Is.EqualTo(2));
+            Assert.That(_first.Crew.WorkCapablePersonnel, Is.EqualTo(1));
+            OpenBudgets();
+            var time = _battle.CurrentTime;
+            var sources = ConfirmedSources();
+            var space = _battle.Space;
+            var moves = Array.Empty<BattleMoveRequest>();
+            var ids = new[] { first.Order.OrderId, second.Order.OrderId };
+            var preview = Assess(sources);
+            Assert.That(preview.IsReady, Is.True);
+            CollectionAssert.AreEquivalent(ids, preview.Orders.Select(item => item.Order.OrderId));
+            Assert.That(preview.FailedOrders, Is.Empty);
+            Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(2000));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+            Assert.That(_second.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+            Assert.That(_battle.FireJournal, Is.Empty);
+            AssertUnchanged(time, space);
+
+            var result = ResolveFireAt(time, moves, sources);
+
+            Assert.That(result.IsSuccess, Is.True);
+            CollectionAssert.AreEquivalent(ids, result.FireExecutions.Select(item => item.OrderId));
+            Assert.That(result.FireAssessment.FailedOrders, Is.Empty);
+            Assert.That(_first.Crew.CurrentPersonnel, Is.EqualTo(2));
+            Assert.That(_first.Crew.SeverelyWoundedPersonnel, Is.EqualTo(1));
+            Assert.That(_first.Crew.WorkCapablePersonnel, Is.EqualTo(1));
+            Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(1900));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(100));
+            Assert.That(_second.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(100));
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
+            Assert.That(_second.Mount.RecordedShotCount, Is.EqualTo(1));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(2));
+            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(_first.Local.Cycle.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(_second.Local.Cycle.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(_battle.IsFaulted, Is.False);
+            Assert.Throws<InvalidOperationException>(() => ResolveFireAt(time, moves, sources));
+            Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(1900));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(100));
+            Assert.That(_second.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(100));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(2));
         }
 
         [Test]
