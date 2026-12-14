@@ -17,6 +17,7 @@ namespace BastionMarch.Simulation.Combat.Resources
         AlreadyAllocated,
         AlreadyCommitted,
         StateChanged,
-        BudgetNotOwnedByBastion
+        BudgetNotOwnedByBastion,
+        BattleAuthorityRequired
     }
 }

@@ -338,7 +338,7 @@ namespace BastionMarch.Simulation.Combat.Resources
             // Grid allocation revalidates the aggregate demand.
             // A rejection here must not consume ammo or stored energy.
             if (_gridAllocation != null &&
-                !_gridAllocation.TryCommit(out _))
+                !_gridAllocation.TryCommit(out _, authority))
             {
                 failureReason =
                     WeaponActionResourceBatchFailureReason

@@ -97,6 +97,22 @@ namespace BastionMarch.Simulation.Combat.Resources
         public bool TryCommit(
             out WeaponDirectGridAllocationFailureReason failureReason)
         {
+            return TryCommit(out failureReason, null);
+        }
+
+        internal bool TryCommit(
+            out WeaponDirectGridAllocationFailureReason failureReason,
+            object authority)
+        {
+            // Ownership can change after preparation. Only the owning
+            // battle session may claim a named weapon allocation.
+            if (!_bastion.HasWeaponActionAuthority(authority))
+            {
+                failureReason = WeaponDirectGridAllocationFailureReason
+                    .BattleAuthorityRequired;
+                return false;
+            }
+
             if (!IsApproved)
             {
                 failureReason = FailureReason;

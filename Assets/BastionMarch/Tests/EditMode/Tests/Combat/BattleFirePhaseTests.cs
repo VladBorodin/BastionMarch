@@ -6176,6 +6176,75 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.IsFaulted, Is.False);
         }
 
+        [TestCase(false, false)]
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        [TestCase(true, true)]
+        public void ManagedDirectGridAllocationRequiresCoordinatorAuthority(
+            bool preparedBeforeOwnership, bool reuseConfirmedRequestId)
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right, magazine: true);
+            var bastion = _first.Participant.Bastion;
+            var entry = Entry(_first);
+            var resources = entry.Order.Resources;
+            var request = new WeaponDirectGridPulseRequest(
+                reuseConfirmedRequestId ? resources.RequestId : Guid.NewGuid(),
+                resources.WeaponModuleId, resources.MountKey);
+            WeaponDirectGridPulseAllocation allocation = null;
+            PhaseGridEnergyBudget preexistingBudget = null;
+            if (preparedBeforeOwnership)
+            {
+                preexistingBudget = bastion.GetOrCreatePhaseGridEnergyBudget(1, 1,
+                    BastionTurnSession.DefaultEnergyUnitsPerPowerUnitPerPhase);
+                allocation = WeaponDirectGridPulseAllocation.Prepare(bastion,
+                    preexistingBudget, new[] { request });
+                Assert.That(allocation.IsApproved, Is.True);
+            }
+
+            StartPlanning();
+            ConfirmFire(entry);
+            OpenBudgets();
+            if (preparedBeforeOwnership)
+                Assert.That(_first.Budget, Is.SameAs(preexistingBudget));
+            else
+                allocation = WeaponDirectGridPulseAllocation.Prepare(bastion,
+                    _first.Budget, new[] { request });
+
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            var energy = _first.Budget.RemainingEnergyUnits;
+            Assert.That(allocation.IsApproved, Is.True);
+            Assert.That(allocation.TotalRequiredEnergyUnits, Is.EqualTo(100));
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                Assert.That(allocation.TryCommit(out var failure), Is.False);
+                Assert.That(failure, Is.EqualTo(
+                    WeaponDirectGridAllocationFailureReason.BattleAuthorityRequired));
+                Assert.That(allocation.IsCommitted, Is.False);
+            }
+
+            // Reassessment must see neither an occupied request ID nor mount.
+            Assert.That(WeaponDirectGridPulseAllocation.Prepare(bastion,
+                _first.Budget, new[] { request }).IsApproved, Is.True);
+            Assert.That(_first.Budget.RemainingEnergyUnits, Is.EqualTo(energy));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+            Assert.That(_first.Mount.IsReadyToFire, Is.True);
+            Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(2000));
+            Assert.That(_battle.FireJournal, Is.Empty);
+            AssertUnchanged(time, space);
+
+            var result = ResolveFire(ConfirmedSources());
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.FireExecutions.Count, Is.EqualTo(1));
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
+            Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(1900));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(100));
+            Assert.That(_first.Budget.RemainingEnergyUnits, Is.EqualTo(energy - 100));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
         [Test]
         public void PlanRejectsWrongSourceMapping()
         {
