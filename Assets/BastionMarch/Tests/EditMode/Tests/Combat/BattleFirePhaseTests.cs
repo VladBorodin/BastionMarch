@@ -2051,6 +2051,106 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
         }
 
+        [TestCase(false, false)]
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        public void SamePhaseImpactCancelsOnlyInvalidatedTransfer(bool returning, bool totalLoss)
+        {
+            var crewProfile = totalLoss ? new BattleTerminalBeamCrewProfile(1L,
+                CrewImpactOutcomeKind.Fatal, CrewImpactOutcomeKind.Fatal) : null;
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 204m),
+                impactProfile: new WeaponImpactProfile(0L, 0L, 12L, appliesTerminalBeamModuleEffect: true,
+                    terminalBeamCrewProfile: crewProfile, appliesTerminalBeamCrewEffects: totalLoss),
+                accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
+            var defender = _second.Participant.Bastion;
+            var origin = Install(defender, 3);
+            var endpoint = Install(defender, 2);
+            var crew = new Brigade(11, BrigadeType.Mechanic, 2, 3);
+            var independentCrew = new Brigade(12, BrigadeType.Mechanic, 2, 3);
+            Assert.That(defender.TryAddBrigade(crew), Is.True);
+            Assert.That(defender.TryAddBrigade(independentCrew), Is.True);
+            Assert.That(defender.TryDeployBrigadeToModule(crew.Id, endpoint.Id).IsSuccess, Is.True);
+            Assert.That(defender.TryDeployBrigadeToModule(independentCrew.Id, origin.Id).IsSuccess, Is.True);
+            endpoint.ApplyDamage(endpoint.CurrentDurability - 2);
+            var localPoint = new BattlePosition(0m, 0m);
+            var access = new BattleBrigadeTransferAccess(localPoint, 0m);
+            // The returning participant is already in battle space. Give it a
+            // known envelope behind the target so the delivery path is complete.
+            var external = new BattleParticipant(Guid.NewGuid(), _second.Participant.SideId, "Crew",
+                _second.Participant.ToBattlePosition(localPoint), new BattleGeometry(2m, 2m, BattleFacing.Right));
+            var independentExternal = new BattleParticipant(Guid.NewGuid(), _second.Participant.SideId, "Other crew",
+                _second.Participant.ToBattlePosition(new BattlePosition(40m, 0m)));
+            if (returning)
+                Assert.That(defender.TrySendBrigadeOutside(crew.Id, endpoint.Id, external.Id).IsSuccess, Is.True);
+            var invalidated = returning
+                ? BattleBrigadeTransferRequest.Return(_second.Participant.Id, crew.Id, external.Id, endpoint.Id, access)
+                : BattleBrigadeTransferRequest.Send(_second.Participant.Id, crew.Id, endpoint.Id, external, access);
+            var independent = BattleBrigadeTransferRequest.Send(_second.Participant.Id, independentCrew.Id,
+                origin.Id, independentExternal, new BattleBrigadeTransferAccess(new BattlePosition(40m, 0m), 0m));
+            Assert.That(defender.TryConfigureBaseArmor(new ArmorLayerDefinition("test.terminal.beam.hull", 100L, 50L, 5L, 1)), Is.True);
+            Assert.That(defender.TryConfigurePartitionArmor(new ArmorLayerDefinition("test.terminal.beam.partition", 100L, 40L, 3L, 1)), Is.True);
+            StartPlanning(additionalParticipant: returning ? external : null, actionPhaseCount: 4);
+            var shot = Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(294m, 5m))));
+            ConfirmFire(shot);
+            OpenBudgets();
+            var time = _battle.CurrentTime;
+            var sources = ConfirmedSources();
+            var moves = Array.Empty<BattleMoveRequest>();
+            var transfers = new[] { independent, invalidated };
+            var previousSpace = _battle.Space;
+            Assert.That(_battle.AssessFirePhase(time, moves, sources, transfers).IsReady, Is.True);
+            Assert.That(endpoint.CurrentDurability, Is.EqualTo(2));
+            AssertUnchanged(time, previousSpace);
+
+            var result = ResolveFireAt(time, moves, sources, transfers);
+
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.FailedTransfer, Is.Null);
+            Assert.That(result.TransferFailureReason, Is.EqualTo(BattleBrigadeTransferFailureReason.None));
+            Assert.That(endpoint.CurrentDurability, Is.Zero, "The fixture must destroy the transfer module.");
+            Assert.That(result.TerminalBeamModuleEffects.Single().AppliedUnits, Is.EqualTo(2L));
+            Assert.That(result.TransferOutcomes.Count, Is.EqualTo(2));
+            var cancelled = result.TransferOutcomes.Single(item => item.BrigadeId == crew.Id);
+            Assert.That(cancelled.Status, Is.EqualTo(BattleBrigadeTransferOutcomeStatus.Cancelled));
+            Assert.That(cancelled.Kind, Is.EqualTo(invalidated.Kind));
+            Assert.That(cancelled.OwnerParticipantId, Is.EqualTo(_second.Participant.Id));
+            Assert.That(cancelled.ModuleId, Is.EqualTo(endpoint.Id));
+            Assert.That(cancelled.ExternalParticipantId, Is.EqualTo(external.Id));
+            Assert.That(cancelled.FailureReason, Is.EqualTo(totalLoss ? BattleBrigadeTransferFailureReason.BrigadeDisbanded
+                : BattleBrigadeTransferFailureReason.ModuleUnavailable));
+            var completed = result.TransferOutcomes.Single(item => item.BrigadeId == independentCrew.Id);
+            Assert.That(completed.Status, Is.EqualTo(BattleBrigadeTransferOutcomeStatus.Completed));
+            Assert.That(completed.FailureReason, Is.EqualTo(BattleBrigadeTransferFailureReason.None));
+            Assert.That(crew.CurrentPersonnel, Is.EqualTo(totalLoss ? 0 : 2));
+            Assert.That(defender.TryGetBrigadeOperationalState(crew.Id, out var state), Is.True);
+            Assert.That(state.IsExternal, Is.EqualTo(returning));
+            Assert.That(state.ExternalParticipantId, Is.EqualTo(returning ? (Guid?)external.Id : null));
+            Assert.That(state.CurrentModuleId, Is.EqualTo(returning ? (Guid?)null : endpoint.Id));
+            Assert.That(defender.IsBrigadeExternal(independentCrew.Id), Is.True);
+            Assert.That(independentCrew.CurrentPersonnel, Is.EqualTo(2));
+            Assert.That(previousSpace.TryGetParticipant(independentExternal.Id, out _), Is.False);
+            Assert.That(_battle.Space.TryGetParticipant(external.Id, out _), Is.EqualTo(returning));
+            Assert.That(_battle.Space.TryGetParticipant(independentExternal.Id, out _), Is.True);
+            Assert.That(result.RosterChange.Space.TryGetParticipant(external.Id, out _), Is.EqualTo(returning));
+            Assert.That(result.RosterChange.Space.TryGetParticipant(independentExternal.Id, out _), Is.True);
+            Assert.That(_battle.Space.ParticipantCount, Is.EqualTo(previousSpace.ParticipantCount + 1));
+            Assert.That(result.FireExecutions.Single().OrderId, Is.EqualTo(shot.Order.OrderId));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+            Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(100));
+            Assert.That(_second.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+            Assert.That(_first.Budget.IsClosed && _second.Budget.IsClosed, Is.True);
+            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(_first.Local.Cycle.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(_second.Local.Cycle.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(_battle.IsFaulted, Is.False);
+            Assert.Throws<InvalidOperationException>(() => ResolveFireAt(time, moves, sources, transfers));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(100));
+            Assert.That(_battle.Space.ParticipantCount, Is.EqualTo(previousSpace.ParticipantCount + 1));
+        }
+
         [Test]
         public void TerminalBeamCrewProfileRequiresTerminalModuleRule()
         {

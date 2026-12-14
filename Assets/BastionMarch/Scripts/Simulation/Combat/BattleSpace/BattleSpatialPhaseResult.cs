@@ -6,7 +6,8 @@ namespace BastionMarch.Simulation.Combat
 {
     /// <summary>
     /// Outcome of a coordinated spatial phase. Space is the actual published roster.
-    /// PreparedMovement and RosterChange describe preflight, not independent commits.
+    /// PreparedMovement describes preflight. On success RosterChange describes
+    /// the final membership after accepted transitions are completed or cancelled.
     /// RosterChange is null when movement, transfer or encounter preflight fails.
     /// </summary>
     public sealed class BattleSpatialPhaseResult
@@ -16,7 +17,7 @@ namespace BastionMarch.Simulation.Combat
         public BattleRosterChangeResult RosterChange { get; }
         public BattleBrigadeTransferFailureReason TransferFailureReason { get; }
         public BattleBrigadeTransferRequest FailedTransfer { get; }
-        // Committed transitions only; preflight failures publish no outcomes.
+        // Outcomes of accepted transitions; preflight failures publish no outcomes.
         public IReadOnlyList<BattleBrigadeTransferOutcome> TransferOutcomes { get; }
         public BattleExternalEncounterFailureReason EncounterFailureReason { get; }
         public BattleExternalEncounterRequest FailedEncounter { get; }

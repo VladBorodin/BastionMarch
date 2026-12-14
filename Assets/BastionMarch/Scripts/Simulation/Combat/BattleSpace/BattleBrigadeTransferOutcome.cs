@@ -22,7 +22,8 @@ namespace BastionMarch.Simulation.Combat
         public BattleBrigadeTransferOutcomeStatus Status { get; }
         public BattleBrigadeTransferFailureReason FailureReason { get; }
 
-        internal BattleBrigadeTransferOutcome(BattleBrigadeTransferRequest request)
+        internal BattleBrigadeTransferOutcome(BattleBrigadeTransferRequest request,
+            BattleBrigadeTransferFailureReason failureReason = BattleBrigadeTransferFailureReason.None)
         {
             if (request == null)
                 throw new ArgumentNullException(nameof(request));
@@ -32,8 +33,9 @@ namespace BastionMarch.Simulation.Combat
             BrigadeId = request.BrigadeId;
             ExternalParticipantId = request.ExternalParticipantId;
             ModuleId = request.ModuleId;
-            Status = BattleBrigadeTransferOutcomeStatus.Completed;
-            FailureReason = BattleBrigadeTransferFailureReason.None;
+            FailureReason = failureReason;
+            Status = failureReason == BattleBrigadeTransferFailureReason.None
+                ? BattleBrigadeTransferOutcomeStatus.Completed : BattleBrigadeTransferOutcomeStatus.Cancelled;
         }
     }
 }

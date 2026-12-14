@@ -1084,6 +1084,10 @@ namespace BastionMarch.Simulation.Combat
                     return new BattleSpatialPhaseResult(Space, movement, null, failure, transfer);
             }
 
+            // Keep the original roster requests for a final rebuild if an accepted
+            // transition becomes impossible after the world changes.
+            var rawArrivals = entering;
+            var rawDepartures = leaving;
             entering = entering.Concat(transfers.Where(item => item.Kind == BattleBrigadeTransferKind.Send).Select(item => item.Arrival)).ToArray();
             leaving = leaving.Concat(transfers.Where(item => item.Kind != BattleBrigadeTransferKind.Send).Select(item => item.ExternalParticipantId)).ToArray();
 
@@ -1107,7 +1111,9 @@ namespace BastionMarch.Simulation.Combat
                 encounterResults.Add(new BattleExternalEncounterResult(encounter, expectedTime.TurnNumber, phase, brigade.CurrentPersonnel));
             }
 
-            leaving = leaving.Concat(encounterResults.Where(item => item.IsTotalLoss).Select(item => item.Request.ExternalParticipantId)).ToArray();
+            var encounterDepartures = encounterResults.Where(item => item.IsTotalLoss)
+                .Select(item => item.Request.ExternalParticipantId).ToArray();
+            leaving = leaving.Concat(encounterDepartures).ToArray();
             BattleRosterChangeResult roster = BattleRosterBatch.Prepare(movement.Space, entering, leaving);
 
             if (!roster.IsSuccess)
@@ -1277,6 +1283,39 @@ namespace BastionMarch.Simulation.Combat
                     .Select(item => item.After).ToArray());
                 var nextJournal = executions.Count == 0 ? FireJournal : Array.AsReadOnly(FireJournal.Concat(executions).ToArray());
 
+                // Recheck the accepted transitions against the post-impact world
+                // while the original local phase is still current. Reservation
+                // validation belongs to preflight and must not be repeated after it.
+                var transferOutcomes = new List<BattleBrigadeTransferOutcome>(transfers.Length);
+                var completedTransfers = new List<BattleBrigadeTransferRequest>(transfers.Length);
+                foreach (var transfer in transfers)
+                {
+                    var failure = AssessBrigadeTransfer(transfer, phase, checkReservations: false);
+                    if (failure == BattleBrigadeTransferFailureReason.None)
+                    {
+                        completedTransfers.Add(transfer);
+                    }
+                    else if (transfer.Kind == BattleBrigadeTransferKind.CompleteLoss ||
+                        (failure != BattleBrigadeTransferFailureReason.ModuleUnavailable &&
+                         failure != BattleBrigadeTransferFailureReason.BrigadeDisbanded))
+                    {
+                        throw new InvalidOperationException($"Prepared brigade transfer state changed: {failure}.");
+                    }
+                    transferOutcomes.Add(new BattleBrigadeTransferOutcome(transfer, failure));
+                }
+
+                if (completedTransfers.Count != transfers.Length)
+                {
+                    var finalArrivals = rawArrivals.Concat(completedTransfers
+                        .Where(item => item.Kind == BattleBrigadeTransferKind.Send).Select(item => item.Arrival)).ToArray();
+                    var finalDepartures = rawDepartures.Concat(completedTransfers
+                        .Where(item => item.Kind != BattleBrigadeTransferKind.Send).Select(item => item.ExternalParticipantId))
+                        .Concat(encounterDepartures).ToArray();
+                    roster = BattleRosterBatch.Prepare(movement.Space, finalArrivals, finalDepartures);
+                    if (!roster.IsSuccess)
+                        throw new InvalidOperationException("Final brigade transfer roster could not be prepared.");
+                }
+
                 foreach (var item in preparedLocalPhases)
                 {
                     var localResult = item.Value.Complete();
@@ -1296,12 +1335,8 @@ namespace BastionMarch.Simulation.Combat
                 foreach (BattleExternalEncounterResult encounter in encounterResults)
                     CommitExternalEncounter(encounter);
 
-                var transferOutcomes = new List<BattleBrigadeTransferOutcome>();
-                foreach (BattleBrigadeTransferRequest transfer in transfers)
-                {
+                foreach (BattleBrigadeTransferRequest transfer in completedTransfers)
                     CommitBrigadeTransfer(transfer);
-                    transferOutcomes.Add(new BattleBrigadeTransferOutcome(transfer));
-                }
 
                 _battle.CommitPreparedMovementPhase(expectedTime, BattleMovementResult.Approved(roster.Space));
                 ValidateAlignment();
@@ -1462,7 +1497,8 @@ namespace BastionMarch.Simulation.Combat
                 item.Order.ActionPhase >= phase)?.Order;
         }
 
-        private BattleBrigadeTransferFailureReason AssessBrigadeTransfer(BattleBrigadeTransferRequest request, int phase)
+        private BattleBrigadeTransferFailureReason AssessBrigadeTransfer(BattleBrigadeTransferRequest request, int phase,
+            bool checkReservations = true)
         {
             if (!_localSessions.TryGetValue(request.OwnerParticipantId, out BastionTurnSession session) ||
                 !Space.TryGetParticipant(request.OwnerParticipantId, out BattleParticipant owner))
@@ -1486,8 +1522,8 @@ namespace BastionMarch.Simulation.Combat
 
                 // Do not invalidate confirmed local or fire orders, or an
                 // unfinished route. Automatic work may finish the launch phase.
-                if (session.ConfirmedPlan.PhaseReservations.Any(item => item.BrigadeId == brigade.Id && item.ActionPhase >= phase) ||
-                    FindFireReservationForSend(request, phase) != null)
+                if (checkReservations && (session.ConfirmedPlan.PhaseReservations.Any(item => item.BrigadeId == brigade.Id && item.ActionPhase >= phase) ||
+                    FindFireReservationForSend(request, phase) != null))
                     return BattleBrigadeTransferFailureReason.BrigadeReserved;
 
                 if (session.TryGetRoutePlan(brigade.Id, out var route) && route.IsActive)
