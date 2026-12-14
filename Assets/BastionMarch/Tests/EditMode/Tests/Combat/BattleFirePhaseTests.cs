@@ -12,6 +12,7 @@ using BastionMarch.Simulation.Power;
 using BastionMarch.Simulation.Turns;
 using BastionMarch.Simulation.Turns.Orders;
 using BastionMarch.Simulation.Turns.Planning;
+using BastionMarch.Simulation.EditModeTests.Support;
 using NUnit.Framework;
 
 namespace BastionMarch.Simulation.EditModeTests.Combat
@@ -6092,7 +6093,8 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             // Simulate a forced world-state change after planning. Voluntary
             // departure through the coordinator is forbidden by the test above.
             var bastion = _first.Participant.Bastion;
-            Assert.That(bastion.TrySendBrigadeOutside(_first.Crew.Id, _first.Gun.Id, external.Id).IsSuccess, Is.True);
+            Assert.That(PhaseTestAccess.ForceExternalPlacement(_first.Local, _first.Crew.Id,
+                _first.Gun.Id, external.Id).IsSuccess, Is.True);
             if (completeLoss)
                 _first.Crew.ApplyCasualties(_first.Crew.CurrentPersonnel);
             var transfer = completeLoss

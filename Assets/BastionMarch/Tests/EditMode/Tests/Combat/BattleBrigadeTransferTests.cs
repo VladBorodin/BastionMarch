@@ -38,6 +38,75 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         [Test]
+        public void ManagedBattleRejectsDirectSendWithoutChangingPlacement()
+        {
+            Confirm();
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            Assert.That(_bastion.TrySendBrigadeOutside(_brigade.Id, _source.Id, _unit.Id).FailureReason,
+                Is.EqualTo(BrigadeOperationalFailureReason.BattleAuthorityRequired));
+            Assert.That(State().CurrentModuleId, Is.EqualTo(_source.Id));
+            Assert.That(State().IsExternal, Is.False);
+            CollectionAssert.Contains(_source.OccupyingBrigadeIds, _brigade.Id);
+            Assert.That(_battle.CurrentTime, Is.SameAs(time));
+            Assert.That(_battle.Space, Is.SameAs(space));
+            Assert.That(Local().LastPhaseResult, Is.Null);
+            Assert.That(space.TryGetParticipant(_unit.Id, out _), Is.False);
+
+            Assert.That(Resolve(SendRequest()).IsSuccess, Is.True);
+            Assert.That(State().ExternalParticipantId, Is.EqualTo(_unit.Id));
+            Assert.That(_battle.Space.TryGetParticipant(_unit.Id, out _), Is.True);
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
+        [Test]
+        public void ManagedBattleRejectsDirectReturnWithoutRemovingExternalBinding()
+        {
+            ConfirmAndSend();
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            var phase = Local().LastPhaseResult;
+            Assert.That(_bastion.TryReturnBrigadeFromOutside(_brigade.Id, _unit.Id, _target.Id).FailureReason,
+                Is.EqualTo(BrigadeOperationalFailureReason.BattleAuthorityRequired));
+            Assert.That(State().ExternalParticipantId, Is.EqualTo(_unit.Id));
+            Assert.That(State().IsDeployed, Is.False);
+            Assert.That(_target.OccupyingBrigadeIds, Is.Empty);
+            Assert.That(_battle.CurrentTime, Is.SameAs(time));
+            Assert.That(_battle.Space, Is.SameAs(space));
+            Assert.That(Local().LastPhaseResult, Is.SameAs(phase));
+            Assert.That(space.TryGetParticipant(_unit.Id, out _), Is.True);
+
+            Assert.That(Resolve(ReturnRequest()).IsSuccess, Is.True);
+            Assert.That(State().CurrentModuleId, Is.EqualTo(_target.Id));
+            Assert.That(State().IsExternal, Is.False);
+            Assert.That(_battle.Space.TryGetParticipant(_unit.Id, out _), Is.False);
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
+        [Test]
+        public void ManagedBattleRejectsDirectLossCompletionWithoutRemovingExternalBinding()
+        {
+            ConfirmAndSend();
+            _brigade.ApplyCasualties(_brigade.CurrentPersonnel);
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            var phase = Local().LastPhaseResult;
+            Assert.That(_bastion.TryCompleteExternalBrigadeLoss(_brigade.Id, _unit.Id), Is.False);
+            Assert.That(State().ExternalParticipantId, Is.EqualTo(_unit.Id));
+            Assert.That(_brigade.IsDisbanded, Is.True);
+            Assert.That(_battle.CurrentTime, Is.SameAs(time));
+            Assert.That(_battle.Space, Is.SameAs(space));
+            Assert.That(Local().LastPhaseResult, Is.SameAs(phase));
+            Assert.That(space.TryGetParticipant(_unit.Id, out _), Is.True);
+
+            Assert.That(Resolve(LossRequest()).IsSuccess, Is.True);
+            Assert.That(State().IsExternal, Is.False);
+            Assert.That(_brigade.IsDisbanded, Is.True);
+            Assert.That(_battle.Space.TryGetParticipant(_unit.Id, out _), Is.False);
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
+        [Test]
         public void SendPublishesOneExternalObjectAndPreservesBrigade()
         {
             Confirm();

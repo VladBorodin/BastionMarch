@@ -29,18 +29,22 @@ namespace BastionMarch.Simulation.Bastions
         // The live aggregate has exactly one phase-session owner. This is
         // instance identity, not a global reservation of the Bastion ID.
         private object _turnSessionOwner;
-        private bool _battleOwnsWeaponActions;
+        private bool _managedByBattle;
 
-        internal void BindBattleWeaponAuthority(object authority)
+        internal void BindBattleAuthority(object authority)
         {
             RequireTurnSessionAuthority(authority);
-            if (_turnSessionOwner == null || _battleOwnsWeaponActions)
-                throw new InvalidOperationException("Invalid battle weapon authority binding.");
-            _battleOwnsWeaponActions = true;
+            if (_turnSessionOwner == null || _managedByBattle)
+                throw new InvalidOperationException("Invalid battle authority binding.");
+            _managedByBattle = true;
         }
 
         internal bool HasWeaponActionAuthority(object authority) =>
-            !_battleOwnsWeaponActions || ReferenceEquals(_turnSessionOwner, authority);
+            HasBattleMutationAuthority(authority);
+
+        // Weapon actions and external brigade transitions share the same live owner.
+        private bool HasBattleMutationAuthority(object authority) =>
+            !_managedByBattle || ReferenceEquals(_turnSessionOwner, authority);
 
         internal void EnsureTurnSessionAvailable()
         {
@@ -69,7 +73,7 @@ namespace BastionMarch.Simulation.Bastions
         {
             if (owner == null || !ReferenceEquals(_turnSessionOwner, owner))
                 throw new InvalidOperationException("Turn session ownership mismatch.");
-            _battleOwnsWeaponActions = false;
+            _managedByBattle = false;
             _turnSessionOwner = null;
         }
 
@@ -1891,10 +1895,19 @@ namespace BastionMarch.Simulation.Bastions
             return _externalParticipantIdByBrigadeId.ContainsKey(brigadeId);
         }
 
-        // Low-level placement transition. A future battle coordinator must
-        // pair this with spatial roster publication in the same phase.
+        // Low-level placement transition. In a managed battle only the owning
+        // session may pair this with spatial roster publication in the same phase.
         public BrigadeOperationalResult TrySendBrigadeOutside(Guid brigadeId, Guid sourceModuleId, Guid externalParticipantId)
         {
+            return TrySendBrigadeOutside(brigadeId, sourceModuleId, externalParticipantId, null);
+        }
+
+        internal BrigadeOperationalResult TrySendBrigadeOutside(Guid brigadeId, Guid sourceModuleId,
+            Guid externalParticipantId, object authority)
+        {
+            if (!HasBattleMutationAuthority(authority))
+                return BrigadeOperationalResult.Failure(BrigadeOperationalFailureReason.BattleAuthorityRequired);
+
             if (externalParticipantId == Guid.Empty || externalParticipantId == Id)
                 throw new ArgumentException("Invalid external participant id.", nameof(externalParticipantId));
 
@@ -1930,6 +1943,15 @@ namespace BastionMarch.Simulation.Bastions
         // Return the same surviving brigade. No replacement or reinforcement.
         public BrigadeOperationalResult TryReturnBrigadeFromOutside(Guid brigadeId, Guid externalParticipantId, Guid targetModuleId)
         {
+            return TryReturnBrigadeFromOutside(brigadeId, externalParticipantId, targetModuleId, null);
+        }
+
+        internal BrigadeOperationalResult TryReturnBrigadeFromOutside(Guid brigadeId, Guid externalParticipantId,
+            Guid targetModuleId, object authority)
+        {
+            if (!HasBattleMutationAuthority(authority))
+                return BrigadeOperationalResult.Failure(BrigadeOperationalFailureReason.BattleAuthorityRequired);
+
             if (!_brigadesById.TryGetValue(brigadeId, out Brigade brigade))
                 return BrigadeOperationalResult.Failure(BrigadeOperationalFailureReason.BrigadeNotFound);
 
@@ -1960,6 +1982,14 @@ namespace BastionMarch.Simulation.Bastions
         // only after total loss, in coordination with removal of its spatial object.
         public bool TryCompleteExternalBrigadeLoss(Guid brigadeId, Guid externalParticipantId)
         {
+            return TryCompleteExternalBrigadeLoss(brigadeId, externalParticipantId, null);
+        }
+
+        internal bool TryCompleteExternalBrigadeLoss(Guid brigadeId, Guid externalParticipantId, object authority)
+        {
+            if (!HasBattleMutationAuthority(authority))
+                return false;
+
             if (!_brigadesById.TryGetValue(brigadeId, out Brigade brigade) || !brigade.IsDisbanded ||
                 !_externalParticipantIdByBrigadeId.TryGetValue(brigadeId, out Guid actualParticipantId) ||
                 actualParticipantId != externalParticipantId)

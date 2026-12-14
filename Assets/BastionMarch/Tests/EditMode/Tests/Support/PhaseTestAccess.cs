@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using BastionMarch.Simulation.Combat;
 using BastionMarch.Simulation.Modules;
+using BastionMarch.Simulation.Crew;
+using BastionMarch.Simulation.Turns;
 
 namespace BastionMarch.Simulation.EditModeTests.Support
 {
@@ -18,6 +20,20 @@ namespace BastionMarch.Simulation.EditModeTests.Support
                 throw new InvalidOperationException("Test flight-state injection seam is unavailable.");
 
             setter.Invoke(battle, new object[] { flights });
+        }
+
+        // Simulate a forced external placement after confirmation for tests of
+        // stale fire orders. This is not a public gameplay transition.
+        internal static BrigadeOperationalResult ForceExternalPlacement(BastionTurnSession session,
+            Guid brigadeId, Guid sourceModuleId, Guid externalParticipantId)
+        {
+            var method = typeof(BastionTurnSession).GetMethod("TrySendBattleBrigadeOutside",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            if (method == null)
+                throw new InvalidOperationException("Test external-placement injection seam is unavailable.");
+
+            return (BrigadeOperationalResult)method.Invoke(session,
+                new object[] { brigadeId, sourceModuleId, externalParticipantId });
         }
 
         // Deliberately change only the module-side occupancy index, not the

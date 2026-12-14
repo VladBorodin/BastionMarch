@@ -1463,12 +1463,12 @@ namespace BastionMarch.Simulation.Combat
         private void CommitExternalEncounter(BattleExternalEncounterResult encounter)
         {
             var request = encounter.Request;
-            var bastion = _localSessions[request.OwnerParticipantId].Bastion;
-            if (!bastion.TryGetBrigade(request.BrigadeId, out Brigade brigade) ||
+            var session = _localSessions[request.OwnerParticipantId];
+            if (!session.Bastion.TryGetBrigade(request.BrigadeId, out Brigade brigade) ||
                 brigade.ApplyCasualties(encounter.Casualties) != encounter.Casualties)
                 throw new InvalidOperationException("Prepared external encounter could not be committed.");
 
-            if (encounter.IsTotalLoss && !bastion.TryCompleteExternalBrigadeLoss(request.BrigadeId, request.ExternalParticipantId))
+            if (encounter.IsTotalLoss && !session.TryCompleteBattleExternalBrigadeLoss(request.BrigadeId, request.ExternalParticipantId))
                 throw new InvalidOperationException("Prepared external loss could not be completed.");
         }
 
@@ -1592,19 +1592,19 @@ namespace BastionMarch.Simulation.Combat
 
         private void CommitBrigadeTransfer(BattleBrigadeTransferRequest request)
         {
-            var bastion = _localSessions[request.OwnerParticipantId].Bastion;
+            var session = _localSessions[request.OwnerParticipantId];
             bool success;
 
             switch (request.Kind)
             {
                 case BattleBrigadeTransferKind.Send:
-                    success = bastion.TrySendBrigadeOutside(request.BrigadeId, request.ModuleId.Value, request.ExternalParticipantId).IsSuccess;
+                    success = session.TrySendBattleBrigadeOutside(request.BrigadeId, request.ModuleId.Value, request.ExternalParticipantId).IsSuccess;
                     break;
                 case BattleBrigadeTransferKind.Return:
-                    success = bastion.TryReturnBrigadeFromOutside(request.BrigadeId, request.ExternalParticipantId, request.ModuleId.Value).IsSuccess;
+                    success = session.TryReturnBattleBrigadeFromOutside(request.BrigadeId, request.ExternalParticipantId, request.ModuleId.Value).IsSuccess;
                     break;
                 default:
-                    success = bastion.TryCompleteExternalBrigadeLoss(request.BrigadeId, request.ExternalParticipantId);
+                    success = session.TryCompleteBattleExternalBrigadeLoss(request.BrigadeId, request.ExternalParticipantId);
                     break;
             }
 

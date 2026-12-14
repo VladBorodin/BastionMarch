@@ -15,6 +15,7 @@ namespace BastionMarch.Simulation.Crew
         ExternalParticipantMismatch,
         ExternalParticipantAlreadyAssigned,
         SourceModuleMismatch,
-        ModuleUnavailable
+        ModuleUnavailable,
+        BattleAuthorityRequired
     }
 }

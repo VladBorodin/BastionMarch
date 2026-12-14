@@ -76,7 +76,7 @@ namespace BastionMarch.Simulation.Turns
             if (isBattleFaulted == null)
                 throw new ArgumentNullException(nameof(isBattleFaulted));
 
-            Bastion.BindBattleWeaponAuthority(_clockAuthority);
+            Bastion.BindBattleAuthority(_clockAuthority);
             _isBattleFaulted = isBattleFaulted;
             _managedByBattle = true;
             Draft.BindMutationGuard(RequireOperationalBattle);
@@ -87,6 +87,28 @@ namespace BastionMarch.Simulation.Turns
         {
             RequireBattleOwnership();
             return batch.TryExecute(out failure, _profiles, _clockAuthority);
+        }
+
+        // Transfers are committed after local phase completion, before the
+        // coordinator publishes the spatial roster. Do not advance clocks here.
+        internal BrigadeOperationalResult TrySendBattleBrigadeOutside(Guid brigadeId, Guid sourceModuleId,
+            Guid externalParticipantId)
+        {
+            RequireBattleOwnership();
+            return Bastion.TrySendBrigadeOutside(brigadeId, sourceModuleId, externalParticipantId, _clockAuthority);
+        }
+
+        internal BrigadeOperationalResult TryReturnBattleBrigadeFromOutside(Guid brigadeId, Guid externalParticipantId,
+            Guid targetModuleId)
+        {
+            RequireBattleOwnership();
+            return Bastion.TryReturnBrigadeFromOutside(brigadeId, externalParticipantId, targetModuleId, _clockAuthority);
+        }
+
+        internal bool TryCompleteBattleExternalBrigadeLoss(Guid brigadeId, Guid externalParticipantId)
+        {
+            RequireBattleOwnership();
+            return Bastion.TryCompleteExternalBrigadeLoss(brigadeId, externalParticipantId, _clockAuthority);
         }
 
         /// <summary>Planning-boundary configuration, not an Action Phase step.</summary>
