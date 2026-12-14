@@ -18,6 +18,39 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
                 InitialModuleDefinitions.CreateCatalog();
         }
 
+        [TestCase(1073741823, false)]
+        [TestCase(1073741824, true)]
+        public void DesignStatisticsValidateRepeatedDefinitionCrewTotals(int personnel, bool overflow)
+        {
+            var bastion = new Bastion("Design totals", 2, 1);
+            var source = _catalog.GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            var definition = new ModuleDefinition("test.design.boundary", source.NameLocalizationKey,
+                source.Category, source.Type, new GridSize(1, 1), 0, 0, 100, 60, 25, 0, 0, 0,
+                new CrewRequirement(personnel, personnel, personnel), null);
+            var first = bastion.TryInstallModule(definition, new GridPosition(0, 0));
+            var second = bastion.TryInstallModule(definition, new GridPosition(1, 0));
+            Assert.That(first.IsSuccess && second.IsSuccess, Is.True);
+
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                if (overflow)
+                    Assert.Throws<OverflowException>(() => bastion.CalculateDesignStatistics());
+                else
+                {
+                    var statistics = bastion.CalculateDesignStatistics();
+                    Assert.That(statistics.OccupiedCellCount, Is.EqualTo(2));
+                    Assert.That(statistics.MinimumPersonnel, Is.EqualTo(personnel * 2));
+                    Assert.That(statistics.OptimalPersonnel, Is.EqualTo(personnel * 2));
+                    Assert.That(statistics.MaximumUsefulPersonnel, Is.EqualTo(personnel * 2));
+                }
+                Assert.That(bastion.ModuleCount, Is.EqualTo(2));
+                Assert.That(bastion.TryGetModuleAt(new GridPosition(0, 0), out var retained), Is.True);
+                Assert.That(retained, Is.SameAs(first.Module));
+                Assert.That(bastion.TryGetModule(second.Module.Id, out retained), Is.True);
+                Assert.That(retained, Is.SameAs(second.Module));
+            }
+        }
+
         [Test]
         public void ConstructorCreatesBastionWithProvidedIdentity()
         {

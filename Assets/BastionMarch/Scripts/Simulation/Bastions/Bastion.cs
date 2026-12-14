@@ -642,7 +642,7 @@ namespace BastionMarch.Simulation.Bastions
 
         public BastionDesignStatistics CalculateDesignStatistics()
         {
-            int occupiedCellCount = 0;
+            long occupiedCellCount = 0;
 
             long totalMassKg = 0;
             long totalCost = 0;
@@ -652,9 +652,9 @@ namespace BastionMarch.Simulation.Bastions
             long totalActivePowerConsumption = 0;
             long totalHeatGeneration = 0;
 
-            int minimumPersonnel = 0;
-            int optimalPersonnel = 0;
-            int maximumUsefulPersonnel = 0;
+            long minimumPersonnel = 0;
+            long optimalPersonnel = 0;
+            long maximumUsefulPersonnel = 0;
 
             long totalHorsePower = 0;
 
@@ -709,7 +709,7 @@ namespace BastionMarch.Simulation.Bastions
 
             return new BastionDesignStatistics(
                 moduleCount: ModuleCount,
-                occupiedCellCount: occupiedCellCount,
+                occupiedCellCount: checked((int)occupiedCellCount),
                 totalMassKg: totalMassKg,
                 totalCost: totalCost,
                 totalMaxDurability: totalMaxDurability,
@@ -718,9 +718,9 @@ namespace BastionMarch.Simulation.Bastions
                 totalActivePowerConsumption:
                     totalActivePowerConsumption,
                 totalHeatGeneration: totalHeatGeneration,
-                minimumPersonnel: minimumPersonnel,
-                optimalPersonnel: optimalPersonnel,
-                maximumUsefulPersonnel: maximumUsefulPersonnel,
+                minimumPersonnel: checked((int)minimumPersonnel),
+                optimalPersonnel: checked((int)optimalPersonnel),
+                maximumUsefulPersonnel: checked((int)maximumUsefulPersonnel),
                 totalHorsePower: totalHorsePower);
         }
 
@@ -2187,7 +2187,7 @@ namespace BastionMarch.Simulation.Bastions
             var totals =
                 new Dictionary<
                     WorkType,
-                    (int Minimum, int Optimal, int MaximumUseful)>();
+                    (long Minimum, long Optimal, long MaximumUseful)>();
 
             foreach (ModuleInstance module in Modules)
             {
@@ -2218,25 +2218,30 @@ namespace BastionMarch.Simulation.Bastions
                 }
             }
 
+            // Each requirement is non-negative and Minimum <= Optimal <= MaximumUseful.
+            // Validate the aggregate before publishing summaries, even across different work types.
+            if (totals.Values.Sum(item => item.MaximumUseful) > int.MaxValue)
+                throw new OverflowException("Total crew requirements exceed Int32 capacity.");
+
             IEnumerable<WorkRequirementSummary> summaries =
                 totals
                     .OrderBy(pair => pair.Key)
                     .Select(pair =>
                         new WorkRequirementSummary(
                             pair.Key,
-                            pair.Value.Minimum,
-                            pair.Value.Optimal,
-                            pair.Value.MaximumUseful));
+                            checked((int)pair.Value.Minimum),
+                            checked((int)pair.Value.Optimal),
+                            checked((int)pair.Value.MaximumUseful)));
 
             return new BastionCrewRequirements(summaries);
         }
 
         public BastionCrewCapacity CalculateCrewCapacity()
         {
-            int totalBerths = 0;
-            int nominalAccommodationCapacity = 0;
-            int emergencyAccommodationCapacity = 0;
-            int ventilationPersonnelCapacity = 0;
+            long totalBerths = 0;
+            long nominalAccommodationCapacity = 0;
+            long emergencyAccommodationCapacity = 0;
+            long ventilationPersonnelCapacity = 0;
 
             foreach (ModuleInstance module in Modules)
             {
@@ -2274,10 +2279,10 @@ namespace BastionMarch.Simulation.Bastions
             }
 
             return new BastionCrewCapacity(
-                totalBerths,
-                nominalAccommodationCapacity,
-                emergencyAccommodationCapacity,
-                ventilationPersonnelCapacity);
+                checked((int)totalBerths),
+                checked((int)nominalAccommodationCapacity),
+                checked((int)emergencyAccommodationCapacity),
+                checked((int)ventilationPersonnelCapacity));
         }
 
         public BastionCrewRosterSummary CalculateCrewRosterSummary()

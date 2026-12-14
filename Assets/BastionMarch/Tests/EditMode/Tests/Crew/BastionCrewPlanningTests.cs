@@ -1,7 +1,9 @@
+using System;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Modules.Catalog;
+using BastionMarch.Simulation.Modules.Features;
 using NUnit.Framework;
 
 namespace BastionMarch.Simulation.EditModeTests.Crew
@@ -16,6 +18,96 @@ namespace BastionMarch.Simulation.EditModeTests.Crew
         {
             _catalog =
                 InitialModuleDefinitions.CreateCatalog();
+        }
+
+        [TestCase(1, false)]
+        [TestCase(2, false)]
+        [TestCase(3, false)]
+        [TestCase(1, true)]
+        [TestCase(2, true)]
+        [TestCase(3, true)]
+        public void CrewCapacityRejectsUnrepresentableTotals(int secondCapacity, bool accommodation)
+        {
+            var bastion = CreateBastion();
+            IModuleFeatureDefinition Feature(int amount) => accommodation
+                ? (IModuleFeatureDefinition)new CrewAccommodationFeatureDefinition(amount, amount, amount)
+                : new VentilationFeatureDefinition(amount, 0, 0);
+            var first = bastion.TryInstallModule(CreateBoundaryModule(new CrewRequirement(0, 0, 0),
+                Feature(int.MaxValue - 2)), new GridPosition(0, 0));
+            var second = bastion.TryInstallModule(CreateBoundaryModule(new CrewRequirement(0, 0, 0),
+                Feature(secondCapacity)), new GridPosition(1, 0));
+            Assert.That(first.IsSuccess && second.IsSuccess, Is.True);
+
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                if (secondCapacity == 3)
+                    Assert.Throws<OverflowException>(() => bastion.CalculateCrewCapacity());
+                else
+                {
+                    var capacity = bastion.CalculateCrewCapacity();
+                    int expected = int.MaxValue - 2 + secondCapacity;
+                    Assert.That(capacity.TotalBerths, Is.EqualTo(accommodation ? expected : 0));
+                    Assert.That(capacity.NominalAccommodationCapacity, Is.EqualTo(accommodation ? expected : 0));
+                    Assert.That(capacity.EmergencyAccommodationCapacity, Is.EqualTo(accommodation ? expected : 0));
+                    Assert.That(capacity.VentilationPersonnelCapacity, Is.EqualTo(accommodation ? 0 : expected));
+                }
+                Assert.That(bastion.ModuleCount, Is.EqualTo(2));
+                Assert.That(bastion.TryGetModuleAt(new GridPosition(0, 0), out var retained), Is.True);
+                Assert.That(retained, Is.SameAs(first.Module));
+                Assert.That(bastion.TryGetModule(second.Module.Id, out retained), Is.True);
+                Assert.That(retained, Is.SameAs(second.Module));
+            }
+        }
+
+        [TestCase(1, false)]
+        [TestCase(2, false)]
+        [TestCase(3, false)]
+        [TestCase(1, true)]
+        [TestCase(2, true)]
+        [TestCase(3, true)]
+        public void CrewRequirementsValidateTotalsAcrossWorkTypes(int secondCount, bool differentType)
+        {
+            var bastion = CreateBastion();
+            CrewRequirement Requirement(WorkType type, int count) => new CrewRequirement(new[]
+            {
+                new ModuleWorkRequirement(type, count, count, count)
+            });
+            var first = bastion.TryInstallModule(CreateBoundaryModule(Requirement(WorkType.General, int.MaxValue - 2)),
+                new GridPosition(0, 0));
+            var second = bastion.TryInstallModule(CreateBoundaryModule(Requirement(
+                differentType ? WorkType.Mechanical : WorkType.General, secondCount)), new GridPosition(1, 0));
+            Assert.That(first.IsSuccess && second.IsSuccess, Is.True);
+
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                if (secondCount == 3)
+                    Assert.Throws<OverflowException>(() => bastion.CalculateCrewRequirements());
+                else
+                {
+                    var requirements = bastion.CalculateCrewRequirements();
+                    int expected = int.MaxValue - 2 + secondCount;
+                    Assert.That(requirements.MinimumPersonnel, Is.EqualTo(expected));
+                    Assert.That(requirements.OptimalPersonnel, Is.EqualTo(expected));
+                    Assert.That(requirements.MaximumUsefulPersonnel, Is.EqualTo(expected));
+                    Assert.That(requirements.Get(WorkType.General).MaximumUsefulPersonnel,
+                        Is.EqualTo(differentType ? int.MaxValue - 2 : expected));
+                    Assert.That(requirements.Get(WorkType.Mechanical).MaximumUsefulPersonnel,
+                        Is.EqualTo(differentType ? secondCount : 0));
+                }
+                Assert.That(bastion.ModuleCount, Is.EqualTo(2));
+                Assert.That(bastion.TryGetModuleAt(new GridPosition(0, 0), out var retained), Is.True);
+                Assert.That(retained, Is.SameAs(first.Module));
+                Assert.That(bastion.TryGetModule(second.Module.Id, out retained), Is.True);
+                Assert.That(retained, Is.SameAs(second.Module));
+            }
+        }
+
+        private ModuleDefinition CreateBoundaryModule(CrewRequirement requirement,
+            params IModuleFeatureDefinition[] features)
+        {
+            var source = _catalog.GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            return new ModuleDefinition("test.crew.boundary", source.NameLocalizationKey, source.Category,
+                source.Type, new GridSize(1, 1), 0, 0, 100, 60, 25, 0, 0, 0, requirement, features);
         }
 
         [Test]
