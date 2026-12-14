@@ -6737,9 +6737,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
 
             // Simulate inconsistent persisted bookkeeping without introducing
             // a new public mutation API. The actual brigade is still at step 0.
-            var progress = typeof(BrigadeRoutePlan).GetProperty(nameof(BrigadeRoutePlan.CompletedStepCount));
-            Assert.That(progress, Is.Not.Null);
-            progress.SetValue(route, 1);
+            PhaseTestAccess.SetRouteCompletedStepCount(route, 1);
             var time = _battle.CurrentTime;
             var space = _battle.Space;
             var journal = _battle.FireJournal;
@@ -6765,7 +6763,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(route.CompletedStepCount, Is.EqualTo(1));
 
             // Restore the corrupt bookkeeping and retry the unchanged phase.
-            progress.SetValue(route, 0);
+            PhaseTestAccess.SetRouteCompletedStepCount(route, 0);
             Assert.That(ResolveFireAt(time, moves, sources).IsSuccess, Is.True);
             Assert.That(route.CompletedStepCount, Is.EqualTo(1));
             Assert.That(bastion.TryGetBrigadeLocation(_second.Crew.Id, out var actual), Is.True);
@@ -7125,13 +7123,11 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
 
             // Deliberately invoke the internal batch boundary to test its
             // preflight independently of the event planners.
-            var commit = typeof(BastionTurnSession).GetMethod("CommitBattleCrewInjuries",
-                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-            Assert.That(commit, Is.Not.Null);
             var before = (first.CurrentPersonnel, first.LightlyWoundedPersonnel, first.SeverelyWoundedPersonnel, first.Morale);
             var lastBefore = (lastCrew.CurrentPersonnel, lastCrew.LightlyWoundedPersonnel, lastCrew.SeverelyWoundedPersonnel, lastCrew.Morale);
-            var error = Assert.Throws<System.Reflection.TargetInvocationException>(() => commit.Invoke(_first.Local,
-                new object[] { _first.Participant, new[] { firstAssessment, lastAssessment } }));
+            var error = Assert.Throws<System.Reflection.TargetInvocationException>(() =>
+                PhaseTestAccess.CommitBattleCrewInjuries(_first.Local, _first.Participant,
+                    new[] { firstAssessment, lastAssessment }));
             Assert.That(error.InnerException, Is.TypeOf<InvalidOperationException>());
             Assert.That((first.CurrentPersonnel, first.LightlyWoundedPersonnel, first.SeverelyWoundedPersonnel, first.Morale),
                 Is.EqualTo(before));

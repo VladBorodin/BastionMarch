@@ -12,6 +12,7 @@ using BastionMarch.Simulation.Turns.Activities;
 using BastionMarch.Simulation.Turns.Orders;
 using BastionMarch.Simulation.Turns.Planning;
 using BastionMarch.Simulation.Turns.Resolution;
+using BastionMarch.Simulation.EditModeTests.Support;
 using NUnit.Framework;
 
 namespace BastionMarch.Simulation.EditModeTests.Turns.Resolution
@@ -94,34 +95,27 @@ namespace BastionMarch.Simulation.EditModeTests.Turns.Resolution
 
             // Keep the staged mutation internal to Simulation rather than
             // expose a public phase-splitting method solely for this test.
-            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
-            var prepare = typeof(TurnPhaseResolver).GetMethod("PreparePhase", flags);
-            Assert.That(prepare, Is.Not.Null);
-            object prepared = prepare.Invoke(resolver, new object[] { 1, null, null });
-            var commitWorld = prepared.GetType().GetMethod("CommitWorld", flags);
-            var complete = prepared.GetType().GetMethod("Complete", flags);
-            Assert.That(commitWorld, Is.Not.Null);
-            Assert.That(complete, Is.Not.Null);
+            var prepared = PhaseTestAccess.PreparePhase(resolver, 1);
 
             AssertLocation(_first, _left);
             Assert.That(_cycle.CurrentActionPhase, Is.EqualTo(1));
             Assert.That(_registry.Count, Is.Zero);
-            Assert.That(Assert.Throws<TargetInvocationException>(() => complete.Invoke(prepared, null))
+            Assert.That(Assert.Throws<TargetInvocationException>(() => prepared.Complete())
                 .InnerException, Is.TypeOf<InvalidOperationException>());
 
-            commitWorld.Invoke(prepared, null);
+            prepared.CommitWorld();
             AssertLocation(_first, _middle);
             Assert.That(_cycle.CurrentActionPhase, Is.EqualTo(1));
             Assert.That(_registry.Count, Is.Zero);
-            Assert.That(Assert.Throws<TargetInvocationException>(() => commitWorld.Invoke(prepared, null))
+            Assert.That(Assert.Throws<TargetInvocationException>(() => prepared.CommitWorld())
                 .InnerException, Is.TypeOf<InvalidOperationException>());
 
-            var result = (PhaseResolutionResult)complete.Invoke(prepared, null);
+            var result = prepared.Complete();
             Assert.That(result.CommittedOrderCount, Is.EqualTo(1));
             Assert.That(_cycle.CurrentActionPhase, Is.EqualTo(2));
             Assert.That(_registry.TryGet(order.OrderId, out OrderExecutionState state), Is.True);
             Assert.That(state.IsCompleted, Is.True);
-            Assert.That(Assert.Throws<TargetInvocationException>(() => complete.Invoke(prepared, null))
+            Assert.That(Assert.Throws<TargetInvocationException>(() => prepared.Complete())
                 .InnerException, Is.TypeOf<InvalidOperationException>());
             AssertLocation(_first, _middle);
             Assert.That(_cycle.CurrentActionPhase, Is.EqualTo(2));

@@ -10,6 +10,7 @@ using BastionMarch.Simulation.Power;
 using BastionMarch.Simulation.Turns;
 using BastionMarch.Simulation.Turns.Orders;
 using BastionMarch.Simulation.Turns.Planning;
+using BastionMarch.Simulation.EditModeTests.Support;
 using NUnit.Framework;
 
 namespace BastionMarch.Simulation.EditModeTests.Combat
@@ -251,10 +252,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             var order = Order();
             // Inject only an already-executed ledger marker for this defensive
             // readiness test. Public battle execution must never bypass the coordinator.
-            var record = typeof(PhaseGridEnergyBudget).GetMethod("RecordExecutedWeaponAction",
-                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-            Assert.That(record, Is.Not.Null);
-            record.Invoke(_budget, new object[] { order.OrderId, _gun.Id, "main", _crew.Id });
+            PhaseTestAccess.RecordExecutedWeaponAction(_budget, order.OrderId, _gun.Id, "main", _crew.Id);
             Reject(BattleFireReadinessFailureReason.ActionAlreadyExecuted, Order());
         }
 

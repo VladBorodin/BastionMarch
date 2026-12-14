@@ -1,5 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
+using BastionMarch.Simulation.Combat.Resources;
+using BastionMarch.Simulation.Power;
+using BastionMarch.Simulation.Turns.Planning;
+using BastionMarch.Simulation.Turns.Resolution;
 using BastionMarch.Simulation.Combat;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Crew;
@@ -11,15 +16,73 @@ namespace BastionMarch.Simulation.EditModeTests.Support
     // No production API is added for injecting invalid state.
     internal static class PhaseTestAccess
     {
+        private const BindingFlags InternalInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+
+        private static MethodInfo RequireMethod(Type owner, string name, Type returnType,
+            params Type[] parameterTypes)
+        {
+            var method = owner.GetMethod(name, InternalInstance | BindingFlags.ExactBinding, null, parameterTypes, null);
+            if (method == null || method.ReturnType != returnType || method.ContainsGenericParameters)
+                throw new InvalidOperationException($"Test seam unavailable: {owner.FullName}.{name} (signature mismatch).");
+            return method;
+        }
+
+        private static MethodInfo RequireSetter(Type owner, string name, Type valueType)
+        {
+            var property = owner.GetProperty(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                null, valueType, Type.EmptyTypes, null);
+            var setter = property?.GetSetMethod(true);
+            if (setter == null || property.PropertyType != valueType)
+                throw new InvalidOperationException($"Test seam unavailable: {owner.FullName}.{name} setter.");
+            return setter;
+        }
+
+        internal static void SetRouteCompletedStepCount(BrigadeRoutePlan route, int completedStepCount)
+        {
+            RequireSetter(typeof(BrigadeRoutePlan), nameof(BrigadeRoutePlan.CompletedStepCount), typeof(int))
+                .Invoke(route, new object[] { completedStepCount });
+        }
+
+        // Reflection deliberately retains TargetInvocationException so the
+        // scenarios can assert failures from the underlying staged operation.
+        internal static (Action CommitWorld, Func<PhaseResolutionResult> Complete) PreparePhase(
+            TurnPhaseResolver resolver, int expectedActionPhase)
+        {
+            var owner = typeof(TurnPhaseResolver);
+            var preparedType = owner.GetNestedType("PreparedPhase", BindingFlags.NonPublic);
+            if (preparedType == null)
+                throw new InvalidOperationException($"Test seam unavailable: {owner.FullName}.PreparedPhase.");
+
+            var prepare = RequireMethod(owner, "PreparePhase", preparedType,
+                typeof(int), typeof(IReadOnlyCollection<WeaponActionResourceRequest>), typeof(object));
+            var commitWorld = RequireMethod(preparedType, "CommitWorld", typeof(void));
+            var complete = RequireMethod(preparedType, "Complete", typeof(PhaseResolutionResult));
+            var prepared = prepare.Invoke(resolver, new object[] { expectedActionPhase, null, null });
+            return (() => commitWorld.Invoke(prepared, null),
+                () => (PhaseResolutionResult)complete.Invoke(prepared, null));
+        }
+
+        internal static void RecordExecutedWeaponAction(PhaseGridEnergyBudget budget,
+            Guid requestId, Guid moduleId, string mountKey, Guid? brigadeId)
+        {
+            RequireMethod(typeof(PhaseGridEnergyBudget), "RecordExecutedWeaponAction", typeof(void),
+                typeof(Guid), typeof(Guid), typeof(string), typeof(Guid?))
+                .Invoke(budget, new object[] { requestId, moduleId, mountKey, brigadeId });
+        }
+
+        internal static void CommitBattleCrewInjuries(BastionTurnSession session,
+            BattleParticipant participant, IEnumerable<CrewBrigadeInjuryAssessment> assessments)
+        {
+            RequireMethod(typeof(BastionTurnSession), "CommitBattleCrewInjuries", typeof(void),
+                typeof(BattleParticipant), typeof(IEnumerable<CrewBrigadeInjuryAssessment>))
+                .Invoke(session, new object[] { participant, assessments });
+        }
+
         internal static void SetActiveDirectFlights(BattleTurnCoordinator battle,
             IReadOnlyList<BattleDirectProjectileFlight> flights)
         {
-            var setter = typeof(BattleTurnCoordinator)
-                .GetProperty(nameof(BattleTurnCoordinator.ActiveDirectFlights))?.GetSetMethod(true);
-            if (setter == null)
-                throw new InvalidOperationException("Test flight-state injection seam is unavailable.");
-
-            setter.Invoke(battle, new object[] { flights });
+            RequireSetter(typeof(BattleTurnCoordinator), nameof(BattleTurnCoordinator.ActiveDirectFlights),
+                typeof(IReadOnlyList<BattleDirectProjectileFlight>)).Invoke(battle, new object[] { flights });
         }
 
         // Simulate a forced external placement after confirmation for tests of
@@ -27,10 +90,8 @@ namespace BastionMarch.Simulation.EditModeTests.Support
         internal static BrigadeOperationalResult ForceExternalPlacement(BastionTurnSession session,
             Guid brigadeId, Guid sourceModuleId, Guid externalParticipantId)
         {
-            var method = typeof(BastionTurnSession).GetMethod("TrySendBattleBrigadeOutside",
-                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-            if (method == null)
-                throw new InvalidOperationException("Test external-placement injection seam is unavailable.");
+            var method = RequireMethod(typeof(BastionTurnSession), "TrySendBattleBrigadeOutside",
+                typeof(BrigadeOperationalResult), typeof(Guid), typeof(Guid), typeof(Guid));
 
             return (BrigadeOperationalResult)method.Invoke(session,
                 new object[] { brigadeId, sourceModuleId, externalParticipantId });
@@ -41,9 +102,9 @@ namespace BastionMarch.Simulation.EditModeTests.Support
         internal static bool SetModuleOccupancy(ModuleInstance module, Guid brigadeId, bool occupied)
         {
             var field = typeof(ModuleInstance).GetField("_occupyingBrigadeIds",
-                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                InternalInstance);
             if (!(field?.GetValue(module) is HashSet<Guid> members))
-                throw new InvalidOperationException("Test occupancy injection seam is unavailable.");
+                throw new InvalidOperationException($"Test seam unavailable: {typeof(ModuleInstance).FullName}._occupyingBrigadeIds.");
 
             return occupied ? members.Add(brigadeId) : members.Remove(brigadeId);
         }
