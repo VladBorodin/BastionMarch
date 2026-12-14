@@ -56,6 +56,52 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(owned, Is.SameAs(_brigade));
             Assert.That(Local().LastPhaseResult.ActionPhase, Is.EqualTo(1));
             Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(result.TransferOutcomes.Count, Is.EqualTo(1));
+            AssertCompletedOutcome(result.TransferOutcomes.Single(), SendRequest());
+            Assert.Throws<NotSupportedException>(() =>
+                ((System.Collections.Generic.IList<BattleBrigadeTransferOutcome>)result.TransferOutcomes).Clear());
+        }
+
+        [Test]
+        public void PhaseWithoutTransfersPublishesEmptyOutcomes()
+        {
+            Confirm();
+            var result = Resolve();
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.TransferOutcomes, Is.Empty);
+            Assert.That(result.FailedTransfer, Is.Null);
+            Assert.That(result.TransferFailureReason, Is.EqualTo(BattleBrigadeTransferFailureReason.None));
+        }
+
+        [Test]
+        public void TransferOutcomesRemainUnchangedAfterReturn()
+        {
+            Confirm();
+            var send = SendRequest();
+            var sent = Resolve(send);
+            Assert.That(sent.IsSuccess, Is.True);
+            var snapshot = sent.TransferOutcomes;
+            AssertCompletedOutcome(snapshot.Single(), send);
+
+            var receive = ReturnRequest();
+            var returned = Resolve(receive);
+            Assert.That(returned.IsSuccess, Is.True);
+            AssertCompletedOutcome(returned.TransferOutcomes.Single(), receive);
+            Assert.That(State().CurrentModuleId, Is.EqualTo(_target.Id));
+            Assert.That(sent.TransferOutcomes, Is.SameAs(snapshot));
+            Assert.That(snapshot.Count, Is.EqualTo(1));
+            AssertCompletedOutcome(snapshot.Single(), send);
+        }
+
+        private static void AssertCompletedOutcome(BattleBrigadeTransferOutcome outcome, BattleBrigadeTransferRequest request)
+        {
+            Assert.That(outcome.Kind, Is.EqualTo(request.Kind));
+            Assert.That(outcome.OwnerParticipantId, Is.EqualTo(request.OwnerParticipantId));
+            Assert.That(outcome.BrigadeId, Is.EqualTo(request.BrigadeId));
+            Assert.That(outcome.ExternalParticipantId, Is.EqualTo(request.ExternalParticipantId));
+            Assert.That(outcome.ModuleId, Is.EqualTo(request.ModuleId));
+            Assert.That(outcome.Status, Is.EqualTo(BattleBrigadeTransferOutcomeStatus.Completed));
+            Assert.That(outcome.FailureReason, Is.EqualTo(BattleBrigadeTransferFailureReason.None));
         }
 
         [Test]
@@ -273,6 +319,9 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             var result = ResolveBatch(new[] { other, first });
             Assert.That(result.IsSuccess, Is.True);
             Assert.That(result.FailedTransfer, Is.Null);
+            Assert.That(result.TransferOutcomes.Count, Is.EqualTo(2));
+            AssertCompletedOutcome(result.TransferOutcomes.Single(item => item.BrigadeId == first.BrigadeId), first);
+            AssertCompletedOutcome(result.TransferOutcomes.Single(item => item.BrigadeId == other.BrigadeId), other);
             Assert.That(_battle.Space.ParticipantCount, Is.EqualTo(3));
             Assert.That(_battle.Space.TryGetParticipant(secondUnit.Id, out _), Is.True);
             Assert.That(_bastion.IsBrigadeExternal(second.Id), Is.True);
@@ -291,6 +340,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             var invalid = BattleBrigadeTransferRequest.Send(_owner.Id, second.Id, _source.Id, UnitAt(100m), Access());
             var result = AssertBatchRejected(new[] { SendWithAccess(), invalid }, BattleBrigadeTransferFailureReason.AccessOutOfRange);
             Assert.That(result.FailedTransfer, Is.SameAs(invalid));
+            Assert.That(result.TransferOutcomes, Is.Empty);
             Assert.That(_source.OccupyingBrigadeIds.Count, Is.EqualTo(2));
             Assert.That(_bastion.IsBrigadeExternal(second.Id), Is.False);
             Assert.That(State().IsExternal, Is.False);
@@ -420,7 +470,12 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(ResolveBatch(new[] { SendWithAccess(), send }).IsSuccess, Is.True);
             second.ApplyCasualties(second.CurrentPersonnel);
             var loss = BattleBrigadeTransferRequest.CompleteLoss(_owner.Id, second.Id, secondUnit.Id);
-            Assert.That(ResolveBatch(new[] { ReturnWithAccess(), loss }).IsSuccess, Is.True);
+            var receive = ReturnWithAccess();
+            var result = ResolveBatch(new[] { receive, loss });
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.TransferOutcomes.Count, Is.EqualTo(2));
+            AssertCompletedOutcome(result.TransferOutcomes.Single(item => item.BrigadeId == receive.BrigadeId), receive);
+            AssertCompletedOutcome(result.TransferOutcomes.Single(item => item.BrigadeId == loss.BrigadeId), loss);
             Assert.That(_battle.Space.ParticipantCount, Is.EqualTo(1));
             Assert.That(State().CurrentModuleId, Is.EqualTo(_target.Id));
             Assert.That(_bastion.IsBrigadeExternal(second.Id), Is.False);

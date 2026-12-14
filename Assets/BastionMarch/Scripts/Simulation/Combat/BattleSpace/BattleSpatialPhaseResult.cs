@@ -16,6 +16,8 @@ namespace BastionMarch.Simulation.Combat
         public BattleRosterChangeResult RosterChange { get; }
         public BattleBrigadeTransferFailureReason TransferFailureReason { get; }
         public BattleBrigadeTransferRequest FailedTransfer { get; }
+        // Committed transitions only; preflight failures publish no outcomes.
+        public IReadOnlyList<BattleBrigadeTransferOutcome> TransferOutcomes { get; }
         public BattleExternalEncounterFailureReason EncounterFailureReason { get; }
         public BattleExternalEncounterRequest FailedEncounter { get; }
         public IReadOnlyList<BattleExternalEncounterResult> ExternalEncounters { get; }
@@ -54,13 +56,16 @@ namespace BastionMarch.Simulation.Combat
             BattleInteriorEntryAssessment[] interiorEntryAssessments = null,
             BattleInteriorAreaPlan[] interiorAreaPlans = null,
             BattleInteriorAreaProtectionResolution[] interiorAreaProtectionResolutions = null,
-            BattleTerminalBeamModuleEffectResolution[] terminalBeamModuleEffects = null)
+            BattleTerminalBeamModuleEffectResolution[] terminalBeamModuleEffects = null,
+            BattleBrigadeTransferOutcome[] transferOutcomes = null)
         {
             Space = space;
             PreparedMovement = preparedMovement;
             RosterChange = rosterChange;
             TransferFailureReason = transferFailureReason;
             FailedTransfer = failedTransfer;
+            TransferOutcomes = Array.AsReadOnly(transferOutcomes == null ? Array.Empty<BattleBrigadeTransferOutcome>() :
+                (BattleBrigadeTransferOutcome[])transferOutcomes.Clone());
             EncounterFailureReason = encounterFailureReason;
             FailedEncounter = failedEncounter;
             FireAssessment = fireAssessment;

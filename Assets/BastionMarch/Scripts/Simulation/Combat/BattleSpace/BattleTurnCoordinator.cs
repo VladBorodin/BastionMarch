@@ -1296,8 +1296,12 @@ namespace BastionMarch.Simulation.Combat
                 foreach (BattleExternalEncounterResult encounter in encounterResults)
                     CommitExternalEncounter(encounter);
 
+                var transferOutcomes = new List<BattleBrigadeTransferOutcome>();
                 foreach (BattleBrigadeTransferRequest transfer in transfers)
+                {
                     CommitBrigadeTransfer(transfer);
+                    transferOutcomes.Add(new BattleBrigadeTransferOutcome(transfer));
+                }
 
                 _battle.CommitPreparedMovementPhase(expectedTime, BattleMovementResult.Approved(roster.Space));
                 ValidateAlignment();
@@ -1313,7 +1317,7 @@ namespace BastionMarch.Simulation.Combat
                     areaPropagationPlans: areaPropagationPlans, areaProtectionResolutions: areaProtectionResolutions,
                     interiorEntryAssessments: interiorEntries, interiorAreaPlans: interiorAreaPlans,
                     interiorAreaProtectionResolutions: interiorAreaProtectionResolutions,
-                    terminalBeamModuleEffects: terminalBeamModuleEffects);
+                    terminalBeamModuleEffects: terminalBeamModuleEffects, transferOutcomes: transferOutcomes.ToArray());
                 FireJournal = nextJournal;
                 ActiveDirectFlights = nextFlights;
                 LastDirectFlightSteps = result.DirectFlightSteps;
