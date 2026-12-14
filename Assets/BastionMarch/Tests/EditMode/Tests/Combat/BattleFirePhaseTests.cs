@@ -6412,6 +6412,76 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(withFire ? 1 : 0));
         }
 
+        [Test]
+        public void FailureAfterCommittedFirePreservesPreviousPublicationAndPreventsReplay()
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right, magazine: true);
+            StartPlanning(actionPhaseCount: 4);
+            var earlier = Entry(_second);
+            var interrupted = Entry(_first, Order(_first, phase: 2));
+            ConfirmFire(earlier, interrupted);
+            OpenBudgets();
+            Assert.That(ResolveFire(ConfirmedSources()).IsSuccess, Is.True);
+            Assert.That(_battle.FireJournal.Single().OrderId, Is.EqualTo(earlier.Order.OrderId));
+            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
+
+            OpenBudgets();
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            var journal = _battle.FireJournal;
+            var flights = _battle.ActiveDirectFlights;
+            var lastFlightSteps = _battle.LastDirectFlightSteps;
+            var lastBeamSteps = _battle.LastInstantBeamSteps;
+            var lastFirst = _first.Local.LastPhaseResult;
+            var lastSecond = _second.Local.LastPhaseResult;
+            var sources = ConfirmedSources();
+            var moves = new[] { new BattleMoveRequest(_target.Id, 10m) };
+            var energy = _first.Budget.RemainingEnergyUnits;
+            var secondEnergy = _second.Budget.RemainingEnergyUnits;
+            Assert.That(_battle.AssessFirePhase(time, moves, sources,
+                Array.Empty<BattleBrigadeTransferRequest>()).Orders.Single().Order.OrderId,
+                Is.EqualTo(interrupted.Order.OrderId));
+            Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+            Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(2000));
+            Assert.That(_first.Mount.RecordedShotCount, Is.Zero);
+            Assert.That(_battle.IsFaulted, Is.False);
+
+            // Only a test may inject an impossible flight. The phase owner
+            // consumes it after weapon execution, not during preflight.
+            BastionMarch.Simulation.EditModeTests.Support.PhaseTestAccess.SetActiveDirectFlights(_battle,
+                Array.AsReadOnly(new BattleDirectProjectileFlight[] { null }));
+            Assert.Catch(() => ResolveFireAt(time, moves, sources));
+
+            AssertFaultedState();
+            // Remove the injected corruption. The already committed action
+            // still makes replay unsafe, even with valid flight state again.
+            BastionMarch.Simulation.EditModeTests.Support.PhaseTestAccess.SetActiveDirectFlights(_battle, flights);
+            Assert.Throws<InvalidOperationException>(() => ResolveFireAt(time, moves, sources));
+            AssertFaultedState();
+            Assert.Throws<InvalidOperationException>(() => _battle.TryResolvePhase(time, moves));
+            AssertFaultedState();
+
+            void AssertFaultedState()
+            {
+                Assert.That(_first.Budget.DirectGridSpentEnergyUnits, Is.EqualTo(100));
+                Assert.That(_first.Budget.RemainingEnergyUnits, Is.EqualTo(energy - 100));
+                Assert.That(_first.Mount.Magazine.RemainingRounds, Is.EqualTo(1900));
+                Assert.That(_first.Mount.RecordedShotCount, Is.EqualTo(1));
+                Assert.That(_second.Budget.DirectGridSpentEnergyUnits, Is.Zero);
+                Assert.That(_second.Budget.RemainingEnergyUnits, Is.EqualTo(secondEnergy));
+                Assert.That(_second.Mount.RecordedShotCount, Is.EqualTo(1));
+                Assert.That(_battle.IsFaulted, Is.True);
+                Assert.That(_battle.CurrentTime, Is.SameAs(time));
+                Assert.That(_battle.Space, Is.SameAs(space));
+                Assert.That(_battle.FireJournal, Is.SameAs(journal));
+                Assert.That(journal.Single().OrderId, Is.EqualTo(earlier.Order.OrderId));
+                Assert.That(_battle.LastDirectFlightSteps, Is.SameAs(lastFlightSteps));
+                Assert.That(_battle.LastInstantBeamSteps, Is.SameAs(lastBeamSteps));
+                Assert.That(_first.Local.LastPhaseResult, Is.SameAs(lastFirst));
+                Assert.That(_second.Local.LastPhaseResult, Is.SameAs(lastSecond));
+            }
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void InvalidRouteProgressIsDetectedBeforeAnyBattlePhaseCommit(bool withFire)
