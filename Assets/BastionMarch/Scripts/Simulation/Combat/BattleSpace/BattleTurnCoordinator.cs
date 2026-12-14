@@ -1279,7 +1279,7 @@ namespace BastionMarch.Simulation.Combat
                 // Interior shares are resolved once, after directed and external area
                 // contacts, against the same pose and before local phase completion.
                 var interiorAreaProtectionResolutions = interiorAreaPlans.Select(item =>
-                    BattleInteriorAreaProtectionResolver.Resolve(movement.Space, item)).ToArray();
+                    BattleInteriorAreaProtectionResolver.Resolve(movement.Space, item, CommitCrewInjuries)).ToArray();
                 var impactsBySegment = impactResolutions.ToDictionary(item => item.Order.Geometry.Segment);
                 var contactsBySegment = envelopeContacts.ToDictionary(item => item.Segment);
                 flightSteps = flightSteps.Select(item =>
@@ -1298,7 +1298,7 @@ namespace BastionMarch.Simulation.Combat
                 // Project access from the committed contacts in the same pose.
                 var interiorEntries = CaptureInteriorEntries(movement.Space, flightSteps, beamSteps);
                 var terminalBeamModuleEffects = BattleTerminalBeamModuleEffectResolver.Resolve(
-                    movement.Space, beamSteps, interiorEntries);
+                    movement.Space, beamSteps, interiorEntries, CommitCrewInjuries);
                 var nextFlights = Array.AsReadOnly(flightSteps.Where(item => item.IsActive)
                     .Select(item => item.After).ToArray());
                 var nextJournal = executions.Count == 0 ? FireJournal : Array.AsReadOnly(FireJournal.Concat(executions).ToArray());
@@ -1458,6 +1458,12 @@ namespace BastionMarch.Simulation.Combat
                 return BattleExternalEncounterFailureReason.BrigadeDisbanded;
 
             return BattleExternalEncounterFailureReason.None;
+        }
+
+        private void CommitCrewInjuries(BattleParticipant participant,
+            IEnumerable<CrewBrigadeInjuryAssessment> assessments)
+        {
+            _localSessions[participant.Id].CommitBattleCrewInjuries(participant, assessments);
         }
 
         private void CommitExternalEncounter(BattleExternalEncounterResult encounter)

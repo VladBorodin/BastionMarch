@@ -42,7 +42,10 @@ namespace BastionMarch.Simulation.Bastions
         internal bool HasWeaponActionAuthority(object authority) =>
             HasBattleMutationAuthority(authority);
 
-        // Weapon actions and external brigade transitions share the same live owner.
+        internal bool HasCrewInjuryAuthority(object authority) =>
+            HasBattleMutationAuthority(authority);
+
+        // Weapon actions, injury commits and external transitions share the live owner.
         private bool HasBattleMutationAuthority(object authority) =>
             !_managedByBattle || ReferenceEquals(_turnSessionOwner, authority);
 

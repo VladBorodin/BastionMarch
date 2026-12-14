@@ -2230,6 +2230,9 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 Assert.That(plan.Allocation.ExposedBudget.Severe, Is.EqualTo(expectedCount));
                 Assert.That(plan.InjuryAssessments.Sum(item => item.Outcomes.Total), Is.EqualTo(expectedCount));
                 Assert.That(plan.InjuryAssessments.All(item => item.BrigadeId == endpointCrew.Id), Is.True);
+                if (!applyCrew)
+                    foreach (var assessment in plan.InjuryAssessments)
+                        AssertPublishedInjuryCannotBeApplied(endpointCrew, assessment);
             }
             Assert.That(originCrew.HealthyPersonnel, Is.EqualTo(3));
             if (endpointCrew != null)
@@ -3816,6 +3819,12 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 Assert.That(item.AvailableUnits, Is.EqualTo(item.ReservedUnits + item.UnreservedUnits));
                 Assert.That(item.InjuryAssessments.Sum(value => value.Outcomes.Total),
                     Is.EqualTo(item.Allocation.ShelteredBudget.Total + item.Allocation.ExposedBudget.Total));
+                if (!apply)
+                    foreach (var assessment in item.InjuryAssessments)
+                    {
+                        Assert.That(defender.TryGetBrigade(assessment.BrigadeId, out var crew), Is.True);
+                        AssertPublishedInjuryCannotBeApplied(crew, assessment);
+                    }
             }
             AssertCrewState();
             Assert.Throws<InvalidOperationException>(() => _battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()));
@@ -4015,6 +4024,12 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             {
                 Assert.That(item.ReservedUnits + item.UnreservedUnits, Is.EqualTo(item.AvailableUnits));
                 Assert.That(item.InjuryAssessments.Sum(value => value.Outcomes.Total), Is.EqualTo(item.ReservedUnits));
+                if (!applyCrew)
+                    foreach (var assessment in item.InjuryAssessments)
+                    {
+                        Assert.That(defender.TryGetBrigade(assessment.BrigadeId, out var crew), Is.True);
+                        AssertPublishedInjuryCannotBeApplied(crew, assessment);
+                    }
                 if (item.Source.IsOrigin)
                 {
                     Assert.That(item.OriginEffect, Is.SameAs(result.OriginFragmentModuleEffect));
@@ -7083,6 +7098,61 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(standalone.ResolveCurrentPhase().ActionPhase, Is.EqualTo(1));
         }
 
+        private static void AssertPublishedInjuryCannotBeApplied(Brigade crew, CrewBrigadeInjuryAssessment assessment)
+        {
+            var before = (crew.CurrentPersonnel, crew.LightlyWoundedPersonnel, crew.SeverelyWoundedPersonnel, crew.Morale);
+            var error = Assert.Throws<InvalidOperationException>(() => crew.ApplyInjuryAssessment(assessment));
+            Assert.That(error.Message, Does.Contain("owning battle session"));
+            Assert.That((crew.CurrentPersonnel, crew.LightlyWoundedPersonnel, crew.SeverelyWoundedPersonnel, crew.Morale),
+                Is.EqualTo(before));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void BattleInjuryBatchRejectsInvalidLastAssessmentWithoutChangingFirst(bool foreign)
+        {
+            var first = _first.Crew;
+            var second = new Brigade(11, BrigadeType.Mechanic, 3, 3);
+            Assert.That(_first.Participant.Bastion.TryAddBrigade(second), Is.True);
+            var profile = new CrewCasualtyMoraleProfile(10, 30, 60);
+            var firstAssessment = CrewBrigadeInjuryAssessment.Assess(first, new CrewCasualtyCounts(0, 1, 0), profile);
+            var lastCrew = foreign ? _second.Crew : second;
+            var lastAssessment = CrewBrigadeInjuryAssessment.Assess(lastCrew, new CrewCasualtyCounts(0, 1, 0), profile);
+            StartPlanning();
+            ConfirmFire();
+            if (!foreign)
+                second.ChangeMorale(-1);
+
+            // Deliberately invoke the internal batch boundary to test its
+            // preflight independently of the event planners.
+            var commit = typeof(BastionTurnSession).GetMethod("CommitBattleCrewInjuries",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.That(commit, Is.Not.Null);
+            var before = (first.CurrentPersonnel, first.LightlyWoundedPersonnel, first.SeverelyWoundedPersonnel, first.Morale);
+            var lastBefore = (lastCrew.CurrentPersonnel, lastCrew.LightlyWoundedPersonnel, lastCrew.SeverelyWoundedPersonnel, lastCrew.Morale);
+            var error = Assert.Throws<System.Reflection.TargetInvocationException>(() => commit.Invoke(_first.Local,
+                new object[] { _first.Participant, new[] { firstAssessment, lastAssessment } }));
+            Assert.That(error.InnerException, Is.TypeOf<InvalidOperationException>());
+            Assert.That((first.CurrentPersonnel, first.LightlyWoundedPersonnel, first.SeverelyWoundedPersonnel, first.Morale),
+                Is.EqualTo(before));
+            Assert.That((lastCrew.CurrentPersonnel, lastCrew.LightlyWoundedPersonnel, lastCrew.SeverelyWoundedPersonnel, lastCrew.Morale),
+                Is.EqualTo(lastBefore));
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
+        [Test]
+        public void ManagedBrigadeRejectsMatchingAssessmentFromIndependentSimulation()
+        {
+            var crew = _first.Crew;
+            var independent = new Brigade(crew.Id, crew.Number, crew.Type, crew.CurrentPersonnel, crew.MaximumPersonnel);
+            var assessment = CrewBrigadeInjuryAssessment.Assess(independent, new CrewCasualtyCounts(0, 1, 0));
+            StartPlanning();
+            ConfirmFire();
+            AssertPublishedInjuryCannotBeApplied(crew, assessment);
+            independent.ApplyInjuryAssessment(assessment);
+            Assert.That(independent.SeverelyWoundedPersonnel, Is.EqualTo(1));
+        }
+
         [Test]
         public void FailedBattleConstructionReleasesUnpublishedSessionOwners()
         {
@@ -7092,6 +7162,9 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             // A missing external participant invalidates the battle after its
             // local sessions were created. Retry with the correct spatial roster.
             Assert.Throws<InvalidOperationException>(() => StartPlanning());
+            var assessment = CrewBrigadeInjuryAssessment.Assess(_first.Crew, new CrewCasualtyCounts(1, 0, 0));
+            _first.Crew.ApplyInjuryAssessment(assessment);
+            Assert.That(_first.Crew.LightlyWoundedPersonnel, Is.EqualTo(1));
             StartPlanning(additionalParticipant: external);
             ConfirmFire(Entry(_second));
             OpenBudgets();

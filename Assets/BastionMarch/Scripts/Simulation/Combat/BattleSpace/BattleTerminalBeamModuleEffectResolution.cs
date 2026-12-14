@@ -72,7 +72,8 @@ namespace BastionMarch.Simulation.Combat
     internal static class BattleTerminalBeamModuleEffectResolver
     {
         internal static BattleTerminalBeamModuleEffectResolution[] Resolve(BattleSpace pose,
-            IEnumerable<BattleInstantBeamStep> beams, IReadOnlyList<BattleInteriorEntryAssessment> assessments)
+            IEnumerable<BattleInstantBeamStep> beams, IReadOnlyList<BattleInteriorEntryAssessment> assessments,
+            Action<BattleParticipant, IEnumerable<CrewBrigadeInjuryAssessment>> commitCrewInjuries)
         {
             var results = new List<BattleTerminalBeamModuleEffectResolution>();
             var byImpact = assessments.ToLookup(item => item.Impact);
@@ -123,7 +124,7 @@ namespace BastionMarch.Simulation.Combat
                         available, profile, out var allocation, out long crewReserved, out var assessmentsForCrew);
                     crewPlan = new BattleTerminalBeamCrewPlan(allocation, available, crewReserved, assessmentsForCrew);
                     if (impactProfile.AppliesTerminalBeamCrewEffects)
-                        BattleCrewInjuryCommitter.Apply(participant, crewPlan.InjuryAssessments);
+                        commitCrewInjuries(participant, crewPlan.InjuryAssessments);
                 }
                 results.Add(new BattleTerminalBeamModuleEffectResolution(impact, entry, reserved,
                     before, module.CurrentDurability, crewPlan, impactProfile.AppliesTerminalBeamCrewEffects));

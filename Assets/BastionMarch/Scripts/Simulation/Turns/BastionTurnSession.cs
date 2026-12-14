@@ -89,6 +89,17 @@ namespace BastionMarch.Simulation.Turns
             return batch.TryExecute(out failure, _profiles, _clockAuthority);
         }
 
+        internal void CommitBattleCrewInjuries(BattleParticipant participant,
+            IEnumerable<CrewBrigadeInjuryAssessment> assessments)
+        {
+            RequireBattleOwnership();
+            if (participant == null || !ReferenceEquals(participant.Bastion, Bastion))
+                throw new ArgumentException("Injury participant must belong to this session.", nameof(participant));
+            if (Cycle.Stage != TurnStage.ActionResolution || !Cycle.CurrentActionPhase.HasValue)
+                throw new InvalidOperationException("Injury commit requires an active Action Phase.");
+            BattleCrewInjuryCommitter.Apply(Bastion, assessments, _clockAuthority);
+        }
+
         // Transfers are committed after local phase completion, before the
         // coordinator publishes the spatial roster. Do not advance clocks here.
         internal BrigadeOperationalResult TrySendBattleBrigadeOutside(Guid brigadeId, Guid sourceModuleId,

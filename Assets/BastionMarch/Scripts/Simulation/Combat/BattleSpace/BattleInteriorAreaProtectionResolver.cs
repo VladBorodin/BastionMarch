@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Modules;
 
 namespace BastionMarch.Simulation.Combat
@@ -199,7 +200,8 @@ namespace BastionMarch.Simulation.Combat
     internal static class BattleInteriorAreaProtectionResolver
     {
         internal static BattleInteriorAreaProtectionResolution Resolve(BattleSpace pose,
-            BattleInteriorAreaPlan plan)
+            BattleInteriorAreaPlan plan,
+            Action<BattleParticipant, IEnumerable<CrewBrigadeInjuryAssessment>> commitCrewInjuries)
         {
             if (plan.Status != BattleInteriorAreaPlanStatus.Planned)
                 return new BattleInteriorAreaProtectionResolution(plan, Array.Empty<BattleInteriorAreaShareResolution>());
@@ -228,12 +230,12 @@ namespace BastionMarch.Simulation.Combat
                 pressureShares, pressureModuleEffects);
             bool applyPressureCrew = plan.Effect.Launch.Action.ImpactProfile.AppliesPressureCrewEffects;
             if (applyPressureCrew)
-                BattleCrewInjuryCommitter.Apply(participant, pressureCrewPlans.SelectMany(item => item.InjuryAssessments));
+                commitCrewInjuries(participant, pressureCrewPlans.SelectMany(item => item.InjuryAssessments));
             var fragmentCrewPlans = BattleInteriorFragmentCrewPlanner.Assess(participant, plan,
                 fragmentEffect, neighborFragments, neighborModuleEffects);
             bool applyFragmentCrew = plan.Effect.Launch.Action.ImpactProfile.AppliesFragmentCrewEffects;
             if (applyFragmentCrew)
-                BattleCrewInjuryCommitter.Apply(participant, fragmentCrewPlans.SelectMany(item => item.InjuryAssessments));
+                commitCrewInjuries(participant, fragmentCrewPlans.SelectMany(item => item.InjuryAssessments));
             return new BattleInteriorAreaProtectionResolution(plan, shares, pressureShares, moduleEffects,
                 fragmentEffect, neighborFragments, neighborModuleEffects, pressureModuleEffects, pressureCrewPlans, fragmentCrewPlans,
                 pressureCrewEffectsApplied: applyPressureCrew, fragmentCrewEffectsApplied: applyFragmentCrew);

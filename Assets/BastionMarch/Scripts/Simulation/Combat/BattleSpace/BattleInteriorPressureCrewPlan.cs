@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Crew;
 
 namespace BastionMarch.Simulation.Combat
@@ -154,29 +155,30 @@ namespace BastionMarch.Simulation.Combat
         }
     }
 
-    // Only the owning phase's event resolver calls this. Validate the entire
-    // batch before changing any brigade. Historical assessments are not replay tokens.
+    // Only the owning battle session calls this. Validate the entire batch
+    // before changing any brigade. Historical assessments are not replay tokens.
     internal static class BattleCrewInjuryCommitter
     {
-        internal static void Apply(BattleParticipant participant,
-            IEnumerable<CrewBrigadeInjuryAssessment> assessments)
+        internal static void Apply(Bastion bastion,
+            IEnumerable<CrewBrigadeInjuryAssessment> assessments, object authority)
         {
+            if (!bastion.HasCrewInjuryAuthority(authority))
+                throw new InvalidOperationException("Use the owning battle session to apply injury assessments.");
+
             var seen = new HashSet<Guid>();
             var pending = new List<(Brigade Brigade, CrewBrigadeInjuryAssessment Assessment)>();
             foreach (var assessment in assessments)
             {
-                if (!seen.Add(assessment.BrigadeId) ||
-                    !participant.Bastion.TryGetBrigade(assessment.BrigadeId, out var brigade) ||
-                    assessment.HealthyBefore != brigade.HealthyPersonnel ||
-                    assessment.LightBefore != brigade.LightlyWoundedPersonnel ||
-                    assessment.SevereBefore != brigade.SeverelyWoundedPersonnel ||
-                    (assessment.IncludesMorale && assessment.MoraleBefore != brigade.Morale))
+                if (assessment == null || !seen.Add(assessment.BrigadeId) ||
+                    !bastion.TryGetBrigade(assessment.BrigadeId, out var brigade))
                     throw new InvalidOperationException("Crew changed during impact application.");
+                brigade.ValidateInjuryAssessment(assessment, authority);
                 pending.Add((brigade, assessment));
             }
 
+            // No callbacks or other mutations between validation and commit.
             foreach (var item in pending)
-                item.Brigade.ApplyInjuryAssessment(item.Assessment);
+                item.Brigade.ApplyInjuryAssessment(item.Assessment, authority);
         }
     }
 }

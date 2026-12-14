@@ -1,4 +1,5 @@
 using System;
+using BastionMarch.Simulation.Bastions;
 
 namespace BastionMarch.Simulation.Crew
 {
@@ -230,19 +231,29 @@ namespace BastionMarch.Simulation.Crew
             SeverelyWoundedPersonnel += severelyWounded;
         }
 
-        /// <summary>Apply a previously assessed aggregate transition only if its
-        /// identity, living composition and any assessed morale still match.
-        /// Phase ownership and event replay prevention belong to the combat caller.</summary>
+        /// <summary>Apply an assessment in standalone mode. A battle-owned
+        /// brigade requires the live authority of its roster owner's session.</summary>
         public void ApplyInjuryAssessment(CrewBrigadeInjuryAssessment assessment)
+        {
+            ApplyInjuryAssessment(assessment, null);
+        }
+
+        internal void ValidateInjuryAssessment(CrewBrigadeInjuryAssessment assessment, object authority)
         {
             if (assessment == null)
                 throw new ArgumentNullException(nameof(assessment));
+            if (_rosterOwner is Bastion bastion && !bastion.HasCrewInjuryAuthority(authority))
+                throw new InvalidOperationException("Use the owning battle session to apply injury assessments.");
             if (assessment.BrigadeId != Id || assessment.HealthyBefore != HealthyPersonnel ||
                 assessment.LightBefore != LightlyWoundedPersonnel ||
                 assessment.SevereBefore != SeverelyWoundedPersonnel ||
                 (assessment.IncludesMorale && assessment.MoraleBefore != Morale))
                 throw new InvalidOperationException("Injury assessment no longer matches brigade composition.");
+        }
 
+        internal void ApplyInjuryAssessment(CrewBrigadeInjuryAssessment assessment, object authority)
+        {
+            ValidateInjuryAssessment(assessment, authority);
             CurrentPersonnel = assessment.LivingAfter;
             LightlyWoundedPersonnel = assessment.LightAfter;
             SeverelyWoundedPersonnel = assessment.SevereAfter;
