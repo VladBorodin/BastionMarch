@@ -252,6 +252,38 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 Array.Empty<BattleMoveRequest>(), Array.Empty<BattleFireSourceRequest>(), Array.Empty<BattleBrigadeTransferRequest>()));
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ReentrantInputCannotAdvanceOrAssessTheOldPhaseAgain(bool preview)
+        {
+            Start();
+            var time = _battle.CurrentTime;
+            var oldBudget = _first.Budget;
+            var originalSpace = _battle.Space;
+
+            IEnumerable<BattleMoveRequest> AdvanceDuringEnumeration()
+            {
+                Assert.That(_battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+                yield break;
+            }
+
+            if (preview)
+                Assert.Throws<InvalidOperationException>(() => _battle.AssessFirePhase(time,
+                    AdvanceDuringEnumeration(), Array.Empty<BattleFireSourceRequest>(), Array.Empty<BattleBrigadeTransferRequest>()));
+            else
+                Assert.Throws<InvalidOperationException>(() => _battle.TryResolveSpatialPhase(time,
+                    AdvanceDuringEnumeration(), Array.Empty<BattleParticipant>(), Array.Empty<Guid>()));
+
+            Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(_first.Local.LastPhaseResult.ActionPhase, Is.EqualTo(1));
+            Assert.That(_second.Local.LastPhaseResult.ActionPhase, Is.EqualTo(1));
+            Assert.That(_battle.Space, Is.SameAs(originalSpace));
+            Assert.That(oldBudget.IsClosed, Is.True);
+            Assert.That(_first.Mount.RecordedShotCount, Is.Zero);
+            Assert.That(_battle.FireJournal, Is.Empty);
+            Assert.That(_battle.IsFaulted, Is.False);
+        }
+
         [Test]
         public void SourceRequestCopiesOrdersAndRejectsNullItems()
         {

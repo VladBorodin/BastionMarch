@@ -504,26 +504,14 @@ namespace BastionMarch.Simulation.Combat
             IEnumerable<BattleBrigadeTransferRequest> brigadeTransfers)
         {
             ValidateBoundary(expectedTime, TurnStage.ActionResolution);
-            if (movementRequests == null) throw new ArgumentNullException(nameof(movementRequests));
-            if (fireSources == null) throw new ArgumentNullException(nameof(fireSources));
-            if (brigadeTransfers == null) throw new ArgumentNullException(nameof(brigadeTransfers));
-
-            var moves = movementRequests.ToArray();
-            var sources = fireSources.ToArray();
-            var transfers = brigadeTransfers.ToArray();
-            if (moves.Any(item => item == null))
-                throw new ArgumentException("Movement requests cannot contain null.", nameof(movementRequests));
-            if (sources.Any(item => item == null))
-                throw new ArgumentException("Fire sources cannot contain null.", nameof(fireSources));
-            if (transfers.Any(item => item == null))
-                throw new ArgumentException("Brigade transfers cannot contain null.", nameof(brigadeTransfers));
+            var (moves, sources, transfers) = BattlePhasePreflight.CapturePreviewInputs(
+                movementRequests, fireSources, brigadeTransfers);
 
             ValidateBoundary(expectedTime, TurnStage.ActionResolution);
             var external = CollectExternalBrigades();
-            Guid? disbandedMover = BattleRosterPlan.FindDisbandedExternalMover(moves, external);
-            if (disbandedMover.HasValue)
-                return new BattleFirePhaseResult(BattleMovementResult.Rejected(Space,
-                    BattleMovementFailureReason.ExternalBrigadeDisbanded, disbandedMover.Value), BattleFirePhaseFailureReason.MovementRejected);
+            var externalRejection = BattlePhasePreflight.AssessExternalMovement(Space, moves, external);
+            if (externalRejection != null)
+                return new BattleFirePhaseResult(externalRejection, BattleFirePhaseFailureReason.MovementRejected);
 
             if (!TryPreparePhasePower(expectedTime, out var distributions, out Guid? incompatibleParticipantId))
             {
@@ -544,24 +532,9 @@ namespace BastionMarch.Simulation.Combat
         private bool TryPreparePhasePower(BattleTimeSnapshot time, out Dictionary<Guid, BastionPowerDistributionResult> distributions,
             out Guid? incompatibleParticipantId)
         {
-            const long factor = BastionTurnSession.DefaultEnergyUnitsPerPowerUnitPerPhase;
-            int phase = time.CurrentActionPhase.Value;
-            distributions = new Dictionary<Guid, BastionPowerDistributionResult>();
-            incompatibleParticipantId = null;
-
-            foreach (var item in _localSessions)
-            {
-                if (item.Value.Bastion.HasIncompatibleCurrentPhaseBudget(time.TurnNumber, phase, factor))
-                {
-                    incompatibleParticipantId = item.Key;
-                    return false;
-                }
-            }
-
-            foreach (var item in _localSessions)
-                distributions.Add(item.Key, item.Value.Bastion.PreviewPhasePowerDistribution(time.TurnNumber, phase, factor));
-
-            return true;
+            return BattlePhasePreflight.TryPreparePower(time,
+                _localSessions.Select(item => (item.Key, item.Value.Bastion)).ToArray(),
+                out distributions, out incompatibleParticipantId);
         }
 
         // Both preview and commit-time revalidation use fresh local input snapshots.
@@ -628,62 +601,17 @@ namespace BastionMarch.Simulation.Combat
         {
             ValidateBoundary(expectedTime, TurnStage.ActionResolution);
 
-            if (requests == null)
-                throw new ArgumentNullException(nameof(requests));
-
-            if (arrivals == null)
-                throw new ArgumentNullException(nameof(arrivals));
-
-            if (departures == null)
-                throw new ArgumentNullException(nameof(departures));
-
-            if (brigadeTransfers == null)
-                throw new ArgumentNullException(nameof(brigadeTransfers));
-
-            if (externalEncounters == null)
-                throw new ArgumentNullException(nameof(externalEncounters));
-
-            // Materialize external input before taking any power snapshots.
-            BattleMoveRequest[] moves = requests.ToArray();
-            BattleParticipant[] entering = arrivals.ToArray();
-            Guid[] leaving = departures.ToArray();
-            BattleBrigadeTransferRequest[] transfers = brigadeTransfers.ToArray();
-            BattleExternalEncounterRequest[] encounters = externalEncounters.ToArray();
-            BattleFireSourceRequest[] sources = fireSources?.ToArray() ?? Array.Empty<BattleFireSourceRequest>();
-            if (sources.Any(item => item == null))
-                throw new ArgumentException("Fire sources cannot contain null.", nameof(fireSources));
-
-            if (encounters.Any(item => item == null))
-                throw new ArgumentException("External encounters cannot contain null.", nameof(externalEncounters));
-
-            encounters = encounters.OrderBy(item => item.ExternalParticipantId).ThenBy(item => item.OwnerParticipantId)
-                .ThenBy(item => item.BrigadeId).ToArray();
-
-            if (transfers.Any(item => item == null))
-                throw new ArgumentException("Brigade transfers cannot contain null.", nameof(brigadeTransfers));
-
-            transfers = transfers.OrderBy(item => item.OwnerParticipantId).ThenBy(item => item.BrigadeId)
-                .ThenBy(item => item.ExternalParticipantId).ThenBy(item => item.Kind).ToArray();
-
-            if (moves.Any(item => item == null))
-                throw new ArgumentException("Movement requests cannot contain null.", nameof(requests));
-
-            if (entering.Any(item => item == null))
-                throw new ArgumentException("Arrivals cannot contain null.", nameof(arrivals));
-
-            if (leaving.Any(id => id == Guid.Empty))
-                throw new ArgumentException("Departure id cannot be empty.", nameof(departures));
+            var (moves, entering, leaving, transfers, encounters, sources) =
+                BattlePhasePreflight.CaptureResolutionInputs(requests, arrivals, departures,
+                    brigadeTransfers, externalEncounters, fireSources);
 
             ValidateBoundary(expectedTime, TurnStage.ActionResolution);
             int phase = expectedTime.CurrentActionPhase.Value;
             var rosterOwners = CaptureRosterOwners();
             var externalBrigades = BattleRosterPlan.CollectExternalBrigades(Space, rosterOwners);
-            Guid? disbandedMover = BattleRosterPlan.FindDisbandedExternalMover(moves, externalBrigades);
-            if (disbandedMover.HasValue)
-            {
-                var rejected = BattleMovementResult.Rejected(Space, BattleMovementFailureReason.ExternalBrigadeDisbanded, disbandedMover.Value);
-                return new BattleSpatialPhaseResult(Space, rejected, null);
-            }
+            var externalRejection = BattlePhasePreflight.AssessExternalMovement(Space, moves, externalBrigades);
+            if (externalRejection != null)
+                return new BattleSpatialPhaseResult(Space, externalRejection, null);
 
             const long factor = BastionTurnSession.DefaultEnergyUnitsPerPowerUnitPerPhase;
             Dictionary<Guid, BastionPowerDistributionResult> distributions;
