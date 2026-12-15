@@ -5196,7 +5196,21 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         [Test]
         public void ConfirmedSourcesExecuteOnlyCurrentPhaseAndPublishStableJournalSnapshots()
         {
-            StartPlanning();
+            StartPlanning(actionPhaseCount: 3);
+            Assert.That(_battle.FireJournal, Is.Empty);
+            Assert.That(_battle.ActiveDirectFlights, Is.Empty);
+            Assert.That(_battle.LastDirectFlightSteps, Is.Empty);
+            Assert.That(_battle.LastInstantBeamSteps, Is.Empty);
+            Assert.That(_battle.LastEnvelopeContacts, Is.Empty);
+            Assert.That(_battle.LastDeliveryContactOrders, Is.Empty);
+            Assert.That(_battle.LastDeliveryImpactResolutions, Is.Empty);
+            Assert.That(_battle.LastInteriorEntryAssessments, Is.Empty);
+            Assert.That(_battle.LastTerminalBeamModuleEffects, Is.Empty);
+            Assert.That(_battle.LastInteriorAreaPlans, Is.Empty);
+            Assert.That(_battle.LastInteriorAreaProtectionResolutions, Is.Empty);
+            Assert.That(_battle.LastAreaEffectGeometries, Is.Empty);
+            Assert.That(_battle.LastAreaPropagationPlans, Is.Empty);
+            Assert.That(_battle.LastAreaProtectionResolutions, Is.Empty);
             var first = Entry(_first);
             var second = Entry(_second, Order(_second, phase: 2));
             ConfirmFire(second, first);
@@ -5204,19 +5218,57 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             var empty = _battle.FireJournal;
             var phaseOne = ResolveFire(ConfirmedSources());
             Assert.That(phaseOne.IsSuccess, Is.True);
+            AssertPublishedPhase(phaseOne);
             Assert.That(empty, Is.Empty);
             var history = _battle.FireJournal;
             Assert.That(history.Single(), Is.SameAs(phaseOne.FireExecutions.Single()));
             Assert.That(history.Single().OrderId, Is.EqualTo(first.Order.OrderId));
             OpenBudgets();
+            var flights = _battle.ActiveDirectFlights;
+            var rejected = ResolveFireAt(_battle.CurrentTime,
+                new[] { new BattleMoveRequest(_target.Id, 10000m) }, ConfirmedSources());
+            Assert.That(rejected.IsSuccess, Is.False);
+            AssertPublishedPhase(phaseOne);
+            Assert.That(_battle.FireJournal, Is.SameAs(history));
+            Assert.That(_battle.ActiveDirectFlights, Is.SameAs(flights));
             var phaseTwo = ResolveFire(ConfirmedSources());
             Assert.That(phaseTwo.IsSuccess, Is.True);
+            AssertPublishedPhase(phaseTwo);
             Assert.That(history.Count, Is.EqualTo(1));
             CollectionAssert.AreEqual(new[] { first.Order.OrderId, second.Order.OrderId }, _battle.FireJournal.Select(item => item.OrderId));
             Assert.That(_battle.FireJournal[1], Is.SameAs(phaseTwo.FireExecutions.Single()));
+            var finalHistory = _battle.FireJournal;
+            var phaseThree = ResolveFire();
+            Assert.That(phaseThree.IsSuccess, Is.True);
+            AssertPublishedPhase(phaseThree);
+            Assert.That(phaseThree.FireExecutions, Is.Empty);
+            Assert.That(phaseThree.InstantBeamSteps, Is.Empty);
+            Assert.That(phaseThree.DirectFlightSteps, Is.Empty);
+            Assert.That(phaseThree.DeliveryImpactResolutions, Is.Empty);
+            Assert.That(phaseThree.ReleasedAreaEffects, Is.Empty);
+            Assert.That(_battle.ActiveDirectFlights, Is.Empty);
+            Assert.That(_battle.FireJournal, Is.SameAs(finalHistory));
+            Assert.That(phaseTwo.InstantBeamSteps.Count, Is.EqualTo(1));
             _battle.BeginNextTurn(_battle.CurrentTime);
             Assert.That(_battle.ConfirmedFirePlan, Is.Null);
-            Assert.That(_battle.FireJournal.Count, Is.EqualTo(2));
+            Assert.That(_battle.FireJournal, Is.SameAs(finalHistory));
+            AssertPublishedPhase(phaseThree);
+        }
+
+        private void AssertPublishedPhase(BattleSpatialPhaseResult result)
+        {
+            Assert.That(_battle.LastDirectFlightSteps, Is.SameAs(result.DirectFlightSteps));
+            Assert.That(_battle.LastInstantBeamSteps, Is.SameAs(result.InstantBeamSteps));
+            Assert.That(_battle.LastEnvelopeContacts, Is.SameAs(result.EnvelopeContacts));
+            Assert.That(_battle.LastDeliveryContactOrders, Is.SameAs(result.DeliveryContactOrders));
+            Assert.That(_battle.LastDeliveryImpactResolutions, Is.SameAs(result.DeliveryImpactResolutions));
+            Assert.That(_battle.LastInteriorEntryAssessments, Is.SameAs(result.InteriorEntryAssessments));
+            Assert.That(_battle.LastTerminalBeamModuleEffects, Is.SameAs(result.TerminalBeamModuleEffects));
+            Assert.That(_battle.LastInteriorAreaPlans, Is.SameAs(result.InteriorAreaPlans));
+            Assert.That(_battle.LastInteriorAreaProtectionResolutions, Is.SameAs(result.InteriorAreaProtectionResolutions));
+            Assert.That(_battle.LastAreaEffectGeometries, Is.SameAs(result.AreaEffectGeometries));
+            Assert.That(_battle.LastAreaPropagationPlans, Is.SameAs(result.AreaPropagationPlans));
+            Assert.That(_battle.LastAreaProtectionResolutions, Is.SameAs(result.AreaProtectionResolutions));
         }
 
         [Test]
@@ -5391,7 +5443,9 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             var interrupted = Entry(_first, Order(_first, phase: 2));
             ConfirmFire(earlier, interrupted);
             OpenBudgets();
-            Assert.That(ResolveFire(ConfirmedSources()).IsSuccess, Is.True);
+            var previousPublication = ResolveFire(ConfirmedSources());
+            Assert.That(previousPublication.IsSuccess, Is.True);
+            AssertPublishedPhase(previousPublication);
             Assert.That(_battle.FireJournal.Single().OrderId, Is.EqualTo(earlier.Order.OrderId));
             Assert.That(_battle.CurrentTime.CurrentActionPhase, Is.EqualTo(2));
 
@@ -5453,6 +5507,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 Assert.That(journal.Single().OrderId, Is.EqualTo(earlier.Order.OrderId));
                 Assert.That(_battle.LastDirectFlightSteps, Is.SameAs(lastFlightSteps));
                 Assert.That(_battle.LastInstantBeamSteps, Is.SameAs(lastBeamSteps));
+                AssertPublishedPhase(previousPublication);
                 Assert.That(_first.Local.LastPhaseResult, Is.SameAs(lastFirst));
                 Assert.That(_second.Local.LastPhaseResult, Is.SameAs(lastSecond));
             }

@@ -81,8 +81,24 @@ namespace BastionMarch.Simulation.EditModeTests.Support
         internal static void SetActiveDirectFlights(BattleTurnCoordinator battle,
             IReadOnlyList<BattleDirectProjectileFlight> flights)
         {
-            RequireSetter(typeof(BattleTurnCoordinator), nameof(BattleTurnCoordinator.ActiveDirectFlights),
-                typeof(IReadOnlyList<BattleDirectProjectileFlight>)).Invoke(battle, new object[] { flights });
+            // Replace the entire publication, retaining its journal and last result.
+            // Deliberately inject invalid flights without adding a production setter.
+            var owner = typeof(BattleTurnCoordinator);
+            var field = owner.GetField("_publication", InternalInstance);
+            var current = field?.GetValue(battle);
+            if (current == null)
+                throw new InvalidOperationException($"Test seam unavailable: {owner.FullName}._publication.");
+
+            var type = field.FieldType;
+            var resultProperty = type.GetProperty("Result", InternalInstance);
+            var constructor = type.GetConstructor(InternalInstance | BindingFlags.ExactBinding, null,
+                new[] { typeof(IReadOnlyList<BattleFireExecutionRecord>),
+                    typeof(IReadOnlyList<BattleDirectProjectileFlight>), typeof(BattleSpatialPhaseResult) }, null);
+            if (resultProperty == null || resultProperty.PropertyType != typeof(BattleSpatialPhaseResult) || constructor == null)
+                throw new InvalidOperationException($"Test seam unavailable: {type.FullName} (publication signature mismatch).");
+
+            field.SetValue(battle, constructor.Invoke(new object[] { battle.FireJournal, flights,
+                resultProperty.GetValue(current) }));
         }
 
         // Simulate a forced external placement after confirmation for tests of

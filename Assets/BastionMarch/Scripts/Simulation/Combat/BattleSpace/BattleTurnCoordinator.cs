@@ -29,20 +29,21 @@ namespace BastionMarch.Simulation.Combat
         public bool IsFaulted { get; private set; }
         private bool _requiresConfirmedFirePlan;
         public IReadOnlyList<BattleFirePlanEntry> ConfirmedFirePlan { get; private set; }
-        public IReadOnlyList<BattleFireExecutionRecord> FireJournal { get; private set; } = Array.Empty<BattleFireExecutionRecord>();
-        public IReadOnlyList<BattleDirectProjectileFlight> ActiveDirectFlights { get; private set; } = Array.Empty<BattleDirectProjectileFlight>();
-        public IReadOnlyList<BattleDirectFlightStep> LastDirectFlightSteps { get; private set; } = Array.Empty<BattleDirectFlightStep>();
-        public IReadOnlyList<BattleInstantBeamStep> LastInstantBeamSteps { get; private set; } = Array.Empty<BattleInstantBeamStep>();
-        public IReadOnlyList<BattleEnvelopeContactResult> LastEnvelopeContacts { get; private set; } = Array.Empty<BattleEnvelopeContactResult>();
-        public IReadOnlyList<BattleDeliveryContactOrder> LastDeliveryContactOrders { get; private set; } = Array.Empty<BattleDeliveryContactOrder>();
-        public IReadOnlyList<BattleDeliveryImpactResolution> LastDeliveryImpactResolutions { get; private set; } = Array.Empty<BattleDeliveryImpactResolution>();
-        public IReadOnlyList<BattleInteriorEntryAssessment> LastInteriorEntryAssessments { get; private set; } = Array.Empty<BattleInteriorEntryAssessment>();
-        public IReadOnlyList<BattleTerminalBeamModuleEffectResolution> LastTerminalBeamModuleEffects { get; private set; } = Array.Empty<BattleTerminalBeamModuleEffectResolution>();
-        public IReadOnlyList<BattleInteriorAreaPlan> LastInteriorAreaPlans { get; private set; } = Array.Empty<BattleInteriorAreaPlan>();
-        public IReadOnlyList<BattleInteriorAreaProtectionResolution> LastInteriorAreaProtectionResolutions { get; private set; } = Array.Empty<BattleInteriorAreaProtectionResolution>();
-        public IReadOnlyList<BattleAreaEffectGeometry> LastAreaEffectGeometries { get; private set; } = Array.Empty<BattleAreaEffectGeometry>();
-        public IReadOnlyList<BattleAreaPropagationPlan> LastAreaPropagationPlans { get; private set; } = Array.Empty<BattleAreaPropagationPlan>();
-        public IReadOnlyList<BattleAreaProtectionResolution> LastAreaProtectionResolutions { get; private set; } = Array.Empty<BattleAreaProtectionResolution>();
+        private BattlePhasePublication _publication = BattlePhasePublication.Empty;
+        public IReadOnlyList<BattleFireExecutionRecord> FireJournal => _publication.FireJournal;
+        public IReadOnlyList<BattleDirectProjectileFlight> ActiveDirectFlights => _publication.ActiveDirectFlights;
+        public IReadOnlyList<BattleDirectFlightStep> LastDirectFlightSteps => _publication.LastDirectFlightSteps;
+        public IReadOnlyList<BattleInstantBeamStep> LastInstantBeamSteps => _publication.LastInstantBeamSteps;
+        public IReadOnlyList<BattleEnvelopeContactResult> LastEnvelopeContacts => _publication.LastEnvelopeContacts;
+        public IReadOnlyList<BattleDeliveryContactOrder> LastDeliveryContactOrders => _publication.LastDeliveryContactOrders;
+        public IReadOnlyList<BattleDeliveryImpactResolution> LastDeliveryImpactResolutions => _publication.LastDeliveryImpactResolutions;
+        public IReadOnlyList<BattleInteriorEntryAssessment> LastInteriorEntryAssessments => _publication.LastInteriorEntryAssessments;
+        public IReadOnlyList<BattleTerminalBeamModuleEffectResolution> LastTerminalBeamModuleEffects => _publication.LastTerminalBeamModuleEffects;
+        public IReadOnlyList<BattleInteriorAreaPlan> LastInteriorAreaPlans => _publication.LastInteriorAreaPlans;
+        public IReadOnlyList<BattleInteriorAreaProtectionResolution> LastInteriorAreaProtectionResolutions => _publication.LastInteriorAreaProtectionResolutions;
+        public IReadOnlyList<BattleAreaEffectGeometry> LastAreaEffectGeometries => _publication.LastAreaEffectGeometries;
+        public IReadOnlyList<BattleAreaPropagationPlan> LastAreaPropagationPlans => _publication.LastAreaPropagationPlans;
+        public IReadOnlyList<BattleAreaProtectionResolution> LastAreaProtectionResolutions => _publication.LastAreaProtectionResolutions;
 
         public BattleTurnCoordinator(BattleSpace space, BrigadeWorkProfileCatalog profiles,
             int actionPhaseCount = TurnCycle.DefaultActionPhaseCount, ulong randomSeed = 0UL)
@@ -564,9 +565,7 @@ namespace BastionMarch.Simulation.Combat
                     CreateDirectedContactTraversal(),
                     plan => BattleAreaProtectionResolver.Resolve(plan, movement.Space, expectedTime, impactBudgets, _localSessions),
                     CommitCrewInjuries, LastDirectFlightSteps, LastInteriorEntryAssessments);
-                var nextFlights = Array.AsReadOnly(delivery.Flights.Where(item => item.IsActive)
-                    .Select(item => item.After).ToArray());
-                var nextJournal = executions.Count == 0 ? FireJournal : Array.AsReadOnly(FireJournal.Concat(executions).ToArray());
+                var nextHistory = _publication.PrepareHistory(delivery, executions);
 
                 // Recheck accepted transitions after impacts, before completing local phases.
                 var (finalRoster, completedTransfers, transferOutcomes) = rosterPlan.RevalidateTransfers(
@@ -596,29 +595,9 @@ namespace BastionMarch.Simulation.Combat
                 // operations and clock transitions, before exposing the new phase.
                 foreach (var session in _localSessions.Values)
                     session.ApplyBattleShieldOrdersForEnteredPhase();
-                var result = new BattleSpatialPhaseResult(Space, movement, roster, externalEncounters: encounterResults.ToArray(),
-                    fireAssessment: fire, fireExecutions: executions.ToArray(), directFlightSteps: delivery.Flights,
-                    instantBeamSteps: delivery.Beams, envelopeContacts: delivery.EnvelopeContacts, deliveryContactOrders: delivery.ContactOrders,
-                    deliveryImpactResolutions: delivery.ImpactResolutions, areaEffectGeometries: delivery.AreaEffectGeometries,
-                    areaPropagationPlans: delivery.AreaPropagationPlans, areaProtectionResolutions: delivery.AreaProtectionResolutions,
-                    interiorEntryAssessments: delivery.InteriorEntries, interiorAreaPlans: delivery.InteriorAreaPlans,
-                    interiorAreaProtectionResolutions: delivery.InteriorAreaProtectionResolutions,
-                    terminalBeamModuleEffects: delivery.TerminalBeamModuleEffects, transferOutcomes: transferOutcomes.ToArray());
-                FireJournal = nextJournal;
-                ActiveDirectFlights = nextFlights;
-                LastDirectFlightSteps = result.DirectFlightSteps;
-                LastInstantBeamSteps = result.InstantBeamSteps;
-                LastEnvelopeContacts = result.EnvelopeContacts;
-                LastDeliveryContactOrders = result.DeliveryContactOrders;
-                LastDeliveryImpactResolutions = result.DeliveryImpactResolutions;
-                LastInteriorEntryAssessments = result.InteriorEntryAssessments;
-                LastTerminalBeamModuleEffects = result.TerminalBeamModuleEffects;
-                LastInteriorAreaPlans = result.InteriorAreaPlans;
-                LastInteriorAreaProtectionResolutions = result.InteriorAreaProtectionResolutions;
-                LastAreaEffectGeometries = result.AreaEffectGeometries;
-                LastAreaPropagationPlans = result.AreaPropagationPlans;
-                LastAreaProtectionResolutions = result.AreaProtectionResolutions;
-                return result;
+                _publication = BattlePhasePublication.Create(Space, movement, roster, encounterResults,
+                    fire, executions, delivery, transferOutcomes, nextHistory);
+                return _publication.Result;
             }
             catch
             {
