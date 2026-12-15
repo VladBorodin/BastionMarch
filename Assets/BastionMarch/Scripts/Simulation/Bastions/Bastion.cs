@@ -7,6 +7,7 @@ using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Modules.Features;
 using BastionMarch.Simulation.Power;
 using BastionMarch.Simulation.Crew;
+using BastionMarch.Simulation.Bastions.Queries;
 
 namespace BastionMarch.Simulation.Bastions
 {
@@ -640,129 +641,11 @@ namespace BastionMarch.Simulation.Bastions
             return _grid.IsInsideGrid(position);
         }
 
-        public BastionDesignStatistics CalculateDesignStatistics()
-        {
-            long occupiedCellCount = 0;
+        public BastionDesignStatistics CalculateDesignStatistics() =>
+            BastionDesignQueries.CalculateDesignStatistics(Modules.Select(module => module.Definition).ToArray());
 
-            long totalMassKg = 0;
-            long totalCost = 0;
-            long totalMaxDurability = 0;
-
-            long totalIdlePowerConsumption = 0;
-            long totalActivePowerConsumption = 0;
-            long totalHeatGeneration = 0;
-
-            long minimumPersonnel = 0;
-            long optimalPersonnel = 0;
-            long maximumUsefulPersonnel = 0;
-
-            long totalHorsePower = 0;
-
-            foreach (ModuleInstance module in Modules)
-            {
-                ModuleDefinition definition =
-                    module.Definition;
-
-                occupiedCellCount +=
-                    definition.Size.CellCount;
-
-                totalMassKg +=
-                    definition.MassKg;
-
-                totalCost +=
-                    definition.Cost;
-
-                totalMaxDurability +=
-                    definition.MaxDurability;
-
-                totalIdlePowerConsumption +=
-                    definition.IdlePowerConsumption;
-
-                totalActivePowerConsumption +=
-                    definition.ActivePowerConsumption;
-
-                totalHeatGeneration +=
-                    definition.HeatGeneration;
-
-                minimumPersonnel +=
-                    definition.CrewRequirement.MinimumPersonnel;
-
-                optimalPersonnel +=
-                    definition.CrewRequirement.OptimalPersonnel;
-
-                maximumUsefulPersonnel +=
-                    definition.CrewRequirement.MaximumUsefulPersonnel;
-
-                IReadOnlyList<PropulsionFeatureDefinition>
-                    propulsionFeatures =
-                        definition.GetFeatures<
-                            PropulsionFeatureDefinition>();
-
-                foreach (
-                    PropulsionFeatureDefinition propulsion
-                    in propulsionFeatures)
-                {
-                    totalHorsePower +=
-                        propulsion.HorsePower;
-                }
-            }
-
-            return new BastionDesignStatistics(
-                moduleCount: ModuleCount,
-                occupiedCellCount: checked((int)occupiedCellCount),
-                totalMassKg: totalMassKg,
-                totalCost: totalCost,
-                totalMaxDurability: totalMaxDurability,
-                totalIdlePowerConsumption:
-                    totalIdlePowerConsumption,
-                totalActivePowerConsumption:
-                    totalActivePowerConsumption,
-                totalHeatGeneration: totalHeatGeneration,
-                minimumPersonnel: checked((int)minimumPersonnel),
-                optimalPersonnel: checked((int)optimalPersonnel),
-                maximumUsefulPersonnel: checked((int)maximumUsefulPersonnel),
-                totalHorsePower: totalHorsePower);
-        }
-
-        public BastionPowerBalance CalculateDesignPowerBalance()
-        {
-            long totalPowerGeneration = 0;
-            long totalIdlePowerDemand = 0;
-            long totalActivePowerDemand = 0;
-
-            foreach (ModuleInstance module in Modules)
-            {
-                ModuleDefinition definition =
-                    module.Definition;
-
-                totalIdlePowerDemand +=
-                    definition.IdlePowerConsumption;
-
-                totalActivePowerDemand +=
-                    definition.ActivePowerConsumption;
-
-                IReadOnlyList<PowerGenerationFeatureDefinition>
-                    generationFeatures =
-                        definition.GetFeatures<
-                            PowerGenerationFeatureDefinition>();
-
-                foreach (
-                    PowerGenerationFeatureDefinition generation
-                    in generationFeatures)
-                {
-                    totalPowerGeneration +=
-                        generation.MaximumPowerOutput;
-                }
-            }
-
-            return new BastionPowerBalance(
-                totalPowerGeneration:
-                    totalPowerGeneration,
-                totalIdlePowerDemand:
-                    totalIdlePowerDemand,
-                totalActivePowerDemand:
-                    totalActivePowerDemand);
-        }
+        public BastionPowerBalance CalculateDesignPowerBalance() =>
+            BastionDesignQueries.CalculateDesignPowerBalance(Modules.Select(module => module.Definition).ToArray());
 
         public BastionOperationalPowerBalance
             CalculateOperationalPowerBalance()
@@ -2182,108 +2065,11 @@ namespace BastionMarch.Simulation.Bastions
                 averageFatigue:
                     averageFatigue);
         }
-        public BastionCrewRequirements CalculateCrewRequirements()
-        {
-            var totals =
-                new Dictionary<
-                    WorkType,
-                    (long Minimum, long Optimal, long MaximumUseful)>();
+        public BastionCrewRequirements CalculateCrewRequirements() =>
+            BastionDesignQueries.CalculateCrewRequirements(Modules.Select(module => module.Definition).ToArray());
 
-            foreach (ModuleInstance module in Modules)
-            {
-                foreach (
-                    ModuleWorkRequirement requirement
-                    in module.Definition
-                        .CrewRequirement
-                        .WorkRequirements)
-                {
-                    if (!totals.TryGetValue(
-                            requirement.WorkType,
-                            out var current))
-                    {
-                        current = (0, 0, 0);
-                    }
-
-                    totals[requirement.WorkType] =
-                    (
-                        current.Minimum +
-                            requirement.MinimumPersonnel,
-
-                        current.Optimal +
-                            requirement.OptimalPersonnel,
-
-                        current.MaximumUseful +
-                            requirement.MaximumUsefulPersonnel
-                    );
-                }
-            }
-
-            // Each requirement is non-negative and Minimum <= Optimal <= MaximumUseful.
-            // Validate the aggregate before publishing summaries, even across different work types.
-            if (totals.Values.Sum(item => item.MaximumUseful) > int.MaxValue)
-                throw new OverflowException("Total crew requirements exceed Int32 capacity.");
-
-            IEnumerable<WorkRequirementSummary> summaries =
-                totals
-                    .OrderBy(pair => pair.Key)
-                    .Select(pair =>
-                        new WorkRequirementSummary(
-                            pair.Key,
-                            checked((int)pair.Value.Minimum),
-                            checked((int)pair.Value.Optimal),
-                            checked((int)pair.Value.MaximumUseful)));
-
-            return new BastionCrewRequirements(summaries);
-        }
-
-        public BastionCrewCapacity CalculateCrewCapacity()
-        {
-            long totalBerths = 0;
-            long nominalAccommodationCapacity = 0;
-            long emergencyAccommodationCapacity = 0;
-            long ventilationPersonnelCapacity = 0;
-
-            foreach (ModuleInstance module in Modules)
-            {
-                IReadOnlyList<CrewAccommodationFeatureDefinition>
-                    accommodationFeatures =
-                        module.Definition.GetFeatures<
-                            CrewAccommodationFeatureDefinition>();
-
-                foreach (
-                    CrewAccommodationFeatureDefinition accommodation
-                    in accommodationFeatures)
-                {
-                    totalBerths +=
-                        accommodation.BerthCount;
-
-                    nominalAccommodationCapacity +=
-                        accommodation.NominalPersonnelCapacity;
-
-                    emergencyAccommodationCapacity +=
-                        accommodation.EmergencyPersonnelCapacity;
-                }
-
-                IReadOnlyList<VentilationFeatureDefinition>
-                    ventilationFeatures =
-                        module.Definition.GetFeatures<
-                            VentilationFeatureDefinition>();
-
-                foreach (
-                    VentilationFeatureDefinition ventilation
-                    in ventilationFeatures)
-                {
-                    ventilationPersonnelCapacity +=
-                        ventilation.SupportedPersonnelCapacity;
-                }
-            }
-
-            return new BastionCrewCapacity(
-                checked((int)totalBerths),
-                checked((int)nominalAccommodationCapacity),
-                checked((int)emergencyAccommodationCapacity),
-                checked((int)ventilationPersonnelCapacity));
-        }
+        public BastionCrewCapacity CalculateCrewCapacity() =>
+            BastionDesignQueries.CalculateCrewCapacity(Modules.Select(module => module.Definition).ToArray());
 
         public BastionCrewRosterSummary CalculateCrewRosterSummary()
         {

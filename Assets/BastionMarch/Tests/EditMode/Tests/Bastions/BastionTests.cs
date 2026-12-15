@@ -1,7 +1,10 @@
 using System;
 using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Modules.Catalog;
+using BastionMarch.Simulation.Modules.Features;
+using BastionMarch.Simulation.Power;
 using NUnit.Framework;
 
 namespace BastionMarch.Simulation.EditModeTests.Bastions
@@ -16,6 +19,93 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
         {
             _catalog =
                 InitialModuleDefinitions.CreateCatalog();
+        }
+
+        [Test]
+        public void EmptyDesignQueriesReturnZeroTotals()
+        {
+            var bastion = new Bastion("Empty design", 2, 1);
+            var stats = bastion.CalculateDesignStatistics();
+            Assert.That((stats.ModuleCount, stats.OccupiedCellCount), Is.EqualTo((0, 0)));
+            Assert.That((stats.TotalMassKg, stats.TotalCost, stats.TotalMaxDurability), Is.EqualTo((0L, 0L, 0L)));
+            Assert.That((stats.TotalIdlePowerConsumption, stats.TotalActivePowerConsumption, stats.TotalHeatGeneration),
+                Is.EqualTo((0L, 0L, 0L)));
+            Assert.That((stats.MinimumPersonnel, stats.OptimalPersonnel, stats.MaximumUsefulPersonnel), Is.EqualTo((0, 0, 0)));
+            Assert.That(stats.TotalHorsePower, Is.Zero);
+            var capacity = bastion.CalculateCrewCapacity();
+            Assert.That((capacity.TotalBerths, capacity.NominalAccommodationCapacity, capacity.EmergencyAccommodationCapacity,
+                capacity.VentilationPersonnelCapacity, capacity.NominalSupportedPersonnel, capacity.EmergencySupportedPersonnel),
+                Is.EqualTo((0, 0, 0, 0, 0, 0)));
+            var requirements = bastion.CalculateCrewRequirements();
+            Assert.That(requirements.ByWorkType, Is.Empty);
+            Assert.That((requirements.MinimumPersonnel, requirements.OptimalPersonnel, requirements.MaximumUsefulPersonnel),
+                Is.EqualTo((0, 0, 0)));
+        }
+
+        [Test]
+        public void DesignQueriesCountEveryInstalledDefinitionAndFeatureDespiteOperationalChanges()
+        {
+            var bastion = new Bastion("Repeated design", 2, 1);
+            var source = _catalog.GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            var definition = new ModuleDefinition("test.design.multi", source.NameLocalizationKey,
+                source.Category, source.Type, new GridSize(1, 1), 11, 13, 100, 60, 25, 2, 5, 7,
+                new CrewRequirement(new[]
+                {
+                    new ModuleWorkRequirement(WorkType.General, 1, 2, 3),
+                    new ModuleWorkRequirement(WorkType.Mechanical, 2, 3, 4)
+                }), new IModuleFeatureDefinition[]
+                {
+                    new PropulsionFeatureDefinition(17, 0, 0),
+                    new PropulsionFeatureDefinition(19, 0, 0),
+                    new PowerGenerationFeatureDefinition(23, 0),
+                    new PowerGenerationFeatureDefinition(29, 0),
+                    new CrewAccommodationFeatureDefinition(3, 4, 5),
+                    new CrewAccommodationFeatureDefinition(2, 3, 4),
+                    new VentilationFeatureDefinition(6, 0, 0),
+                    new VentilationFeatureDefinition(2, 0, 0)
+                });
+            var first = bastion.TryInstallModule(definition, new GridPosition(0, 0));
+            var second = bastion.TryInstallModule(definition, new GridPosition(1, 0));
+            Assert.That(first.IsSuccess && second.IsSuccess, Is.True);
+
+            void AssertDesign()
+            {
+                var stats = bastion.CalculateDesignStatistics();
+                Assert.That((stats.ModuleCount, stats.OccupiedCellCount), Is.EqualTo((2, 2)));
+                Assert.That((stats.TotalMassKg, stats.TotalCost, stats.TotalMaxDurability), Is.EqualTo((22L, 26L, 200L)));
+                Assert.That((stats.TotalIdlePowerConsumption, stats.TotalActivePowerConsumption, stats.TotalHeatGeneration),
+                    Is.EqualTo((4L, 10L, 14L)));
+                Assert.That((stats.MinimumPersonnel, stats.OptimalPersonnel, stats.MaximumUsefulPersonnel), Is.EqualTo((6, 10, 14)));
+                Assert.That(stats.TotalHorsePower, Is.EqualTo(72L));
+                var power = bastion.CalculateDesignPowerBalance();
+                Assert.That((power.TotalPowerGeneration, power.TotalIdlePowerDemand, power.TotalActivePowerDemand),
+                    Is.EqualTo((104L, 4L, 10L)));
+                Assert.That((power.IdlePowerReserve, power.ActivePowerReserve), Is.EqualTo((100L, 94L)));
+                Assert.That(power.CanSustainIdleLoad && power.CanSustainFullLoad, Is.True);
+                var capacity = bastion.CalculateCrewCapacity();
+                Assert.That((capacity.TotalBerths, capacity.NominalAccommodationCapacity, capacity.EmergencyAccommodationCapacity,
+                    capacity.VentilationPersonnelCapacity, capacity.NominalSupportedPersonnel, capacity.EmergencySupportedPersonnel),
+                    Is.EqualTo((10, 14, 18, 16, 14, 16)));
+                var requirements = bastion.CalculateCrewRequirements();
+                Assert.That(requirements.ByWorkType.Count, Is.EqualTo(2));
+                Assert.That((requirements.MinimumPersonnel, requirements.OptimalPersonnel, requirements.MaximumUsefulPersonnel),
+                    Is.EqualTo((6, 10, 14)));
+                var general = requirements.Get(WorkType.General);
+                var mechanical = requirements.Get(WorkType.Mechanical);
+                Assert.That((general.MinimumPersonnel, general.OptimalPersonnel, general.MaximumUsefulPersonnel), Is.EqualTo((2, 4, 6)));
+                Assert.That((mechanical.MinimumPersonnel, mechanical.OptimalPersonnel, mechanical.MaximumUsefulPersonnel), Is.EqualTo((4, 6, 8)));
+            }
+
+            AssertDesign();
+            first.Module.SetPowerMode(ModulePowerMode.Offline);
+            second.Module.ApplyDamage(second.Module.CurrentDurability);
+            var firstMode = first.Module.EffectivePowerMode;
+            var secondMode = second.Module.EffectivePowerMode;
+            AssertDesign();
+            Assert.That(first.Module.RequestedPowerMode, Is.EqualTo(ModulePowerMode.Offline));
+            Assert.That(first.Module.EffectivePowerMode, Is.EqualTo(firstMode));
+            Assert.That(second.Module.EffectivePowerMode, Is.EqualTo(secondMode));
+            Assert.That(second.Module.CurrentDurability, Is.Zero);
         }
 
         [TestCase(1073741823, false)]
