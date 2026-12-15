@@ -167,6 +167,44 @@ namespace BastionMarch.Simulation.EditModeTests.Turns.Planning
             Assert.That(result.RoutePlan.RemainingStepCount, Is.Zero);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ContinuedRouteRetainsIdentityAndStopsWhenBrigadeDisappears(bool removeBrigade)
+        {
+            BastionTurnSession session = CreateSession();
+            var planned = session.TryPlanRoute(_brigade.Id, _rooms[3].Id, 1);
+            Assert.That(planned.IsSuccess, Is.True);
+            var route = planned.RoutePlan;
+            Assert.That(session.TryGetRoutePlan(_brigade.Id, out var registered), Is.True);
+            Assert.That(registered, Is.SameAs(route));
+            var firstOrders = session.Draft.Orders.ToArray();
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            foreach (var order in firstOrders)
+                Assert.That(session.ConfirmedPlan.Orders.Single(item => item.OrderId == order.OrderId), Is.SameAs(order));
+
+            session.ResolveCurrentPhase();
+            session.ResolveCurrentPhase();
+            AssertLocation(2);
+            Assert.That(route.CompletedStepCount, Is.EqualTo(2));
+            if (removeBrigade)
+                Assert.That(_bastion.TryRemoveBrigade(_brigade.Id, out _), Is.True);
+
+            Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+            Assert.That(session.RoutePlans.Single(), Is.SameAs(route));
+            Assert.That(route.CompletedStepCount, Is.EqualTo(2));
+            Assert.That(session.Draft.OrderCount, Is.EqualTo(removeBrigade ? 0 : 1));
+            Assert.That(session.Draft.ReservationCount, Is.EqualTo(removeBrigade ? 0 : 1));
+            Assert.That(route.IsBlocked, Is.EqualTo(removeBrigade));
+            if (removeBrigade)
+                return;
+
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            session.ResolveCurrentPhase();
+            AssertLocation(3);
+            Assert.That(route.IsCompleted, Is.True);
+            Assert.That(route.CompletedStepCount, Is.EqualTo(3));
+        }
+
         [Test]
         public void UnreachableRouteDoesNotModifyDraft()
         {

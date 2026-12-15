@@ -372,23 +372,12 @@ namespace BastionMarch.Simulation.Turns
         /// </summary>
         public long LastChargedEnergyUnits { get; private set; }
         public PhaseResolutionResult LastPhaseResult { get; private set; }
-        private readonly Dictionary<Guid, BrigadeRoutePlan> _routePlans =
-            new Dictionary<Guid, BrigadeRoutePlan>();
+        private readonly SessionRouteSchedule _routeSchedule = new();
 
-        private readonly Dictionary<Guid, MoveBrigadeOrder> _scheduledRouteMoves =
-            new Dictionary<Guid, MoveBrigadeOrder>();
+        public IReadOnlyList<BrigadeRoutePlan> RoutePlans => _routeSchedule.RoutePlans;
 
-        public IReadOnlyList<BrigadeRoutePlan> RoutePlans =>
-            _routePlans.Values
-                .OrderBy(plan => plan.BrigadeId)
-                .ToArray();
-
-        public bool TryGetRoutePlan(
-            Guid brigadeId,
-            out BrigadeRoutePlan routePlan)
-        {
-            return _routePlans.TryGetValue(brigadeId, out routePlan);
-        }
+        public bool TryGetRoutePlan(Guid brigadeId, out BrigadeRoutePlan routePlan) =>
+            _routeSchedule.TryGetRoutePlan(brigadeId, out routePlan);
 
         public BastionTurnSession(
             Bastion bastion,
@@ -497,7 +486,7 @@ namespace BastionMarch.Simulation.Turns
                     MovePlanningFailureReason.BrigadeUnavailable);
             }
 
-            if (_routePlans.TryGetValue(
+            if (_routeSchedule.TryGetRoutePlan(
                     brigadeId, out BrigadeRoutePlan activeRoute) &&
                 activeRoute.IsActive)
             {
@@ -769,94 +758,8 @@ namespace BastionMarch.Simulation.Turns
             int startActionPhase)
         {
             RequireOperationalBattle();
-
-            RoutePlanningResult Reject(MovePlanningFailureReason reason)
-            {
-                return RoutePlanningResult.Rejected(reason);
-            }
-
-            if (Cycle.Stage != TurnStage.Planning)
-                return Reject(MovePlanningFailureReason.PlanningNotActive);
-
-            if (startActionPhase < 1 ||
-                startActionPhase > Cycle.ActionPhaseCount)
-            {
-                return Reject(
-                    MovePlanningFailureReason.ActionPhaseOutOfRange);
-            }
-
-            if (!Cycle.ActiveBrigades.Any(p => p.BrigadeId == brigadeId))
-            {
-                return Reject(
-                    MovePlanningFailureReason.BrigadeNotParticipant);
-            }
-
-            if (!Bastion.TryGetBrigade(brigadeId, out Brigade brigade) ||
-                brigade.IsDisbanded)
-            {
-                return Reject(
-                    MovePlanningFailureReason.BrigadeUnavailable);
-            }
-
-            if (_routePlans.TryGetValue(brigadeId, out BrigadeRoutePlan existing) &&
-                existing.IsActive)
-            {
-                return Reject(
-                    MovePlanningFailureReason.BrigadeMoveAlreadyPlanned);
-            }
-
-            // Пока одна бригада получает либо один обычный Move,
-            // либо один маршрут за ход.
-            if (Draft.Orders.OfType<IBrigadeScopedOrder>()
-                    .Any(order => order.BrigadeId == brigadeId) ||
-                Draft.PhaseReservations.Any(
-                    reservation => reservation.BrigadeId == brigadeId))
-            {
-                return Reject(
-                    MovePlanningFailureReason.BrigadeMoveAlreadyPlanned);
-            }
-
-            if (!Bastion.TryGetBrigadeLocation(
-                    brigadeId, out ModuleInstance source))
-            {
-                return Reject(
-                    MovePlanningFailureReason.BrigadeNotDeployed);
-            }
-
-            if (source.Id == targetModuleId)
-                return Reject(MovePlanningFailureReason.SameModule);
-
-            if (targetModuleId == Guid.Empty ||
-                !Bastion.TryGetModule(targetModuleId, out _))
-            {
-                return Reject(
-                    MovePlanningFailureReason.TargetModuleNotFound);
-            }
-
-            ModuleRouteSearchResult search =
-                Bastion.FindModuleRoute(source.Id, targetModuleId);
-
-            if (!search.IsSuccess || search.Route.StepCount == 0)
-            {
-                return Reject(
-                    MovePlanningFailureReason.NoTraversablePassage);
-            }
-
-            var routePlan = new BrigadeRoutePlan(
-                brigadeId,
-                search.Route);
-
-            if (!TryScheduleRouteSteps(routePlan, startActionPhase))
-            {
-                return Reject(
-                    MovePlanningFailureReason.PlanRegistrationFailed);
-            }
-
-            // Публикуем маршрут только после регистрации приказов.
-            routePlan.BindOwner(_clockAuthority);
-            _routePlans[brigadeId] = routePlan;
-
-            return RoutePlanningResult.Success(routePlan);
+            return _routeSchedule.TryPlanRoute(Bastion, Cycle, Draft, _clockAuthority,
+                brigadeId, targetModuleId, startActionPhase);
         }
 
         public TurnPlanningConfirmationResult ConfirmPlanning()
@@ -959,7 +862,7 @@ namespace BastionMarch.Simulation.Turns
                 resolvedTurn, resolvedActionPhase, DefaultEnergyUnitsPerPowerUnitPerPhase);
 
             var prepared = _resolver.PreparePhase(resolvedActionPhase, fireRequests, _clockAuthority);
-            ValidatePreparedRouteProgress(prepared.Result);
+            _routeSchedule.ValidatePreparedRouteProgress(prepared.Result, ConfirmedPlan);
             return (CommitWorld, Complete);
 
             void CommitWorld()
@@ -975,75 +878,9 @@ namespace BastionMarch.Simulation.Turns
                 CompletePreparedPhase(prepared.Complete(), resolvedTurn, resolvedActionPhase);
         }
 
-        // Route bookkeeping must agree with the already prepared movement journal
-        // before any power, weapons or world actions are committed.
-        private void ValidatePreparedRouteProgress(PhaseResolutionResult result)
-        {
-            foreach (OrderPhaseJournalEntry entry in result.OrderEntries)
-            {
-                if (!_scheduledRouteMoves.TryGetValue(entry.OrderId, out MoveBrigadeOrder move))
-                    continue;
-
-                if (move == null || move.OrderId != entry.OrderId ||
-                    !ConfirmedPlan.Orders.Any(order => ReferenceEquals(order, move)) ||
-                    !_routePlans.TryGetValue(move.BrigadeId, out BrigadeRoutePlan routePlan))
-                    throw new InvalidOperationException("Scheduled move does not match its confirmed route order.");
-
-                // A failed transition is a normal gameplay outcome. The existing
-                // completion logic marks the route blocked, without advancing it.
-                if (!routePlan.IsActive || !entry.WasCommitted ||
-                    entry.OutcomeKind != OrderExecutionOutcomeKind.Completed)
-                    continue;
-
-                ModuleRouteStep step = routePlan.NextStep;
-                if (step.PassageId != move.PassageId ||
-                    step.FromModuleId != move.SourceModuleId ||
-                    step.ToModuleId != move.TargetModuleId)
-                    throw new InvalidOperationException("Prepared move does not match route progress.");
-            }
-        }
-
         private PhaseResolutionResult CompletePreparedPhase(PhaseResolutionResult result, int resolvedTurn, int resolvedActionPhase)
         {
-            foreach (OrderPhaseJournalEntry entry in result.OrderEntries)
-            {
-                if (!_scheduledRouteMoves.TryGetValue(
-                        entry.OrderId, out MoveBrigadeOrder move))
-                {
-                    continue;
-                }
-
-                BrigadeRoutePlan routePlan = _routePlans[move.BrigadeId];
-
-                if (!routePlan.IsActive)
-                    continue;
-
-                if (!entry.WasCommitted ||
-                    entry.OutcomeKind != OrderExecutionOutcomeKind.Completed)
-                {
-                    routePlan.TryMarkBlocked(_clockAuthority);
-                    continue;
-                }
-
-                // Сверяем итоговый мир с ожидаемым переходом.
-                if (!Bastion.TryGetBrigadeLocation(
-                        move.BrigadeId, out ModuleInstance actual) ||
-                    actual.Id != move.TargetModuleId)
-                {
-                    throw new InvalidOperationException(
-                        "Completed move does not match Bastion location.");
-                }
-
-                if (!routePlan.TryAdvance(
-                        move.PassageId,
-                        move.SourceModuleId,
-                        move.TargetModuleId,
-                        _clockAuthority))
-                {
-                    throw new InvalidOperationException(
-                        "Completed move does not match route progress.");
-                }
-            }
+            _routeSchedule.ReflectCompletedPhase(Bastion, result, _clockAuthority);
 
             // Advance automatic mechanized deliveries only after a SUCCESSFUL
             // world phase. Use the phase that was just resolved, not the next one.
@@ -1109,103 +946,8 @@ namespace BastionMarch.Simulation.Turns
             LastAmmoFeedPhaseEntries = Array.Empty<AmmoFeedPhaseEntry>();
             _resolver = null;
 
-            // Старые приказы уже относятся к предыдущему ходу.
-            _scheduledRouteMoves.Clear();
-
-            // Продолжаем только активные, незавершённые маршруты.
-            foreach (BrigadeRoutePlan routePlan in
-                    _routePlans.Values
-                        .Where(plan => plan.IsActive)
-                        .OrderBy(plan => plan.BrigadeId)
-                        .ToArray())
-            {
-                if (!TryScheduleRouteSteps(routePlan, firstActionPhase: 1))
-                {
-                    // Например, бригада исчезла, сменила положение
-                    // или её следующий переход перестал быть доступным.
-                    routePlan.TryMarkBlocked(_clockAuthority);
-                }
-            }
-
+            _routeSchedule.ScheduleNextTurn(Bastion, Cycle, Draft, _clockAuthority);
             return transition;
-        }
-
-        private bool TryScheduleRouteSteps(
-            BrigadeRoutePlan routePlan,
-            int firstActionPhase)
-        {
-            if (routePlan == null)
-                throw new ArgumentNullException(nameof(routePlan));
-
-            if (!routePlan.IsActive ||
-                firstActionPhase < 1 ||
-                firstActionPhase > Cycle.ActionPhaseCount)
-            {
-                return false;
-            }
-
-            // Сверяем ожидаемую позицию с реальным Bastion.
-            if (!Bastion.TryGetBrigadeLocation(
-                    routePlan.BrigadeId, out ModuleInstance current) ||
-                current.Id != routePlan.CurrentModuleId)
-            {
-                return false;
-            }
-
-            // Только первый шаг можно проверить целиком сейчас.
-            // Последующие должны проверяться в момент исполнения.
-            ModuleRouteStep firstStep = routePlan.NextStep;
-
-            BrigadeMoveAssessment firstAssessment =
-                Bastion.AssessBrigadeMove(
-                    routePlan.BrigadeId,
-                    firstStep.FromModuleId,
-                    firstStep.ToModuleId,
-                    firstStep.PassageId);
-
-            if (!firstAssessment.IsAllowed)
-                return false;
-
-            int availablePhases =
-                Cycle.ActionPhaseCount - firstActionPhase + 1;
-
-            int stepCount = Math.Min(
-                routePlan.RemainingStepCount,
-                availablePhases);
-
-            var registrations =
-                new List<(ITurnOrder Order, PhaseReservation Reservation)>();
-
-            for (int offset = 0; offset < stepCount; offset++)
-            {
-                ModuleRouteStep step = routePlan.Route.Steps[
-                    routePlan.CompletedStepCount + offset];
-
-                var order = new MoveBrigadeOrder(
-                    Guid.NewGuid(),
-                    routePlan.BrigadeId,
-                    step.FromModuleId,
-                    step.ToModuleId,
-                    step.PassageId);
-
-                var reservation = new PhaseReservation(
-                    order.OrderId,
-                    firstActionPhase + offset,
-                    routePlan.BrigadeId);
-
-                registrations.Add((order, reservation));
-            }
-
-            if (!Draft.TryAddOrdersWithReservations(registrations))
-                return false;
-
-            foreach (var registration in registrations)
-            {
-                var order = (MoveBrigadeOrder)registration.Order;
-                _scheduledRouteMoves.Add(order.OrderId, order);
-            }
-
-            return true;
         }
 
         private TurnPlanDraft CreateDraft()
