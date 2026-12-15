@@ -77,9 +77,6 @@ namespace BastionMarch.Simulation.Combat
             var mounts = new HashSet<(Guid ModuleId, string MountKey)>();
             var brigades = new HashSet<Guid>();
             var spatial = new List<BattleFireOrderAssessment>();
-            var phaseReservations = plan.PhaseReservations.Where(item => item.ActionPhase == time.CurrentActionPhase).ToArray();
-            var reservedOrders = new HashSet<Guid>(phaseReservations.Select(item => item.OrderId));
-            var localOrders = plan.Orders.Where(item => reservedOrders.Contains(item.OrderId)).ToArray();
 
             foreach (BattleFireOrder order in items)
             {
@@ -94,6 +91,31 @@ namespace BastionMarch.Simulation.Combat
                     return Reject(BattleFireReadinessFailureReason.DuplicateBrigade, order);
             }
 
+            // Index only the immutable local plan for this assessment. All live
+            // readiness and budget checks below are repeated on every call.
+            var localOrderIds = new HashSet<Guid>();
+            var participantIds = new HashSet<Guid>(plan.Participants.Select(item => item.BrigadeId));
+            var reservedOrders = new HashSet<Guid>();
+            var reservedBrigades = new HashSet<Guid>();
+            var reservedMounts = new HashSet<(Guid ModuleId, string MountKey)>();
+            foreach (var reservation in plan.PhaseReservations)
+            {
+                if (reservation.ActionPhase != time.CurrentActionPhase)
+                    continue;
+                reservedOrders.Add(reservation.OrderId);
+                reservedBrigades.Add(reservation.BrigadeId);
+            }
+            foreach (var localOrder in plan.Orders)
+            {
+                localOrderIds.Add(localOrder.OrderId);
+                if (reservedOrders.Contains(localOrder.OrderId))
+                {
+                    var key = GetReservedMountKey(localOrder);
+                    if (key.HasValue)
+                        reservedMounts.Add(key.Value);
+                }
+            }
+
             foreach (BattleFireOrder order in items)
             {
                 var request = order.Resources;
@@ -101,13 +123,13 @@ namespace BastionMarch.Simulation.Combat
                 if (!assessment.IsSuccess)
                     return new BattleFireReadinessResult(BattleFireReadinessFailureReason.SpatialRejected, order.OrderId, assessment);
 
-                if (plan.Orders.Any(item => item.OrderId == order.OrderId))
+                if (localOrderIds.Contains(order.OrderId))
                     return Reject(BattleFireReadinessFailureReason.LocalOrderConflict, order);
-                if (request.BrigadeId.HasValue && !plan.Participants.Any(item => item.BrigadeId == request.BrigadeId.Value))
+                if (request.BrigadeId.HasValue && !participantIds.Contains(request.BrigadeId.Value))
                     return Reject(BattleFireReadinessFailureReason.BrigadeNotInPlan, order);
-                if (request.BrigadeId.HasValue && phaseReservations.Any(item => item.BrigadeId == request.BrigadeId.Value))
+                if (request.BrigadeId.HasValue && reservedBrigades.Contains(request.BrigadeId.Value))
                     return Reject(BattleFireReadinessFailureReason.BrigadeReserved, order);
-                if (localOrders.Any(item => ReservesMount(item, request)))
+                if (reservedMounts.Contains((request.WeaponModuleId, request.MountKey)))
                     return Reject(BattleFireReadinessFailureReason.MountReserved, order);
                 if (budget.HasExecutedWeaponAction(request.RequestId, request.WeaponModuleId, request.MountKey))
                     return Reject(BattleFireReadinessFailureReason.ActionAlreadyExecuted, order);
@@ -139,11 +161,18 @@ namespace BastionMarch.Simulation.Combat
 
         internal static bool ReservesMount(ITurnOrder order, WeaponActionResourceRequest request)
         {
+            var key = GetReservedMountKey(order);
+            return key.HasValue && key.Value.ModuleId == request.WeaponModuleId &&
+                key.Value.MountKey == request.MountKey;
+        }
+
+        private static (Guid ModuleId, string MountKey)? GetReservedMountKey(ITurnOrder order)
+        {
             if (order is PrepareWeaponMountOrder preparation)
-                return preparation.ModuleId == request.WeaponModuleId && preparation.MountKey == request.MountKey;
+                return (preparation.ModuleId, preparation.MountKey);
             if (order is ReloadWeaponMountOrder reload)
-                return reload.ModuleId == request.WeaponModuleId && reload.MountKey == request.MountKey;
-            return false;
+                return (reload.ModuleId, reload.MountKey);
+            return null;
         }
     }
 }

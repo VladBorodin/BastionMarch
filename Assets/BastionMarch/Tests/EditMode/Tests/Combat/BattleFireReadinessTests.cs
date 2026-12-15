@@ -228,6 +228,46 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         [Test]
+        public void ReservationConflictSelectionIsStableAcrossInputOrder()
+        {
+            var second = InstallGun(2, 5);
+            var secondCrew = AddCrew(second, 3);
+            Start(plan: session =>
+            {
+                ReservePreparation(session, _crew);
+                var preparation = new PrepareWeaponMountOrder(Guid.NewGuid(), secondCrew.Id, second.Id, "main");
+                Assert.That(session.Draft.TryAddOrderWithReservation(preparation,
+                    new PhaseReservation(preparation.OrderId, 1, secondCrew.Id)), Is.True);
+            });
+
+            var firstOrder = Order();
+            var secondOrder = Order(second, secondCrew.Id);
+            var expected = _gun.Id.CompareTo(second.Id) < 0 ? firstOrder : secondOrder;
+            var forward = Reject(BattleFireReadinessFailureReason.BrigadeReserved, firstOrder, secondOrder);
+            var reverse = Reject(BattleFireReadinessFailureReason.BrigadeReserved, secondOrder, firstOrder);
+            Assert.That(forward.FailedOrderId, Is.EqualTo(expected.OrderId));
+            Assert.That(reverse.FailedOrderId, Is.EqualTo(expected.OrderId));
+            Assert.That(Mount(_gun).RecordedShotCount, Is.Zero);
+            Assert.That(Mount(second).RecordedShotCount, Is.Zero);
+        }
+
+        [Test]
+        public void FutureReservationDoesNotBlockCurrentFireButItsOrderIdStillConflicts()
+        {
+            var preparation = new PrepareWeaponMountOrder(Guid.NewGuid(), _crew.Id, _gun.Id, "main");
+            Start(plan: session => Assert.That(session.Draft.TryAddOrderWithReservation(preparation,
+                new PhaseReservation(preparation.OrderId, 2, _crew.Id)), Is.True));
+            var order = Order();
+            Assert.That(Assess(order).IsReady, Is.True);
+            var conflict = new BattleFireOrder(order.SourceParticipantId,
+                new WeaponActionResourceRequest(preparation.OrderId, _gun.Id, "main", brigadeId: _crew.Id),
+                order.Target, order.TurnNumber, order.ActionPhase, order.LocalLaunchPoint);
+            var rejected = Reject(BattleFireReadinessFailureReason.LocalOrderConflict, conflict);
+            Assert.That(rejected.FailedOrderId, Is.EqualTo(preparation.OrderId));
+            Assert.That(Assess(order).IsReady, Is.True);
+        }
+
+        [Test]
         public void IdleMountIsRejectedByResourceAssessment()
         {
             Assert.That(Mount(_gun).TryCancelPreparation(), Is.True);
