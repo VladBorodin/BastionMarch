@@ -27,7 +27,7 @@ namespace BastionMarch.Presentation.PlayModeTests
 
         internal static T FindUnique<T>() where T : Component
         {
-            var matches = Object.FindObjectsByType<T>(FindObjectsSortMode.None);
+            var matches = Object.FindObjectsByType<T>();
             Assert.That(matches.Length, Is.LessThanOrEqualTo(1),
                 $"Initialize prototype controllers: expected at most one {typeof(T).Name}, found {matches.Length}.");
             return matches.Length == 1 ? matches[0] : null;
