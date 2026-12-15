@@ -431,7 +431,7 @@ ModuleWorkActivityTickProcessor подтверждает продолжение
 фактической работы бригады в свободной Action Phase.
 
 Рабочий tick фиксирует BrigadeId, ModuleId, ActionPhase
-и WorkingPersonnel.
+и WorkingPersonnel (`Brigade.WorkCapablePersonnel` на момент подготовки, без тяжелораненых; это не дробная эффективная мощность из [TDD-08](08_WorkEfficiency.md)). Живой полностью нетрудоспособный расчёт не получает рабочий tick; назначение само по себе не исчезает из-за ранения.
 
 PhaseResolutionResult различает SelectedActivityCount
 и ModuleWorkTickCount.
