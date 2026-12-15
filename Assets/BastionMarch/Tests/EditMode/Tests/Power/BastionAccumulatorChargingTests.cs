@@ -226,6 +226,35 @@ namespace BastionMarch.Simulation.EditModeTests.Power
         }
 
         [Test]
+        public void CompletedPhaseWithoutBudgetAndExhaustedBudgetShareOneTimeline()
+        {
+            InstallGenerator();
+            Assert.That(_bastion.ResolveAccumulatorCharging(1, 1, 1), Is.Zero);
+            Assert.Throws<InvalidOperationException>(() => _bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, 1));
+
+            var budget = _bastion.GetOrCreatePhaseGridEnergyBudget(1, 2, 1);
+            Assert.That(budget.InitialEnergyUnits, Is.EqualTo(80));
+            Assert.That(budget.TrySpendForDirectGrid(80), Is.True);
+            Assert.Throws<InvalidOperationException>(() => _bastion.GetOrCreatePhaseGridEnergyBudget(2, 1, 1));
+            Assert.That(budget.IsClosed, Is.False);
+            Assert.That(_bastion.GetOrCreatePhaseGridEnergyBudget(1, 2, 1), Is.SameAs(budget));
+            Assert.That(_bastion.ResolveAccumulatorCharging(1, 2, 1), Is.Zero);
+            Assert.That(_bastion.ResolveAccumulatorCharging(1, 2, 1), Is.Zero);
+            Assert.That(budget.IsClosed, Is.True);
+            Assert.That(budget.TotalSpentEnergyUnits, Is.EqualTo(80));
+            Assert.That(budget.ChargingSpentEnergyUnits, Is.Zero);
+            Assert.That(budget.ShieldChargingSpentEnergyUnits, Is.Zero);
+            Assert.That(budget.RemainingEnergyUnits, Is.Zero);
+
+            var next = _bastion.GetOrCreatePhaseGridEnergyBudget(2, 1, 1);
+            Assert.That(next, Is.Not.SameAs(budget));
+            Assert.That(next.InitialEnergyUnits, Is.EqualTo(80));
+            Assert.That(next.TotalSpentEnergyUnits, Is.Zero);
+            Assert.That(budget.IsClosed, Is.True);
+            Assert.That(budget.TotalSpentEnergyUnits, Is.EqualTo(80));
+        }
+
+        [Test]
         public void EmptyPhaseCannotBeResolvedAgainAfterGeneratorStarts()
         {
             var generator = InstallGenerator();
