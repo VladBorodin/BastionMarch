@@ -545,6 +545,74 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_second.Local.LastPhaseResult.ActionPhase, Is.EqualTo(1));
         }
 
+        [TestCase(128)]
+        [TestCase(4096)]
+        public void FireHistoryPublicationBaselineRetainsStablePrefixes(int initialCount)
+        {
+            Start();
+            var resolved = ResolveFire(Source(_first, Order(_first)), Source(_second, Order(_second)));
+            Assert.That(resolved.IsSuccess, Is.True);
+            var records = resolved.FireExecutions.ToArray();
+            Assert.That(records.Length, Is.EqualTo(2));
+
+            // Isolate publication cost from damage, recovery and planning. Repeated
+            // references are synthetic history data, not additional executed orders.
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.NonPublic;
+            var publicationType = typeof(BattleTurnCoordinator).Assembly.GetType(
+                "BastionMarch.Simulation.Combat.BattlePhasePublication", true);
+            var prepare = publicationType.GetMethod("PrepareHistory", flags);
+            var constructor = publicationType.GetConstructors(flags).Single();
+            var deliveryConstructor = prepare.GetParameters()[0].ParameterType.GetConstructors(flags).Single();
+            var delivery = deliveryConstructor.Invoke(deliveryConstructor.GetParameters()
+                .Select(parameter => (object)Array.CreateInstance(parameter.ParameterType.GetElementType(), 0)).ToArray());
+            IReadOnlyList<BattleDirectProjectileFlight> flights = Array.Empty<BattleDirectProjectileFlight>();
+            IReadOnlyList<BattleFireExecutionRecord> initial = Array.AsReadOnly(Enumerable.Range(0, initialCount)
+                .Select(index => records[index % records.Length]).ToArray());
+            var publication = constructor.Invoke(new object[] { initial, flights, null });
+
+            (IReadOnlyList<BattleDirectProjectileFlight> Flights, IReadOnlyList<BattleFireExecutionRecord> Journal)
+                Prepare(object current, IReadOnlyList<BattleFireExecutionRecord> executions) =>
+                ((IReadOnlyList<BattleDirectProjectileFlight>, IReadOnlyList<BattleFireExecutionRecord>))
+                    prepare.Invoke(current, new object[] { delivery, executions });
+
+            // Empty phases must retain the exact journal reference.
+            Assert.That(Prepare(publication, Array.Empty<BattleFireExecutionRecord>()).Journal, Is.SameAs(initial));
+            const int iterations = 128;
+            var retained = new List<IReadOnlyList<BattleFireExecutionRecord>>(iterations + 1) { initial };
+            var additions = records.Select(record => (IReadOnlyList<BattleFireExecutionRecord>)
+                Array.AsReadOnly(new[] { record })).ToArray();
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < iterations; i++)
+            {
+                var next = Prepare(publication, additions[i % additions.Length]);
+                retained.Add(next.Journal);
+                publication = constructor.Invoke(new object[] { next.Journal, next.Flights, null });
+            }
+            watch.Stop();
+            double appendMs = watch.Elapsed.TotalMilliseconds;
+            var last = retained[retained.Count - 1];
+            int matching = 0;
+            watch.Restart();
+            for (int i = 0; i < iterations; i++)
+                for (int j = 0; j < last.Count; j++)
+                    if (ReferenceEquals(last[j], records[j % records.Length]))
+                        matching++;
+            watch.Stop();
+            double readMs = watch.Elapsed.TotalMilliseconds;
+            Assert.That(matching, Is.EqualTo(iterations * last.Count));
+            for (int i = 0; i < retained.Count; i++)
+            {
+                var prefix = retained[i];
+                Assert.That(prefix.Count, Is.EqualTo(initialCount + i));
+                Assert.That(prefix[0], Is.SameAs(records[0]));
+                Assert.That(prefix[prefix.Count - 1], Is.SameAs(records[(prefix.Count - 1) % records.Length]));
+            }
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(2));
+            TestContext.WriteLine($"R22.10.7 initial={initialCount} appends={iterations} retained={retained.Count} " +
+                $"appendMs={appendMs:F3} indexedReadMs={readMs:F3} reads={iterations * last.Count}");
+        }
+
         [Test]
         public void FirePhaseSpendsAmmunitionAndEnergyExactlyOnce()
         {
