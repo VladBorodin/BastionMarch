@@ -52,21 +52,16 @@ namespace BastionMarch.Simulation.Turns
         private Func<bool> _isBattleFaulted;
         private readonly object _clockAuthority = new object();
 
-        private readonly Dictionary<Guid, ShieldConfigurationOrder> _plannedShieldOrders =
-            new Dictionary<Guid, ShieldConfigurationOrder>();
+        private readonly SessionShieldSchedule _shieldSchedule = new();
 
         public IReadOnlyList<ShieldConfigurationOrder> PlannedShieldConfigurationOrders =>
-            Array.AsReadOnly(_plannedShieldOrders.Values.OrderBy(order => order.ActionPhase)
-                .ThenBy(order => order.ModuleId).ToArray());
+            _shieldSchedule.PlannedOrders;
 
-        public IReadOnlyList<ShieldConfigurationOrder> ConfirmedShieldConfigurationOrders { get; private set; } =
-            Array.Empty<ShieldConfigurationOrder>();
-
-        private readonly List<ShieldConfigurationExecution> _shieldConfigurationJournal =
-            new List<ShieldConfigurationExecution>();
+        public IReadOnlyList<ShieldConfigurationOrder> ConfirmedShieldConfigurationOrders =>
+            _shieldSchedule.ConfirmedOrders;
 
         public IReadOnlyList<ShieldConfigurationExecution> ShieldConfigurationJournal =>
-            Array.AsReadOnly(_shieldConfigurationJournal.ToArray());
+            _shieldSchedule.Journal;
 
         internal void BindToBattle(Func<bool> isBattleFaulted)
         {
@@ -164,38 +159,22 @@ namespace BastionMarch.Simulation.Turns
             ShieldCoverageMode mode, GridDirection? direction)
         {
             RequireShieldPlanning();
-            if (actionPhase < 1 || actionPhase > Cycle.ActionPhaseCount ||
-                !Bastion.TryGetModule(moduleId, out var module) || module.Shield == null ||
-                module.TechnicalState == ModuleTechnicalState.Destroyed ||
-                module.ControlState != ModuleControlState.Friendly ||
-                (direction.HasValue && !Enum.IsDefined(typeof(GridDirection), direction.Value)))
-                return false;
-
-            // Validate static capability/geometry independently of current setup
-            // progress. Live state will be revalidated at the scheduled phase.
-            var validation = new ShieldModuleState(module.Shield.Definition);
-            if (!validation.TryRequestConfiguration(Bastion.HullMask, module.Position, mode, direction, out _))
-                return false;
-
-            // One draft command per module per turn. Editing replaces it, not
-            // the field itself; a rejected edit leaves the previous command intact.
-            _plannedShieldOrders[moduleId] = new ShieldConfigurationOrder(Cycle.TurnNumber,
-                actionPhase, moduleId, mode, direction);
-            return true;
+            return _shieldSchedule.TrySchedule(Bastion, Cycle.TurnNumber, Cycle.ActionPhaseCount,
+                moduleId, actionPhase, mode, direction);
         }
 
         public bool TryCancelScheduledShieldConfiguration(Guid moduleId)
         {
             RequireStandalone();
             RequireShieldPlanning();
-            return _plannedShieldOrders.Remove(moduleId);
+            return _shieldSchedule.TryCancel(moduleId);
         }
 
         internal bool TryCancelScheduledBattleShieldConfiguration(Guid moduleId)
         {
             RequireBattleOwnership();
             RequireShieldPlanning();
-            return _plannedShieldOrders.Remove(moduleId);
+            return _shieldSchedule.TryCancel(moduleId);
         }
 
         private void RequireShieldPlanning()
@@ -218,12 +197,8 @@ namespace BastionMarch.Simulation.Turns
             if (Cycle.Stage != TurnStage.ActionResolution || !Cycle.CurrentActionPhase.HasValue)
                 return;
 
-            foreach (var order in ConfirmedShieldConfigurationOrders)
+            foreach (var order in _shieldSchedule.GetPendingOrders(Cycle.TurnNumber, Cycle.CurrentActionPhase.Value))
             {
-                if (order.TurnNumber != Cycle.TurnNumber || order.ActionPhase != Cycle.CurrentActionPhase.Value ||
-                    _shieldConfigurationJournal.Any(entry => ReferenceEquals(entry.Order, order)))
-                    continue;
-
                 Bastion.TryGetModule(order.ModuleId, out var module);
                 var before = module?.Shield;
                 // Recheck the live module, geometry and setup progress using the
@@ -231,10 +206,7 @@ namespace BastionMarch.Simulation.Turns
                 bool accepted = Bastion.TryRequestShieldConfiguration(order.ModuleId, order.Mode,
                     order.Direction, _clockAuthority);
                 var after = module?.Shield;
-                var status = !accepted ? ShieldConfigurationExecutionStatus.Rejected :
-                    ReferenceEquals(before, after) ? ShieldConfigurationExecutionStatus.Unchanged :
-                    ShieldConfigurationExecutionStatus.Applied;
-                _shieldConfigurationJournal.Add(new ShieldConfigurationExecution(order, status, before, after));
+                _shieldSchedule.RecordExecution(order, accepted, before, after);
             }
         }
 
@@ -785,7 +757,7 @@ namespace BastionMarch.Simulation.Turns
             }
 
             ConfirmedPlan = result.ConfirmedPlan;
-            ConfirmedShieldConfigurationOrders = PlannedShieldConfigurationOrders;
+            _shieldSchedule.Confirm();
 
             _resolver = new TurnPhaseResolver(
                 Cycle,
@@ -938,9 +910,7 @@ namespace BastionMarch.Simulation.Turns
 
             Draft = CreateDraft();
             ConfirmedPlan = null;
-            _plannedShieldOrders.Clear();
-            ConfirmedShieldConfigurationOrders = Array.Empty<ShieldConfigurationOrder>();
-            _shieldConfigurationJournal.Clear();
+            _shieldSchedule.ResetForNextTurn();
             LastPhaseResult = null;
             LastChargedEnergyUnits = 0;
             LastAmmoFeedPhaseEntries = Array.Empty<AmmoFeedPhaseEntry>();

@@ -238,6 +238,54 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(session.ConfirmedShieldConfigurationOrders, Is.Empty);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ShieldScheduleRetainsOldSnapshotsAcrossTurnReset(bool configureImmediately)
+        {
+            var participant = CreateShieldBastion(out var shield);
+            var session = new BastionTurnSession(participant.Bastion, Profiles(), 2);
+            if (configureImmediately)
+                Assert.That(session.TryRequestShieldConfiguration(shield.Id,
+                    ShieldCoverageMode.Local, GridDirection.Up), Is.True);
+
+            var before = shield.Shield;
+            Assert.That(session.TryScheduleShieldConfiguration(shield.Id, 1,
+                ShieldCoverageMode.Local, GridDirection.Up), Is.True);
+            var planned = session.PlannedShieldConfigurationOrders;
+            Assert.That(shield.Shield, Is.SameAs(before));
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            var confirmed = session.ConfirmedShieldConfigurationOrders;
+            var journal = session.ShieldConfigurationJournal;
+            var entry = journal.Single();
+            Assert.That(entry.Order, Is.SameAs(planned.Single()));
+            Assert.That(confirmed.Single(), Is.SameAs(entry.Order));
+            Assert.That(entry.Before, Is.SameAs(before));
+            Assert.That(entry.After, Is.SameAs(shield.Shield));
+            Assert.That(entry.Status, Is.EqualTo(configureImmediately
+                ? ShieldConfigurationExecutionStatus.Unchanged : ShieldConfigurationExecutionStatus.Applied));
+            Assert.That(ReferenceEquals(entry.Before, entry.After), Is.EqualTo(configureImmediately));
+
+            session.ResolveCurrentPhase();
+            session.ResolveCurrentPhase();
+            Assert.That(session.ShieldConfigurationJournal.Single(), Is.SameAs(entry));
+            Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+            Assert.That(session.PlannedShieldConfigurationOrders, Is.Empty);
+            Assert.That(session.ConfirmedShieldConfigurationOrders, Is.Empty);
+            Assert.That(session.ShieldConfigurationJournal, Is.Empty);
+
+            Assert.That(session.TryScheduleShieldConfiguration(shield.Id, 1,
+                ShieldCoverageMode.Local, GridDirection.Up), Is.True);
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            var next = session.ShieldConfigurationJournal.Single();
+            Assert.That(next.Order.TurnNumber, Is.EqualTo(2));
+            Assert.That(next.Order, Is.Not.SameAs(entry.Order));
+            Assert.That(next.Status, Is.EqualTo(ShieldConfigurationExecutionStatus.Unchanged));
+            Assert.That(planned.Single(), Is.SameAs(entry.Order));
+            Assert.That(confirmed.Single(), Is.SameAs(entry.Order));
+            Assert.That(journal.Single(), Is.SameAs(entry));
+            Assert.That(entry.Order.TurnNumber, Is.EqualTo(1));
+        }
+
         private static ModuleInstance InstallShieldTestGenerator(Bastion bastion)
         {
             var sample = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
