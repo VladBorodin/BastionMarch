@@ -60,6 +60,43 @@ namespace BastionMarch.Simulation.Combat.Resources
                 ? (int)Math.Round(CrewPerformanceRatio.Value * 100)
                 : (int?)null;
 
+        // Called only after the batch validates the action, before consuming resources.
+        // Capture the actual installed package and immutable profiles, not magazine state.
+        internal static WeaponActionExecutionRecord CaptureValidatedAction(
+            WeaponActionResourceRequest request, WeaponMountState mount,
+            int turnNumber, int actionPhase, int? gunneryEfficiency,
+            double? crewPerformanceRatio, int? crewExperience)
+        {
+            int rounds = mount.Magazine == null
+                ? 0
+                : request.RequestedRounds ??
+                    mount.Magazine.Definition.DefaultRoundsPerAction;
+
+            var consumedPackage = rounds > 0 ? mount.Magazine.InstalledPackage : null;
+            var delivery = consumedPackage?.Ammunition.DeliveryProfile ?? mount.Definition.DeliveryProfile;
+            var impact = consumedPackage?.Ammunition.ImpactProfile ?? mount.Definition.ImpactProfile;
+            var accuracy = consumedPackage?.Ammunition.AccuracyProfile ?? mount.Definition.AccuracyProfile;
+
+            return new WeaponActionExecutionRecord(
+                request.RequestId,
+                request.WeaponModuleId,
+                request.MountKey,
+                turnNumber,
+                actionPhase,
+                mount.RecordedShotCount + 1,
+                rounds,
+                mount.Definition.EnergyPerShot,
+                mount.Definition.EnergySupplyMode,
+                request.BrigadeId,
+                gunneryEfficiency,
+                crewPerformanceRatio,
+                consumedPackage,
+                delivery,
+                impact,
+                accuracy,
+                crewExperience);
+        }
+
         internal WeaponActionExecutionRecord(
             Guid requestId,
             Guid weaponModuleId,

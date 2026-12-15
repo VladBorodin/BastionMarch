@@ -515,35 +515,9 @@ namespace BastionMarch.Simulation.Combat.Resources
                     crewExperience = firingCrew.Experience;
                 }
 
-                int rounds = mount.Magazine == null
-                    ? 0
-                    : request.RequestedRounds ??
-                        mount.Magazine.Definition.DefaultRoundsPerAction;
-
-                var consumedPackage = rounds > 0 ? mount.Magazine.InstalledPackage : null;
-                var delivery = consumedPackage?.Ammunition.DeliveryProfile ?? mount.Definition.DeliveryProfile;
-                var impact = consumedPackage?.Ammunition.ImpactProfile ?? mount.Definition.ImpactProfile;
-                var accuracy = consumedPackage?.Ammunition.AccuracyProfile ?? mount.Definition.AccuracyProfile;
-
-                executionRecords.Add(
-                    new WeaponActionExecutionRecord(
-                        request.RequestId,
-                        request.WeaponModuleId,
-                        request.MountKey,
-                        _gridBudget.TurnNumber,
-                        _gridBudget.ActionPhase,
-                        mount.RecordedShotCount + 1,
-                        rounds,
-                        mount.Definition.EnergyPerShot,
-                        mount.Definition.EnergySupplyMode,
-                        request.BrigadeId,
-                        gunneryEfficiency,
-                        crewPerformanceRatio,
-                        consumedPackage,
-                        delivery,
-                        impact,
-                        accuracy,
-                        crewExperience));
+                executionRecords.Add(WeaponActionExecutionRecord.CaptureValidatedAction(
+                    request, mount, _gridBudget.TurnNumber, _gridBudget.ActionPhase,
+                    gunneryEfficiency, crewPerformanceRatio, crewExperience));
             }
 
             // Existing atomic resource operation.

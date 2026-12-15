@@ -1145,6 +1145,68 @@ namespace BastionMarch.Simulation.EditModeTests.Combat.Resources
         }
 
         [Test]
+        public void ExecutionRecordsRetainLaunchPackageAndProfilesAcrossReplacement()
+        {
+            var weapon = InstallGun(2, WeaponEnergySupplyMode.None, magazine: true,
+                reloadPhases: 0, cooldownPhases: 0);
+            var mount = Mount(weapon);
+            var originalAmmo = new AmmunitionDefinition(
+                "ammo.snapshot.original", "caliber.machinegun", 0.003m, 12, 1);
+            var originalPackage = new AmmoPackageDefinition(
+                "package.snapshot.original", originalAmmo, 100, 8, 28000, 2200, "belt-box");
+            Assert.That(mount.Magazine.TryInstallFullPackage(originalPackage), Is.True);
+
+            var firstBudget = CreateBudget();
+            var firstBatch = PrepareResourceBatch(firstBudget, ActionRequest(weapon));
+            Assert.That(firstBatch.ExecutedActions, Is.Empty);
+            AssertExecution(firstBatch);
+            var first = firstBatch.ExecutedActions[0];
+            Assert.That(first.RoundsSpent, Is.EqualTo(100));
+            Assert.That(first.ShotNumber, Is.EqualTo(1));
+            Assert.That(first.ConsumedAmmoPackage, Is.SameAs(originalPackage));
+            Assert.That(first.Ammunition, Is.SameAs(originalAmmo));
+            Assert.That(ReferenceEquals(first.DeliveryProfile, mount.Definition.DeliveryProfile), Is.True);
+            Assert.That(ReferenceEquals(first.ImpactProfile, mount.Definition.ImpactProfile), Is.True);
+            Assert.That(ReferenceEquals(first.AccuracyProfile, mount.Definition.AccuracyProfile), Is.True);
+            Assert.That(mount.Magazine.RemainingRounds, Is.Zero);
+
+            _bastion.ResolveAccumulatorCharging(1, 1, 1);
+            var secondBudget = _bastion.GetOrCreatePhaseGridEnergyBudget(1, 2, 1);
+            var delivery = new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 100m, 10m);
+            var impact = new WeaponImpactProfile(5, 0, 0);
+            var accuracy = new WeaponAccuracyProfile(2m);
+            var replacementAmmo = new AmmunitionDefinition(
+                "ammo.snapshot.replacement", "caliber.machinegun", 0.003m, 12, 1,
+                delivery, impact, accuracy);
+            var replacementPackage = new AmmoPackageDefinition(
+                "package.snapshot.replacement", replacementAmmo, 100, 8, 28000, 2200, "belt-box");
+            Assert.That(mount.Magazine.TryInstallFullPackage(replacementPackage), Is.True);
+            Assert.That(mount.TryBeginPreparation(), Is.True);
+
+            var secondBatch = PrepareResourceBatch(secondBudget, ActionRequest(weapon, rounds: 1));
+            AssertExecution(secondBatch);
+            var second = secondBatch.ExecutedActions[0];
+            Assert.That(second.ShotNumber, Is.EqualTo(2));
+            Assert.That(second.ActionPhase, Is.EqualTo(2));
+            Assert.That(second.RoundsSpent, Is.EqualTo(1));
+            Assert.That(second.ConsumedAmmoPackage, Is.SameAs(replacementPackage));
+            Assert.That(second.DeliveryProfile, Is.SameAs(delivery));
+            Assert.That(second.ImpactProfile, Is.SameAs(impact));
+            Assert.That(second.AccuracyProfile, Is.SameAs(accuracy));
+            Assert.That(mount.Magazine.RemainingRounds, Is.EqualTo(99));
+
+            Assert.That(firstBatch.ExecutedActions[0], Is.SameAs(first));
+            Assert.That(first.ActionPhase, Is.EqualTo(1));
+            Assert.That(first.ShotNumber, Is.EqualTo(1));
+            Assert.That(first.RoundsSpent, Is.EqualTo(100));
+            Assert.That(first.ConsumedAmmoPackage, Is.SameAs(originalPackage));
+            Assert.That(first.AmmunitionId, Is.EqualTo(originalAmmo.Id));
+            Assert.That(ReferenceEquals(first.DeliveryProfile, mount.Definition.DeliveryProfile), Is.True);
+            Assert.That(ReferenceEquals(first.ImpactProfile, mount.Definition.ImpactProfile), Is.True);
+            Assert.That(ReferenceEquals(first.AccuracyProfile, mount.Definition.AccuracyProfile), Is.True);
+        }
+
+        [Test]
         public void RejectedBatchDoesNotRecordAnyWeaponAction()
         {
             InstallGenerator();
