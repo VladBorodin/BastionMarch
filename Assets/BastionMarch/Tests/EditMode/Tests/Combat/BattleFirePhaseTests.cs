@@ -4635,6 +4635,83 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
         }
 
+        // Diagnostic baseline for R22.10.6. No timing threshold: editor load and
+        // machine speed are not gameplay invariants. Each case owns a fresh world.
+        [TestCase(8, false)]
+        [TestCase(8, true)]
+        [TestCase(32, false)]
+        [TestCase(32, true)]
+        public void FireSelectionBaselineMeasuresNormalAndShortage(int count, bool shortage)
+        {
+            const int pulse = 5;
+            const int iterations = 20;
+            var keys = Enumerable.Range(0, count).Select(i => "measure." + i.ToString("D3")).ToArray();
+            var features = keys.Select(key => (IModuleFeatureDefinition)new WeaponMountFeatureDefinition(
+                key, "test." + key, WeaponDeliveryMode.InstantBeam, 0, 0, 0, 1, 1, pulse,
+                energySupplyMode: WeaponEnergySupplyMode.DirectGrid)).ToArray();
+            var bastion = _first.Participant.Bastion;
+            var module = Install(bastion, 2, features);
+            foreach (var key in keys)
+            {
+                Assert.That(module.TryGetWeaponMount(key, out var mount), Is.True);
+                Assert.That(mount.TryBeginPreparation(), Is.True);
+            }
+
+            StartPlanning();
+            var aim = Order(_first).Target;
+            var orders = keys.Select(key => new BattleFireOrder(_first.Participant.Id,
+                new WeaponActionResourceRequest(Guid.NewGuid(), module.Id, key), aim, 1, 1,
+                new BattlePosition(25m, 5m))).ToArray();
+            ConfirmFire(orders.Reverse().Select(order => Entry(_first, order)).ToArray());
+            OpenBudgets();
+            int acceptedCount = shortage ? count / 2 : count;
+            long available = acceptedCount * pulse;
+            var budget = _first.Budget;
+            Assert.That(budget.RemainingEnergyUnits, Is.GreaterThanOrEqualTo(available));
+            long previousSpend = budget.RemainingEnergyUnits - available;
+            if (previousSpend > 0L)
+                Assert.That(budget.TrySpendForDirectGrid(previousSpend), Is.True);
+            var sources = ConfirmedSources();
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+
+            // Warm up the same read-only path before measuring. Do not mix in
+            // world construction, confirmation, assertions or actual firing.
+            var preview = Assess(sources);
+            Assert.That(preview.IsReady, Is.True);
+            Assert.That(Assess(sources).IsReady, Is.True);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < iterations; i++)
+                preview = Assess(sources);
+            watch.Stop();
+            TestContext.WriteLine($"R22.10.6 count={count} shortage={shortage} " +
+                $"iterations={iterations} elapsedMs={watch.Elapsed.TotalMilliseconds:F3} " +
+                $"msPerAssessment={watch.Elapsed.TotalMilliseconds / iterations:F3}");
+
+            Assert.That(preview.IsReady, Is.True);
+            CollectionAssert.AreEqual(orders.Take(acceptedCount).Select(order => order.OrderId),
+                preview.Orders.Select(item => item.Order.OrderId));
+            CollectionAssert.AreEqual(orders.Skip(acceptedCount).Select(order => order.OrderId),
+                preview.FailedOrders.Select(item => item.FailedOrderId.Value));
+            foreach (var failure in preview.FailedOrders)
+            {
+                Assert.That(failure.ResourceBatchFailureReason,
+                    Is.EqualTo(WeaponActionResourceBatchFailureReason.DirectGridBatchRejected));
+                Assert.That(failure.DirectGridFailureReason,
+                    Is.EqualTo(WeaponDirectGridAllocationFailureReason.InsufficientEnergy));
+            }
+            Assert.That(budget.RemainingEnergyUnits, Is.EqualTo(available));
+            Assert.That(budget.DirectGridSpentEnergyUnits, Is.EqualTo(previousSpend));
+            Assert.That(_battle.CurrentTime, Is.SameAs(time));
+            Assert.That(_battle.Space, Is.SameAs(space));
+            Assert.That(_battle.FireJournal, Is.Empty);
+            foreach (var key in keys)
+            {
+                Assert.That(module.TryGetWeaponMount(key, out var mount), Is.True);
+                Assert.That(mount.RecordedShotCount, Is.Zero);
+            }
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void FireJournalCapturesSharedConnectionWithoutFreezingLiveOrder(bool disconnectBeforeExecution)
