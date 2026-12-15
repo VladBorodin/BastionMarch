@@ -90,24 +90,8 @@ namespace BastionMarch.Simulation.Turns.Resolution
 
             int phase = expectedActionPhase;
 
-            var firedMounts = new HashSet<(Guid ModuleId, string MountKey)>();
-            var firingBrigades = new HashSet<Guid>();
-            foreach (var request in fireRequests ?? Array.Empty<WeaponActionResourceRequest>())
-            {
-                if (request == null || !firedMounts.Add((request.WeaponModuleId, request.MountKey)))
-                    throw new InvalidOperationException("Invalid or duplicate prepared fire request.");
-                if (request.BrigadeId.HasValue && !firingBrigades.Add(request.BrigadeId.Value))
-                    throw new InvalidOperationException("Duplicate prepared firing brigade.");
-            }
-
-            // Only previously cooling mounts receive a passive cooldown tick.
-            List<WeaponMountState> coolingMounts =
-                _bastion == null
-                    ? new List<WeaponMountState>()
-                    : _bastion.Modules
-                        .SelectMany(module => module.WeaponMounts.Where(mount => mount.IsCoolingDown &&
-                            !firedMounts.Contains((module.Id, mount.MountKey))))
-                        .ToList();
+            var (firingBrigades, coolingMounts) =
+                LocalActionPreparation.CaptureFireAndCooldown(_bastion, fireRequests);
 
             var context = new PersistentWorldPhaseContext(_cycle.TurnNumber, phase, _cycle.ActionPhaseCount);
 
@@ -134,92 +118,9 @@ namespace BastionMarch.Simulation.Turns.Resolution
                         "MoveBrigadeOrder requires a Bastion execution context.");
                 }
             }
-            
-            var defaultWorkSelections = new Dictionary<Guid, ModuleWorkDefaultAssessment>();
-
-            IReadOnlyList<BrigadeActivityPhaseIntent> activityIntents =
-                BrigadeActivityPhaseIntentFactory.CreateForPhase(_plan, phase, brigadeId =>
-                    {
-                        if (firingBrigades.Contains(brigadeId))
-                            return null;
-
-                        IBrigadeActivity activity = _activityResolver(brigadeId);
-
-                        if (activity != null || _defaultWorkProfiles == null)
-                        {
-                            return activity;
-                        }
-
-                        ModuleWorkDefaultAssessment assessment = ModuleWorkDefaultPolicy.Assess(_bastion, brigadeId, _defaultWorkProfiles);
-
-                        if (!assessment.IsAllowed)
-                        {
-                            return null;
-                        }
-
-                        defaultWorkSelections.Add(brigadeId, assessment);
-
-                        return new ModuleWorkActivity(brigadeId, assessment.ModuleId);
-                    });
-
-            
-            var moduleWorkTicks = new List<ModuleWorkActivityTick>();
-            var workStarts = new List<BrigadeWorkStartRequest>();
-
-            foreach (BrigadeActivityPhaseIntent intent in activityIntents)
-            {
-                if (!(intent.Activity is ModuleWorkActivity activity))
-                {
-                    continue;
-                }
-
-                if (_bastion == null)
-                {
-                    throw new NotSupportedException(
-                        "ModuleWorkActivity requires a Bastion context.");
-                }
-
-                if (defaultWorkSelections.TryGetValue(
-                        intent.BrigadeId, out ModuleWorkDefaultAssessment selectedDefault))
-                {
-                    ModuleWorkDefaultAssessment current =
-                        ModuleWorkDefaultPolicy.Assess(
-                            _bastion,
-                            intent.BrigadeId,
-                            _defaultWorkProfiles);
-
-                    if (!current.IsAllowed ||
-                        current.ModuleId != selectedDefault.ModuleId ||
-                        current.WorkType != selectedDefault.WorkType ||
-                        activity.ModuleId != current.ModuleId)
-                    {
-                        throw new InvalidOperationException(
-                            "Default work eligibility changed during preparation.");
-                    }
-
-                    if (!_bastion.TryGetBrigade(
-                            intent.BrigadeId, out Brigade brigade) ||
-                        brigade.WorkCapablePersonnel == 0)
-                    {
-                        throw new InvalidOperationException(
-                            "Default work brigade is unavailable.");
-                    }
-
-                    workStarts.Add(new BrigadeWorkStartRequest(
-                        intent.BrigadeId, activity.ModuleId));
-
-                    moduleWorkTicks.Add(new ModuleWorkActivityTick(
-                        intent.BrigadeId,
-                        activity.ModuleId,
-                        intent.ActionPhase,
-                        brigade.WorkCapablePersonnel));
-                }
-                else
-                {
-                    moduleWorkTicks.Add(
-                        ModuleWorkActivityTickProcessor.Prepare(intent, _bastion));
-                }
-            }
+            var (activityIntents, defaultWorkSelections, moduleWorkTicks, workStarts) =
+                LocalActionPreparation.PrepareActivities(_plan, phase, _bastion,
+                    _defaultWorkProfiles, _activityResolver, firingBrigades);
 
             var assessed = new List<AssessedOrderPhaseIntent>();
 
@@ -494,29 +395,9 @@ namespace BastionMarch.Simulation.Turns.Resolution
                     throw new InvalidOperationException("Prepared local phase is no longer active.");
             }
 
-            void ValidatePreparedWorkTicks()
-            {
-                foreach (ModuleWorkActivityTick tick in moduleWorkTicks)
-                {
-                    if (defaultWorkSelections.TryGetValue(tick.BrigadeId, out var selectedDefault))
-                    {
-                        var current = ModuleWorkDefaultPolicy.Assess(_bastion, tick.BrigadeId, _defaultWorkProfiles);
-                        if (!current.IsAllowed || current.ModuleId != selectedDefault.ModuleId ||
-                            current.WorkType != selectedDefault.WorkType)
-                            throw new InvalidOperationException("Default work eligibility changed before commit.");
-                    }
-                    else
-                    {
-                        var current = ModuleWorkActivityResolver.Resolve(_bastion, tick.BrigadeId);
-                        if (current == null || current.ModuleId != tick.ModuleId)
-                            throw new InvalidOperationException("Selected module work changed before commit.");
-                    }
-
-                    if (!_bastion.TryGetBrigade(tick.BrigadeId, out var brigade) ||
-                        brigade.WorkCapablePersonnel != tick.WorkingPersonnel)
-                        throw new InvalidOperationException("Working personnel changed before commit.");
-                }
-            }
+            void ValidatePreparedWorkTicks() =>
+                LocalActionPreparation.ValidateWorkTicks(_bastion, _defaultWorkProfiles,
+                    defaultWorkSelections, moduleWorkTicks);
 
             void CommitWorld()
             {

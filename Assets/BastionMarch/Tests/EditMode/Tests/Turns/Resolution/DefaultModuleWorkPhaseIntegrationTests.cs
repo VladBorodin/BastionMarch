@@ -546,6 +546,51 @@ namespace BastionMarch.Simulation.EditModeTests.Turns.Resolution
             Assert.That(_registry.Count, Is.Zero);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void PreparedMoveAndDefaultWorkRemainUnchangedUntilCommit(bool changePersonnel)
+        {
+            Brigade second = AddBrigade(2, BrigadeType.Mechanic, _target);
+            TurnPhaseResolver resolver = CreateResolver(move: CreateMove(), second: second);
+            var prepared = BastionMarch.Simulation.EditModeTests.Support.PhaseTestAccess.PreparePhase(resolver, 1);
+
+            AssertWorking(_brigade, _source, false);
+            AssertWorking(second, _target, false);
+            Assert.That(_source.OccupyingBrigadeIds, Does.Contain(_brigade.Id));
+            Assert.That(_target.OccupyingBrigadeIds, Has.No.Member(_brigade.Id));
+            Assert.That(_cycle.CurrentActionPhase, Is.EqualTo(1));
+            Assert.That(_registry.Count, Is.Zero);
+
+            if (changePersonnel)
+            {
+                second.ApplyCasualties(1);
+                var error = Assert.Throws<System.Reflection.TargetInvocationException>(() => prepared.CommitWorld());
+                Assert.That(error.InnerException, Is.TypeOf<InvalidOperationException>());
+                Assert.That(error.InnerException.Message, Does.Contain("Working personnel changed before commit."));
+                AssertWorking(_brigade, _source, false);
+                AssertWorking(second, _target, false);
+                Assert.That(_source.OccupyingBrigadeIds, Does.Contain(_brigade.Id));
+                Assert.That(_target.OccupyingBrigadeIds, Has.No.Member(_brigade.Id));
+                Assert.That(_cycle.CurrentActionPhase, Is.EqualTo(1));
+                Assert.That(_registry.Count, Is.Zero);
+                return;
+            }
+
+            prepared.CommitWorld();
+            AssertWorking(_brigade, _target, false);
+            AssertWorking(second, _target, true);
+            Assert.That(_source.OccupyingBrigadeIds, Has.No.Member(_brigade.Id));
+            Assert.That(_target.OccupyingBrigadeIds, Does.Contain(_brigade.Id));
+            Assert.That(_cycle.CurrentActionPhase, Is.EqualTo(1));
+            Assert.That(_registry.Count, Is.Zero);
+
+            PhaseResolutionResult result = prepared.Complete();
+            Assert.That(result.ModuleWorkTickCount, Is.EqualTo(1));
+            Assert.That(result.ModuleWorkTicks.Single().BrigadeId, Is.EqualTo(second.Id));
+            Assert.That(result.ModuleWorkTicks.Single().WorkingPersonnel, Is.EqualTo(6));
+            Assert.That(_cycle.CurrentActionPhase, Is.EqualTo(2));
+        }
+
         private TurnPhaseResolver CreateResolver(
             MoveBrigadeOrder move = null,
             bool enableDefaults = true,
