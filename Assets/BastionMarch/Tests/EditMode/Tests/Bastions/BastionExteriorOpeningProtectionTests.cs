@@ -81,6 +81,31 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
         }
 
         [Test]
+        public void OpeningSnapshotsKeepCanonicalOrderAfterIndependentRemoval()
+        {
+            var bastion = new Bastion("Hull", 2, 1);
+            var last = new BastionExteriorOpening(Guid.NewGuid(),
+                new BastionHullFace(new GridPosition(1, 0), GridDirection.Up),
+                BastionExteriorOpeningType.Hatch, 0.1m, 0.4m);
+            Assert.That(bastion.TryInstallExteriorOpening(last), Is.True);
+            var late = Opening(bastion, 0.6m, 0.9m);
+            var early = Opening(bastion, 0.1m, 0.4m);
+            var overlap = new BastionExteriorOpening(Guid.NewGuid(), early.Face,
+                BastionExteriorOpeningType.Hatch, 0.3m, 0.7m);
+            Assert.That(bastion.TryInstallExteriorOpening(overlap), Is.False);
+            var all = bastion.ExteriorOpenings;
+            var face = bastion.GetExteriorOpenings(early.Face);
+            CollectionAssert.AreEqual(new[] { early, late, last }, all);
+            CollectionAssert.AreEqual(new[] { early, late }, face);
+            Assert.That(bastion.TryRemoveExteriorOpening(early.Id, out var removed), Is.True);
+            Assert.That(removed, Is.SameAs(early));
+            CollectionAssert.AreEqual(new[] { late, last }, bastion.ExteriorOpenings);
+            CollectionAssert.AreEqual(new[] { late }, bastion.GetExteriorOpenings(early.Face));
+            CollectionAssert.AreEqual(new[] { early, late, last }, all);
+            CollectionAssert.AreEqual(new[] { early, late }, face);
+        }
+
+        [Test]
         public void LiveSessionCannotReplaceConfiguredProtection()
         {
             var bastion = new Bastion("Hull", 1, 1);

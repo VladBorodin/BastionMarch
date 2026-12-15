@@ -120,6 +120,68 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
             Assert.That(after.CurrentIntegrity, Is.EqualTo(damaged.CurrentIntegrity));
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void MixedExteriorBindingsKeepModuleReservedUntilBothAreRemoved(bool removeOpeningFirst)
+        {
+            var bastion = new Bastion("Hull", 1, 1);
+            var id = Install(bastion, 0,
+                Socket("turret", ExteriorSocketFunction.WeaponMount, GridDirection.Up),
+                Socket("exit", ExteriorSocketFunction.InfantryHatch, GridDirection.Down));
+            var top = Face(0, GridDirection.Up);
+            var bottom = Face(0, GridDirection.Down);
+            var attachment = Attachment(top, new BastionExteriorSocketBinding(id, "turret", top));
+            var opening = Opening(bottom, new BastionExteriorSocketBinding(id, "exit", bottom));
+            Assert.That(bastion.TryInstallExteriorAttachment(attachment), Is.True);
+            Assert.That(bastion.TryInstallExteriorOpening(opening), Is.True);
+            Assert.That(bastion.TryConfigureExteriorOpeningProtection(opening.Id,
+                new ArmorLayerDefinition("test.cover", 100L, 30L, 20L, 1), false), Is.True);
+            Assert.That(bastion.TryApplyExteriorOpeningCoverDamage(opening.Id, 25L, out var damaged), Is.True);
+            var attachments = bastion.ExteriorAttachments;
+            var openings = bastion.ExteriorOpenings;
+            Assert.That(bastion.IsExteriorSocketReserved(id, "turret"), Is.True);
+            Assert.That(bastion.IsExteriorSocketReserved(id, "exit"), Is.True);
+            Assert.That(bastion.TryRemoveModule(id, out _), Is.False);
+
+            if (removeOpeningFirst)
+            {
+                Assert.That(bastion.TryRemoveExteriorOpening(opening.Id, out var removed), Is.True);
+                Assert.That(removed, Is.SameAs(opening));
+                Assert.That(bastion.TryGetExteriorOpeningProtection(opening.Id, out _), Is.False);
+                Assert.That(bastion.TryGetExteriorAttachment(attachment.Id, out var retained), Is.True);
+                Assert.That(retained, Is.SameAs(attachment));
+            }
+            else
+            {
+                Assert.That(bastion.TryRemoveExteriorAttachment(attachment.Id, out var removed), Is.True);
+                Assert.That(removed, Is.SameAs(attachment));
+                Assert.That(bastion.TryGetExteriorOpening(opening.Id, out var retained), Is.True);
+                Assert.That(retained, Is.SameAs(opening));
+                Assert.That(bastion.TryGetExteriorOpeningProtection(opening.Id, out var protection), Is.True);
+                Assert.That(protection, Is.SameAs(damaged));
+            }
+            Assert.That(bastion.IsExteriorSocketReserved(id, "turret"), Is.EqualTo(removeOpeningFirst));
+            Assert.That(bastion.IsExteriorSocketReserved(id, "exit"), Is.EqualTo(!removeOpeningFirst));
+            Assert.That(bastion.TryRemoveModule(id, out _), Is.False);
+            Assert.That(bastion.TryGetModuleAt(top.Cell, out var module), Is.True);
+            Assert.That(module.Id, Is.EqualTo(id));
+
+            if (removeOpeningFirst)
+                Assert.That(bastion.TryRemoveExteriorAttachment(attachment.Id, out _), Is.True);
+            else
+                Assert.That(bastion.TryRemoveExteriorOpening(opening.Id, out _), Is.True);
+            Assert.That(bastion.ExteriorAttachmentCount, Is.Zero);
+            Assert.That(bastion.ExteriorOpeningCount, Is.Zero);
+            Assert.That(bastion.TryGetExteriorOpeningProtection(opening.Id, out _), Is.False);
+            Assert.That(bastion.IsExteriorSocketReserved(id, "turret"), Is.False);
+            Assert.That(bastion.IsExteriorSocketReserved(id, "exit"), Is.False);
+            Assert.That(bastion.TryRemoveModule(id, out var removedModule), Is.True);
+            Assert.That(removedModule, Is.SameAs(module));
+            CollectionAssert.AreEqual(new[] { attachment }, attachments);
+            CollectionAssert.AreEqual(new[] { opening }, openings);
+            Assert.That(damaged.Cover.CurrentIntegrity, Is.EqualTo(75L));
+        }
+
         [Test]
         public void AttachmentReservesMatchingSocketUntilRemoved()
         {

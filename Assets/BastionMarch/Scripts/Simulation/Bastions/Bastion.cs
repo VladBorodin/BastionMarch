@@ -267,7 +267,7 @@ namespace BastionMarch.Simulation.Bastions
             if (_turnSessionOwner != null || !HullMask.IsExteriorFace(face) ||
                 _additionalArmorPlates.ContainsKey(face) ||
                 (TryGetEmergencySeal(face, out var seal) && !seal.IsDestroyed) ||
-                _exteriorOpenings.Values.Any(opening => opening.Face == face))
+                _exteriorLayout.HasOpeningOnFace(face))
                 return false;
 
             _additionalArmorPlates.Add(face, new ArmorLayerState(definition));
@@ -296,50 +296,23 @@ namespace BastionMarch.Simulation.Bastions
             return _additionalArmorPlates.Remove(face);
         }
 
-        private readonly Dictionary<Guid, BastionExteriorAttachment> _exteriorAttachments = new();
+        private readonly BastionExteriorLayout _exteriorLayout = new();
 
-        public int ExteriorAttachmentCount => _exteriorAttachments.Count;
-        public IReadOnlyList<BastionExteriorAttachment> ExteriorAttachments =>
-            Array.AsReadOnly(_exteriorAttachments.Values.OrderBy(attachment => attachment.Id).ToArray());
+        public int ExteriorAttachmentCount => _exteriorLayout.ExteriorAttachmentCount;
+        public IReadOnlyList<BastionExteriorAttachment> ExteriorAttachments => _exteriorLayout.ExteriorAttachments;
 
         public bool TryInstallExteriorAttachment(BastionExteriorAttachment attachment)
         {
             if (attachment == null)
                 throw new ArgumentNullException(nameof(attachment));
-            if (_exteriorAttachments.ContainsKey(attachment.Id) ||
-                attachment.MountingFaces.Any(face => !HullMask.IsExteriorFace(face)))
-                return false;
-
-            if (attachment.SocketBinding != null &&
-                (!attachment.MountingFaces.Contains(attachment.SocketBinding.Face) ||
-                 !CanReserveExteriorSocket(attachment.SocketBinding, ExteriorSocketFunction.WeaponMount)))
-                return false;
-
-            // Reservations are explicit and independent of contact or fire geometry.
-            foreach (var existing in _exteriorAttachments.Values)
-                foreach (var zone in attachment.MountingZones)
-                    foreach (var occupied in existing.MountingZones)
-                        if (zone.OverlapsArea(occupied))
-                            return false;
-
-            _exteriorAttachments.Add(attachment.Id, attachment);
-            return true;
+            return _exteriorLayout.TryInstallExteriorAttachment(attachment, HullMask.IsExteriorFace, IsExteriorSocketCompatible);
         }
 
         public bool TryGetExteriorAttachment(Guid id, out BastionExteriorAttachment attachment) =>
-            _exteriorAttachments.TryGetValue(id, out attachment);
+            _exteriorLayout.TryGetExteriorAttachment(id, out attachment);
 
-        public bool TryRemoveExteriorAttachment(Guid id, out BastionExteriorAttachment attachment)
-        {
-            if (!_exteriorAttachments.TryGetValue(id, out attachment))
-                return false;
-            return _exteriorAttachments.Remove(id);
-        }
-
-        private readonly Dictionary<Guid, BastionExteriorOpening> _exteriorOpenings = new();
-
-        // A missing entry is unresolved legacy protection, not an open hole.
-        private readonly Dictionary<Guid, BastionExteriorOpeningProtection> _exteriorOpeningProtection = new();
+        public bool TryRemoveExteriorAttachment(Guid id, out BastionExteriorAttachment attachment) =>
+            _exteriorLayout.TryRemoveExteriorAttachment(id, out attachment);
 
         /// <summary>Construction-only configuration. Null cover explicitly
         /// describes a permanently uncovered opening and requires initiallyOpen.</summary>
@@ -348,26 +321,15 @@ namespace BastionMarch.Simulation.Bastions
         {
             if (coverDefinition == null && !initiallyOpen)
                 throw new ArgumentException("An uncovered opening cannot be closed.", nameof(initiallyOpen));
-            if (_turnSessionOwner != null || _exteriorOpeningProtection.ContainsKey(openingId) ||
-                !TryGetExteriorOpening(openingId, out var opening))
-                return false;
-            var cover = coverDefinition == null ? null : new ArmorLayerState(coverDefinition);
-            _exteriorOpeningProtection.Add(openingId,
-                new BastionExteriorOpeningProtection(opening, cover, initiallyOpen));
-            return true;
+            return _turnSessionOwner == null &&
+                _exteriorLayout.TryConfigureExteriorOpeningProtection(openingId, coverDefinition, initiallyOpen);
         }
 
         public bool TryGetExteriorOpeningProtection(Guid openingId, out BastionExteriorOpeningProtection protection) =>
-            _exteriorOpeningProtection.TryGetValue(openingId, out protection);
+            _exteriorLayout.TryGetExteriorOpeningProtection(openingId, out protection);
 
-        public bool TrySetExteriorOpeningCoverOpen(Guid openingId, bool isOpen)
-        {
-            if (!TryGetExteriorOpeningProtection(openingId, out var protection) ||
-                protection.Cover == null || protection.Cover.IsDestroyed)
-                return false;
-            _exteriorOpeningProtection[openingId] = protection.WithOpen(isOpen);
-            return true;
-        }
+        public bool TrySetExteriorOpeningCoverOpen(Guid openingId, bool isOpen) =>
+            _exteriorLayout.TrySetExteriorOpeningCoverOpen(openingId, isOpen);
 
         // Damage to a cover across the opening, not damage to a retracted
         // cover elsewhere. Accept only already calculated integrity loss.
@@ -376,81 +338,50 @@ namespace BastionMarch.Simulation.Bastions
         {
             if (amount < 0)
                 throw new ArgumentOutOfRangeException(nameof(amount));
-            protection = null;
-            if (!TryGetExteriorOpeningProtection(openingId, out var current) ||
-                current.Status != BastionExteriorOpeningProtectionStatus.Closed)
-                return false;
-            protection = current.WithDamage(amount);
-            _exteriorOpeningProtection[openingId] = protection;
-            return true;
+            return _exteriorLayout.TryApplyExteriorOpeningCoverDamage(openingId, amount, out protection);
         }
 
-        public int ExteriorOpeningCount => _exteriorOpenings.Count;
-
-        public IReadOnlyList<BastionExteriorOpening> ExteriorOpenings =>
-            Array.AsReadOnly(_exteriorOpenings.Values
-                .OrderBy(opening => opening.Face.Cell.Deck)
-                .ThenBy(opening => opening.Face.Cell.X)
-                .ThenBy(opening => opening.Face.Direction)
-                .ThenBy(opening => opening.StartOffset)
-                .ThenBy(opening => opening.Id).ToArray());
+        public int ExteriorOpeningCount => _exteriorLayout.ExteriorOpeningCount;
+        public IReadOnlyList<BastionExteriorOpening> ExteriorOpenings => _exteriorLayout.ExteriorOpenings;
 
         public bool TryInstallExteriorOpening(BastionExteriorOpening opening)
         {
             if (opening == null)
                 throw new ArgumentNullException(nameof(opening));
-            if (_exteriorOpenings.ContainsKey(opening.Id) || !HullMask.IsExteriorFace(opening.Face) ||
-                _additionalArmorPlates.ContainsKey(opening.Face) ||
-                (TryGetEmergencySeal(opening.Face, out var seal) && !seal.IsDestroyed) ||
-                _exteriorOpenings.Values.Any(existing => existing.Overlaps(opening)))
-                return false;
-
-            if (opening.SocketBinding != null &&
-                (opening.SocketBinding.Face != opening.Face ||
-                 !CanReserveExteriorSocket(opening.SocketBinding, opening.Type.ToSocketFunction())))
-                return false;
-
-            _exteriorOpenings.Add(opening.Id, opening);
-            return true;
+            return _exteriorLayout.TryInstallExteriorOpening(opening, CanInstallExteriorOpeningOnFace, IsExteriorSocketCompatible);
         }
 
+        private bool CanInstallExteriorOpeningOnFace(BastionHullFace face) =>
+            HullMask.IsExteriorFace(face) && !_additionalArmorPlates.ContainsKey(face) &&
+            !(TryGetEmergencySeal(face, out var seal) && !seal.IsDestroyed);
+
         public bool TryGetExteriorOpening(Guid id, out BastionExteriorOpening opening) =>
-            _exteriorOpenings.TryGetValue(id, out opening);
+            _exteriorLayout.TryGetExteriorOpening(id, out opening);
 
         public IReadOnlyList<BastionExteriorOpening> GetExteriorOpenings(BastionHullFace face) =>
-            Array.AsReadOnly(_exteriorOpenings.Values.Where(opening => opening.Face == face)
-                .OrderBy(opening => opening.StartOffset).ThenBy(opening => opening.Id).ToArray());
+            _exteriorLayout.GetExteriorOpenings(face);
 
         public bool TryRemoveExteriorOpening(Guid id, out BastionExteriorOpening opening)
         {
             // Prevent demolition/reinstallation from resetting configured
             // protection in a live simulation. Legacy openings retain their API.
-            if (_turnSessionOwner != null && _exteriorOpeningProtection.ContainsKey(id))
+            if (_turnSessionOwner != null && _exteriorLayout.HasOpeningProtection(id))
             {
                 opening = null;
                 return false;
             }
-            if (!_exteriorOpenings.TryGetValue(id, out opening))
-                return false;
-            _exteriorOpeningProtection.Remove(id);
-            return _exteriorOpenings.Remove(id);
+            return _exteriorLayout.TryRemoveExteriorOpening(id, out opening);
         }
 
         // Reservations are derived from installed elements, never duplicated in a registry.
         public bool IsExteriorSocketReserved(Guid moduleId, string socketKey) =>
-            _exteriorAttachments.Values.Any(item => item.SocketBinding != null &&
-                item.SocketBinding.Matches(moduleId, socketKey)) ||
-            _exteriorOpenings.Values.Any(item => item.SocketBinding != null &&
-                item.SocketBinding.Matches(moduleId, socketKey));
+            _exteriorLayout.IsExteriorSocketReserved(moduleId, socketKey);
 
-        private bool CanReserveExteriorSocket(BastionExteriorSocketBinding binding, ExteriorSocketFunction function) =>
-            !IsExteriorSocketReserved(binding.ModuleId, binding.SocketKey) &&
+        private bool IsExteriorSocketCompatible(BastionExteriorSocketBinding binding, ExteriorSocketFunction function) =>
             BastionExteriorSocketCompatibility.Assess(this, binding.ModuleId, binding.SocketKey,
                 function, binding.Face) == BastionExteriorSocketCompatibilityResult.Compatible;
 
-        private bool HasExteriorSocketBindings(Guid moduleId) =>
-            _exteriorAttachments.Values.Any(item => item.SocketBinding?.ModuleId == moduleId) ||
-            _exteriorOpenings.Values.Any(item => item.SocketBinding?.ModuleId == moduleId);
+        private bool HasExteriorSocketBindings(Guid moduleId) => _exteriorLayout.HasExteriorSocketBindings(moduleId);
 
         public int ModuleCount => _grid.ModuleCount;
 
