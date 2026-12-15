@@ -423,6 +423,34 @@ namespace BastionMarch.Simulation.EditModeTests.Crew
         }
 
         [Test]
+        public void StaffingWeightsAllAveragesByCapablePersonnelWithoutChangingMembership()
+        {
+            var bastion = CreateBastion();
+            var repairBay = InstallRepairBay(bastion, x: 0);
+            var first = new Brigade(1, BrigadeType.Mechanic, 6, 6, experience: 80, morale: 90, fatigue: 20);
+            var second = new Brigade(2, BrigadeType.Mechanic, 3, 3, experience: 20, morale: 30, fatigue: 80);
+            Assert.That(bastion.TryAddBrigade(first), Is.True);
+            Assert.That(bastion.TryAddBrigade(second), Is.True);
+            DeployAndStartWork(bastion, repairBay, first);
+            DeployAndStartWork(bastion, repairBay, second);
+            first.ApplyWounds(2, 3);
+
+            var staffing = bastion.CalculateModuleStaffing(repairBay.Id);
+            Assert.That(staffing.OccupyingBrigadeCount, Is.EqualTo(2));
+            Assert.That(staffing.WorkingBrigadeCount, Is.EqualTo(2));
+            Assert.That(staffing.TotalOccupyingPersonnel, Is.EqualTo(9));
+            Assert.That(staffing.TotalWorkingPersonnel, Is.EqualTo(6));
+            Assert.That(staffing.AverageExperience, Is.EqualTo(50));
+            Assert.That(staffing.AverageMorale, Is.EqualTo(60));
+            Assert.That(staffing.AverageFatigue, Is.EqualTo(50));
+            Assert.That(staffing.MinimumPersonnel, Is.EqualTo(repairBay.Definition.CrewRequirement.MinimumPersonnel));
+            Assert.That(staffing.OptimalPersonnel, Is.EqualTo(repairBay.Definition.CrewRequirement.OptimalPersonnel));
+            Assert.That(staffing.MaximumUsefulPersonnel, Is.EqualTo(repairBay.Definition.CrewRequirement.MaximumUsefulPersonnel));
+            CollectionAssert.AreEquivalent(new[] { first.Id, second.Id }, repairBay.OccupyingBrigadeIds);
+            CollectionAssert.AreEquivalent(new[] { first.Id, second.Id }, repairBay.WorkingBrigadeIds);
+        }
+
+        [Test]
         public void StaffingBelowMinimumIsReported()
         {
             var bastion = CreateBastion();

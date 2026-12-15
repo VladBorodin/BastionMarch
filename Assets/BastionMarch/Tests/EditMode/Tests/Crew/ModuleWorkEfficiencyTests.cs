@@ -141,6 +141,70 @@ namespace BastionMarch.Simulation.EditModeTests.Crew
             Assert.That(brigade.IsDisbanded, Is.False);
         }
 
+        [TestCase(0)] // Empty module.
+        [TestCase(1)] // Registered brigade with no survivors.
+        [TestCase(2)] // All personnel severely wounded.
+        public void CrewQueriesDistinguishRegistrationPresenceAndWorkCapability(int state)
+        {
+            var bastion = CreateBastion();
+            var repairBay = InstallRepairBay(bastion);
+            Brigade brigade = null;
+            if (state != 0)
+            {
+                brigade = CreateBrigade(1, BrigadeType.Mechanic, 6);
+                AddDeployAndStartWork(bastion, repairBay, brigade);
+                if (state == 1)
+                    brigade.ApplyCasualties(6);
+                else
+                    brigade.ApplyWounds(0, 6);
+            }
+
+            int livePersonnel = state == 2 ? 6 : 0;
+            int liveBrigades = state == 2 ? 1 : 0;
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                var staffing = bastion.CalculateModuleStaffing(repairBay.Id);
+                var work = bastion.CalculateModuleWorkEfficiency(repairBay.Id, _profileCatalog);
+                var operational = bastion.CalculateModuleOperationalAssessment(repairBay.Id, _profileCatalog);
+                var roster = bastion.CalculateCrewRosterSummary();
+
+                Assert.That(staffing.OccupyingBrigadeCount, Is.EqualTo(liveBrigades));
+                Assert.That(staffing.TotalOccupyingPersonnel, Is.EqualTo(livePersonnel));
+                Assert.That(staffing.WorkingBrigadeCount, Is.Zero);
+                Assert.That(staffing.TotalWorkingPersonnel, Is.Zero);
+                Assert.That(staffing.AverageExperience, Is.Zero);
+                Assert.That(staffing.AverageMorale, Is.Zero);
+                Assert.That(staffing.AverageFatigue, Is.Zero);
+                Assert.That(work.WorkingBrigadeCount, Is.Zero);
+                Assert.That(work.TotalWorkingPersonnel, Is.Zero);
+                Assert.That(work.TotalOccupyingPersonnel, Is.EqualTo(livePersonnel));
+                Assert.That(work.Get(WorkType.Mechanical).EffectivePersonnel, Is.Zero);
+                Assert.That(work.CanOperate, Is.False);
+                Assert.That(operational.CanPerformActiveWork, Is.False);
+                Assert.That(operational.WorkEfficiency.TotalOccupyingPersonnel, Is.EqualTo(livePersonnel));
+                Assert.That(operational.WorkEfficiency.TotalWorkingPersonnel, Is.Zero);
+                Assert.That(operational.WorkEfficiency.OvercrowdingMultiplier, Is.EqualTo(work.OvercrowdingMultiplier));
+                Assert.That(roster.ActiveBrigadeCount, Is.EqualTo(liveBrigades));
+                Assert.That(roster.TotalPersonnel, Is.EqualTo(livePersonnel));
+                Assert.That(bastion.BrigadeCount, Is.EqualTo(state == 0 ? 0 : 1));
+
+                if (brigade == null)
+                {
+                    Assert.That(repairBay.OccupyingBrigadeIds, Is.Empty);
+                    Assert.That(repairBay.WorkingBrigadeIds, Is.Empty);
+                }
+                else
+                {
+                    CollectionAssert.AreEqual(new[] { brigade.Id }, repairBay.OccupyingBrigadeIds);
+                    CollectionAssert.AreEqual(new[] { brigade.Id }, repairBay.WorkingBrigadeIds);
+                    Assert.That(bastion.TryGetBrigadeLocation(brigade.Id, out var location), Is.True);
+                    Assert.That(location, Is.SameAs(repairBay));
+                    Assert.That(bastion.TryGetBrigadeOperationalState(brigade.Id, out var placement), Is.True);
+                    Assert.That(placement.IsWorking, Is.True);
+                }
+            }
+        }
+
         [Test]
         public void MultipleBrigadesCombineTheirContribution()
         {

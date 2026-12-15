@@ -1958,135 +1958,20 @@ namespace BastionMarch.Simulation.Bastions
                     $"Module '{moduleId}' was not found.");
             }
 
-            int occupyingBrigadeCount = 0;
-            int workingBrigadeCount = 0;
-
-            int totalOccupyingPersonnel = 0;
-            int totalWorkingPersonnel = 0;
-
-            long totalExperience = 0;
-            long totalMorale = 0;
-            long totalFatigue = 0;
-
-            foreach (
-                Guid brigadeId
-                in module.OccupyingBrigadeIds)
-            {
-                if (!_brigadesById.TryGetValue(
-                        brigadeId,
-                        out Brigade brigade) ||
-                    brigade.IsDisbanded)
-                {
-                    continue;
-                }
-
-                occupyingBrigadeCount++;
-                totalOccupyingPersonnel +=
-                    brigade.CurrentPersonnel;
-            }
-
-            foreach (
-                Guid brigadeId
-                in module.WorkingBrigadeIds)
-            {
-                if (!_brigadesById.TryGetValue(
-                        brigadeId,
-                        out Brigade brigade) ||
-                    brigade.WorkCapablePersonnel == 0)
-                {
-                    continue;
-                }
-
-                workingBrigadeCount++;
-
-                int personnel =
-                    brigade.WorkCapablePersonnel;
-
-                totalWorkingPersonnel +=
-                    personnel;
-
-                totalExperience +=
-                    (long)brigade.Experience *
-                    personnel;
-
-                totalMorale +=
-                    (long)brigade.Morale *
-                    personnel;
-
-                totalFatigue +=
-                    (long)brigade.Fatigue *
-                    personnel;
-            }
-
-            int averageExperience =
-                totalWorkingPersonnel > 0
-                    ? (int)(
-                        totalExperience /
-                        totalWorkingPersonnel)
-                    : 0;
-
-            int averageMorale =
-                totalWorkingPersonnel > 0
-                    ? (int)(
-                        totalMorale /
-                        totalWorkingPersonnel)
-                    : 0;
-
-            int averageFatigue =
-                totalWorkingPersonnel > 0
-                    ? (int)(
-                        totalFatigue /
-                        totalWorkingPersonnel)
-                    : 0;
-
-            CrewRequirement requirement =
-                module.Definition.CrewRequirement;
-
-            return new ModuleStaffingAssessment(
-                moduleId: module.Id,
-                occupyingBrigadeCount:
-                    occupyingBrigadeCount,
-                workingBrigadeCount:
-                    workingBrigadeCount,
-                totalOccupyingPersonnel:
-                    totalOccupyingPersonnel,
-                totalWorkingPersonnel:
-                    totalWorkingPersonnel,
-                minimumPersonnel:
-                    requirement.MinimumPersonnel,
-                optimalPersonnel:
-                    requirement.OptimalPersonnel,
-                maximumUsefulPersonnel:
-                    requirement.MaximumUsefulPersonnel,
-                averageExperience:
-                    averageExperience,
-                averageMorale:
-                    averageMorale,
-                averageFatigue:
-                    averageFatigue);
+            return BastionCrewQueries.CalculateModuleStaffing(module, FindBrigadeForQuery);
         }
+
+        private Brigade FindBrigadeForQuery(Guid brigadeId) =>
+            _brigadesById.TryGetValue(brigadeId, out var brigade) ? brigade : null;
+
         public BastionCrewRequirements CalculateCrewRequirements() =>
             BastionDesignQueries.CalculateCrewRequirements(Modules.Select(module => module.Definition).ToArray());
 
         public BastionCrewCapacity CalculateCrewCapacity() =>
             BastionDesignQueries.CalculateCrewCapacity(Modules.Select(module => module.Definition).ToArray());
 
-        public BastionCrewRosterSummary CalculateCrewRosterSummary()
-        {
-            IEnumerable<BrigadeTypePersonnelSummary> summaries =
-                Brigades
-                    .Where(brigade => !brigade.IsDisbanded)
-                    .GroupBy(brigade => brigade.Type)
-                    .OrderBy(group => group.Key)
-                    .Select(group =>
-                        new BrigadeTypePersonnelSummary(
-                            brigadeType: group.Key,
-                            brigadeCount: group.Count(),
-                            personnel: group.Sum(
-                                brigade => brigade.CurrentPersonnel)));
-
-            return new BastionCrewRosterSummary(summaries);
-        }
+        public BastionCrewRosterSummary CalculateCrewRosterSummary() =>
+            BastionCrewQueries.CalculateCrewRosterSummary(Brigades);
 
         public ModuleWorkEfficiencyAssessment
             CalculateModuleWorkEfficiency(
@@ -2107,38 +1992,7 @@ namespace BastionMarch.Simulation.Bastions
                     $"Module '{moduleId}' was not found.");
             }
 
-            List<Brigade> workingBrigades =
-                module.WorkingBrigadeIds
-                    .Select(brigadeId =>
-                        _brigadesById.TryGetValue(
-                            brigadeId,
-                            out Brigade brigade)
-                                ? brigade
-                                : null)
-                    .Where(brigade =>
-                        brigade != null &&
-                        !brigade.IsDisbanded)
-                    .ToList();
-
-            int totalOccupyingPersonnel =
-                module.OccupyingBrigadeIds
-                    .Select(brigadeId =>
-                        _brigadesById.TryGetValue(
-                            brigadeId,
-                            out Brigade brigade)
-                                ? brigade
-                                : null)
-                    .Where(brigade =>
-                        brigade != null &&
-                        !brigade.IsDisbanded)
-                    .Sum(brigade =>
-                        brigade.CurrentPersonnel);
-
-            return ModuleWorkEfficiencyCalculator.Calculate(
-                module,
-                workingBrigades,
-                totalOccupyingPersonnel,
-                profileCatalog);
+            return BastionCrewQueries.CalculateModuleWorkEfficiency(module, FindBrigadeForQuery, profileCatalog);
         }
 
         public ModuleOperationalAssessment
@@ -2160,14 +2014,7 @@ namespace BastionMarch.Simulation.Bastions
                     $"Module '{moduleId}' was not found.");
             }
 
-            ModuleWorkEfficiencyAssessment workEfficiency =
-                CalculateModuleWorkEfficiency(
-                    moduleId,
-                    profileCatalog);
-
-            return ModuleOperationalEfficiencyCalculator.Calculate(
-                module,
-                workEfficiency);
+            return BastionCrewQueries.CalculateModuleOperationalAssessment(module, FindBrigadeForQuery, profileCatalog);
         }
 
         public ModulePassagePlacementResult
