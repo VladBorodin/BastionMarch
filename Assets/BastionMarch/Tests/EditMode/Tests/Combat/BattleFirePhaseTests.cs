@@ -3179,6 +3179,43 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(next.DirectFlightSteps.Single().Before, Is.SameAs(direct.After));
         }
 
+        [Test]
+        public void ExistingFlightPrecedesNewBeamInSharedGeometrySnapshot()
+        {
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 450m, 200m),
+                accuracyProfile: new WeaponAccuracyProfile(0m));
+            _second = CreateShooter(_second.Participant.Id, 300m, BattleFacing.Left,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 450m),
+                accuracyProfile: new WeaponAccuracyProfile(10m));
+            StartPlanning(randomSeed: 42UL);
+            ConfirmFire(Entry(_first), Entry(_second, Order(_second, phase: 2)));
+            OpenBudgets();
+            var firstPhase = ResolveFire(ConfirmedSources());
+            Assert.That(firstPhase.IsSuccess, Is.True);
+            var oldStep = firstPhase.DirectFlightSteps.Single();
+            Assert.That(oldStep.IsActive, Is.True);
+            Assert.That(firstPhase.InstantBeamSteps, Is.Empty);
+            Assert.That(firstPhase.DeliveryContactOrders.Single().Geometry.Segment, Is.SameAs(oldStep.Segment));
+
+            OpenBudgets();
+            var secondPhase = ResolveFire(ConfirmedSources());
+            Assert.That(secondPhase.IsSuccess, Is.True);
+            var flight = secondPhase.DirectFlightSteps.Single();
+            var beam = secondPhase.InstantBeamSteps.Single();
+            Assert.That(flight.Before, Is.SameAs(oldStep.After));
+            Assert.That(flight.Launch, Is.SameAs(oldStep.Launch));
+            Assert.That(beam.Launch, Is.SameAs(secondPhase.FireExecutions.Single()));
+            CollectionAssert.AreEqual(new[] { flight.Segment, beam.Segment },
+                secondPhase.EnvelopeContacts.Select(item => item.Segment));
+            CollectionAssert.AreEqual(new[] { flight.Segment, beam.Segment },
+                secondPhase.DeliveryContactOrders.Select(item => item.Geometry.Segment));
+            Assert.That(flight.ImpactResolution, Is.SameAs(secondPhase.DeliveryImpactResolutions[0]));
+            Assert.That(beam.ImpactResolution, Is.SameAs(secondPhase.DeliveryImpactResolutions[1]));
+            Assert.That(firstPhase.DeliveryContactOrders.Single().Geometry.Segment, Is.SameAs(oldStep.Segment));
+            Assert.That(_battle.FireJournal.Count, Is.EqualTo(2));
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void UnconfiguredBeamReportsFailureWithoutUndoingCommittedFire(bool configured)
