@@ -1,5 +1,19 @@
 # BastionMarch — миграция пользовательских строк в RU/EN
 
+## Актуальная инструкция для существующего проекта (R22)
+
+Проверено по дереву `bfdc66d75971b7650dc979c613c4dd071eaa7ed3`. Миграция уже применена. После клонирования не создавайте повторно настройки, локали, таблицы или Addressables и не выполняйте повторный импорт архивных CSV.
+
+- [Localization Settings](../Assets/BastionMarch/Localization/Localization%20Settings.asset) и [локали RU/EN](../Assets/BastionMarch/Localization/Locales) уже находятся в репозитории.
+- Действующие коллекции: [UI](../Assets/BastionMarch/Localization/Tables/UI.asset) и [Modules](../Assets/BastionMarch/Localization/Tables/Modules.asset); рядом находятся Shared Data и файлы `*_ru.asset` / `*_en.asset`.
+- Исходные и дополнительные CSV хранятся в [LocalizationMigration](../LocalizationMigration): [UI.csv](../LocalizationMigration/UI.csv), [Modules.csv](../LocalizationMigration/Modules.csv), [дополнения P3.4](../LocalizationMigration/BastionMarch_P3_4_UI_additions.csv), [подготовка оружия](../LocalizationMigration/WeaponPreparation_UI_merge.csv), [перезарядка](../LocalizationMigration/WeaponReload_UI_merge.csv). Это материалы миграции, а не исчерпывающий экспорт действующих таблиц. Источник истины — текущие Unity-ассеты.
+- Новые пользовательские строки проходят через `BastionTexts` и `UiTextKeys` (либо ключи имён модулей); добавляйте переводы в обе локали. Сохраняйте существующие ключи, ID, GUID и `.meta`. Если для новых строк действительно нужен CSV, используйте **Merge**, не Replace, и проверяйте изменения в Git.
+- Проверка после изменения: PlayMode, [BastionLocalizationCatalogTests](../Assets/BastionMarch/Tests/PlayMode/BastionLocalizationCatalogTests.cs), в том числе `TablesTranslateAllDisplayedEnumValues` и `BothLocalesTranslateModuleNamesAndFullUiSentences`. Число тестов берите из нового отчёта, а не из архивных счётчиков ниже.
+
+## Архив первоначальной миграции
+
+Следующие разделы описывают пакет для ревизии `5fb672a`, а не действия на текущем клоне. Каталог `Patch/` из первоначальной поставки не входит в текущий репозиторий; его содержимое и числа ключей ниже сохранены как историческая справка.
+
 ## Основа
 
 Аудит составлен по GitHub `master` на коммите `5fb672a8d01fec1aa2c9fd0c94b40d4dc20aac72`.
