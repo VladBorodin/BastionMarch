@@ -4420,18 +4420,44 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             var expected = otherHasPriority ? other.OrderId : first.Order.OrderId;
             var rejected = otherHasPriority ? first.Order.OrderId : other.OrderId;
 
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            var budget = _first.Budget;
+            var firstMode = _first.Gun.PowerMode;
+            var otherMode = otherGun.PowerMode;
             var preview = Assess(sources);
+            var repeated = Assess(sources);
             Assert.That(preview.IsReady, Is.True);
             Assert.That(preview.Orders.Single().Order.OrderId, Is.EqualTo(expected));
             Assert.That(preview.FailedOrders.Single().FailedOrderId, Is.EqualTo(rejected));
             Assert.That(_first.Budget.RemainingEnergyUnits, Is.EqualTo(150));
             Assert.That(_battle.FireJournal, Is.Empty);
 
-            var time = _battle.CurrentTime;
+            Assert.That(repeated.IsReady, Is.True);
+            CollectionAssert.AreEqual(preview.Orders.Select(item => item.Order.OrderId),
+                repeated.Orders.Select(item => item.Order.OrderId));
+            Assert.That(repeated.FailedOrders.Single().FailedOrderId, Is.EqualTo(rejected));
+            Assert.That(repeated.FailedOrders.Single().ResourceBatchFailureReason,
+                Is.EqualTo(preview.FailedOrders.Single().ResourceBatchFailureReason));
+            Assert.That(repeated.FailedOrders.Single().DirectGridFailureReason,
+                Is.EqualTo(preview.FailedOrders.Single().DirectGridFailureReason));
+            Assert.That(_first.Gun.PowerMode, Is.EqualTo(firstMode));
+            Assert.That(otherGun.PowerMode, Is.EqualTo(otherMode));
+            Assert.That(_first.Budget, Is.SameAs(budget));
+            Assert.That(budget.DirectGridSpentEnergyUnits, Is.EqualTo(previousSpend));
+            Assert.That(_battle.CurrentTime, Is.SameAs(time));
+            Assert.That(_battle.Space, Is.SameAs(space));
+            Assert.That(_first.Mount.RecordedShotCount, Is.Zero);
+            Assert.That(otherMount.RecordedShotCount, Is.Zero);
+
             var result = ResolveFire(sources);
             Assert.That(result.IsSuccess, Is.True);
             Assert.That(result.FireExecutions.Single().OrderId, Is.EqualTo(expected));
+            CollectionAssert.AreEqual(preview.Orders.Select(item => item.Order.OrderId),
+                result.FireAssessment.Orders.Select(item => item.Order.OrderId));
             var failure = result.FireAssessment.FailedOrders.Single();
+            Assert.That(failure.ResourceBatchFailureReason, Is.EqualTo(preview.FailedOrders.Single().ResourceBatchFailureReason));
+            Assert.That(failure.DirectGridFailureReason, Is.EqualTo(preview.FailedOrders.Single().DirectGridFailureReason));
             Assert.That(failure.FailedOrderId, Is.EqualTo(rejected));
             Assert.That(failure.ResourceBatchFailureReason, Is.EqualTo(WeaponActionResourceBatchFailureReason.DirectGridBatchRejected));
             Assert.That(failure.DirectGridFailureReason, Is.EqualTo(WeaponDirectGridAllocationFailureReason.InsufficientEnergy));

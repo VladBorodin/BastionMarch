@@ -6,6 +6,8 @@ using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Power;
 using BastionMarch.Simulation.Turns;
 using BastionMarch.Simulation.Turns.Orders;
+using BastionMarch.Simulation.Turns.Planning;
+using BastionMarch.Simulation.Bastions;
 
 namespace BastionMarch.Simulation.Combat
 {
@@ -31,12 +33,20 @@ namespace BastionMarch.Simulation.Combat
             if (items.Any(item => item == null))
                 throw new ArgumentException("Orders cannot contain null.", nameof(orders));
 
+            return AssessPrepared(space, time, new BattleTimeSnapshot(session.Cycle), session.Bastion,
+                session.ConfirmedPlan, mapping, items, budget, profiles);
+        }
+
+        // Internal input is materialized and validated by the caller. The local
+        // time snapshot carries no authority to advance either clock.
+        internal static BattleFireReadinessResult AssessPrepared(BattleSpace space, BattleTimeSnapshot time,
+            BattleTimeSnapshot cycle, Bastion bastion, ConfirmedTurnPlan plan,
+            BastionBattleGridMapping mapping, BattleFireOrder[] items,
+            PhaseGridEnergyBudget budget, BrigadeWorkProfileCatalog profiles)
+        {
             BattleFireReadinessResult Reject(BattleFireReadinessFailureReason reason, BattleFireOrder order = null)
                 => new BattleFireReadinessResult(reason, order?.OrderId);
 
-            var cycle = session.Cycle;
-            var plan = session.ConfirmedPlan;
-            var bastion = session.Bastion;
             if (time.Stage != TurnStage.ActionResolution || cycle.Stage != time.Stage ||
                 cycle.TurnNumber != time.TurnNumber || cycle.CurrentActionPhase != time.CurrentActionPhase ||
                 cycle.ActionPhaseCount != time.ActionPhaseCount || plan == null)
