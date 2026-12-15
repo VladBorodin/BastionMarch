@@ -107,7 +107,7 @@ namespace BastionMarch.Simulation.Combat
                 .Select(item => BattleAreaGeometryQuery.Assess(pose, item.ReleasedAreaEffect)).ToArray();
             // Plan the independent area budget and candidate paths once in the same pose.
             var areaPropagationPlans = areaEffectGeometries.Select(item =>
-                BattleAreaPropagationQuery.Assess(pose, item)).ToArray();
+                BattleAreaPropagationQuery.AssessCaptured(pose, item)).ToArray();
             // Resolve independent area shares after directed impacts, before recovery.
             var areaProtectionResolutions = areaPropagationPlans.Select(item =>
                 resolveAreaProtection(item)).ToArray();

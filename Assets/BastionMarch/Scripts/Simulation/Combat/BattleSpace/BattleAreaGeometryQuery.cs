@@ -60,7 +60,9 @@ namespace BastionMarch.Simulation.Combat
 
     /// <summary>Immutable geometric candidates for one released effect. Even
     /// a complete result does not authorize applying its full units to every
-    /// region. On incomplete geometry all retained candidates are diagnostic.</summary>
+    /// region. On incomplete geometry all retained candidates are diagnostic.
+    /// Candidates describe the captured layout, not later changes to live
+    /// participants. Public propagation queries recapture them for the given space.</summary>
     public sealed class BattleAreaEffectGeometry
     {
         public BattleReleasedAreaEffect Effect { get; }

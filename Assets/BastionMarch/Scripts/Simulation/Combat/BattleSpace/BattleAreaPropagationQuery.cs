@@ -65,7 +65,9 @@ namespace BastionMarch.Simulation.Combat
     /// No state is mutated, including at the release origin.</summary>
     public static class BattleAreaPropagationQuery
     {
-        // The owner supplies the same pose used for the area geometry.
+        /// <summary>Reassess the recorded effect in the supplied current space.
+        /// The incoming candidates are historical and may no longer match the
+        /// live layout, even when the space instance has not changed.</summary>
         public static BattleAreaPropagationPlan Assess(BattleSpace space, BattleAreaEffectGeometry geometry)
         {
             if (space == null)
@@ -73,6 +75,20 @@ namespace BastionMarch.Simulation.Combat
             if (geometry == null)
                 throw new ArgumentNullException(nameof(geometry));
 
+            return AssessEffect(space, geometry.Effect);
+        }
+
+        /// <summary>Capture candidates and paths together. This diagnostic
+        /// query never applies protection damage or releases another effect.</summary>
+        public static BattleAreaPropagationPlan AssessEffect(BattleSpace space, BattleReleasedAreaEffect effect)
+        {
+            return AssessCaptured(space, BattleAreaGeometryQuery.Assess(space, effect));
+        }
+
+        // The phase owner has just captured every area in this same pose,
+        // with no intervening geometry mutation. Do not query candidates twice.
+        internal static BattleAreaPropagationPlan AssessCaptured(BattleSpace space, BattleAreaEffectGeometry geometry)
+        {
             long total = geometry.Effect.ExplosiveUnits;
             BattleAreaPropagationPlan Empty(BattleAreaPropagationStatus status) =>
                 new BattleAreaPropagationPlan(geometry, status, Array.Empty<BattleAreaPropagationSample>(), total);

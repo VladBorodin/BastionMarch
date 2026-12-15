@@ -2551,10 +2551,95 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 Assert.That(samplePlan.AssignedUnits, Is.EqualTo(39L));
                 Assert.That(samplePlan.UnassignedUnits, Is.EqualTo(1L));
                 var farSpace = new BattleSpace(new[] { far });
-                var empty = BattleAreaPropagationQuery.Assess(farSpace, BattleAreaGeometryQuery.Assess(farSpace, effect));
+                var empty = BattleAreaPropagationQuery.Assess(farSpace, sampleGeometry);
                 Assert.That(empty.Status, Is.EqualTo(BattleAreaPropagationStatus.NoCandidates));
                 Assert.That(empty.Samples, Is.Empty);
                 Assert.That(empty.UnassignedUnits, Is.EqualTo(40L));
+                Assert.That(empty.Geometry.Effect, Is.SameAs(effect));
+                Assert.That(empty.Geometry.Candidates, Is.Empty);
+
+                // Same participant ids do not mean the same spatial pose.
+                var movedSpace = new BattleSpace(sampleSpace.Participants.Select(item =>
+                    new BattleParticipant(item.Id, item.SideId, item.Name,
+                        new BattlePosition(item.Position.X + 100m, item.Position.Y), item.Geometry)));
+                var movedPlan = BattleAreaPropagationQuery.Assess(movedSpace, sampleGeometry);
+                Assert.That(movedPlan.Status, Is.EqualTo(BattleAreaPropagationStatus.NoCandidates));
+                Assert.That(movedPlan.UnassignedUnits, Is.EqualTo(40L));
+                Assert.That(movedPlan.Geometry.Candidates, Is.Empty);
+
+                // Equivalent independently constructed poses must still agree.
+                var equivalent = new BattleSpace(sampleSpace.Participants.Select(item =>
+                    new BattleParticipant(item.Id, item.SideId, item.Name, item.Position, item.Geometry)));
+                var repeated = BattleAreaPropagationQuery.Assess(equivalent, sampleGeometry);
+                var direct = BattleAreaPropagationQuery.AssessEffect(equivalent, effect);
+                foreach (var current in new[] { repeated, direct })
+                {
+                    Assert.That(current.Status, Is.EqualTo(samplePlan.Status));
+                    Assert.That(current.AssignedUnits, Is.EqualTo(samplePlan.AssignedUnits));
+                    Assert.That(current.UnassignedUnits, Is.EqualTo(samplePlan.UnassignedUnits));
+                    CollectionAssert.AreEqual(samplePlan.Samples.Select(item => item.Position),
+                        current.Samples.Select(item => item.Position));
+                    for (int i = 0; i < current.Samples.Count; i++)
+                    {
+                        var expected = samplePlan.Samples[i];
+                        var actual = current.Samples[i];
+                        Assert.That(actual.AllocatedUnits, Is.EqualTo(expected.AllocatedUnits));
+                        CollectionAssert.AreEqual(expected.Candidates.Select(item => item.ParticipantId),
+                            actual.Candidates.Select(item => item.ParticipantId));
+                        if (expected.IsAtOrigin)
+                            Assert.That(actual.PathOrder, Is.Null);
+                        else
+                        {
+                            Assert.That(actual.PathOrder.Status, Is.EqualTo(expected.PathOrder.Status));
+                            CollectionAssert.AreEqual(expected.PathOrder.OrderedPrefix.Select(item =>
+                                (item.ParticipantId, item.EntryFraction, item.ExitFraction)),
+                                actual.PathOrder.OrderedPrefix.Select(item =>
+                                    (item.ParticipantId, item.EntryFraction, item.ExitFraction)));
+                        }
+                    }
+                }
+                var nowIncomplete = BattleAreaPropagationQuery.Assess(new BattleSpace(new[] { nearby, unknown }), sampleGeometry);
+                Assert.That(nowIncomplete.Status, Is.EqualTo(BattleAreaPropagationStatus.GeometryUnavailable));
+                Assert.That(nowIncomplete.UnassignedUnits, Is.EqualTo(40L));
+                Assert.That(nowIncomplete.Samples, Is.Empty);
+                Assert.That(BattleAreaPropagationQuery.Assess(sampleSpace, diagnostic).Status,
+                    Is.EqualTo(BattleAreaPropagationStatus.Planned));
+
+                if (radius == 4)
+                {
+                    // A standalone layout can change even under the same BattleSpace reference.
+                    // The area starts on the partition between two empty cells.
+                    var layout = new Bastion(Guid.NewGuid(), "Mutable layout", 2, 1);
+                    var layoutParticipant = BattleParticipant.FromBastion(layout, nearby.SideId,
+                        new BattlePosition(effect.Position.X, effect.Position.Y - 5m),
+                        new BattleGeometry(20m, 10m, BattleFacing.Right));
+                    var layoutSpace = new BattleSpace(new[] { layoutParticipant });
+                    var oldLayout = BattleAreaGeometryQuery.Assess(layoutSpace, effect);
+                    Assert.That(oldLayout.Candidates.Single().Kind, Is.EqualTo(BattleAreaCandidateKind.Partition));
+                    var original = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+                    var merged = new ModuleDefinition("test.area.merged", "test.area.merged", original.Category, original.Type,
+                        new GridSize(2, 1), original.MassKg, original.Cost, original.MaxDurability,
+                        original.DamagedDurabilityThreshold, original.CriticalDurabilityThreshold, 0, 0, 0,
+                        original.CrewRequirement, Array.Empty<IModuleFeatureDefinition>());
+                    Assert.That(layout.TryInstallModule(merged, new GridPosition(0, 0)).IsSuccess, Is.True);
+                    var changed = BattleAreaPropagationQuery.Assess(layoutSpace, oldLayout);
+                    Assert.That(changed.Status, Is.EqualTo(BattleAreaPropagationStatus.NoCandidates));
+                    Assert.That(changed.UnassignedUnits, Is.EqualTo(40L));
+                    Assert.That(oldLayout.Candidates.Single().Kind, Is.EqualTo(BattleAreaCandidateKind.Partition));
+                }
+                Assert.That(sampleGeometry.Candidates.Count, Is.EqualTo(4));
+                Assert.That(samplePlan.AssignedUnits, Is.EqualTo(39L));
+                Assert.That(_battle.LastAreaPropagationPlans, Is.SameAs(phase.AreaPropagationPlans));
+                var shieldBeforePreview = shield.Shield;
+                var budgetSpent = _first.Budget.TotalSpentEnergyUnits;
+                var previewTime = _battle.CurrentTime;
+                var previewJournal = _battle.FireJournal;
+                BattleAreaPropagationQuery.Assess(_battle.Space, area);
+                BattleAreaPropagationQuery.AssessEffect(_battle.Space, effect);
+                Assert.That(shield.Shield, Is.SameAs(shieldBeforePreview));
+                Assert.That(_first.Budget.TotalSpentEnergyUnits, Is.EqualTo(budgetSpent));
+                Assert.That(_battle.CurrentTime, Is.SameAs(previewTime));
+                Assert.That(_battle.FireJournal, Is.SameAs(previewJournal));
             }
             Assert.That(step.After.Position, Is.EqualTo(effect.Position));
             Assert.That(step.After.RemainingImpact.IsDepleted, Is.True);
