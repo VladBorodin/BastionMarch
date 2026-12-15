@@ -969,6 +969,49 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
         }
 
+        [TestCase(0L, 3L, 2L)]
+        [TestCase(10L, 0L, 5L)]
+        public void SharedInteriorPathReadsCurrentPartitionProtection(long structural,
+            long fragmentAbsorbed, long fragmentAvailable)
+        {
+            var budget = new BattleInteriorEffectBudget(41L, structural, 11L, 13L);
+            _first = CreateShooter(_first.Participant.Id, 100m, BattleFacing.Right,
+                magazine: true, roundsPerShot: 1,
+                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 204m, 204m,
+                    releasesPayloadOnInteriorEntry: true),
+                impactProfile: new WeaponImpactProfile(12L, 41L, 0L, 15m, interiorEffectBudget: budget,
+                    resolvesInteriorPressureDelivery: true, resolvesNeighborFragmentProtection: true,
+                    appliesOriginFragmentModuleEffect: true),
+                accuracyProfile: new WeaponAccuracyProfile(0m), exteriorWeapon: true);
+            var defender = _second.Participant.Bastion;
+            Assert.That(defender.TryConfigureBaseArmor(new ArmorLayerDefinition("test.shared.path.hull", 100L, 5L, 5L, 1)), Is.True);
+            Assert.That(defender.TryConfigurePartitionArmor(new ArmorLayerDefinition("test.shared.path.partition", 3L, 3L, 3L, 1)), Is.True);
+            var edge = new GridBoundarySegment(new GridPosition(2, 0), new GridPosition(3, 0));
+            Assert.That(defender.TryConfigurePartitionIsolation(edge, BattleInteriorIsolationState.Isolated), Is.True);
+            StartPlanning(actionPhaseCount: 4);
+            ConfirmFire(Entry(_first, Order(_first, aim: BattleAimTarget.AtWorldPoint(new BattlePosition(294m, 5m)))));
+            OpenBudgets();
+            var phase = ResolveFire(ConfirmedSources());
+            Assert.That(phase.IsSuccess, Is.True);
+            var result = phase.InteriorAreaProtectionResolutions.Single();
+            var pressure = result.PressureShares.Single(item => !item.Share.IsOrigin);
+            var structure = result.Shares.Single(item => !item.Share.IsOrigin);
+            var fragment = result.NeighborFragmentShares.Single();
+            Assert.That(pressure.Status, Is.EqualTo(BattleInteriorPressureShareStatus.Localized));
+            Assert.That(pressure.Share, Is.SameAs(structure.Share));
+            Assert.That(fragment.Share, Is.Not.SameAs(structure.Share));
+            Assert.That(fragment.Share.ClosestPoint, Is.EqualTo(structure.Share.ClosestPoint));
+            Assert.That(structure.AbsorbedUnits, Is.EqualTo(structural == 0L ? 0L : 3L));
+            Assert.That(structure.PartitionContacts.Count, Is.EqualTo(structural == 0L ? 0 : 1));
+            Assert.That(fragment.PartitionContacts.Count, Is.EqualTo(1));
+            Assert.That(fragment.PartitionContact.Partition.Value, Is.EqualTo(edge));
+            Assert.That(fragment.AbsorbedUnits, Is.EqualTo(fragmentAbsorbed));
+            Assert.That(fragment.AvailableUnits, Is.EqualTo(fragmentAvailable));
+            Assert.That(defender.TryGetPartitionArmor(edge, out var armor), Is.True);
+            Assert.That(armor.CurrentIntegrity, Is.Zero);
+            Assert.That(ResolveFire().InteriorAreaProtectionResolutions, Is.Empty);
+        }
+
         [TestCase(2L, false)]
         [TestCase(12L, true)]
         public void InteriorAreaEventRespectsShieldAndPhaseOwnership(long incoming, bool releases)

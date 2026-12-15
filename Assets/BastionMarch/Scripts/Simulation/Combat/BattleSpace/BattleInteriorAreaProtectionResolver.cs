@@ -210,13 +210,27 @@ namespace BastionMarch.Simulation.Combat
                 participant.Bastion == null || !participant.HasGeometry)
                 return new BattleInteriorAreaProtectionResolution(plan, plan.Shares.Select(item =>
                     new BattleInteriorAreaShareResolution(item, BattleInteriorAreaShareStatus.PathUnavailable)));
+            // The original plan fixes participant, origin and destination geometry.
+            // Cache only the path (including an unavailable path) per original share.
+            // This event does not change layout; protection is still queried live.
+            var paths = new Dictionary<BattleInteriorAreaShare, BattleBastionBoundaryContact[]>();
+            BattleBastionBoundaryContact[] PathFor(BattleInteriorAreaShare source)
+            {
+                if (!paths.TryGetValue(source, out var path))
+                {
+                    path = GetPartitions(participant, plan, origin, source);
+                    paths.Add(source, path);
+                }
+                return path;
+            }
+
             // Capture classification for this event before its first structural
             // mutation. A later event sees fresh state; this one is never replayed.
-            var pressureShares = AssessPressure(participant, plan, origin);
-            var shares = plan.Shares.Select(item => ResolveShare(participant, plan, origin, item)).ToArray();
+            var pressureShares = AssessPressure(participant, plan, PathFor);
+            var shares = plan.Shares.Select(item => ResolveShare(participant, plan, item, PathFor)).ToArray();
             var moduleEffects = BattleInteriorModuleEffectResolver.Resolve(participant, plan, shares);
             var fragmentEffect = BattleInteriorModuleEffectResolver.ResolveOriginFragments(participant, plan, origin);
-            var neighborFragments = ResolveNeighborFragments(participant, plan, origin);
+            var neighborFragments = ResolveNeighborFragments(participant, plan, PathFor);
             // Reuse the reached-share equipment resolver without replaying protection.
             var neighborModuleEffects = plan.Effect.Launch.Action.ImpactProfile.AppliesNeighborFragmentModuleEffect
                 ? BattleInteriorModuleEffectResolver.Resolve(participant, plan, neighborFragments)
@@ -242,7 +256,7 @@ namespace BastionMarch.Simulation.Combat
         }
 
         private static BattleInteriorAreaShareResolution[] ResolveNeighborFragments(BattleParticipant participant,
-            BattleInteriorAreaPlan plan, BattleInteriorAreaShare origin)
+            BattleInteriorAreaPlan plan, Func<BattleInteriorAreaShare, BattleBastionBoundaryContact[]> pathFor)
         {
             var profile = plan.Effect.Launch.Action.ImpactProfile;
             if (!profile.ResolvesNeighborFragmentProtection)
@@ -259,12 +273,14 @@ namespace BastionMarch.Simulation.Combat
             {
                 var fragmentShare = new BattleInteriorAreaShare(item.ParticipantId, item.ModuleId,
                     item.Anchor, item.Size, item.Bounds, item.ClosestPoint, item.Distance, false, units);
-                return ResolveShare(participant, plan, origin, fragmentShare);
+                return ResolveShare(participant, plan, fragmentShare, pathFor, item);
             }).ToArray();
         }
 
         private static BattleInteriorAreaShareResolution ResolveShare(BattleParticipant participant,
-            BattleInteriorAreaPlan plan, BattleInteriorAreaShare origin, BattleInteriorAreaShare share)
+            BattleInteriorAreaPlan plan, BattleInteriorAreaShare share,
+            Func<BattleInteriorAreaShare, BattleBastionBoundaryContact[]> pathFor,
+            BattleInteriorAreaShare originalShare = null)
         {
             var applied = new List<BattleArmorBoundaryContactAssessment>();
             BattleInteriorAreaShareResolution Result(BattleInteriorAreaShareStatus status) =>
@@ -274,7 +290,7 @@ namespace BastionMarch.Simulation.Combat
             if (share.IsOrigin)
                 return Result(BattleInteriorAreaShareStatus.Reached);
 
-            var partitions = GetPartitions(participant, plan, origin, share);
+            var partitions = pathFor(originalShare ?? share);
             if (partitions == null)
                 return Result(BattleInteriorAreaShareStatus.PathUnavailable);
             var start = plan.Effect.Position;
@@ -298,7 +314,7 @@ namespace BastionMarch.Simulation.Combat
         }
 
         private static BattleInteriorPressureShareAssessment[] AssessPressure(BattleParticipant participant,
-            BattleInteriorAreaPlan plan, BattleInteriorAreaShare origin)
+            BattleInteriorAreaPlan plan, Func<BattleInteriorAreaShare, BattleBastionBoundaryContact[]> pathFor)
         {
             var budget = plan.Effect.InteriorEffectBudget;
             if (budget == null)
@@ -313,7 +329,7 @@ namespace BastionMarch.Simulation.Combat
                 if (share.IsOrigin)
                     return new BattleInteriorPressureShareAssessment(share, units, deliver ?
                         BattleInteriorPressureShareStatus.OriginReached : BattleInteriorPressureShareStatus.OriginPending);
-                var partitions = GetPartitions(participant, plan, origin, share);
+                var partitions = pathFor(share);
                 if (partitions == null)
                     return new BattleInteriorPressureShareAssessment(share, units, BattleInteriorPressureShareStatus.PathUnavailable);
                 var reserved = new BattleInteriorEffectBudget(units, 0L, 0L, units);
