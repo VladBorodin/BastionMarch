@@ -1778,50 +1778,34 @@ namespace BastionMarch.Simulation.EditModeTests.Combat.Resources
             Assert.That(Mount(weapon).RecordedShotCount, Is.Zero);
         }
 
-        [Test]
-        public void UnknownCrewCannotExecuteWeaponAction()
+        [TestCase(false, false, WeaponActionCrewFailureReason.BrigadeNotFound,
+            TestName = "UnknownCrewCannotExecuteWeaponAction")]
+        [TestCase(true, false, WeaponActionCrewFailureReason.BrigadeNotDeployed,
+            TestName = "UndeployedCrewCannotExecuteWeaponAction")]
+        [TestCase(true, true, WeaponActionCrewFailureReason.BrigadeInOtherModule,
+            TestName = "CrewInOtherModuleCannotExecuteWeaponAction")]
+        public void InvalidCrewPlacementCannotExecuteWeaponAction(
+            bool crewExists, bool deployedElsewhere, WeaponActionCrewFailureReason expectedReason)
         {
             var weapon = InstallGun(2, WeaponEnergySupplyMode.None, magazine: true, requiredGunners: 5);
-
             LoadMagazine(weapon);
 
-            var batch = PrepareResourceBatch(
-                CreateBudget(), ActionRequest(weapon, brigadeId: Guid.NewGuid()));
-
-            AssertCrewRejected(batch, WeaponActionCrewFailureReason.BrigadeNotFound);
-
-            Assert.That(Mount(weapon).Magazine.RemainingRounds, Is.EqualTo(2000));
-        }
-
-        [Test]
-        public void UndeployedCrewCannotExecuteWeaponAction()
-        {
-            var weapon = InstallGun(2, WeaponEnergySupplyMode.None, magazine: true, requiredGunners: 5);
-
-            LoadMagazine(weapon);
-
-            var brigade = AddCrew();
+            // Keep setup independent of the expected diagnostic.
+            Guid brigadeId;
+            if (!crewExists)
+                brigadeId = Guid.NewGuid();
+            else if (deployedElsewhere)
+                brigadeId = AddCrew(InstallBank(4)).Id;
+            else
+                brigadeId = AddCrew().Id;
 
             var batch = PrepareResourceBatch(
-                CreateBudget(), ActionRequest(weapon, brigadeId: brigade.Id));
+                CreateBudget(), ActionRequest(weapon, brigadeId: brigadeId));
 
-            AssertCrewRejected(batch, WeaponActionCrewFailureReason.BrigadeNotDeployed);
-        }
+            AssertCrewRejected(batch, expectedReason);
 
-        [Test]
-        public void CrewInOtherModuleCannotExecuteWeaponAction()
-        {
-            var weapon = InstallGun(2, WeaponEnergySupplyMode.None, magazine: true, requiredGunners: 5);
-
-            LoadMagazine(weapon);
-
-            var other = InstallBank(4);
-            var brigade = AddCrew(other);
-
-            var batch = PrepareResourceBatch(
-                CreateBudget(), ActionRequest(weapon, brigadeId: brigade.Id));
-
-            AssertCrewRejected(batch, WeaponActionCrewFailureReason.BrigadeInOtherModule);
+            if (!crewExists)
+                Assert.That(Mount(weapon).Magazine.RemainingRounds, Is.EqualTo(2000));
         }
 
         [Test]
