@@ -8,6 +8,7 @@ using BastionMarch.Simulation.Combat.Resources;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Turns.Activities;
 using BastionMarch.Simulation.Turns.Planning;
+using BastionMarch.Simulation.Turns.Orders;
 
 namespace BastionMarch.Simulation.Turns.Resolution
 {
@@ -159,6 +160,249 @@ namespace BastionMarch.Simulation.Turns.Resolution
                     brigade.WorkCapablePersonnel != tick.WorkingPersonnel)
                     throw new InvalidOperationException("Working personnel changed before commit.");
             }
+        }
+
+        internal static (IReadOnlyList<ResolvedOrderPhaseIntent> Resolutions,
+            OrderExecutionRegistry PreparedRegistry, List<OrderPhaseCommitResult> Commits,
+            List<BrigadeMoveAssessment> MovesToCommit, List<PrepareWeaponMountOrder> WeaponsToCommit,
+            List<ReloadWeaponMountOrder> ReloadsToCommit) PrepareOrders(
+                Bastion bastion, OrderExecutionRegistry registry, IReadOnlyList<OrderPhaseIntent> orderIntents)
+        {
+            var assessed = new List<AssessedOrderPhaseIntent>();
+
+            var allowedMoves = new Dictionary<Guid, BrigadeMoveAssessment>();
+
+            foreach (OrderPhaseIntent intent in orderIntents)
+            {
+                registry.TryGet(
+                    intent.OrderId,
+                    out OrderExecutionState state);
+
+                OrderPhaseAssessment assessment =
+                    OrderPhaseExecutionAssessor.Assess(intent, state);
+
+                // Проверка перемещения бригады.
+                if (assessment.IsAllowed &&
+                    intent.Order is MoveBrigadeOrder)
+                {
+                    BrigadeMoveAssessment moveAssessment =
+                        MoveBrigadeOrderAssessor.Assess(
+                            intent,
+                            bastion);
+
+                    if (moveAssessment.IsAllowed)
+                    {
+                        allowedMoves.Add(
+                            intent.OrderId,
+                            moveAssessment);
+                    }
+                    else
+                    {
+                        assessment = OrderPhaseAssessment.RejectedMove(
+                            intent.OrderId,
+                            intent.ActionPhase,
+                            moveAssessment);
+                    }
+                }
+
+                // Проверка подготовки оружия.
+                if (assessment.IsAllowed &&
+                    intent.Order is PrepareWeaponMountOrder weapon)
+                {
+                    if (intent.ReservedBrigadeCount != 1 ||
+                        intent.ReservedBrigadeIds[0] != weapon.BrigadeId)
+                    {
+                        throw new ArgumentException(
+                            "Weapon preparation requires one reservation " +
+                            "for its own brigade.");
+                    }
+
+                    WeaponMountPreparationFailureReason reason =
+                        WeaponMountPreparationAssessor.Assess(
+                            bastion,
+                            weapon);
+
+                    if (reason != WeaponMountPreparationFailureReason.None)
+                    {
+                        assessment = OrderPhaseAssessment.RejectedWeapon(
+                            intent.OrderId,
+                            intent.ActionPhase,
+                            reason);
+                    }
+                }
+
+                // Проверка перезарядки оружия.
+                if (assessment.IsAllowed &&
+                    intent.Order is ReloadWeaponMountOrder reload)
+                {
+                    if (intent.ReservedBrigadeCount != 1 ||
+                        intent.ReservedBrigadeIds[0] != reload.BrigadeId)
+                    {
+                        throw new ArgumentException(
+                            "Weapon reload requires one reservation " +
+                            "for its own brigade.");
+                    }
+
+                    WeaponMountReloadFailureReason reason =
+                        WeaponMountReloadAssessor.Assess(
+                            bastion,
+                            reload);
+
+                    if (reason != WeaponMountReloadFailureReason.None)
+                    {
+                        assessment = OrderPhaseAssessment.RejectedReload(
+                            intent.OrderId,
+                            intent.ActionPhase,
+                            reason);
+                    }
+                }
+
+                // Только теперь фиксируем итоговый assessment.
+                assessed.Add(
+                    new AssessedOrderPhaseIntent(
+                        intent,
+                        assessment));
+            }
+
+            IReadOnlyList<ResolvedOrderPhaseIntent> resolutions =
+                OrderPhaseConflictResolver.Resolve(assessed);
+
+            // All execution mutations are staged on a copy.
+            OrderExecutionRegistry preparedRegistry = registry.CreateCopy();
+
+            var commits = new List<OrderPhaseCommitResult>();
+            var movesToCommit = new List<BrigadeMoveAssessment>();
+            var weaponsToCommit = new List<PrepareWeaponMountOrder>();
+            var reloadsToCommit = new List<ReloadWeaponMountOrder>();
+
+            foreach (ResolvedOrderPhaseIntent resolution in resolutions)
+            {
+                if (!resolution.IsApproved)
+                {
+                    if (resolution.Assessment.FailureReason ==
+                        OrderPhaseAssessmentFailureReason.MoveDomainRejected)
+                    {
+                        commits.Add(OrderPhaseCommitter.RecordMoveFailure(
+                            resolution, preparedRegistry));
+                    }
+
+                    if (resolution.Assessment.FailureReason ==
+                        OrderPhaseAssessmentFailureReason.WeaponPreparationRejected)
+                    {
+                        commits.Add(
+                            OrderPhaseCommitter.RecordWeaponPreparationFailure(
+                                resolution,
+                                preparedRegistry));
+                    }
+
+                    if (resolution.Assessment.FailureReason ==
+                        OrderPhaseAssessmentFailureReason.WeaponReloadRejected)
+                    {
+                        commits.Add(
+                            OrderPhaseCommitter.RecordWeaponReloadFailure(
+                                resolution,
+                                preparedRegistry));
+                    }
+
+                    continue;
+                }
+
+                // Ниже обрабатываем только одобренные приказы.
+                commits.Add(OrderPhaseCommitter.Commit(
+                    resolution, preparedRegistry));
+
+                if (resolution.Intent.Order is MoveBrigadeOrder)
+                {
+                    movesToCommit.Add(allowedMoves[resolution.OrderId]);
+                }
+
+                if (resolution.Intent.Order is PrepareWeaponMountOrder weapon)
+                {
+                    weaponsToCommit.Add(weapon);
+                }
+
+                if (resolution.Intent.Order is ReloadWeaponMountOrder reload)
+                {
+                    reloadsToCommit.Add(reload);
+                }
+            }
+
+            return (resolutions, preparedRegistry, commits, movesToCommit, weaponsToCommit, reloadsToCommit);
+        }
+
+        // Called only after callbacks and phase/work validation in the resolver.
+        internal static Dictionary<Guid, decimal> PrepareWeaponWorkUnits(
+            Bastion bastion, BrigadeWorkProfileCatalog defaultWorkProfiles,
+            IReadOnlyList<PrepareWeaponMountOrder> weaponsToCommit,
+            IReadOnlyList<ReloadWeaponMountOrder> reloadsToCommit)
+        {
+            var weaponWorkUnits = new Dictionary<Guid, decimal>();
+
+            BrigadeWorkProfileCatalog weaponProfiles = defaultWorkProfiles;
+
+            if (weaponsToCommit.Count > 0 || reloadsToCommit.Count > 0)
+                weaponProfiles = weaponProfiles ?? InitialBrigadeWorkProfiles.CreateCatalog();
+
+            var preparedMountKeys = new HashSet<(Guid ModuleId, string MountKey)>();
+
+            foreach (PrepareWeaponMountOrder weapon in weaponsToCommit)
+            {
+                if (!preparedMountKeys.Add((weapon.ModuleId, weapon.MountKey)))
+                    throw new InvalidOperationException("Duplicate weapon preparation in one phase.");
+
+                var reason = WeaponMountPreparationAssessor.Assess(bastion, weapon);
+
+                if (reason != WeaponMountPreparationFailureReason.None)
+                    throw new InvalidOperationException("Weapon preparation preconditions changed before commit.");
+
+                weaponWorkUnits.Add(
+                    weapon.OrderId,
+                    CalculateWeaponWorkUnits(bastion,
+                        weapon.BrigadeId, weapon.ModuleId, weapon.MountKey, weaponProfiles));
+            }
+
+            var preparedReloadKeys = new HashSet<(Guid ModuleId, string MountKey)>();
+
+            foreach (ReloadWeaponMountOrder reload in reloadsToCommit)
+            {
+                var key = (reload.ModuleId, reload.MountKey);
+
+                if (!preparedReloadKeys.Add(key))
+                    throw new InvalidOperationException("Duplicate weapon reload in one phase.");
+
+                if (preparedMountKeys.Contains(key))
+                    throw new InvalidOperationException("Weapon mount cannot be prepared and reloaded in the same phase.");
+
+                var reason = WeaponMountReloadAssessor.Assess(bastion, reload);
+
+                if (reason != WeaponMountReloadFailureReason.None)
+                    throw new InvalidOperationException("Weapon reload preconditions changed before commit.");
+
+                weaponWorkUnits.Add(
+                    reload.OrderId,
+                    CalculateWeaponWorkUnits(bastion,
+                        reload.BrigadeId, reload.ModuleId, reload.MountKey, weaponProfiles));
+            }
+
+            return weaponWorkUnits;
+        }
+
+        private static decimal CalculateWeaponWorkUnits(
+            Bastion bastion,
+            Guid brigadeId,
+            Guid moduleId,
+            string mountKey,
+            BrigadeWorkProfileCatalog profiles)
+        {
+            if (!bastion.TryGetBrigade(brigadeId, out Brigade brigade) ||
+                !bastion.TryGetModule(moduleId, out ModuleInstance module) ||
+                !module.TryGetWeaponMount(mountKey, out WeaponMountState mount))
+            {
+                throw new InvalidOperationException("Weapon work participants are unavailable.");
+            }
+
+            return WeaponCrewPerformanceCalculator.CalculateWorkUnits(
+                bastion, module, mount, brigade, profiles);
         }
     }
 }

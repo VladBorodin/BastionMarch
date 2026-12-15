@@ -123,6 +123,39 @@ namespace BastionMarch.Simulation.EditModeTests.Turns.Resolution
         }
 
         [Test]
+        public void MixedPreparedOrdersPublishBothOutcomesOnlyOnCompletion()
+        {
+            _middleRight.SetState(ModulePassageState.Locked);
+            var first = FirstMove();
+            var second = SecondMove();
+            var resolver = CreateResolver(first, second);
+            var prepared = PhaseTestAccess.PreparePhase(resolver, 1);
+
+            AssertLocation(_first, _left);
+            AssertLocation(_second, _middle);
+            Assert.That(_cycle.CurrentActionPhase, Is.EqualTo(1));
+            Assert.That(_registry.Count, Is.Zero);
+
+            prepared.CommitWorld();
+            AssertLocation(_first, _middle);
+            AssertLocation(_second, _middle);
+            Assert.That(_cycle.CurrentActionPhase, Is.EqualTo(1));
+            Assert.That(_registry.Count, Is.Zero);
+
+            var result = prepared.Complete();
+            Assert.That(result.CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(result.RejectedOrderCount, Is.EqualTo(1));
+            Assert.That(_cycle.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(_registry.Count, Is.EqualTo(2));
+            Assert.That(_registry.TryGet(first.OrderId, out var firstState), Is.True);
+            Assert.That(firstState.IsCompleted, Is.True);
+            Assert.That(_registry.TryGet(second.OrderId, out var secondState), Is.True);
+            Assert.That(secondState.IsFailed, Is.True);
+            Assert.Throws<TargetInvocationException>(() => prepared.Complete());
+            Assert.That(_registry.Count, Is.EqualTo(2));
+        }
+
+        [Test]
         public void LockedPassageFailsOrderWithoutMoving()
         {
             _leftMiddle.SetState(ModulePassageState.Locked);
