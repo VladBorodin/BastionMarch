@@ -8,6 +8,7 @@ using BastionMarch.Simulation.Modules.Features;
 using BastionMarch.Simulation.Power;
 using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Bastions.Queries;
+using BastionMarch.Simulation.Bastions.Protection;
 
 namespace BastionMarch.Simulation.Bastions
 {
@@ -177,95 +178,71 @@ namespace BastionMarch.Simulation.Bastions
             return true;
         }
 
-        // Internal protection follows the canonical shared edge, not either
-        // module. Hidden edges keep their history but expose no active layer.
-        private ArmorLayerDefinition _partitionArmorDefinition;
-        private readonly Dictionary<GridBoundarySegment, ArmorLayerState> _partitionArmorDamage = new();
-        private readonly Dictionary<GridBoundarySegment, ArmorLayerState> _partitionReinforcements = new();
-
-        // A declared game rule belongs to the canonical edge, not its HP.
-        private readonly Dictionary<GridBoundarySegment, BattleInteriorIsolationState> _partitionIsolation = new();
+        private readonly BastionPartitionProtection _partitionProtection = new();
 
         public bool TryConfigurePartitionIsolation(GridBoundarySegment boundary, BattleInteriorIsolationState declaredState)
         {
             if (declaredState != BattleInteriorIsolationState.Isolated &&
                 declaredState != BattleInteriorIsolationState.NotIsolated)
                 throw new ArgumentOutOfRangeException(nameof(declaredState));
-            if (_turnSessionOwner != null || !BastionPartitionTopology.IsPartition(this, boundary) ||
-                _partitionIsolation.ContainsKey(boundary))
-                return false;
-            _partitionIsolation.Add(boundary, declaredState);
-            return true;
+            return _turnSessionOwner == null && BastionPartitionTopology.IsPartition(this, boundary) &&
+                _partitionProtection.TryConfigureIsolation(boundary, declaredState);
         }
 
         public bool TryGetPartitionIsolation(GridBoundarySegment boundary, out BattleInteriorIsolationState declaredState)
         {
             declaredState = BattleInteriorIsolationState.Unknown;
             return BastionPartitionTopology.IsPartition(this, boundary) &&
-                _partitionIsolation.TryGetValue(boundary, out declaredState);
+                _partitionProtection.TryGetIsolation(boundary, out declaredState);
         }
 
-        public ArmorLayerDefinition PartitionArmorDefinition => _partitionArmorDefinition;
+        public ArmorLayerDefinition PartitionArmorDefinition => _partitionProtection.Definition;
 
         public bool TryConfigurePartitionArmor(ArmorLayerDefinition definition)
         {
             if (definition == null)
                 throw new ArgumentNullException(nameof(definition));
-            if (_turnSessionOwner != null || _partitionArmorDefinition != null)
-                return false;
-            _partitionArmorDefinition = definition;
-            return true;
+            return _turnSessionOwner == null && _partitionProtection.TryConfigureArmor(definition);
         }
 
         public bool TryGetPartitionArmor(GridBoundarySegment boundary, out ArmorLayerState state)
         {
             state = null;
-            if (_partitionArmorDefinition == null || !BastionPartitionTopology.IsPartition(this, boundary))
-                return false;
-            if (!_partitionArmorDamage.TryGetValue(boundary, out state))
-                state = new ArmorLayerState(_partitionArmorDefinition);
-            return true;
+            return PartitionArmorDefinition != null && BastionPartitionTopology.IsPartition(this, boundary) &&
+                _partitionProtection.TryGetArmor(boundary, out state);
         }
 
         public bool TryApplyPartitionArmorDamage(GridBoundarySegment boundary, long amount, out ArmorLayerState state)
         {
             if (amount < 0)
                 throw new ArgumentOutOfRangeException(nameof(amount));
-            if (!TryGetPartitionArmor(boundary, out state))
-                return false;
-            state = state.WithIntegrityDamage(amount);
-            if (!state.IsIntact)
-                _partitionArmorDamage[boundary] = state;
-            return true;
+            state = null;
+            return PartitionArmorDefinition != null && BastionPartitionTopology.IsPartition(this, boundary) &&
+                _partitionProtection.TryApplyArmorDamage(boundary, amount, out state);
         }
 
         public bool TryInstallPartitionReinforcement(GridBoundarySegment boundary, ArmorLayerDefinition definition)
         {
             if (definition == null)
                 throw new ArgumentNullException(nameof(definition));
-            if (_turnSessionOwner != null || !BastionPartitionTopology.IsPartition(this, boundary) ||
-                _partitionReinforcements.ContainsKey(boundary))
-                return false;
-            _partitionReinforcements.Add(boundary, new ArmorLayerState(definition));
-            return true;
+            return _turnSessionOwner == null && BastionPartitionTopology.IsPartition(this, boundary) &&
+                _partitionProtection.TryInstallReinforcement(boundary, definition);
         }
 
         public bool TryGetPartitionReinforcement(GridBoundarySegment boundary, out ArmorLayerState state)
         {
             state = null;
             return BastionPartitionTopology.IsPartition(this, boundary) &&
-                _partitionReinforcements.TryGetValue(boundary, out state);
+                _partitionProtection.TryGetReinforcement(boundary, out state);
         }
 
         public bool TryApplyPartitionReinforcementDamage(GridBoundarySegment boundary, long amount, out ArmorLayerState state)
         {
             if (amount < 0)
                 throw new ArgumentOutOfRangeException(nameof(amount));
-            if (!TryGetPartitionReinforcement(boundary, out state))
-                return false;
-            state = state.WithIntegrityDamage(amount);
-            _partitionReinforcements[boundary] = state;
-            return true;
+            state = null;
+            return BastionPartitionTopology.IsPartition(this, boundary) &&
+                _partitionProtection.TryApplyReinforcementDamage(boundary, amount, out state);
         }
 
         // Construction may explicitly remove a stored reinforcement even if a
@@ -273,9 +250,7 @@ namespace BastionMarch.Simulation.Bastions
         public bool TryRemovePartitionReinforcement(GridBoundarySegment boundary, out ArmorLayerState state)
         {
             state = null;
-            if (_turnSessionOwner != null || !_partitionReinforcements.TryGetValue(boundary, out state))
-                return false;
-            return _partitionReinforcements.Remove(boundary);
+            return _turnSessionOwner == null && _partitionProtection.TryRemoveReinforcement(boundary, out state);
         }
 
         // One full-face additional plate per exterior face. Its integrity is

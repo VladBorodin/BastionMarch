@@ -3,6 +3,8 @@ using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Combat;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Modules.Catalog;
+using BastionMarch.Simulation.Crew;
+using BastionMarch.Simulation.Turns;
 using NUnit.Framework;
 
 namespace BastionMarch.Simulation.EditModeTests.Combat
@@ -110,6 +112,86 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(BattlePartitionIsolationQuery.Assess(bastion, Edge), Is.EqualTo(BattleInteriorIsolationState.Unknown));
             Assert.That(bastion.TryGetPartitionIsolation(Edge, out var rule), Is.True);
             Assert.That(rule, Is.EqualTo(BattleInteriorIsolationState.Isolated));
+        }
+
+        [TestCase(BattleInteriorIsolationState.Isolated)]
+        [TestCase(BattleInteriorIsolationState.NotIsolated)]
+        public void AllPartitionStateSurvivesHiddenEdgeAndSessionBinding(BattleInteriorIsolationState rule)
+        {
+            var bastion = new Bastion("Hull", 3, 2);
+            var definition = Armor("partition");
+            var reinforcement = Armor("reinforcement");
+            var reverse = new GridBoundarySegment(Edge.CellB, Edge.CellA);
+            var other = new GridBoundarySegment(new GridPosition(1, 0), new GridPosition(2, 0));
+            Assert.That(bastion.TryConfigurePartitionArmor(definition), Is.True);
+            Assert.That(bastion.TryInstallPartitionReinforcement(Edge, reinforcement), Is.True);
+            Assert.That(bastion.TryConfigurePartitionIsolation(Edge, rule), Is.True);
+            Assert.That(bastion.TryApplyPartitionArmorDamage(Edge, 30L, out var damaged), Is.True);
+            Assert.That(bastion.TryApplyPartitionReinforcementDamage(reverse, 50L, out var reinforced), Is.True);
+
+            var module = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.LargeMachineRoom);
+            var placed = bastion.TryInstallModule(module, new GridPosition(0, 0));
+            Assert.That(placed.IsSuccess, Is.True);
+            Assert.That(bastion.TryGetPartitionArmor(reverse, out var hiddenArmor), Is.False);
+            Assert.That(hiddenArmor, Is.Null);
+            Assert.That(bastion.TryGetPartitionReinforcement(reverse, out var hiddenReinforcement), Is.False);
+            Assert.That(hiddenReinforcement, Is.Null);
+            Assert.That(bastion.TryGetPartitionIsolation(reverse, out var hiddenRule), Is.False);
+            Assert.That(hiddenRule, Is.EqualTo(BattleInteriorIsolationState.Unknown));
+            Assert.That(bastion.TryApplyPartitionArmorDamage(reverse, 1L, out _), Is.False);
+            Assert.That(bastion.TryApplyPartitionReinforcementDamage(reverse, 1L, out _), Is.False);
+            Assert.That(bastion.TryConfigurePartitionIsolation(reverse, rule), Is.False);
+            Assert.That(bastion.TryGetPartitionArmor(other, out var adjacent), Is.True);
+            Assert.That(adjacent.IsIntact, Is.True);
+            Assert.That(bastion.TryGetPartitionReinforcement(other, out _), Is.False);
+            Assert.That(bastion.TryGetPartitionIsolation(other, out var adjacentRule), Is.False);
+            Assert.That(adjacentRule, Is.EqualTo(BattleInteriorIsolationState.Unknown));
+
+            Assert.That(bastion.TryRemoveModule(placed.Module.Id, out _), Is.True);
+            Assert.That(bastion.TryGetPartitionArmor(reverse, out var restoredArmor), Is.True);
+            Assert.That(restoredArmor, Is.SameAs(damaged));
+            Assert.That(bastion.TryGetPartitionReinforcement(reverse, out var restoredReinforcement), Is.True);
+            Assert.That(restoredReinforcement, Is.SameAs(reinforced));
+            Assert.That(bastion.TryGetPartitionIsolation(reverse, out var restoredRule), Is.True);
+            Assert.That(restoredRule, Is.EqualTo(rule));
+
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog());
+            Assert.That(session.Bastion, Is.SameAs(bastion));
+            Assert.That(bastion.TryConfigurePartitionArmor(Armor("replacement")), Is.False);
+            Assert.That(bastion.TryConfigurePartitionIsolation(other, rule), Is.False);
+            Assert.That(bastion.TryInstallPartitionReinforcement(other, reinforcement), Is.False);
+            Assert.That(bastion.TryRemovePartitionReinforcement(reverse, out var removed), Is.False);
+            Assert.That(removed, Is.Null);
+            Assert.That(bastion.PartitionArmorDefinition, Is.SameAs(definition));
+            Assert.That(bastion.TryApplyPartitionArmorDamage(reverse, 10L, out var afterArmor), Is.True);
+            Assert.That(afterArmor.CurrentIntegrity, Is.EqualTo(60L));
+            Assert.That(bastion.TryApplyPartitionReinforcementDamage(reverse, 10L, out var afterReinforcement), Is.True);
+            Assert.That(afterReinforcement.CurrentIntegrity, Is.EqualTo(40L));
+            Assert.That(bastion.TryGetPartitionIsolation(reverse, out var finalRule), Is.True);
+            Assert.That(finalRule, Is.EqualTo(rule));
+        }
+
+        [Test]
+        public void SessionRejectsFirstPartitionConfigurationButPreservesArgumentValidation()
+        {
+            var bastion = new Bastion("Hull", 2, 1);
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog());
+            Assert.That(session.Bastion, Is.SameAs(bastion));
+            Assert.Throws<ArgumentNullException>(() => bastion.TryConfigurePartitionArmor(null));
+            Assert.Throws<ArgumentNullException>(() => bastion.TryInstallPartitionReinforcement(Edge, null));
+            Assert.Throws<ArgumentOutOfRangeException>(() => bastion.TryConfigurePartitionIsolation(Edge, BattleInteriorIsolationState.Unknown));
+            Assert.Throws<ArgumentOutOfRangeException>(() => bastion.TryApplyPartitionArmorDamage(Edge, -1L, out _));
+            Assert.Throws<ArgumentOutOfRangeException>(() => bastion.TryApplyPartitionReinforcementDamage(Edge, -1L, out _));
+            Assert.That(bastion.TryConfigurePartitionArmor(Armor("partition")), Is.False);
+            Assert.That(bastion.TryInstallPartitionReinforcement(Edge, Armor("reinforcement")), Is.False);
+            Assert.That(bastion.TryConfigurePartitionIsolation(Edge, BattleInteriorIsolationState.Isolated), Is.False);
+            Assert.That(bastion.PartitionArmorDefinition, Is.Null);
+            Assert.That(bastion.TryGetPartitionArmor(Edge, out var armor), Is.False);
+            Assert.That(armor, Is.Null);
+            Assert.That(bastion.TryGetPartitionReinforcement(Edge, out var reinforcement), Is.False);
+            Assert.That(reinforcement, Is.Null);
+            Assert.That(bastion.TryGetPartitionIsolation(Edge, out var rule), Is.False);
+            Assert.That(rule, Is.EqualTo(BattleInteriorIsolationState.Unknown));
         }
 
         [Test]
