@@ -1711,6 +1711,47 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         [Test]
+        public void RejectedMovementPreservesRetainedBudgetAndSuccessfulRetryClosesItOnce()
+        {
+            var first = CreateBastion(FirstId);
+            var engine = InstallEngine(first.Bastion);
+            InstallGenerator(first.Bastion);
+            var bank = InstallBank(first.Bastion, 3);
+            Assert.That(bank.TryGetEnergyAccumulator("main", out var accumulator), Is.True);
+            var battle = Create(first);
+            Confirm(battle);
+            var local = Local(battle, first);
+            var time = battle.CurrentTime;
+            var budget = local.GetCurrentPhaseGridEnergyBudget();
+            var distribution = budget.PowerDistribution;
+            Assert.That(budget.TrySpendForDirectGrid(12), Is.True);
+            var remaining = budget.RemainingEnergyUnits;
+            engine.SetPowerMode(ModulePowerMode.Offline);
+            var moves = new[] { new BattleMoveRequest(first.Id, 10m) };
+            Assert.That(battle.TryResolvePhase(time, moves).FailureReason,
+                Is.EqualTo(BattleMovementFailureReason.PropulsionUnavailable));
+            Assert.That(battle.CurrentTime, Is.SameAs(time));
+            Assert.That(local.GetCurrentPhaseGridEnergyBudget(), Is.SameAs(budget));
+            Assert.That(budget.PowerDistribution, Is.SameAs(distribution));
+            Assert.That(budget.IsClosed, Is.False);
+            Assert.That(budget.RemainingEnergyUnits, Is.EqualTo(remaining));
+            Assert.That(accumulator.StoredEnergyUnits, Is.Zero);
+
+            engine.SetPowerMode(ModulePowerMode.Active);
+            Assert.That(battle.TryResolvePhase(time, moves).IsSuccess, Is.True);
+            Assert.That(budget.IsClosed, Is.True);
+            Assert.That(budget.TotalSpentEnergyUnits, Is.EqualTo(32));
+            Assert.That(accumulator.StoredEnergyUnits, Is.EqualTo(20));
+            Assert.Throws<InvalidOperationException>(() => battle.TryResolvePhase(time, moves));
+            Assert.That(accumulator.StoredEnergyUnits, Is.EqualTo(20));
+            Assert.That(first.Bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, 1), Is.SameAs(budget));
+            var next = local.GetCurrentPhaseGridEnergyBudget();
+            Assert.That(next, Is.Not.SameAs(budget));
+            Assert.That(next.ActionPhase, Is.EqualTo(2));
+            Assert.That(next.TotalSpentEnergyUnits, Is.Zero);
+        }
+
+        [Test]
         public void NewPowerRequestCannotIncreaseAlreadyFrozenGrant()
         {
             var first = CreateBastion(FirstId);

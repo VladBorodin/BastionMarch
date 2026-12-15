@@ -193,6 +193,39 @@ namespace BastionMarch.Simulation.EditModeTests.Power
         }
 
         [Test]
+        public void RetainedBudgetKeepsSpentEnergyAcrossRepeatedChargingAndNextPhase()
+        {
+            var generator = InstallGenerator();
+            var module = InstallAccumulator(2);
+            var accumulator = GetAccumulator(module);
+            var budget = _bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, 1);
+            var distribution = budget.PowerDistribution;
+            Assert.That(budget.InitialEnergyUnits, Is.EqualTo(70));
+            Assert.That(budget.TrySpendForDirectGrid(10), Is.True);
+            Assert.That(_bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, 1), Is.SameAs(budget));
+            Assert.That(budget.PowerDistribution, Is.SameAs(distribution));
+            Assert.That(budget.RemainingEnergyUnits, Is.EqualTo(60));
+            Assert.That(generator.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Active));
+            Assert.That(module.EffectivePowerMode, Is.EqualTo(ModulePowerMode.Standby));
+            Assert.That(_bastion.ResolveAccumulatorCharging(1, 1, 1), Is.EqualTo(60));
+            Assert.That(budget.IsClosed, Is.True);
+            Assert.That(budget.RemainingEnergyUnits, Is.Zero);
+            Assert.That(_bastion.ResolveAccumulatorCharging(1, 1, 1), Is.Zero);
+            Assert.That(_bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, 1), Is.SameAs(budget));
+            Assert.That(accumulator.StoredEnergyUnits, Is.EqualTo(60));
+
+            var next = _bastion.GetOrCreatePhaseGridEnergyBudget(1, 2, 1);
+            Assert.That(next, Is.Not.SameAs(budget));
+            Assert.That(next.TurnNumber, Is.EqualTo(1));
+            Assert.That(next.ActionPhase, Is.EqualTo(2));
+            Assert.That(next.RemainingEnergyUnits, Is.EqualTo(70));
+            Assert.That(budget.IsClosed, Is.True);
+            Assert.That(budget.TotalSpentEnergyUnits, Is.EqualTo(70));
+            Assert.That(_bastion.ResolveAccumulatorCharging(1, 2, 1), Is.EqualTo(70));
+            Assert.That(accumulator.StoredEnergyUnits, Is.EqualTo(130));
+        }
+
+        [Test]
         public void EmptyPhaseCannotBeResolvedAgainAfterGeneratorStarts()
         {
             var generator = InstallGenerator();

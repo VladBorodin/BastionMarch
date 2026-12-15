@@ -75,6 +75,52 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
         }
 
         [Test]
+        public void BoundModuleRemovalPreservesGridPassageAndPartitionHistory()
+        {
+            var bastion = new Bastion("Hull", 2, 1);
+            var id = Install(bastion, 0, Socket("turret", ExteriorSocketFunction.WeaponMount, GridDirection.Up));
+            var neighborId = Install(bastion, 1);
+            var cell = new GridPosition(0, 0);
+            var neighborCell = new GridPosition(1, 0);
+            var mask = bastion.HullMask;
+            Assert.That(bastion.TryGetModule(id, out var module), Is.True);
+            Assert.That(bastion.TryGetModule(neighborId, out var neighbor), Is.True);
+            Assert.That(bastion.TryGetModuleAdjacency(id, neighborId, out var adjacency), Is.True);
+            var boundary = adjacency.SharedBoundaries[0];
+            var passage = bastion.TryInstallPassage(id, neighborId, boundary,
+                ModulePassageType.Door, ModulePassageTraversalMode.Bidirectional);
+            Assert.That(passage.IsSuccess, Is.True);
+            Assert.That(bastion.TryConfigurePartitionArmor(new ArmorLayerDefinition("partition", 80L, 40L, 20L, 100)), Is.True);
+            Assert.That(bastion.TryApplyPartitionArmorDamage(boundary, 10L, out var damaged), Is.True);
+            var face = Face(0, GridDirection.Up);
+            var attachment = Attachment(face, new BastionExteriorSocketBinding(id, "turret", face));
+            Assert.That(bastion.TryInstallExteriorAttachment(attachment), Is.True);
+
+            Assert.That(bastion.TryRemoveModule(id, out var rejected), Is.False);
+            Assert.That(rejected, Is.Null);
+            Assert.That(bastion.TryGetModuleAt(cell, out var retained), Is.True);
+            Assert.That(retained, Is.SameAs(module));
+            Assert.That(bastion.TryGetPassage(passage.Passage.Id, out var retainedPassage), Is.True);
+            Assert.That(retainedPassage, Is.SameAs(passage.Passage));
+            Assert.That(bastion.TryGetPartitionArmor(boundary, out var before), Is.True);
+            Assert.That(before.CurrentIntegrity, Is.EqualTo(damaged.CurrentIntegrity));
+            Assert.That(bastion.IsExteriorSocketReserved(id, "turret"), Is.True);
+
+            Assert.That(bastion.TryRemoveExteriorAttachment(attachment.Id, out _), Is.True);
+            Assert.That(bastion.TryRemoveModule(id, out var removed), Is.True);
+            Assert.That(removed, Is.SameAs(module));
+            Assert.That(bastion.TryGetModule(id, out _), Is.False);
+            Assert.That(bastion.TryGetModuleAt(cell, out _), Is.False);
+            Assert.That(bastion.TryGetPassage(passage.Passage.Id, out _), Is.False);
+            Assert.That(bastion.TryGetModuleAt(neighborCell, out var remaining), Is.True);
+            Assert.That(remaining, Is.SameAs(neighbor));
+            Assert.That(bastion.HullMask, Is.SameAs(mask));
+            Assert.That(bastion.IsHullCell(cell) && bastion.IsHullCell(neighborCell), Is.True);
+            Assert.That(bastion.TryGetPartitionArmor(boundary, out var after), Is.True);
+            Assert.That(after.CurrentIntegrity, Is.EqualTo(damaged.CurrentIntegrity));
+        }
+
+        [Test]
         public void AttachmentReservesMatchingSocketUntilRemoved()
         {
             var bastion = new Bastion("Hull", 1, 1);
