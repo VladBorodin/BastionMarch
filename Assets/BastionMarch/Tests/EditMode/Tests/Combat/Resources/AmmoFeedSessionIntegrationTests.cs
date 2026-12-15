@@ -342,6 +342,76 @@ namespace BastionMarch.Simulation.EditModeTests.Combat.Resources
             Assert.That(t.Session.TryCancelAmmoFeedDelivery(job.JobId), Is.False);
         }
 
+        [TestCase(0)]
+        [TestCase(1024)]
+        public void ActiveFeedBaselineWithCancelledHistory(int historyCount)
+        {
+            const int iterations = 256;
+            var t = Setup(stock: 2, secondTarget: true);
+            var cancelled = new AmmoFeedDeliveryJob[historyCount];
+            for (int i = 0; i < cancelled.Length; i++)
+            {
+                cancelled[i] = Plan(t);
+                Assert.That(t.Session.TryCancelAmmoFeedDelivery(cancelled[i].JobId), Is.True);
+            }
+            var active = Plan(t);
+            Assert.That(t.Session.ActiveAmmoFeedDeliveryJobs.Single(), Is.SameAs(active));
+            Assert.That(t.Session.TryPlanAmmoFeedDelivery(t.Line, t.Package, out _),
+                Is.EqualTo(AmmoFeedDeliveryStartFailureReason.LineBusy));
+
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            int visibleCount = 0;
+            for (int i = 0; i < iterations; i++)
+                visibleCount += t.Session.ActiveAmmoFeedDeliveryJobs.Count;
+            watch.Stop();
+            double queryMs = watch.Elapsed.TotalMilliseconds;
+            Assert.That(visibleCount, Is.EqualTo(iterations));
+
+            watch.Restart();
+            int busyCount = 0;
+            for (int i = 0; i < iterations; i++)
+            {
+                var reason = t.Session.TryPlanAmmoFeedDelivery(t.Line, t.Package, out var rejected);
+                if (reason == AmmoFeedDeliveryStartFailureReason.LineBusy && rejected == null)
+                    busyCount++;
+            }
+            watch.Stop();
+            double busyMs = watch.Elapsed.TotalMilliseconds;
+            Assert.That(busyCount, Is.EqualTo(iterations));
+
+            // A second line can still reserve the other package and release it.
+            Assert.That(t.Session.TryPlanAmmoFeedDelivery(t.SecondLine, t.Package, out var second),
+                Is.EqualTo(AmmoFeedDeliveryStartFailureReason.None));
+            Assert.That(t.Session.TryCancelAmmoFeedDelivery(second.JobId), Is.True);
+            Assert.That(t.Session.ActiveAmmoFeedDeliveryJobs.Single(), Is.SameAs(active));
+            Assert.That(t.Store.AmmoStorage.GetFullPackageCount(t.Package.Id), Is.EqualTo(2));
+            Assert.That(t.Session.TryCancelAmmoFeedDelivery(Guid.NewGuid()), Is.False);
+            foreach (var job in cancelled)
+            {
+                Assert.That(job.IsCancelled, Is.True);
+                Assert.That(t.Session.TryCancelAmmoFeedDelivery(job.JobId), Is.False);
+            }
+
+            Confirm(t.Session);
+            watch.Restart();
+            t.Session.ResolveCurrentPhase();
+            watch.Stop();
+            double firstPhaseMs = watch.Elapsed.TotalMilliseconds;
+            Assert.That(Sole(t.Session).JobId, Is.EqualTo(active.JobId));
+            Assert.That(Sole(t.Session).Result.Status, Is.EqualTo(AmmoFeedDeliveryStatus.Progressed));
+            Assert.That(Magazine(t.Target).IsLoaded, Is.False);
+            t.Session.ResolveCurrentPhase();
+            Assert.That(Sole(t.Session).JobId, Is.EqualTo(active.JobId));
+            Assert.That(Sole(t.Session).Result.Status, Is.EqualTo(AmmoFeedDeliveryStatus.Delivered));
+            Assert.That(active.IsDelivered, Is.True);
+            Assert.That(t.Session.ActiveAmmoFeedDeliveryJobs, Is.Empty);
+            Assert.That(t.Store.AmmoStorage.GetFullPackageCount(t.Package.Id), Is.EqualTo(1));
+            Assert.That(Magazine(t.Target).RemainingRounds, Is.EqualTo(2000));
+            Assert.That(Magazine(t.SecondTarget).IsLoaded, Is.False);
+            TestContext.WriteLine($"R22.10.9 history={historyCount} active=1 iterations={iterations} " +
+                $"queryMs={queryMs:F3} busyMs={busyMs:F3} firstPhaseMs={firstPhaseMs:F3}");
+        }
+
         private static AmmoFeedPhaseEntry Sole(BastionTurnSession session)
         {
             Assert.That(session.LastAmmoFeedPhaseEntries.Count, Is.EqualTo(1));
