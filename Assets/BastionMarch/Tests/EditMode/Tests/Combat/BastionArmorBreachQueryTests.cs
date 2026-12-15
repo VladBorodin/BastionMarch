@@ -171,6 +171,49 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(BastionArmorBreachQuery.AssessExterior(bastion, Roof).IsEmergencySealed, Is.True);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void DestroyedSealAllowsConstructionWithoutResettingArmorHistory(bool installOpening)
+        {
+            var bastion = new Bastion("Hull", 1, 1);
+            Assert.That(bastion.TryConfigureBaseArmor(Armor("base", 50L, 50L)), Is.True);
+            Assert.That(bastion.TryApplyBaseArmorDamage(Roof, 50L, out var baseDamage), Is.True);
+            Assert.That(bastion.TryInstallEmergencySeal(Roof, 10L, out var seal), Is.True);
+            var sealedBreach = BastionArmorBreachQuery.AssessExterior(bastion, Roof);
+            var opening = new BastionExteriorOpening(Guid.NewGuid(), Roof,
+                BastionExteriorOpeningType.Hatch, 0.2m, 0.4m);
+            var plate = Armor("plate", 20L, 20L);
+            Assert.That(bastion.TryInstallAdditionalArmorPlate(Roof, plate), Is.False);
+            Assert.That(bastion.TryInstallExteriorOpening(opening), Is.False);
+            Assert.That(bastion.TryApplyEmergencySealDamage(Roof, 10L, out var destroyed), Is.True);
+            Assert.That(destroyed.IsDestroyed, Is.True);
+            if (installOpening)
+            {
+                Assert.That(bastion.TryInstallExteriorOpening(opening), Is.True);
+                Assert.That(bastion.TryInstallAdditionalArmorPlate(Roof, plate), Is.False);
+                Assert.That(bastion.TryRemoveExteriorOpening(opening.Id, out var removed), Is.True);
+                Assert.That(removed, Is.SameAs(opening));
+            }
+            else
+            {
+                Assert.That(bastion.TryInstallAdditionalArmorPlate(Roof, plate), Is.True);
+                Assert.That(bastion.TryInstallExteriorOpening(opening), Is.False);
+                Assert.That(bastion.TryRemoveAdditionalArmorPlate(Roof, out var removed), Is.True);
+                Assert.That(removed.Definition, Is.SameAs(plate));
+            }
+            Assert.That(bastion.TryGetBaseArmor(Roof, out var retained), Is.True);
+            Assert.That(retained, Is.SameAs(baseDamage));
+            Assert.That(bastion.TryGetEmergencySeal(Roof, out var retainedSeal), Is.True);
+            Assert.That(retainedSeal, Is.SameAs(destroyed));
+            Assert.That(sealedBreach.IsEmergencySealed, Is.True);
+            Assert.That(seal.CurrentIntegrity, Is.EqualTo(10L));
+            Assert.That(BastionArmorBreachQuery.AssessExterior(bastion, Roof).IsEmergencySealed, Is.False);
+            Assert.That(bastion.TryInstallEmergencySeal(Roof, 15L, out var replacement), Is.True);
+            Assert.That(replacement.CurrentIntegrity, Is.EqualTo(15L));
+            Assert.That(bastion.TryGetBaseArmor(Roof, out retained), Is.True);
+            Assert.That(retained, Is.SameAs(baseDamage));
+        }
+
         [TestCase(ArmorDirectedImpactKind.Kinetic, false)]
         [TestCase(ArmorDirectedImpactKind.Thermal, false)]
         [TestCase(ArmorDirectedImpactKind.Kinetic, true)]

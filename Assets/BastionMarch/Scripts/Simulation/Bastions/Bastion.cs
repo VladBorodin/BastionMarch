@@ -102,16 +102,10 @@ namespace BastionMarch.Simulation.Bastions
         public int ShieldInstallationUsed => _grid.ShieldInstallationUsed;
         public int ShieldInstallationRemaining => _grid.ShieldInstallationRemaining;
 
-        private ArmorLayerDefinition _baseArmorDefinition;
-        // Untouched faces share the definition, not mutable integrity. Only
-        // damaged faces need a stored snapshot; configuration cannot reset them.
-        private readonly Dictionary<BastionHullFace, ArmorLayerState> _baseArmorDamage = new();
-
-        // A temporary seal is not a layer of armor. Store only explicitly installed seals.
-        private readonly Dictionary<BastionHullFace, BastionEmergencySealState> _emergencySeals = new();
+        private readonly BastionHullProtection _hullProtection = new();
 
         public bool TryGetEmergencySeal(BastionHullFace face, out BastionEmergencySealState state) =>
-            _emergencySeals.TryGetValue(face, out state);
+            _hullProtection.TryGetEmergencySeal(face, out state);
 
         // Accept an already authorized/completed repair, not a phase order.
         public bool TryInstallEmergencySeal(BastionHullFace face, long maxIntegrity,
@@ -121,12 +115,7 @@ namespace BastionMarch.Simulation.Bastions
                 throw new ArgumentOutOfRangeException(nameof(maxIntegrity));
             state = null;
             var breach = BastionArmorBreachQuery.AssessExterior(this, face);
-            // A face with a declared opening needs interval-specific repair rules.
-            if (!breach.IsBreached || breach.HasOpening || breach.IsEmergencySealed)
-                return false;
-            state = new BastionEmergencySealState(maxIntegrity);
-            _emergencySeals[face] = state;
-            return true;
+            return _hullProtection.TryInstallEmergencySeal(face, maxIntegrity, breach, out state);
         }
 
         // Accept already resolved loss. This does not consume weapon energy or repair armor.
@@ -135,34 +124,23 @@ namespace BastionMarch.Simulation.Bastions
         {
             if (amount < 0)
                 throw new ArgumentOutOfRangeException(nameof(amount));
-            state = null;
-            if (!TryGetEmergencySeal(face, out var current) || current.IsDestroyed)
-                return false;
-            state = current.WithIntegrityDamage(amount);
-            _emergencySeals[face] = state;
-            return true;
+            return _hullProtection.TryApplyEmergencySealDamage(face, amount, out state);
         }
 
-        public ArmorLayerDefinition BaseArmorDefinition => _baseArmorDefinition;
+        public ArmorLayerDefinition BaseArmorDefinition => _hullProtection.BaseArmorDefinition;
 
         public bool TryConfigureBaseArmor(ArmorLayerDefinition definition)
         {
             if (definition == null)
                 throw new ArgumentNullException(nameof(definition));
-            if (_baseArmorDefinition != null)
-                return false;
-            _baseArmorDefinition = definition;
-            return true;
+            return _hullProtection.TryConfigureBaseArmor(definition);
         }
 
         public bool TryGetBaseArmor(BastionHullFace face, out ArmorLayerState state)
         {
             state = null;
-            if (_baseArmorDefinition == null || !HullMask.IsExteriorFace(face))
-                return false;
-            if (!_baseArmorDamage.TryGetValue(face, out state))
-                state = new ArmorLayerState(_baseArmorDefinition);
-            return true;
+            return BaseArmorDefinition != null && HullMask.IsExteriorFace(face) &&
+                _hullProtection.TryGetBaseArmor(face, out state);
         }
 
         // Accept already resolved loss, not an incoming weapon profile.
@@ -170,12 +148,9 @@ namespace BastionMarch.Simulation.Bastions
         {
             if (amount < 0)
                 throw new ArgumentOutOfRangeException(nameof(amount));
-            if (!TryGetBaseArmor(face, out state))
-                return false;
-            state = state.WithIntegrityDamage(amount);
-            if (!state.IsIntact)
-                _baseArmorDamage[face] = state;
-            return true;
+            state = null;
+            return BaseArmorDefinition != null && HullMask.IsExteriorFace(face) &&
+                _hullProtection.TryApplyBaseArmorDamage(face, amount, out state);
         }
 
         private readonly BastionPartitionProtection _partitionProtection = new();
@@ -253,11 +228,7 @@ namespace BastionMarch.Simulation.Bastions
             return _turnSessionOwner == null && _partitionProtection.TryRemoveReinforcement(boundary, out state);
         }
 
-        // One full-face additional plate per exterior face. Its integrity is
-        // independent of the base layer and the equipment behind the face.
-        private readonly Dictionary<BastionHullFace, ArmorLayerState> _additionalArmorPlates = new();
-
-        public int AdditionalArmorPlateCount => _additionalArmorPlates.Count;
+        public int AdditionalArmorPlateCount => _hullProtection.AdditionalArmorPlateCount;
 
         public bool TryInstallAdditionalArmorPlate(BastionHullFace face, ArmorLayerDefinition definition)
         {
@@ -265,35 +236,28 @@ namespace BastionMarch.Simulation.Bastions
                 throw new ArgumentNullException(nameof(definition));
             // Construction only. Do not allow a live session to replace a damaged plate.
             if (_turnSessionOwner != null || !HullMask.IsExteriorFace(face) ||
-                _additionalArmorPlates.ContainsKey(face) ||
+                _hullProtection.HasAdditionalArmorPlate(face) ||
                 (TryGetEmergencySeal(face, out var seal) && !seal.IsDestroyed) ||
                 _exteriorLayout.HasOpeningOnFace(face))
                 return false;
 
-            _additionalArmorPlates.Add(face, new ArmorLayerState(definition));
-            return true;
+            return _hullProtection.TryInstallAdditionalArmorPlate(face, definition);
         }
 
         public bool TryGetAdditionalArmorPlate(BastionHullFace face, out ArmorLayerState state) =>
-            _additionalArmorPlates.TryGetValue(face, out state);
+            _hullProtection.TryGetAdditionalArmorPlate(face, out state);
 
         public bool TryApplyAdditionalArmorDamage(BastionHullFace face, long amount, out ArmorLayerState state)
         {
             if (amount < 0)
                 throw new ArgumentOutOfRangeException(nameof(amount));
-            if (!TryGetAdditionalArmorPlate(face, out state))
-                return false;
-            state = state.WithIntegrityDamage(amount);
-            _additionalArmorPlates[face] = state;
-            return true;
+            return _hullProtection.TryApplyAdditionalArmorDamage(face, amount, out state);
         }
 
         public bool TryRemoveAdditionalArmorPlate(BastionHullFace face, out ArmorLayerState state)
         {
             state = null;
-            if (_turnSessionOwner != null || !TryGetAdditionalArmorPlate(face, out state))
-                return false;
-            return _additionalArmorPlates.Remove(face);
+            return _turnSessionOwner == null && _hullProtection.TryRemoveAdditionalArmorPlate(face, out state);
         }
 
         private readonly BastionExteriorLayout _exteriorLayout = new();
@@ -352,7 +316,7 @@ namespace BastionMarch.Simulation.Bastions
         }
 
         private bool CanInstallExteriorOpeningOnFace(BastionHullFace face) =>
-            HullMask.IsExteriorFace(face) && !_additionalArmorPlates.ContainsKey(face) &&
+            HullMask.IsExteriorFace(face) && !_hullProtection.HasAdditionalArmorPlate(face) &&
             !(TryGetEmergencySeal(face, out var seal) && !seal.IsDestroyed);
 
         public bool TryGetExteriorOpening(Guid id, out BastionExteriorOpening opening) =>

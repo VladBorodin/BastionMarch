@@ -1,5 +1,7 @@
 using System;
 using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Crew;
+using BastionMarch.Simulation.Turns;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Modules.Catalog;
 using NUnit.Framework;
@@ -113,6 +115,25 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
             Assert.Throws<ArgumentOutOfRangeException>(() => bastion.TryApplyBaseArmorDamage(face, -1L, out _));
             Assert.That(bastion.TryGetBaseArmor(face, out var current), Is.True);
             Assert.That(current.IsIntact, Is.True);
+        }
+
+        [Test]
+        public void FirstBaseConfigurationRemainsAllowedAfterSessionClaimButCannotResetDamage()
+        {
+            var bastion = new Bastion("Hull", 1, 1);
+            var face = Face(0, 0, GridDirection.Up);
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog());
+            Assert.That(session.Bastion, Is.SameAs(bastion));
+            var definition = Armor();
+            Assert.That(bastion.TryConfigureBaseArmor(definition), Is.True);
+            Assert.That(bastion.TryGetBaseArmor(face, out var initial), Is.True);
+            Assert.That(bastion.TryApplyBaseArmorDamage(face, 30L, out var damaged), Is.True);
+            Assert.That(bastion.TryConfigureBaseArmor(Armor()), Is.False);
+            Assert.That(bastion.BaseArmorDefinition, Is.SameAs(definition));
+            Assert.That(bastion.TryGetBaseArmor(face, out var retained), Is.True);
+            Assert.That(retained, Is.SameAs(damaged));
+            Assert.That(initial.CurrentIntegrity, Is.EqualTo(100L));
+            Assert.That(retained.CurrentIntegrity, Is.EqualTo(70L));
         }
 
         [Test]
