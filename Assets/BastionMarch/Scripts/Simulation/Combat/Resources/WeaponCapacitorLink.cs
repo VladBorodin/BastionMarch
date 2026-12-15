@@ -14,6 +14,7 @@ namespace BastionMarch.Simulation.Combat.Resources
         public Guid WeaponModuleId { get; }
         public string MountKey { get; }
         public bool IsConnected { get; private set; }
+        private bool _isHistorical;
 
         public WeaponCapacitorLink(
             Guid sourceModuleId,
@@ -40,9 +41,16 @@ namespace BastionMarch.Simulation.Combat.Resources
             IsConnected = isConnected;
         }
 
+        // A committed launch retains the connection as it was at execution.
+        // Never freeze the live link used by the confirmed firing intention.
+        internal WeaponCapacitorLink CaptureHistory() => new WeaponCapacitorLink(
+            SourceModuleId, AccumulatorKey, WeaponModuleId, MountKey, IsConnected)
+            { _isHistorical = true };
+
+        /// <summary>Changes a live connection. Historical copies reject changes.</summary>
         public bool TrySetConnected(bool connected)
         {
-            if (IsConnected == connected)
+            if (_isHistorical || IsConnected == connected)
                 return false;
             IsConnected = connected;
             return true;

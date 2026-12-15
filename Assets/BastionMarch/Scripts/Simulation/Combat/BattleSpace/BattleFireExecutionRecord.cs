@@ -45,7 +45,7 @@ namespace BastionMarch.Simulation.Combat
                 spatial.Order.Resources.BrigadeId != action.BrigadeId)
                 throw new InvalidOperationException("Fire execution does not match the prepared intention.");
 
-            Spatial = spatial;
+            Spatial = spatial.CaptureHistory();
             Action = action;
             SourceTravelDistance = TravelDistance(beforeMovement, afterMovement, SourceParticipantId);
             TargetTravelDistance = spatial.Order.Target.ParticipantId.HasValue

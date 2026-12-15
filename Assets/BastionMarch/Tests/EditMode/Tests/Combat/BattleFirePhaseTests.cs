@@ -4635,6 +4635,61 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void FireJournalCapturesSharedConnectionWithoutFreezingLiveOrder(bool disconnectBeforeExecution)
+        {
+            var bastion = _first.Participant.Bastion;
+            var bank = Install(bastion, 2, new EnergyAccumulatorFeatureDefinition("bank", 150, 150, 100));
+            var gun = Install(bastion, 3,
+                new WeaponMountFeatureDefinition("pulse", "test.pulse", WeaponDeliveryMode.InstantBeam,
+                    0, 0, 0, 1, 1, 100, energySupplyMode: WeaponEnergySupplyMode.SharedAccumulator,
+                    energyAccumulatorKey: "bank"));
+            Assert.That(bank.TryGetEnergyAccumulator("bank", out var accumulator), Is.True);
+            Assert.That(accumulator.TryChargeForPhase(1, 1, 150), Is.True);
+            Assert.That(gun.TryGetWeaponMount("pulse", out var mount), Is.True);
+            Assert.That(mount.TryBeginPreparation(), Is.True);
+            var link = new WeaponCapacitorLink(bank.Id, "bank", gun.Id, "pulse");
+            StartPlanning();
+            var order = new BattleFireOrder(_first.Participant.Id,
+                new WeaponActionResourceRequest(Guid.NewGuid(), gun.Id, "pulse", capacitorLink: link),
+                Order(_first).Target, 1, 1, new BattlePosition(35m, 5m));
+            ConfirmFire(Entry(_first, order));
+            OpenBudgets();
+
+            if (disconnectBeforeExecution)
+                Assert.That(link.TrySetConnected(false), Is.True);
+            var result = ResolveFire(ConfirmedSources());
+            Assert.That(result.IsSuccess, Is.True);
+            if (disconnectBeforeExecution)
+            {
+                Assert.That(result.FireExecutions, Is.Empty);
+                Assert.That(_battle.FireJournal, Is.Empty);
+                Assert.That(mount.RecordedShotCount, Is.Zero);
+                return;
+            }
+
+            var shot = result.FireExecutions.Single();
+            Assert.That(_battle.FireJournal.Single(), Is.SameAs(shot));
+            var recorded = shot.Spatial.Order.Resources.CapacitorLink;
+            Assert.That(recorded, Is.Not.SameAs(link));
+            Assert.That(recorded.SourceModuleId, Is.EqualTo(bank.Id));
+            Assert.That(recorded.AccumulatorKey, Is.EqualTo("bank"));
+            Assert.That(recorded.WeaponModuleId, Is.EqualTo(gun.Id));
+            Assert.That(recorded.MountKey, Is.EqualTo("pulse"));
+            Assert.That(shot.OrderId, Is.EqualTo(order.OrderId));
+            Assert.That(shot.Action.EnergySpent, Is.EqualTo(100));
+            Assert.That(mount.RecordedShotCount, Is.EqualTo(1));
+            Assert.That(link.TrySetConnected(false), Is.True);
+            Assert.That(order.Resources.CapacitorLink.IsConnected, Is.False);
+            Assert.That(recorded.IsConnected, Is.True);
+            Assert.That(recorded.TrySetConnected(false), Is.False);
+            Assert.That(recorded.IsConnected, Is.True);
+            Assert.That(link.TrySetConnected(true), Is.True);
+            Assert.That(link.IsConnected, Is.True);
+            Assert.That(_battle.FireJournal.Single().Spatial.Order.Resources.CapacitorLink, Is.SameAs(recorded));
+        }
+
         [Test]
         public void CollectiveAccumulatorShortageDoesNotBlockIndependentGridFire()
         {

@@ -39,6 +39,23 @@ namespace BastionMarch.Simulation.Combat
             LaunchConnection = launchConnection;
         }
 
+        // The preflight must retain the live link until execution. Only the
+        // committed history detaches it; the other order values are immutable.
+        internal BattleFireOrderAssessment CaptureHistory()
+        {
+            var resources = Order.Resources;
+            if (resources.CapacitorLink == null)
+                return this;
+
+            var recordedResources = new Resources.WeaponActionResourceRequest(
+                resources.RequestId, resources.WeaponModuleId, resources.MountKey,
+                resources.RequestedRounds, resources.CapacitorLink.CaptureHistory(), resources.BrigadeId);
+            var recordedOrder = new BattleFireOrder(Order.SourceParticipantId, recordedResources,
+                Order.Target, Order.TurnNumber, Order.ActionPhase, Order.LocalLaunchPoint);
+            return new BattleFireOrderAssessment(recordedOrder, FailureReason, LaunchPosition,
+                ResolvedAim, WeaponTypeId, DeliveryMode, NominalAimPoint, LaunchConnection);
+        }
+
         internal static BattleFireOrderAssessment Approved(BattleFireOrder order, BattlePosition launchPosition,
             BattleAimResolution aim, WeaponMountState mount, BattlePosition nominalAimPoint,
             BastionWeaponExteriorConnection launchConnection = null)
