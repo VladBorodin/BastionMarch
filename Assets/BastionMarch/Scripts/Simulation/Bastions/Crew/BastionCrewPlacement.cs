@@ -1,0 +1,140 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using BastionMarch.Simulation.Crew;
+using BastionMarch.Simulation.Modules;
+
+namespace BastionMarch.Simulation.Bastions.Crew
+{
+    // Owns the roster and all placement indexes, including updates to module
+    // membership mirrors. Bastion validates geometry, permissions and commands.
+    // The roster ownership token remains the original Bastion instance.
+    internal sealed class BastionCrewPlacement
+    {
+        private readonly Dictionary<Guid, Brigade> _brigadesById = new();
+        private readonly Dictionary<Guid, Guid> _locationModuleIdByBrigadeId = new();
+        private readonly Dictionary<Guid, Guid> _externalParticipantIdByBrigadeId = new();
+        private readonly HashSet<Guid> _workingBrigadeIds = new();
+
+        internal int BrigadeCount => _brigadesById.Count;
+        internal IReadOnlyCollection<Brigade> Brigades => _brigadesById.Values.ToArray();
+
+        internal bool TryAddBrigade(Brigade brigade, object rosterOwner)
+        {
+            if (_brigadesById.ContainsKey(brigade.Id))
+                return false;
+            if (!brigade.TryClaimRoster(rosterOwner))
+                return false;
+            _brigadesById.Add(brigade.Id, brigade);
+            return true;
+        }
+
+        internal bool TryGetBrigade(Guid brigadeId, out Brigade brigade) =>
+            _brigadesById.TryGetValue(brigadeId, out brigade);
+
+        // The facade has checked that the brigade is not external and cleared
+        // its placement (or a stale placement) before removing the roster entry.
+        internal void RemoveRegisteredBrigade(Brigade brigade, object rosterOwner)
+        {
+            _brigadesById.Remove(brigade.Id);
+            brigade.ReleaseRoster(rosterOwner);
+        }
+
+        internal bool HasLocation(Guid brigadeId) => _locationModuleIdByBrigadeId.ContainsKey(brigadeId);
+
+        internal bool TryGetLocation(Guid brigadeId, out Guid moduleId) =>
+            _locationModuleIdByBrigadeId.TryGetValue(brigadeId, out moduleId);
+
+        internal bool IsWorking(Guid brigadeId) => _workingBrigadeIds.Contains(brigadeId);
+
+        internal bool IsExternal(Guid brigadeId) => _externalParticipantIdByBrigadeId.ContainsKey(brigadeId);
+
+        internal bool HasExternalParticipant(Guid participantId) =>
+            _externalParticipantIdByBrigadeId.ContainsValue(participantId);
+
+        internal bool TryGetExternalParticipant(Guid brigadeId, out Guid participantId) =>
+            _externalParticipantIdByBrigadeId.TryGetValue(brigadeId, out participantId);
+
+        internal BrigadeOperationalResult PlaceBrigadeInModule(Brigade brigade, ModuleInstance module)
+        {
+            if (!module.AddOccupyingBrigade(brigade.Id))
+                throw new InvalidOperationException("Module occupancy state is inconsistent.");
+            _locationModuleIdByBrigadeId.Add(brigade.Id, module.Id);
+            return BrigadeOperationalResult.Success(brigade, module);
+        }
+
+        internal BrigadeOperationalResult StartWork(Brigade brigade, ModuleInstance module)
+        {
+            if (!module.StartBrigadeWork(brigade.Id))
+                throw new InvalidOperationException("Module work state is inconsistent.");
+            _workingBrigadeIds.Add(brigade.Id);
+            return BrigadeOperationalResult.Success(brigade, module);
+        }
+
+        internal BrigadeOperationalResult StopWork(Brigade brigade, ModuleInstance module)
+        {
+            module.StopBrigadeWork(brigade.Id);
+            _workingBrigadeIds.Remove(brigade.Id);
+            return BrigadeOperationalResult.Success(brigade, module);
+        }
+
+        internal void MoveBrigade(Guid brigadeId, ModuleInstance source, ModuleInstance target)
+        {
+            if (!target.AddOccupyingBrigade(brigadeId))
+                throw new InvalidOperationException("Target occupancy state is inconsistent.");
+
+            if (!source.RemoveOccupyingBrigade(brigadeId))
+            {
+                target.RemoveOccupyingBrigade(brigadeId);
+                throw new InvalidOperationException("Source occupancy state changed during move.");
+            }
+
+            _workingBrigadeIds.Remove(brigadeId);
+            _locationModuleIdByBrigadeId[brigadeId] = target.Id;
+        }
+
+        internal void ClearPlacement(Guid brigadeId, ModuleInstance module)
+        {
+            module.StopBrigadeWork(brigadeId);
+            module.RemoveOccupyingBrigade(brigadeId);
+            ClearStalePlacement(brigadeId);
+        }
+
+        internal void ClearStalePlacement(Guid brigadeId)
+        {
+            _workingBrigadeIds.Remove(brigadeId);
+            _locationModuleIdByBrigadeId.Remove(brigadeId);
+        }
+
+        internal BrigadeOperationalResult SendOutside(Brigade brigade, ModuleInstance module, Guid participantId)
+        {
+            ClearPlacement(brigade.Id, module);
+            _externalParticipantIdByBrigadeId.Add(brigade.Id, participantId);
+            return BrigadeOperationalResult.Success(brigade, module);
+        }
+
+        internal BrigadeOperationalResult ReturnFromOutside(Brigade brigade, ModuleInstance module)
+        {
+            var result = PlaceBrigadeInModule(brigade, module);
+            _externalParticipantIdByBrigadeId.Remove(brigade.Id);
+            return result;
+        }
+
+        internal bool CompleteExternalLoss(Guid brigadeId) => _externalParticipantIdByBrigadeId.Remove(brigadeId);
+
+        internal bool TryGetOperationalState(Guid brigadeId, out BrigadeOperationalState state)
+        {
+            if (!_brigadesById.ContainsKey(brigadeId))
+            {
+                state = null;
+                return false;
+            }
+
+            Guid? currentModuleId = TryGetLocation(brigadeId, out var moduleId) ? moduleId : (Guid?)null;
+            Guid? externalParticipantId = TryGetExternalParticipant(brigadeId, out var participantId)
+                ? participantId : (Guid?)null;
+            state = new BrigadeOperationalState(brigadeId, currentModuleId, IsWorking(brigadeId), externalParticipantId);
+            return true;
+        }
+    }
+}

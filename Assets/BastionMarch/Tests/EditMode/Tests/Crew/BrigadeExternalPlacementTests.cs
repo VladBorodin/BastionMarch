@@ -305,6 +305,83 @@ namespace BastionMarch.Simulation.EditModeTests.Crew
             Assert.Throws<ArgumentException>(() => new BrigadeOperationalState(_brigade.Id, null, true, _externalId));
         }
 
+        [Test]
+        public void FailedReturnAndRetryKeepRetainedMembershipViewsConsistent()
+        {
+            var sourceOccupants = _source.OccupyingBrigadeIds;
+            var sourceWorkers = _source.WorkingBrigadeIds;
+            var targetOccupants = _target.OccupyingBrigadeIds;
+            var targetWorkers = _target.WorkingBrigadeIds;
+            Assert.That(_bastion.TryStartBrigadeWork(_brigade.Id).IsSuccess, Is.True);
+            CollectionAssert.AreEqual(new[] { _brigade.Id }, sourceOccupants);
+            CollectionAssert.AreEqual(new[] { _brigade.Id }, sourceWorkers);
+
+            Send();
+            var departed = State();
+            _target.SetControlState(ModuleControlState.Occupied);
+            Assert.That(_bastion.TryReturnBrigadeFromOutside(_brigade.Id, _externalId, _target.Id).FailureReason,
+                Is.EqualTo(BrigadeOperationalFailureReason.ModuleUnavailable));
+            Assert.That(State().ExternalParticipantId, Is.EqualTo(_externalId));
+            Assert.That(_bastion.TryGetBrigadeLocation(_brigade.Id, out _), Is.False);
+            Assert.That(sourceOccupants, Is.Empty);
+            Assert.That(sourceWorkers, Is.Empty);
+            Assert.That(targetOccupants, Is.Empty);
+            Assert.That(targetWorkers, Is.Empty);
+            Assert.That(_bastion.TryGetBrigade(_brigade.Id, out var retained), Is.True);
+            Assert.That(retained, Is.SameAs(_brigade));
+
+            _target.SetControlState(ModuleControlState.Friendly);
+            Assert.That(_bastion.TryReturnBrigadeFromOutside(_brigade.Id, _externalId, _target.Id).IsSuccess, Is.True);
+            Assert.That(State().IsExternal, Is.False);
+            Assert.That(State().CurrentModuleId, Is.EqualTo(_target.Id));
+            Assert.That(State().IsWorking, Is.False);
+            Assert.That(_bastion.TryGetBrigadeLocation(_brigade.Id, out var location), Is.True);
+            Assert.That(location, Is.SameAs(_target));
+            CollectionAssert.AreEqual(new[] { _brigade.Id }, targetOccupants);
+            Assert.That(targetWorkers, Is.Empty);
+            Assert.That(sourceOccupants, Is.Empty);
+            Assert.That(sourceWorkers, Is.Empty);
+            Assert.That(departed.ExternalParticipantId, Is.EqualTo(_externalId));
+            Assert.That(departed.IsExternal, Is.True);
+            Assert.That(_bastion.TryStartBrigadeWork(_brigade.Id).IsSuccess, Is.True);
+            CollectionAssert.AreEqual(new[] { _brigade.Id }, targetWorkers);
+            Assert.That(State().IsWorking, Is.True);
+        }
+
+        [Test]
+        public void RejectedRegistrationInDestinationDoesNotRestoreReleasedPlacement()
+        {
+            var other = new Bastion("Other", 4, 1);
+            var independent = new Brigade(_brigade.Id, 1, BrigadeType.Assault, 6, 6);
+            Assert.That(other.TryAddBrigade(independent), Is.True);
+            Assert.That(_bastion.TryStartBrigadeWork(_brigade.Id).IsSuccess, Is.True);
+            var occupants = _source.OccupyingBrigadeIds;
+            var workers = _source.WorkingBrigadeIds;
+            Assert.That(_bastion.TryRemoveBrigade(_brigade.Id, out var removed), Is.True);
+            Assert.That(removed, Is.SameAs(_brigade));
+            Assert.That(other.TryAddBrigade(removed), Is.False);
+            Assert.That(_bastion.BrigadeCount, Is.Zero);
+            Assert.That(_bastion.TryGetBrigadeOperationalState(_brigade.Id, out _), Is.False);
+            Assert.That(_bastion.TryGetBrigadeLocation(_brigade.Id, out _), Is.False);
+            Assert.That(occupants, Is.Empty);
+            Assert.That(workers, Is.Empty);
+            Assert.That(other.TryGetBrigade(_brigade.Id, out var registered), Is.True);
+            Assert.That(registered, Is.SameAs(independent));
+
+            // The failed addition did not claim the released brigade or restore its old assignment.
+            Assert.That(_bastion.TryAddBrigade(removed), Is.True);
+            Assert.That(_bastion.BrigadeCount, Is.EqualTo(1));
+            Assert.That(State().IsDeployed || State().IsWorking || State().IsExternal, Is.False);
+            Assert.That(occupants, Is.Empty);
+            Assert.That(workers, Is.Empty);
+            Assert.That(_bastion.TryDeployBrigadeToModule(_brigade.Id, _source.Id).IsSuccess, Is.True);
+            Assert.That(_bastion.TryStartBrigadeWork(_brigade.Id).IsSuccess, Is.True);
+            CollectionAssert.AreEqual(new[] { _brigade.Id }, occupants);
+            CollectionAssert.AreEqual(new[] { _brigade.Id }, workers);
+            Assert.That(State().CurrentModuleId, Is.EqualTo(_source.Id));
+            Assert.That(State().IsWorking, Is.True);
+        }
+
         private void Send()
         {
             Assert.That(_bastion.TrySendBrigadeOutside(_brigade.Id, _source.Id, _externalId).IsSuccess, Is.True);

@@ -9,6 +9,7 @@ using BastionMarch.Simulation.Power;
 using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Bastions.Queries;
 using BastionMarch.Simulation.Bastions.Protection;
+using BastionMarch.Simulation.Bastions.Crew;
 
 namespace BastionMarch.Simulation.Bastions
 {
@@ -352,24 +353,11 @@ namespace BastionMarch.Simulation.Bastions
         public IReadOnlyCollection<ModuleInstance> Modules =>
             _grid.Modules;
 
-        private readonly Dictionary<Guid, Brigade> _brigadesById =
-            new();
+        private readonly BastionCrewPlacement _crewPlacement = new();
 
-        private readonly Dictionary<Guid, Guid>
-            _locationModuleIdByBrigadeId = new();
+        public int BrigadeCount => _crewPlacement.BrigadeCount;
 
-        // One independent external spatial participant per deployed brigade.
-        // The brigade itself stays in the owning roster.
-        private readonly Dictionary<Guid, Guid> _externalParticipantIdByBrigadeId = new();
-
-        private readonly HashSet<Guid>
-            _workingBrigadeIds = new();
-
-        public int BrigadeCount =>
-            _brigadesById.Count;
-
-        public IReadOnlyCollection<Brigade> Brigades =>
-            _brigadesById.Values.ToArray();
+        public IReadOnlyCollection<Brigade> Brigades => _crewPlacement.Brigades;
 
         public Bastion(
             string name,
@@ -446,7 +434,7 @@ namespace BastionMarch.Simulation.Bastions
 
             foreach (Guid brigadeId in occupyingBrigadeIds)
             {
-                ClearBrigadePlacement(
+                _crewPlacement.ClearPlacement(
                     brigadeId,
                     existingModule);
             }
@@ -1014,26 +1002,14 @@ namespace BastionMarch.Simulation.Bastions
                 return false;
             }
 
-            if (_brigadesById.ContainsKey(brigade.Id))
-            {
-                return false;
-            }
-
-            if (!brigade.TryClaimRoster(this))
-                return false;
-
-            _brigadesById.Add(
-                brigade.Id,
-                brigade);
-
-            return true;
+            return _crewPlacement.TryAddBrigade(brigade, this);
         }
 
         public bool TryGetBrigade(
             Guid brigadeId,
             out Brigade brigade)
         {
-            return _brigadesById.TryGetValue(
+            return _crewPlacement.TryGetBrigade(
                 brigadeId,
                 out brigade);
         }
@@ -1048,14 +1024,14 @@ namespace BastionMarch.Simulation.Bastions
                 return false;
             }
 
-            if (!_brigadesById.TryGetValue(
+            if (!_crewPlacement.TryGetBrigade(
                     brigadeId,
                     out removedBrigade))
             {
                 return false;
             }
 
-            if (_locationModuleIdByBrigadeId.TryGetValue(
+            if (_crewPlacement.TryGetLocation(
                     brigadeId,
                     out Guid moduleId))
             {
@@ -1063,20 +1039,18 @@ namespace BastionMarch.Simulation.Bastions
                         moduleId,
                         out ModuleInstance module))
                 {
-                    ClearBrigadePlacement(
+                    _crewPlacement.ClearPlacement(
                         brigadeId,
                         module);
                 }
                 else
                 {
-                    ClearStaleBrigadePlacement(
+                    _crewPlacement.ClearStalePlacement(
                         brigadeId);
                 }
             }
 
-            _brigadesById.Remove(
-                brigadeId);
-            removedBrigade.ReleaseRoster(this);
+            _crewPlacement.RemoveRegisteredBrigade(removedBrigade, this);
 
             return true;
         }
@@ -1085,7 +1059,7 @@ namespace BastionMarch.Simulation.Bastions
             Guid brigadeId,
             Guid moduleId)
         {
-            if (!_brigadesById.TryGetValue(
+            if (!_crewPlacement.TryGetBrigade(
                     brigadeId,
                     out Brigade brigade))
             {
@@ -1113,7 +1087,7 @@ namespace BastionMarch.Simulation.Bastions
             if (IsBrigadeExternal(brigadeId))
                 return BrigadeOperationalResult.Failure(BrigadeOperationalFailureReason.BrigadeAlreadyExternal);
 
-            if (_locationModuleIdByBrigadeId.ContainsKey(
+            if (_crewPlacement.HasLocation(
                     brigadeId))
             {
                 return BrigadeOperationalResult.Failure(
@@ -1121,31 +1095,13 @@ namespace BastionMarch.Simulation.Bastions
                         .BrigadeAlreadyDeployed);
             }
 
-            return PlaceBrigadeInModule(brigade, module);
-        }
-
-        private BrigadeOperationalResult PlaceBrigadeInModule(Brigade brigade, ModuleInstance module)
-        {
-            if (!module.AddOccupyingBrigade(
-                    brigade.Id))
-            {
-                throw new InvalidOperationException(
-                    "Module occupancy state is inconsistent.");
-            }
-
-            _locationModuleIdByBrigadeId.Add(
-                brigade.Id,
-                module.Id);
-
-            return BrigadeOperationalResult.Success(
-                brigade,
-                module);
+            return _crewPlacement.PlaceBrigadeInModule(brigade, module);
         }
 
         public BrigadeOperationalResult TryStartBrigadeWork(
             Guid brigadeId)
         {
-            if (!_brigadesById.TryGetValue(
+            if (!_crewPlacement.TryGetBrigade(
                     brigadeId,
                     out Brigade brigade))
             {
@@ -1161,7 +1117,7 @@ namespace BastionMarch.Simulation.Bastions
                         .BrigadeDisbanded);
             }
 
-            if (!_locationModuleIdByBrigadeId.TryGetValue(
+            if (!_crewPlacement.TryGetLocation(
                     brigadeId,
                     out Guid moduleId))
             {
@@ -1174,7 +1130,7 @@ namespace BastionMarch.Simulation.Bastions
                     moduleId,
                     out ModuleInstance module))
             {
-                ClearStaleBrigadePlacement(
+                _crewPlacement.ClearStalePlacement(
                     brigadeId);
 
                 return BrigadeOperationalResult.Failure(
@@ -1182,7 +1138,7 @@ namespace BastionMarch.Simulation.Bastions
                         .ModuleNotFound);
             }
 
-            if (_workingBrigadeIds.Contains(
+            if (_crewPlacement.IsWorking(
                     brigadeId))
             {
                 return BrigadeOperationalResult.Failure(
@@ -1196,25 +1152,13 @@ namespace BastionMarch.Simulation.Bastions
                     BrigadeOperationalFailureReason.ModuleUnavailable);
             }
 
-            if (!module.StartBrigadeWork(
-                    brigadeId))
-            {
-                throw new InvalidOperationException(
-                    "Module work state is inconsistent.");
-            }
-
-            _workingBrigadeIds.Add(
-                brigadeId);
-
-            return BrigadeOperationalResult.Success(
-                brigade,
-                module);
+            return _crewPlacement.StartWork(brigade, module);
         }
 
         public BrigadeOperationalResult TryStopBrigadeWork(
             Guid brigadeId)
         {
-            if (!_brigadesById.TryGetValue(
+            if (!_crewPlacement.TryGetBrigade(
                     brigadeId,
                     out Brigade brigade))
             {
@@ -1223,7 +1167,7 @@ namespace BastionMarch.Simulation.Bastions
                         .BrigadeNotFound);
             }
 
-            if (!_locationModuleIdByBrigadeId.TryGetValue(
+            if (!_crewPlacement.TryGetLocation(
                     brigadeId,
                     out Guid moduleId))
             {
@@ -1236,7 +1180,7 @@ namespace BastionMarch.Simulation.Bastions
                     moduleId,
                     out ModuleInstance module))
             {
-                ClearStaleBrigadePlacement(
+                _crewPlacement.ClearStalePlacement(
                     brigadeId);
 
                 return BrigadeOperationalResult.Failure(
@@ -1244,7 +1188,7 @@ namespace BastionMarch.Simulation.Bastions
                         .ModuleNotFound);
             }
 
-            if (!_workingBrigadeIds.Contains(
+            if (!_crewPlacement.IsWorking(
                     brigadeId))
             {
                 return BrigadeOperationalResult.Failure(
@@ -1252,21 +1196,13 @@ namespace BastionMarch.Simulation.Bastions
                         .BrigadeNotWorking);
             }
 
-            module.StopBrigadeWork(
-                brigadeId);
-
-            _workingBrigadeIds.Remove(
-                brigadeId);
-
-            return BrigadeOperationalResult.Success(
-                brigade,
-                module);
+            return _crewPlacement.StopWork(brigade, module);
         }
 
         public BrigadeOperationalResult TryUndeployBrigade(
             Guid brigadeId)
         {
-            if (!_brigadesById.TryGetValue(
+            if (!_crewPlacement.TryGetBrigade(
                     brigadeId,
                     out Brigade brigade))
             {
@@ -1275,7 +1211,7 @@ namespace BastionMarch.Simulation.Bastions
                         .BrigadeNotFound);
             }
 
-            if (!_locationModuleIdByBrigadeId.TryGetValue(
+            if (!_crewPlacement.TryGetLocation(
                     brigadeId,
                     out Guid moduleId))
             {
@@ -1288,7 +1224,7 @@ namespace BastionMarch.Simulation.Bastions
                     moduleId,
                     out ModuleInstance module))
             {
-                ClearStaleBrigadePlacement(
+                _crewPlacement.ClearStalePlacement(
                     brigadeId);
 
                 return BrigadeOperationalResult.Failure(
@@ -1296,7 +1232,7 @@ namespace BastionMarch.Simulation.Bastions
                         .ModuleNotFound);
             }
 
-            ClearBrigadePlacement(
+            _crewPlacement.ClearPlacement(
                 brigadeId,
                 module);
 
@@ -1335,7 +1271,7 @@ namespace BastionMarch.Simulation.Bastions
                     traversalReason);
             }
 
-            if (!_brigadesById.TryGetValue(brigadeId, out Brigade brigade))
+            if (!_crewPlacement.TryGetBrigade(brigadeId, out Brigade brigade))
             {
                 return Reject(BrigadeMoveFailureReason.BrigadeNotFound);
             }
@@ -1345,7 +1281,7 @@ namespace BastionMarch.Simulation.Bastions
                 return Reject(BrigadeMoveFailureReason.BrigadeDisbanded);
             }
 
-            if (!_locationModuleIdByBrigadeId.TryGetValue(
+            if (!_crewPlacement.TryGetLocation(
                     brigadeId, out Guid actualModuleId))
             {
                 return Reject(BrigadeMoveFailureReason.BrigadeNotDeployed);
@@ -1381,7 +1317,7 @@ namespace BastionMarch.Simulation.Bastions
                 return Reject(BrigadeMoveFailureReason.SourceOccupancyMissing);
             }
 
-            bool registeredWorking = _workingBrigadeIds.Contains(brigadeId);
+            bool registeredWorking = _crewPlacement.IsWorking(brigadeId);
             bool sourceWorking = source.WorkingBrigadeIds.Contains(brigadeId);
 
             if (registeredWorking != sourceWorking)
@@ -1563,7 +1499,7 @@ namespace BastionMarch.Simulation.Bastions
             // Полная проверка всех рабочих назначений до mutation.
             foreach (BrigadeWorkStartRequest request in requestedStarts)
             {
-                if (!_brigadesById.TryGetValue(
+                if (!_crewPlacement.TryGetBrigade(
                         request.BrigadeId, out Brigade brigade) ||
                     brigade.IsDisbanded)
                 {
@@ -1571,7 +1507,7 @@ namespace BastionMarch.Simulation.Bastions
                         "Work-start brigade is unavailable.");
                 }
 
-                if (!_locationModuleIdByBrigadeId.TryGetValue(
+                if (!_crewPlacement.TryGetLocation(
                         request.BrigadeId, out Guid actualModuleId) ||
                     actualModuleId != request.ModuleId)
                 {
@@ -1582,7 +1518,7 @@ namespace BastionMarch.Simulation.Bastions
                 if (!_grid.TryGetModule(
                         request.ModuleId, out ModuleInstance module) ||
                     !module.OccupyingBrigadeIds.Contains(request.BrigadeId) ||
-                    _workingBrigadeIds.Contains(request.BrigadeId) ||
+                    _crewPlacement.IsWorking(request.BrigadeId) ||
                     module.WorkingBrigadeIds.Contains(request.BrigadeId))
                 {
                     throw new InvalidOperationException(
@@ -1612,32 +1548,14 @@ namespace BastionMarch.Simulation.Bastions
                     "Target module disappeared during move.");
             }
 
-            Guid brigadeId = assessment.BrigadeId;
-
-            if (!target.AddOccupyingBrigade(brigadeId))
-            {
-                throw new InvalidOperationException(
-                    "Target occupancy state is inconsistent.");
-            }
-
-            if (!source.RemoveOccupyingBrigade(brigadeId))
-            {
-                target.RemoveOccupyingBrigade(brigadeId);
-
-                throw new InvalidOperationException(
-                    "Source occupancy state changed during move.");
-            }
-
-            _workingBrigadeIds.Remove(brigadeId);
-            _locationModuleIdByBrigadeId[brigadeId] =
-                assessment.TargetModuleId;
+            _crewPlacement.MoveBrigade(assessment.BrigadeId, source, target);
         }
 
         public bool TryGetBrigadeLocation(
             Guid brigadeId,
             out ModuleInstance module)
         {
-            if (!_locationModuleIdByBrigadeId.TryGetValue(
+            if (!_crewPlacement.TryGetLocation(
                     brigadeId,
                     out Guid moduleId))
             {
@@ -1652,7 +1570,7 @@ namespace BastionMarch.Simulation.Bastions
 
         public bool IsBrigadeExternal(Guid brigadeId)
         {
-            return _externalParticipantIdByBrigadeId.ContainsKey(brigadeId);
+            return _crewPlacement.IsExternal(brigadeId);
         }
 
         // Low-level placement transition. In a managed battle only the owning
@@ -1671,7 +1589,7 @@ namespace BastionMarch.Simulation.Bastions
             if (externalParticipantId == Guid.Empty || externalParticipantId == Id)
                 throw new ArgumentException("Invalid external participant id.", nameof(externalParticipantId));
 
-            if (!_brigadesById.TryGetValue(brigadeId, out Brigade brigade))
+            if (!_crewPlacement.TryGetBrigade(brigadeId, out Brigade brigade))
                 return BrigadeOperationalResult.Failure(BrigadeOperationalFailureReason.BrigadeNotFound);
 
             if (brigade.IsDisbanded)
@@ -1680,10 +1598,10 @@ namespace BastionMarch.Simulation.Bastions
             if (IsBrigadeExternal(brigadeId))
                 return BrigadeOperationalResult.Failure(BrigadeOperationalFailureReason.BrigadeAlreadyExternal);
 
-            if (_externalParticipantIdByBrigadeId.ContainsValue(externalParticipantId))
+            if (_crewPlacement.HasExternalParticipant(externalParticipantId))
                 return BrigadeOperationalResult.Failure(BrigadeOperationalFailureReason.ExternalParticipantAlreadyAssigned);
 
-            if (!_locationModuleIdByBrigadeId.TryGetValue(brigadeId, out Guid actualModuleId))
+            if (!_crewPlacement.TryGetLocation(brigadeId, out Guid actualModuleId))
                 return BrigadeOperationalResult.Failure(BrigadeOperationalFailureReason.BrigadeNotDeployed);
 
             if (actualModuleId != sourceModuleId)
@@ -1695,9 +1613,7 @@ namespace BastionMarch.Simulation.Bastions
             if (module.TechnicalState == ModuleTechnicalState.Destroyed || module.ControlState != ModuleControlState.Friendly)
                 return BrigadeOperationalResult.Failure(BrigadeOperationalFailureReason.ModuleUnavailable);
 
-            ClearBrigadePlacement(brigadeId, module);
-            _externalParticipantIdByBrigadeId.Add(brigadeId, externalParticipantId);
-            return BrigadeOperationalResult.Success(brigade, module);
+            return _crewPlacement.SendOutside(brigade, module, externalParticipantId);
         }
 
         // Return the same surviving brigade. No replacement or reinforcement.
@@ -1712,10 +1628,10 @@ namespace BastionMarch.Simulation.Bastions
             if (!HasBattleMutationAuthority(authority))
                 return BrigadeOperationalResult.Failure(BrigadeOperationalFailureReason.BattleAuthorityRequired);
 
-            if (!_brigadesById.TryGetValue(brigadeId, out Brigade brigade))
+            if (!_crewPlacement.TryGetBrigade(brigadeId, out Brigade brigade))
                 return BrigadeOperationalResult.Failure(BrigadeOperationalFailureReason.BrigadeNotFound);
 
-            if (!_externalParticipantIdByBrigadeId.TryGetValue(brigadeId, out Guid actualParticipantId))
+            if (!_crewPlacement.TryGetExternalParticipant(brigadeId, out Guid actualParticipantId))
                 return BrigadeOperationalResult.Failure(BrigadeOperationalFailureReason.BrigadeNotExternal);
 
             if (actualParticipantId != externalParticipantId)
@@ -1730,12 +1646,10 @@ namespace BastionMarch.Simulation.Bastions
             if (module.TechnicalState == ModuleTechnicalState.Destroyed || module.ControlState != ModuleControlState.Friendly)
                 return BrigadeOperationalResult.Failure(BrigadeOperationalFailureReason.ModuleUnavailable);
 
-            if (_locationModuleIdByBrigadeId.ContainsKey(brigadeId))
+            if (_crewPlacement.HasLocation(brigadeId))
                 throw new InvalidOperationException("External brigade has an internal placement.");
 
-            BrigadeOperationalResult result = PlaceBrigadeInModule(brigade, module);
-            _externalParticipantIdByBrigadeId.Remove(brigadeId);
-            return result;
+            return _crewPlacement.ReturnFromOutside(brigade, module);
         }
 
         // Casualties are applied to Brigade itself. Clear the external binding
@@ -1750,72 +1664,16 @@ namespace BastionMarch.Simulation.Bastions
             if (!HasBattleMutationAuthority(authority))
                 return false;
 
-            if (!_brigadesById.TryGetValue(brigadeId, out Brigade brigade) || !brigade.IsDisbanded ||
-                !_externalParticipantIdByBrigadeId.TryGetValue(brigadeId, out Guid actualParticipantId) ||
+            if (!_crewPlacement.TryGetBrigade(brigadeId, out Brigade brigade) || !brigade.IsDisbanded ||
+                !_crewPlacement.TryGetExternalParticipant(brigadeId, out Guid actualParticipantId) ||
                 actualParticipantId != externalParticipantId)
                 return false;
 
-            return _externalParticipantIdByBrigadeId.Remove(brigadeId);
+            return _crewPlacement.CompleteExternalLoss(brigadeId);
         }
 
-        public bool TryGetBrigadeOperationalState(
-            Guid brigadeId,
-            out BrigadeOperationalState state)
-        {
-            if (!_brigadesById.ContainsKey(
-                    brigadeId))
-            {
-                state = null;
-                return false;
-            }
-
-            Guid? currentModuleId = null;
-
-            if (_locationModuleIdByBrigadeId.TryGetValue(
-                    brigadeId,
-                    out Guid moduleId))
-            {
-                currentModuleId = moduleId;
-            }
-
-            Guid? externalParticipantId = _externalParticipantIdByBrigadeId.TryGetValue(brigadeId, out Guid participantId)
-                ? participantId : (Guid?)null;
-
-            state = new BrigadeOperationalState(
-                brigadeId,
-                currentModuleId,
-                _workingBrigadeIds.Contains(brigadeId),
-                externalParticipantId);
-
-            return true;
-        }
-
-        private void ClearBrigadePlacement(
-            Guid brigadeId,
-            ModuleInstance module)
-        {
-            module.StopBrigadeWork(
-                brigadeId);
-
-            module.RemoveOccupyingBrigade(
-                brigadeId);
-
-            _workingBrigadeIds.Remove(
-                brigadeId);
-
-            _locationModuleIdByBrigadeId.Remove(
-                brigadeId);
-        }
-
-        private void ClearStaleBrigadePlacement(
-            Guid brigadeId)
-        {
-            _workingBrigadeIds.Remove(
-                brigadeId);
-
-            _locationModuleIdByBrigadeId.Remove(
-                brigadeId);
-        }
+        public bool TryGetBrigadeOperationalState(Guid brigadeId, out BrigadeOperationalState state) =>
+            _crewPlacement.TryGetOperationalState(brigadeId, out state);
 
         public ModuleStaffingAssessment CalculateModuleStaffing(
             Guid moduleId)
@@ -1832,7 +1690,7 @@ namespace BastionMarch.Simulation.Bastions
         }
 
         private Brigade FindBrigadeForQuery(Guid brigadeId) =>
-            _brigadesById.TryGetValue(brigadeId, out var brigade) ? brigade : null;
+            _crewPlacement.TryGetBrigade(brigadeId, out var brigade) ? brigade : null;
 
         public BastionCrewRequirements CalculateCrewRequirements() =>
             BastionDesignQueries.CalculateCrewRequirements(Modules.Select(module => module.Definition).ToArray());
