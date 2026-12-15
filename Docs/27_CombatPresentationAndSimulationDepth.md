@@ -2,6 +2,8 @@
 
 Статус: согласованные проектные решения от 06.12.2026 по блокам 13 и 14. Целевое поведение, не описание готового интерфейса. Базовая ревизия: `6b199ec26224d73cc44b4244d544596b80e5fc36`.
 
+Граница R22: Simulation уже публикует результаты боевых фаз, факты выстрелов, доставки, контактов и поддержанных последствий. Локальный прототип предоставляет технические снимки, выбор, маршруты, планирование и локализованный журнал (см. [TDD-12](12_PresentationPrototype.md), [TDD-13](13_PresentationArchitecture.md)); `CombatEffectPresenter` остаётся пустой точкой расширения. Существование `BattleIntelSnapshot` и авторитетных боевых результатов не означает готовность наблюдаемого боевого UI. Не передавать полный авторитетный результат противника непосредственно во View. В P5 предстоят техническая визуализация и объяснение результатов, а M2 имеет отдельные условия сквозного игрового сценария, интерфейса, PlayMode и сборки (см. [Roadmap](00_DevelopmentRoadmap.md)). Успешные тесты R22 сами по себе не закрывают M2 или Stage 23.
+
 Связанные документы: [TDD-13](13_PresentationArchitecture.md), [TDD-14](14_TurnTemporalModel.md), [TDD-20](20_BattleSpaceAndTargeting.md), [TDD-21](21_CombatTemporalModel.md), [TDD-22](22_WeaponCompositionAndAmmunition.md), [TDD-23](23_AimingAndAccuracy.md), [TDD-24](24_HullArmorAndShields.md), [TDD-25](25_ImpactAndSecondaryDamage.md), [TDD-26](26_CrewCasualtiesAndDamageControl.md).
 
 ## 1. Разведданные и доступность информации
