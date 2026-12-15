@@ -1098,61 +1098,18 @@ namespace BastionMarch.Simulation.Bastions
             return _crewPlacement.PlaceBrigadeInModule(brigade, module);
         }
 
-        public BrigadeOperationalResult TryStartBrigadeWork(
-            Guid brigadeId)
+        public BrigadeOperationalResult TryStartBrigadeWork(Guid brigadeId)
         {
-            if (!_crewPlacement.TryGetBrigade(
-                    brigadeId,
-                    out Brigade brigade))
+            var assessment = BrigadeActionPlanner.AssessWorkStart(_grid, _crewPlacement, brigadeId);
+            if (!assessment.IsSuccess)
             {
-                return BrigadeOperationalResult.Failure(
-                    BrigadeOperationalFailureReason
-                        .BrigadeNotFound);
+                // Preserve the command's legacy cleanup; assessment never mutates placement.
+                if (assessment.FailureReason == BrigadeOperationalFailureReason.ModuleNotFound)
+                    _crewPlacement.ClearStalePlacement(brigadeId);
+                return assessment;
             }
 
-            if (brigade.IsDisbanded)
-            {
-                return BrigadeOperationalResult.Failure(
-                    BrigadeOperationalFailureReason
-                        .BrigadeDisbanded);
-            }
-
-            if (!_crewPlacement.TryGetLocation(
-                    brigadeId,
-                    out Guid moduleId))
-            {
-                return BrigadeOperationalResult.Failure(
-                    BrigadeOperationalFailureReason
-                        .BrigadeNotDeployed);
-            }
-
-            if (!_grid.TryGetModule(
-                    moduleId,
-                    out ModuleInstance module))
-            {
-                _crewPlacement.ClearStalePlacement(
-                    brigadeId);
-
-                return BrigadeOperationalResult.Failure(
-                    BrigadeOperationalFailureReason
-                        .ModuleNotFound);
-            }
-
-            if (_crewPlacement.IsWorking(
-                    brigadeId))
-            {
-                return BrigadeOperationalResult.Failure(
-                    BrigadeOperationalFailureReason
-                        .BrigadeAlreadyWorking);
-            }
-
-            if (!module.CanHostRoutineWork)
-            {
-                return BrigadeOperationalResult.Failure(
-                    BrigadeOperationalFailureReason.ModuleUnavailable);
-            }
-
-            return _crewPlacement.StartWork(brigade, module);
+            return _crewPlacement.StartWork(assessment.Brigade, assessment.Module);
         }
 
         public BrigadeOperationalResult TryStopBrigadeWork(
@@ -1246,115 +1203,9 @@ namespace BastionMarch.Simulation.Bastions
             Guid brigadeId,
             Guid sourceModuleId,
             Guid targetModuleId,
-            Guid passageId)
-        {
-            if (brigadeId == Guid.Empty ||
-                sourceModuleId == Guid.Empty ||
-                targetModuleId == Guid.Empty ||
-                passageId == Guid.Empty)
-            {
-                throw new ArgumentException(
-                    "Move identities cannot be empty.");
-            }
-
-            BrigadeMoveAssessment Reject(
-                BrigadeMoveFailureReason reason,
-                ModulePassageTraversalFailureReason traversalReason =
-                    ModulePassageTraversalFailureReason.None)
-            {
-                return BrigadeMoveAssessment.Rejected(
-                    brigadeId,
-                    sourceModuleId,
-                    targetModuleId,
-                    passageId,
-                    reason,
-                    traversalReason);
-            }
-
-            if (!_crewPlacement.TryGetBrigade(brigadeId, out Brigade brigade))
-            {
-                return Reject(BrigadeMoveFailureReason.BrigadeNotFound);
-            }
-
-            if (brigade.IsDisbanded)
-            {
-                return Reject(BrigadeMoveFailureReason.BrigadeDisbanded);
-            }
-
-            if (!_crewPlacement.TryGetLocation(
-                    brigadeId, out Guid actualModuleId))
-            {
-                return Reject(BrigadeMoveFailureReason.BrigadeNotDeployed);
-            }
-
-            if (actualModuleId != sourceModuleId)
-            {
-                return Reject(BrigadeMoveFailureReason.SourceMismatch);
-            }
-
-            if (!_grid.TryGetModule(sourceModuleId, out ModuleInstance source))
-            {
-                return Reject(BrigadeMoveFailureReason.SourceModuleNotFound);
-            }
-
-            if (!_grid.TryGetModule(targetModuleId, out ModuleInstance target))
-            {
-                return Reject(BrigadeMoveFailureReason.TargetModuleNotFound);
-            }
-
-            if (sourceModuleId == targetModuleId)
-            {
-                return Reject(BrigadeMoveFailureReason.SameModule);
-            }
-
-            if (!_grid.TryGetModuleAdjacency(sourceModuleId, targetModuleId, out _))
-            {
-                return Reject(BrigadeMoveFailureReason.ModulesNotAdjacent);
-            }
-
-            if (!source.OccupyingBrigadeIds.Contains(brigadeId))
-            {
-                return Reject(BrigadeMoveFailureReason.SourceOccupancyMissing);
-            }
-
-            bool registeredWorking = _crewPlacement.IsWorking(brigadeId);
-            bool sourceWorking = source.WorkingBrigadeIds.Contains(brigadeId);
-
-            if (registeredWorking != sourceWorking)
-            {
-                return Reject(BrigadeMoveFailureReason.WorkingStateInconsistent);
-            }
-
-            if (target.OccupyingBrigadeIds.Contains(brigadeId) ||
-                target.WorkingBrigadeIds.Contains(brigadeId))
-            {
-                return Reject(BrigadeMoveFailureReason.TargetAlreadyOccupied);
-            }
-
-            if (!_grid.TryGetPassage(passageId, out _))
-            {
-                return Reject(BrigadeMoveFailureReason.PassageNotFound);
-            }
-
-            ModulePassageTraversalAssessment traversal =
-                _grid.AssessPassageTraversal(
-                    passageId,
-                    sourceModuleId,
-                    targetModuleId);
-
-            if (!traversal.IsAllowed)
-            {
-                return Reject(
-                    BrigadeMoveFailureReason.PassageTraversalRejected,
-                    traversal.FailureReason);
-            }
-
-            return BrigadeMoveAssessment.Allowed(
-                brigadeId,
-                sourceModuleId,
-                targetModuleId,
-                passageId);
-        }
+            Guid passageId) =>
+            BrigadeActionPlanner.AssessBrigadeMove(_grid, _crewPlacement, brigadeId,
+                sourceModuleId, targetModuleId, passageId);
 
         /// <summary>
         /// Перемещает бригаду через проверенный соседний Passage.
@@ -1425,112 +1276,8 @@ namespace BastionMarch.Simulation.Bastions
 
         // Read-only validation shared by battle preflight and the final domain commit.
         internal (BrigadeMoveAssessment[] Moves, BrigadeWorkStartRequest[] Starts) PrepareBrigadePhaseActions(
-            IEnumerable<BrigadeMoveAssessment> assessments, IEnumerable<BrigadeWorkStartRequest> workStarts)
-        {
-            if (assessments == null)
-            {
-                throw new ArgumentNullException(nameof(assessments));
-            }
-
-            if (workStarts == null)
-            {
-                throw new ArgumentNullException(nameof(workStarts));
-            }
-
-            BrigadeMoveAssessment[] requestedMoves = assessments.ToArray();
-            BrigadeWorkStartRequest[] requestedStarts = workStarts.ToArray();
-
-            if (requestedMoves.Any(item => item == null) ||
-                requestedMoves.Any(item => !item.IsAllowed))
-            {
-                throw new ArgumentException(
-                    "Move assessments must be non-null and allowed.",
-                    nameof(assessments));
-            }
-
-            if (requestedStarts.Any(item => item == null))
-            {
-                throw new ArgumentException(
-                    "Work start requests cannot contain null.",
-                    nameof(workStarts));
-            }
-
-            if (requestedMoves.Select(item => item.BrigadeId)
-                    .Distinct().Count() != requestedMoves.Length)
-            {
-                throw new ArgumentException(
-                    "Duplicate brigade movement.",
-                    nameof(assessments));
-            }
-
-            if (requestedStarts.Select(item => item.BrigadeId)
-                    .Distinct().Count() != requestedStarts.Length)
-            {
-                throw new ArgumentException(
-                    "Duplicate brigade work start.",
-                    nameof(workStarts));
-            }
-
-            HashSet<Guid> movingBrigades =
-                requestedMoves.Select(item => item.BrigadeId).ToHashSet();
-
-            if (requestedStarts.Any(item => movingBrigades.Contains(item.BrigadeId)))
-            {
-                throw new ArgumentException(
-                    "A brigade cannot move and start work in the same phase.",
-                    nameof(workStarts));
-            }
-
-            // Полная повторная проверка всех перемещений.
-            BrigadeMoveAssessment[] validatedMoves = requestedMoves
-                .Select(item => AssessBrigadeMove(
-                    item.BrigadeId,
-                    item.SourceModuleId,
-                    item.TargetModuleId,
-                    item.PassageId))
-                .ToArray();
-
-            if (validatedMoves.Any(item => !item.IsAllowed))
-            {
-                throw new InvalidOperationException(
-                    "Move preconditions changed after assessment.");
-            }
-
-            // Полная проверка всех рабочих назначений до mutation.
-            foreach (BrigadeWorkStartRequest request in requestedStarts)
-            {
-                if (!_crewPlacement.TryGetBrigade(
-                        request.BrigadeId, out Brigade brigade) ||
-                    brigade.IsDisbanded)
-                {
-                    throw new InvalidOperationException(
-                        "Work-start brigade is unavailable.");
-                }
-
-                if (!_crewPlacement.TryGetLocation(
-                        request.BrigadeId, out Guid actualModuleId) ||
-                    actualModuleId != request.ModuleId)
-                {
-                    throw new InvalidOperationException(
-                        "Work-start brigade is not in the expected module.");
-                }
-
-                if (!_grid.TryGetModule(
-                        request.ModuleId, out ModuleInstance module) ||
-                    !module.OccupyingBrigadeIds.Contains(request.BrigadeId) ||
-                    _crewPlacement.IsWorking(request.BrigadeId) ||
-                    module.WorkingBrigadeIds.Contains(request.BrigadeId))
-                {
-                    throw new InvalidOperationException(
-                        "Work-start occupancy or working state is invalid.");
-                }
-
-                if (!module.CanHostRoutineWork)
-                    throw new InvalidOperationException("Work-start module is unavailable.");
-            }
-
-            return (validatedMoves, requestedStarts);
-        }
+            IEnumerable<BrigadeMoveAssessment> assessments, IEnumerable<BrigadeWorkStartRequest> workStarts) =>
+            BrigadeActionPlanner.PrepareBrigadePhaseActions(_grid, _crewPlacement, assessments, workStarts);
 
         private void ApplyAssessedBrigadeMove(BrigadeMoveAssessment assessment)
         {

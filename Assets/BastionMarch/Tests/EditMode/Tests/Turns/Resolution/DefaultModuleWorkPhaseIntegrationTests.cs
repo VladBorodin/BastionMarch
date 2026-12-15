@@ -454,6 +454,48 @@ namespace BastionMarch.Simulation.EditModeTests.Turns.Resolution
         }
 
         [Test]
+        public void RejectedBatchCanRetryAfterPassageReopensWithoutChangingAssignments()
+        {
+            Brigade second = AddBrigade(2, BrigadeType.Mechanic, _target);
+            var move = _bastion.AssessBrigadeMove(_brigade.Id, _source.Id, _target.Id, _passage.Id);
+            var starts = new[] { new BrigadeWorkStartRequest(second.Id, _target.Id) };
+            Assert.That(move.IsAllowed, Is.True);
+            Assert.That(_bastion.TryStartBrigadeWork(_brigade.Id).IsSuccess, Is.True);
+            // Reassess after the work assignment, before deliberately invalidating traversal.
+            move = _bastion.AssessBrigadeMove(_brigade.Id, _source.Id, _target.Id, _passage.Id);
+            Assert.That(move.IsAllowed, Is.True);
+            _passage.SetState(ModulePassageState.Locked);
+
+            Assert.Throws<InvalidOperationException>(() => _bastion.CommitBrigadePhaseActions(new[] { move }, starts));
+            AssertWorking(_brigade, _source, true);
+            AssertWorking(second, _target, false);
+            CollectionAssert.AreEquivalent(new[] { _brigade.Id }, _source.OccupyingBrigadeIds);
+            CollectionAssert.AreEquivalent(new[] { second.Id }, _target.OccupyingBrigadeIds);
+
+            _passage.SetState(ModulePassageState.Open);
+            var results = _bastion.CommitBrigadePhaseActions(new[] { move }, starts);
+            Assert.That(results.Count, Is.EqualTo(1));
+            AssertWorking(_brigade, _target, false);
+            AssertWorking(second, _target, true);
+            Assert.That(_source.OccupyingBrigadeIds, Is.Empty);
+            Assert.That(_source.WorkingBrigadeIds, Is.Empty);
+            CollectionAssert.AreEquivalent(new[] { _brigade.Id, second.Id }, _target.OccupyingBrigadeIds);
+            CollectionAssert.AreEquivalent(new[] { second.Id }, _target.WorkingBrigadeIds);
+        }
+
+        [Test]
+        public void AlreadyWorkingTakesPrecedenceOverUnavailableModuleForSingleStart()
+        {
+            Assert.That(_bastion.TryStartBrigadeWork(_brigade.Id).IsSuccess, Is.True);
+            _source.SetControlState(ModuleControlState.Occupied);
+            var result = _bastion.TryStartBrigadeWork(_brigade.Id);
+            Assert.That(result.FailureReason, Is.EqualTo(BrigadeOperationalFailureReason.BrigadeAlreadyWorking));
+            AssertWorking(_brigade, _source, true);
+            CollectionAssert.AreEquivalent(new[] { _brigade.Id }, _source.OccupyingBrigadeIds);
+            CollectionAssert.AreEquivalent(new[] { _brigade.Id }, _source.WorkingBrigadeIds);
+        }
+
+        [Test]
         public void InvalidSelectedActivityDoesNotCommitMove()
         {
             Brigade second = AddBrigade(2, BrigadeType.Mechanic, _target);
