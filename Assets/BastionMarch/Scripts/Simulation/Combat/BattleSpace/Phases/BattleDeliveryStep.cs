@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using BastionMarch.Simulation.Crew;
+using BastionMarch.Simulation.Power;
 
 namespace BastionMarch.Simulation.Combat
 {
-    // Phase-local geometry and committed access history. No resource spending,
-    // contact execution, clock advancement or retained mutable phase state.
+    // Phase-local geometry and one ordered delivery pass under coordinator authority.
+    // No clock advancement, publication or retained mutable phase state.
     internal static class BattleDeliveryStep
     {
         internal static (BattleDirectFlightStep[] Flights, BattleInstantBeamStep[] Beams,
@@ -34,6 +36,108 @@ namespace BastionMarch.Simulation.Combat
             var deliveryContactOrders = envelopeContacts.Select(item => BattleDeliveryContactOrderQuery.Assess(
                 BattleDeliveryPathQuery.AssessFromEnvelope(pose, item))).ToArray();
             return (flightSteps, beamSteps, envelopeContacts, deliveryContactOrders);
+        }
+
+        internal sealed class Result
+        {
+            internal BattleDirectFlightStep[] Flights { get; }
+            internal BattleInstantBeamStep[] Beams { get; }
+            internal BattleEnvelopeContactResult[] EnvelopeContacts { get; }
+            internal BattleDeliveryContactOrder[] ContactOrders { get; }
+            internal BattleDeliveryImpactResolution[] ImpactResolutions { get; }
+            internal BattleAreaEffectGeometry[] AreaEffectGeometries { get; }
+            internal BattleAreaPropagationPlan[] AreaPropagationPlans { get; }
+            internal BattleAreaProtectionResolution[] AreaProtectionResolutions { get; }
+            internal BattleInteriorEntryAssessment[] InteriorEntries { get; }
+            internal BattleInteriorAreaPlan[] InteriorAreaPlans { get; }
+            internal BattleInteriorAreaProtectionResolution[] InteriorAreaProtectionResolutions { get; }
+            internal BattleTerminalBeamModuleEffectResolution[] TerminalBeamModuleEffects { get; }
+
+            internal Result(
+                BattleDirectFlightStep[] flightSteps,
+                BattleInstantBeamStep[] beamSteps,
+                BattleEnvelopeContactResult[] envelopeContacts,
+                BattleDeliveryContactOrder[] deliveryContactOrders,
+                BattleDeliveryImpactResolution[] impactResolutions,
+                BattleAreaEffectGeometry[] areaEffectGeometries,
+                BattleAreaPropagationPlan[] areaPropagationPlans,
+                BattleAreaProtectionResolution[] areaProtectionResolutions,
+                BattleInteriorEntryAssessment[] interiorEntries,
+                BattleInteriorAreaPlan[] interiorAreaPlans,
+                BattleInteriorAreaProtectionResolution[] interiorAreaProtectionResolutions,
+                BattleTerminalBeamModuleEffectResolution[] terminalBeamModuleEffects)
+            {
+                Flights = flightSteps;
+                Beams = beamSteps;
+                EnvelopeContacts = envelopeContacts;
+                ContactOrders = deliveryContactOrders;
+                ImpactResolutions = impactResolutions;
+                AreaEffectGeometries = areaEffectGeometries;
+                AreaPropagationPlans = areaPropagationPlans;
+                AreaProtectionResolutions = areaProtectionResolutions;
+                InteriorEntries = interiorEntries;
+                InteriorAreaPlans = interiorAreaPlans;
+                InteriorAreaProtectionResolutions = interiorAreaProtectionResolutions;
+                TerminalBeamModuleEffects = terminalBeamModuleEffects;
+            }
+        }
+
+        // Called once by the committing coordinator, after geometry and budgets
+        // have been captured. No clock changes or publication happen here.
+        internal static Result Resolve(BattleSpace pose, BattleTimeSnapshot expectedTime,
+            (BattleDirectFlightStep[] Flights, BattleInstantBeamStep[] Beams,
+                BattleEnvelopeContactResult[] EnvelopeContacts, BattleDeliveryContactOrder[] ContactOrders) geometry,
+            IReadOnlyDictionary<Guid, PhaseGridEnergyBudget> impactBudgets,
+            DirectedContactTraversal traversal,
+            Func<BattleAreaPropagationPlan, BattleAreaProtectionResolution> resolveAreaProtection,
+            Action<BattleParticipant, IEnumerable<CrewBrigadeInjuryAssessment>> commitCrewInjuries,
+            IReadOnlyList<BattleDirectFlightStep> lastDirectFlightSteps,
+            IReadOnlyList<BattleInteriorEntryAssessment> lastInteriorEntryAssessments)
+        {
+            var (flightSteps, beamSteps, envelopeContacts, deliveryContactOrders) = geometry;
+            // Stable existing flight/new flight/beam order; all launches are
+            // already committed. No additional clock step or hidden initiative.
+            var impactResolutions = deliveryContactOrders.Select(order =>
+                traversal.ResolveDeliveryImpact(expectedTime, pose, impactBudgets, order)).ToArray();
+            var interiorAreaPlans = impactResolutions.Where(item => item.InteriorPayloadRelease != null)
+                .Select(item => BattleInteriorAreaPlanQuery.Assess(pose, item.InteriorPayloadRelease)).ToArray();
+            // Capture released areas against the same post-movement, pre-roster pose.
+            // Geometry only: no extra protection consumption or time step.
+            var areaEffectGeometries = impactResolutions.Where(item => item.ReleasedAreaEffect != null)
+                .Select(item => BattleAreaGeometryQuery.Assess(pose, item.ReleasedAreaEffect)).ToArray();
+            // Plan the independent area budget and candidate paths once in the same pose.
+            var areaPropagationPlans = areaEffectGeometries.Select(item =>
+                BattleAreaPropagationQuery.Assess(pose, item)).ToArray();
+            // Resolve independent area shares after directed impacts, before recovery.
+            var areaProtectionResolutions = areaPropagationPlans.Select(item =>
+                resolveAreaProtection(item)).ToArray();
+            // Interior shares are resolved once, after directed and external area
+            // contacts, against the same pose and before local phase completion.
+            var interiorAreaProtectionResolutions = interiorAreaPlans.Select(item =>
+                BattleInteriorAreaProtectionResolver.Resolve(pose, item, commitCrewInjuries)).ToArray();
+            var impactsBySegment = impactResolutions.ToDictionary(item => item.Order.Geometry.Segment);
+            var contactsBySegment = envelopeContacts.ToDictionary(item => item.Segment);
+            flightSteps = flightSteps.Select(item =>
+            {
+                if (item.Segment == null)
+                    return item;
+                var impact = impactsBySegment[item.Segment];
+                // A terminal proposal does not authorize launch history past
+                // the last committed contact. Its segment remains diagnostic.
+                var classified = impact.EndsFlight ? item :
+                    item.WithSourceContacts(contactsBySegment[item.Segment].SourceContacts);
+                return classified.WithImpactResolution(impact);
+            }).ToArray();
+            beamSteps = beamSteps.Select(item => item.Segment == null ? item :
+                item.WithImpactResolution(impactsBySegment[item.Segment])).ToArray();
+            // Project access from the committed contacts in the same pose.
+            var interiorEntries = CaptureInteriorEntries(pose, flightSteps, beamSteps,
+                lastDirectFlightSteps, lastInteriorEntryAssessments);
+            var terminalBeamModuleEffects = BattleTerminalBeamModuleEffectResolver.Resolve(
+                pose, beamSteps, interiorEntries, commitCrewInjuries);
+            return new Result(flightSteps, beamSteps, envelopeContacts, deliveryContactOrders,
+                impactResolutions, areaEffectGeometries, areaPropagationPlans, areaProtectionResolutions,
+                interiorEntries, interiorAreaPlans, interiorAreaProtectionResolutions, terminalBeamModuleEffects);
         }
 
         // Retain only the last committed phase. Adjacent flight snapshots, not

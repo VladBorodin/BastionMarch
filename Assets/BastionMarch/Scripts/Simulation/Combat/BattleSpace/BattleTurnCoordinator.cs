@@ -555,54 +555,16 @@ namespace BastionMarch.Simulation.Combat
 
                 ValidateAlignment();
 
-                var (flightSteps, beamSteps, envelopeContacts, deliveryContactOrders) =
-                    BattleDeliveryStep.PrepareGeometry(movement.Space, ActiveDirectFlights, executions);
+                var geometry = BattleDeliveryStep.PrepareGeometry(movement.Space, ActiveDirectFlights, executions);
                 // Power was committed for every local session, including idle defenders.
                 // Read the same open budgets before old-phase recovery/closure.
                 var impactBudgets = _localSessions.ToDictionary(item => item.Key,
                     item => item.Value.GetCurrentPhaseGridEnergyBudget());
-                // Stable existing flight/new flight/beam order; all launches are
-                // already committed. No additional clock step or hidden initiative.
-                var traversal = CreateDirectedContactTraversal();
-                var impactResolutions = deliveryContactOrders.Select(order =>
-                    traversal.ResolveDeliveryImpact(expectedTime, movement.Space, impactBudgets, order)).ToArray();
-                var interiorAreaPlans = impactResolutions.Where(item => item.InteriorPayloadRelease != null)
-                    .Select(item => BattleInteriorAreaPlanQuery.Assess(movement.Space, item.InteriorPayloadRelease)).ToArray();
-                // Capture released areas against the same post-movement, pre-roster pose.
-                // Geometry only: no extra protection consumption or time step.
-                var areaEffectGeometries = impactResolutions.Where(item => item.ReleasedAreaEffect != null)
-                    .Select(item => BattleAreaGeometryQuery.Assess(movement.Space, item.ReleasedAreaEffect)).ToArray();
-                // Plan the independent area budget and candidate paths once in the same pose.
-                var areaPropagationPlans = areaEffectGeometries.Select(item =>
-                    BattleAreaPropagationQuery.Assess(movement.Space, item)).ToArray();
-                // Resolve independent area shares after directed impacts, before recovery.
-                var areaProtectionResolutions = areaPropagationPlans.Select(item =>
-                    BattleAreaProtectionResolver.Resolve(item, movement.Space, expectedTime, impactBudgets, _localSessions)).ToArray();
-                // Interior shares are resolved once, after directed and external area
-                // contacts, against the same pose and before local phase completion.
-                var interiorAreaProtectionResolutions = interiorAreaPlans.Select(item =>
-                    BattleInteriorAreaProtectionResolver.Resolve(movement.Space, item, CommitCrewInjuries)).ToArray();
-                var impactsBySegment = impactResolutions.ToDictionary(item => item.Order.Geometry.Segment);
-                var contactsBySegment = envelopeContacts.ToDictionary(item => item.Segment);
-                flightSteps = flightSteps.Select(item =>
-                {
-                    if (item.Segment == null)
-                        return item;
-                    var impact = impactsBySegment[item.Segment];
-                    // A terminal proposal does not authorize launch history past
-                    // the last committed contact. Its segment remains diagnostic.
-                    var classified = impact.EndsFlight ? item :
-                        item.WithSourceContacts(contactsBySegment[item.Segment].SourceContacts);
-                    return classified.WithImpactResolution(impact);
-                }).ToArray();
-                beamSteps = beamSteps.Select(item => item.Segment == null ? item :
-                    item.WithImpactResolution(impactsBySegment[item.Segment])).ToArray();
-                // Project access from the committed contacts in the same pose.
-                var interiorEntries = BattleDeliveryStep.CaptureInteriorEntries(movement.Space, flightSteps, beamSteps,
-                    LastDirectFlightSteps, LastInteriorEntryAssessments);
-                var terminalBeamModuleEffects = BattleTerminalBeamModuleEffectResolver.Resolve(
-                    movement.Space, beamSteps, interiorEntries, CommitCrewInjuries);
-                var nextFlights = Array.AsReadOnly(flightSteps.Where(item => item.IsActive)
+                var delivery = BattleDeliveryStep.Resolve(movement.Space, expectedTime, geometry, impactBudgets,
+                    CreateDirectedContactTraversal(),
+                    plan => BattleAreaProtectionResolver.Resolve(plan, movement.Space, expectedTime, impactBudgets, _localSessions),
+                    CommitCrewInjuries, LastDirectFlightSteps, LastInteriorEntryAssessments);
+                var nextFlights = Array.AsReadOnly(delivery.Flights.Where(item => item.IsActive)
                     .Select(item => item.After).ToArray());
                 var nextJournal = executions.Count == 0 ? FireJournal : Array.AsReadOnly(FireJournal.Concat(executions).ToArray());
 
@@ -635,13 +597,13 @@ namespace BastionMarch.Simulation.Combat
                 foreach (var session in _localSessions.Values)
                     session.ApplyBattleShieldOrdersForEnteredPhase();
                 var result = new BattleSpatialPhaseResult(Space, movement, roster, externalEncounters: encounterResults.ToArray(),
-                    fireAssessment: fire, fireExecutions: executions.ToArray(), directFlightSteps: flightSteps,
-                    instantBeamSteps: beamSteps, envelopeContacts: envelopeContacts, deliveryContactOrders: deliveryContactOrders,
-                    deliveryImpactResolutions: impactResolutions, areaEffectGeometries: areaEffectGeometries,
-                    areaPropagationPlans: areaPropagationPlans, areaProtectionResolutions: areaProtectionResolutions,
-                    interiorEntryAssessments: interiorEntries, interiorAreaPlans: interiorAreaPlans,
-                    interiorAreaProtectionResolutions: interiorAreaProtectionResolutions,
-                    terminalBeamModuleEffects: terminalBeamModuleEffects, transferOutcomes: transferOutcomes.ToArray());
+                    fireAssessment: fire, fireExecutions: executions.ToArray(), directFlightSteps: delivery.Flights,
+                    instantBeamSteps: delivery.Beams, envelopeContacts: delivery.EnvelopeContacts, deliveryContactOrders: delivery.ContactOrders,
+                    deliveryImpactResolutions: delivery.ImpactResolutions, areaEffectGeometries: delivery.AreaEffectGeometries,
+                    areaPropagationPlans: delivery.AreaPropagationPlans, areaProtectionResolutions: delivery.AreaProtectionResolutions,
+                    interiorEntryAssessments: delivery.InteriorEntries, interiorAreaPlans: delivery.InteriorAreaPlans,
+                    interiorAreaProtectionResolutions: delivery.InteriorAreaProtectionResolutions,
+                    terminalBeamModuleEffects: delivery.TerminalBeamModuleEffects, transferOutcomes: transferOutcomes.ToArray());
                 FireJournal = nextJournal;
                 ActiveDirectFlights = nextFlights;
                 LastDirectFlightSteps = result.DirectFlightSteps;

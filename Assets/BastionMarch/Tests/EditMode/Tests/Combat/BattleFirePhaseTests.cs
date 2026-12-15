@@ -2328,10 +2328,21 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 Assert.That(defender.TryGetBaseArmor(contact.ExteriorFace.Value, out var armor), Is.True);
                 Assert.That(armor.CurrentIntegrity, Is.EqualTo(95L));
             }
+            var impact = phase.DeliveryImpactResolutions.Single();
+            Assert.That(phase.DirectFlightSteps.Single().ImpactResolution, Is.SameAs(impact));
+            Assert.That(result.Plan.Geometry, Is.SameAs(phase.AreaEffectGeometries.Single()));
+            Assert.That(result.Plan.Geometry.Effect, Is.SameAs(impact.ReleasedAreaEffect));
+            Assert.That(phase.InteriorAreaProtectionResolutions, Is.Empty);
             Assert.That(_battle.LastAreaProtectionResolutions, Is.SameAs(phase.AreaProtectionResolutions));
             Assert.Throws<InvalidOperationException>(() => _battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()));
             Assert.That(_battle.LastAreaProtectionResolutions, Is.SameAs(phase.AreaProtectionResolutions));
-            Assert.That(ResolveFire().AreaProtectionResolutions, Is.Empty);
+            var next = ResolveFire();
+            Assert.That(next.IsSuccess, Is.True);
+            Assert.That(next.DeliveryImpactResolutions, Is.Empty);
+            Assert.That(next.ReleasedAreaEffects, Is.Empty);
+            Assert.That(next.AreaProtectionResolutions, Is.Empty);
+            Assert.That(phase.DeliveryImpactResolutions.Single(), Is.SameAs(impact));
+            Assert.That(phase.AreaProtectionResolutions.Single(), Is.SameAs(result));
             Assert.That(result.AbsorbedUnits, Is.EqualTo(absorbed + armorAbsorbed));
         }
 
