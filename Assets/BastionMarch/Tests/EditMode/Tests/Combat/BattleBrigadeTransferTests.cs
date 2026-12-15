@@ -756,6 +756,45 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         [Test]
+        public void IndependentReturnEncounterLossAndRawArrivalPublishOneConsistentRoster()
+        {
+            var second = AddSecondBrigade();
+            UseGeometry();
+            var secondUnit = UnitAt(21m);
+            var rawArrival = UnitAt(100m);
+            Confirm();
+            var send = BattleBrigadeTransferRequest.Send(_owner.Id, second.Id, _source.Id, secondUnit, Access());
+            Assert.That(ResolveBatch(new[] { SendWithAccess(), send }).IsSuccess, Is.True);
+            var previousSpace = _battle.Space;
+            var receive = ReturnWithAccess();
+            var encounter = new BattleExternalEncounterRequest(_owner.Id, second.Id, secondUnit.Id, 1m, 0m, 99);
+
+            var result = ResolveEncounters(new[] { encounter }, new[] { receive }, arrivals: new[] { rawArrival });
+
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.RosterChange.Space, Is.SameAs(_battle.Space));
+            Assert.That(result.TransferOutcomes.Count, Is.EqualTo(1));
+            AssertCompletedOutcome(result.TransferOutcomes.Single(), receive);
+            var loss = result.ExternalEncounters.Single();
+            Assert.That(loss.Request, Is.SameAs(encounter));
+            Assert.That(loss.IsTotalLoss, Is.True);
+            Assert.That(loss.Casualties, Is.EqualTo(6));
+            Assert.That(_brigade.CurrentPersonnel, Is.EqualTo(6));
+            Assert.That(State().CurrentModuleId, Is.EqualTo(_target.Id));
+            Assert.That(State().IsExternal, Is.False);
+            Assert.That(second.IsDisbanded, Is.True);
+            Assert.That(_bastion.IsBrigadeExternal(second.Id), Is.False);
+            Assert.That(_battle.Space.ParticipantCount, Is.EqualTo(2));
+            Assert.That(_battle.Space.TryGetParticipant(rawArrival.Id, out _), Is.True);
+            Assert.That(_battle.Space.TryGetParticipant(_unit.Id, out _), Is.False);
+            Assert.That(_battle.Space.TryGetParticipant(secondUnit.Id, out _), Is.False);
+            Assert.That(previousSpace.TryGetParticipant(_unit.Id, out _), Is.True);
+            Assert.That(previousSpace.TryGetParticipant(secondUnit.Id, out _), Is.True);
+            Assert.That(previousSpace.TryGetParticipant(rawArrival.Id, out _), Is.False);
+            Assert.That(_battle.CurrentTime.Stage, Is.EqualTo(TurnStage.TurnEnd));
+        }
+
+        [Test]
         public void RejectedRosterDoesNotApplyPreparedCasualties()
         {
             ConfirmAndSend();
