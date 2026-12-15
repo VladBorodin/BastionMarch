@@ -69,8 +69,12 @@ namespace BastionMarch.Simulation.Bastions
                     route);
             }
 
+            // Physical adjacency is only needed when the traversable search fails.
+            // Keep it local to this query; passage state is still assessed live.
+            var physicalAdjacency = BuildPhysicalAdjacency(grid);
+
             if (!HasStructuralConnection(
-                    grid,
+                    physicalAdjacency,
                     sourceModuleId,
                     targetModuleId))
             {
@@ -84,6 +88,7 @@ namespace BastionMarch.Simulation.Bastions
                     blockers =
                         FindBlockingFrontier(
                             grid,
+                            physicalAdjacency,
                             graph,
                             sourceModuleId,
                             policy);
@@ -222,12 +227,41 @@ namespace BastionMarch.Simulation.Bastions
                 steps);
         }
 
+        private static Dictionary<Guid, List<ModulePassage>> BuildPhysicalAdjacency(
+            BastionGrid grid)
+        {
+            var adjacency = new Dictionary<Guid, List<ModulePassage>>();
+
+            void Add(Guid moduleId, ModulePassage passage)
+            {
+                if (!adjacency.TryGetValue(moduleId, out var passages))
+                {
+                    passages = new List<ModulePassage>();
+                    adjacency.Add(moduleId, passages);
+                }
+
+                passages.Add(passage);
+            }
+
+            // Match TryGetPassagesForModule's physical order in both directions.
+            foreach (var passage in grid.Passages
+                .OrderBy(item => item.Boundary.CellA.Deck)
+                .ThenBy(item => item.Boundary.CellA.X)
+                .ThenBy(item => item.Id))
+            {
+                Add(passage.SourceModuleId, passage);
+                Add(passage.TargetModuleId, passage);
+            }
+
+            return adjacency;
+        }
+
         /// <summary>
         /// Проверяет существование цепочки физических
         /// переходов без учёта состояния и направления.
         /// </summary>
         private static bool HasStructuralConnection(
-            BastionGrid grid,
+            IReadOnlyDictionary<Guid, List<ModulePassage>> physicalAdjacency,
             Guid sourceModuleId,
             Guid targetModuleId)
         {
@@ -248,27 +282,12 @@ namespace BastionMarch.Simulation.Bastions
                 Guid currentModuleId =
                     queue.Dequeue();
 
-                if (!grid.TryGetPassagesForModule(
-                        currentModuleId,
-                        out IReadOnlyList<
-                            ModulePassage> passages))
+                if (!physicalAdjacency.TryGetValue(currentModuleId, out var passages))
                 {
                     continue;
                 }
 
-                IEnumerable<ModulePassage>
-                    orderedPassages =
-                        passages
-                            .OrderBy(passage =>
-                                passage.Boundary.CellA.Deck)
-                            .ThenBy(passage =>
-                                passage.Boundary.CellA.X)
-                            .ThenBy(passage =>
-                                passage.Id);
-
-                foreach (
-                    ModulePassage passage
-                    in orderedPassages)
+                foreach (ModulePassage passage in passages)
                 {
                     Guid otherModuleId =
                         passage.GetOtherModuleId(
@@ -296,6 +315,7 @@ namespace BastionMarch.Simulation.Bastions
             ModulePassageTraversalAssessment>
                 FindBlockingFrontier(
                     BastionGrid grid,
+                    IReadOnlyDictionary<Guid, List<ModulePassage>> physicalAdjacency,
                     ModuleConnectivityGraph graph,
                     Guid sourceModuleId,
                     IModulePassageTraversalPolicy policy)
@@ -317,10 +337,7 @@ namespace BastionMarch.Simulation.Bastions
                 Guid reachableModuleId
                 in reachableModuleIds.OrderBy(id => id))
             {
-                if (!grid.TryGetPassagesForModule(
-                        reachableModuleId,
-                        out IReadOnlyList<
-                            ModulePassage> passages))
+                if (!physicalAdjacency.TryGetValue(reachableModuleId, out var passages))
                 {
                     continue;
                 }

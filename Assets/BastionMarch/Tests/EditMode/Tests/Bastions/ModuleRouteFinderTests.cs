@@ -488,6 +488,96 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
                 Is.EqualTo(secondDoor.Id));
         }
 
+        [Test]
+        public void ParallelPhysicalPassagesPreserveBlockersInBothDirections()
+        {
+            ModuleInstance left = _grid.TryPlaceModule(
+                _catalog.GetRequired(ModuleDefinitionIds.LargeMachineRoom),
+                new GridPosition(0, 0)).Module;
+            ModuleInstance right = _grid.TryPlaceModule(
+                _catalog.GetRequired(ModuleDefinitionIds.LargeMachineRoom),
+                new GridPosition(2, 0)).Module;
+            Assert.That(left, Is.Not.Null);
+            Assert.That(right, Is.Not.Null);
+            Assert.That(_grid.TryGetModuleAdjacency(left.Id, right.Id, out var adjacency), Is.True);
+            Assert.That(adjacency.SharedBoundaryCount, Is.EqualTo(2));
+
+            var oneWayResult = _grid.TryAddPassage(left.Id, right.Id,
+                adjacency.SharedBoundaries[0], ModulePassageType.Door,
+                ModulePassageTraversalMode.SourceToTargetOnly);
+            var bothWaysResult = _grid.TryAddPassage(left.Id, right.Id,
+                adjacency.SharedBoundaries[1], ModulePassageType.Door,
+                ModulePassageTraversalMode.Bidirectional);
+            Assert.That(oneWayResult.IsSuccess, Is.True);
+            Assert.That(bothWaysResult.IsSuccess, Is.True);
+            var oneWay = oneWayResult.Passage;
+            var bothWays = bothWaysResult.Passage;
+            oneWay.SetState(ModulePassageState.Closed);
+            bothWays.SetState(ModulePassageState.Closed);
+
+            var forward = _grid.FindModuleRoute(left.Id, right.Id);
+            Assert.That(forward.FailureReason, Is.EqualTo(ModuleRouteFailureReason.TraversalBlocked));
+            CollectionAssert.AreEqual(new[] { oneWay.Id, bothWays.Id }.OrderBy(id => id),
+                forward.BlockingAssessments.Select(item => item.PassageId));
+            Assert.That(forward.BlockingAssessments.All(item =>
+                item.FromModuleId == left.Id && item.ToModuleId == right.Id &&
+                item.FailureReason == ModulePassageTraversalFailureReason.PassageClosed), Is.True);
+
+            var reverse = _grid.FindModuleRoute(right.Id, left.Id);
+            Assert.That(reverse.FailureReason, Is.EqualTo(ModuleRouteFailureReason.TraversalBlocked));
+            var expected = new[]
+            {
+                _grid.AssessPassageTraversal(oneWay.Id, right.Id, left.Id),
+                _grid.AssessPassageTraversal(bothWays.Id, right.Id, left.Id)
+            }.OrderBy(item => item.FailureReason).ThenBy(item => item.PassageId);
+            CollectionAssert.AreEqual(expected.Select(item => (item.PassageId, item.FailureReason)),
+                reverse.BlockingAssessments.Select(item => (item.PassageId, item.FailureReason)));
+            Assert.That(reverse.BlockingAssessments.All(item =>
+                item.FromModuleId == right.Id && item.ToModuleId == left.Id), Is.True);
+
+            Assert.That(_grid.FindModuleRoute(right.Id, left.Id,
+                new AllowEveryPassagePolicy()).IsSuccess, Is.True);
+            oneWay.SetState(ModulePassageState.Open);
+            Assert.That(_grid.FindModuleRoute(left.Id, right.Id).IsSuccess, Is.True);
+            Assert.That(_grid.FindModuleRoute(right.Id, left.Id).FailureReason,
+                Is.EqualTo(ModuleRouteFailureReason.TraversalBlocked));
+            bothWays.SetState(ModulePassageState.Open);
+            Assert.That(_grid.FindModuleRoute(right.Id, left.Id).IsSuccess, Is.True);
+        }
+
+        [Test]
+        public void BlockingFrontierIncludesAllReachableSourcesButNotInternalPassages()
+        {
+            var source = PlaceSmall(0, 0);
+            var neighbour = PlaceSmall(1, 0);
+            var target = PlaceSmall(0, 1);
+            var alternative = PlaceSmall(1, 1);
+            AddDoor(source, neighbour);
+            AddDoor(target, alternative);
+            var first = AddHatch(source, target);
+            var second = AddHatch(neighbour, alternative);
+            first.SetState(ModulePassageState.Closed);
+            second.SetState(ModulePassageState.Locked);
+
+            var result = _grid.FindModuleRoute(source.Id, target.Id);
+            Assert.That(result.FailureReason, Is.EqualTo(ModuleRouteFailureReason.TraversalBlocked));
+            var expected = new[]
+            {
+                _grid.AssessPassageTraversal(first.Id, source.Id, target.Id),
+                _grid.AssessPassageTraversal(second.Id, neighbour.Id, alternative.Id)
+            }.OrderBy(item => item.FailureReason)
+                .ThenBy(item => item.FromModuleId)
+                .ThenBy(item => item.ToModuleId)
+                .ThenBy(item => item.PassageId);
+            CollectionAssert.AreEqual(
+                expected.Select(item => (item.PassageId, item.FromModuleId, item.ToModuleId, item.FailureReason)),
+                result.BlockingAssessments.Select(item =>
+                    (item.PassageId, item.FromModuleId, item.ToModuleId, item.FailureReason)));
+
+            second.SetState(ModulePassageState.Open);
+            Assert.That(_grid.FindModuleRoute(source.Id, target.Id).IsSuccess, Is.True);
+        }
+
         private ModulePassage AddDoor(
             ModuleInstance source,
             ModuleInstance target,
