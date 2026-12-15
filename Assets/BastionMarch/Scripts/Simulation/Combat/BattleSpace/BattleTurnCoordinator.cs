@@ -418,7 +418,10 @@ namespace BastionMarch.Simulation.Combat
             ValidateBoundary(expectedTime, TurnStage.Planning);
             entries = entries.OrderBy(item => item.Order.ActionPhase).ThenBy(item => item.Order.SourceParticipantId)
                 .ThenBy(item => item.Order.OrderId).ToArray();
-            failureReason = AssessFirePlan(expectedTime, entries, out failedId);
+            var localPlans = _localSessions.ToDictionary(item => item.Key,
+                item => (Bastion: item.Value.Bastion, Draft: item.Value.Draft));
+            failureReason = FirePlanValidator.Assess(expectedTime, entries, Space,
+                localPlans, FireJournal.Select(item => item.OrderId), out failedId);
             if (failureReason != BattleFirePlanningFailureReason.None)
                 return false;
 
@@ -432,109 +435,6 @@ namespace BastionMarch.Simulation.Combat
             _requiresConfirmedFirePlan = true;
             ConfirmedFirePlan = snapshot;
             return true;
-        }
-
-        private BattleFirePlanningFailureReason AssessFirePlan(BattleTimeSnapshot time, BattleFirePlanEntry[] entries, out Guid? failedId)
-        {
-            var ids = new HashSet<Guid>(FireJournal.Select(item => item.OrderId));
-            var mappings = new Dictionary<Guid, BastionBattleGridMapping>();
-            var mounts = new HashSet<(Guid SourceId, int Phase, Guid ModuleId, string MountKey)>();
-            var brigades = new HashSet<(Guid SourceId, int Phase, Guid BrigadeId)>();
-            foreach (var entry in entries)
-            {
-                var order = entry.Order;
-                var request = order.Resources;
-                failedId = order.OrderId;
-                if (order.TurnNumber != time.TurnNumber || order.ActionPhase > time.ActionPhaseCount)
-                    return BattleFirePlanningFailureReason.WrongTurnOrPhase;
-                if (!_localSessions.TryGetValue(order.SourceParticipantId, out var session) ||
-                    !Space.TryGetParticipant(order.SourceParticipantId, out var source) ||
-                    entry.Mapping.Participant.Id != source.Id || !ReferenceEquals(entry.Mapping.Participant.Bastion, source.Bastion) ||
-                    entry.Mapping.Participant.SideId != source.SideId)
-                    return BattleFirePlanningFailureReason.SourceMismatch;
-                if (mappings.TryGetValue(source.Id, out var mapping) && !ReferenceEquals(mapping, entry.Mapping))
-                    return BattleFirePlanningFailureReason.SourceMappingConflict;
-                mappings[source.Id] = entry.Mapping;
-                if (!ids.Add(order.OrderId))
-                    return BattleFirePlanningFailureReason.DuplicateOrder;
-                if (!mounts.Add((source.Id, order.ActionPhase, request.WeaponModuleId, request.MountKey)))
-                    return BattleFirePlanningFailureReason.DuplicateMount;
-                if (request.BrigadeId.HasValue && !brigades.Add((source.Id, order.ActionPhase, request.BrigadeId.Value)))
-                    return BattleFirePlanningFailureReason.DuplicateBrigade;
-                if (!session.Bastion.TryGetModule(request.WeaponModuleId, out var module) ||
-                    !module.TryGetWeaponMount(request.MountKey, out var mount))
-                    return BattleFirePlanningFailureReason.MountNotFound;
-                if ((mount.Definition.RequiredGunners > 0) != request.BrigadeId.HasValue)
-                    return BattleFirePlanningFailureReason.CrewAssignmentMismatch;
-                // Validate only the static geometry contract here. Availability
-                // of the authoritative exterior anchor and path is dynamic.
-                if (BattleFireOrderAssessor.HasConfiguredExteriorSocket(module, request.MountKey))
-                {
-                    try
-                    {
-                        if (!entry.Mapping.Rebind(Space).CoversEntireEnvelope)
-                            return BattleFirePlanningFailureReason.SourceMappingConflict;
-                    }
-                    catch (ArgumentException)
-                    {
-                        return BattleFirePlanningFailureReason.SourceMappingConflict;
-                    }
-                    catch (OverflowException)
-                    {
-                        return BattleFirePlanningFailureReason.SourceMappingConflict;
-                    }
-                }
-                else if (!entry.Mapping.TryGetModuleLocalBounds(module.Id, out var bounds) ||
-                    !bounds.Contains(order.LocalLaunchPoint))
-                    return BattleFirePlanningFailureReason.LaunchPointOutsideModule;
-
-                if (!mount.Definition.SupportsAimKind(order.Target.Kind))
-                    return BattleFirePlanningFailureReason.UnsupportedAimKind;
-
-                // Validate the intention, not the current readiness of a future shot.
-                // Resource amounts and the mount's stage may change before execution.
-                if (!order.Target.Resolve(Space).IsSuccess)
-                    return BattleFirePlanningFailureReason.TargetUnresolved;
-                if (!HasCompatibleFireResources(session.Bastion, module, mount, request))
-                    return BattleFirePlanningFailureReason.InvalidResourceConfiguration;
-
-                var draft = session.Draft;
-                if (draft.Orders.Any(item => item.OrderId == order.OrderId))
-                    return BattleFirePlanningFailureReason.LocalOrderConflict;
-                if (request.BrigadeId.HasValue && !draft.Participants.Any(item => item.BrigadeId == request.BrigadeId.Value))
-                    return BattleFirePlanningFailureReason.BrigadeNotInPlan;
-                var reservations = draft.PhaseReservations.Where(item => item.ActionPhase == order.ActionPhase).ToArray();
-                if (request.BrigadeId.HasValue && reservations.Any(item => item.BrigadeId == request.BrigadeId.Value))
-                    return BattleFirePlanningFailureReason.BrigadeReserved;
-                var reservedIds = new HashSet<Guid>(reservations.Select(item => item.OrderId));
-                if (draft.Orders.Any(item => reservedIds.Contains(item.OrderId) && BattleFireReadinessAssessor.ReservesMount(item, request)))
-                    return BattleFirePlanningFailureReason.MountReserved;
-            }
-
-            failedId = null;
-            return BattleFirePlanningFailureReason.None;
-        }
-
-        private static bool HasCompatibleFireResources(Bastion bastion, ModuleInstance module,
-            WeaponMountState mount, WeaponActionResourceRequest request)
-        {
-            var magazine = mount.Magazine;
-            if (magazine == null && (request.RequestedRounds.HasValue || mount.Definition.EnergyPerShot == 0))
-                return false;
-            if (magazine != null && request.RequestedRounds.HasValue &&
-                request.RequestedRounds.Value > magazine.Definition.CapacityRounds)
-                return false;
-
-            var mode = mount.Definition.EnergySupplyMode;
-            if (mode != WeaponEnergySupplyMode.LocalAccumulator && mode != WeaponEnergySupplyMode.SharedAccumulator)
-                return request.CapacitorLink == null;
-
-            // The source identity, key and discharge limit must already be valid.
-            // Connection, readiness and stored charge remain execution-time checks.
-            var pulse = new WeaponCapacitorPulseRequest(request.RequestId, request.WeaponModuleId,
-                request.MountKey, request.CapacitorLink);
-            return WeaponCapacitorPulseAllocation.ResolveSource(bastion, pulse, module, mount,
-                false, out _, out _) == WeaponCapacitorAllocationFailureReason.None;
         }
 
         private bool TryConfirmLocalPlanning(BattleTimeSnapshot expectedTime, out Guid? failedParticipantId)

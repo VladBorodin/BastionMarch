@@ -3708,6 +3708,45 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         [Test]
+        public void RejectedLastFireSourcePreservesPlanningAndAllowsCorrectedRetry()
+        {
+            StartPlanning();
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            var first = Entry(_first);
+            var second = Entry(_second);
+            var firstDraft = _first.Local.Draft;
+            var secondDraft = _second.Local.Draft;
+
+            // Entries are validated in source order, not caller enumeration order.
+            var wrongMapping = new BattleFirePlanEntry(_first.Mapping, second.Order);
+            Assert.That(_battle.TryConfirmPlanningWithFire(time, new[] { wrongMapping, first },
+                out var failure, out var failedId), Is.False);
+            Assert.That(failure, Is.EqualTo(BattleFirePlanningFailureReason.SourceMismatch));
+            Assert.That(failedId, Is.EqualTo(second.Order.OrderId));
+            AssertUnchanged(time, space);
+            Assert.That(_battle.ConfirmedFirePlan, Is.Null);
+            Assert.That(_first.Local.ConfirmedPlan, Is.Null);
+            Assert.That(_second.Local.ConfirmedPlan, Is.Null);
+            Assert.That(_first.Local.Draft, Is.SameAs(firstDraft));
+            Assert.That(_second.Local.Draft, Is.SameAs(secondDraft));
+            Assert.That(_first.Local.Cycle.Stage, Is.EqualTo(TurnStage.Planning));
+            Assert.That(_second.Local.Cycle.Stage, Is.EqualTo(TurnStage.Planning));
+            Assert.That(_first.Local.ExecutionRegistry.Count, Is.Zero);
+            Assert.That(_second.Local.ExecutionRegistry.Count, Is.Zero);
+            Assert.That(_battle.FireJournal, Is.Empty);
+
+            // A rejected attempt does not reserve the valid first order's identity.
+            ConfirmFire(second, first);
+            CollectionAssert.AreEqual(new[] { first, second }, _battle.ConfirmedFirePlan);
+            Assert.That(_first.Local.ConfirmedPlan, Is.Not.Null);
+            Assert.That(_second.Local.ConfirmedPlan, Is.Not.Null);
+            Assert.That(_first.Mount.RecordedShotCount, Is.Zero);
+            Assert.That(_second.Mount.RecordedShotCount, Is.Zero);
+            Assert.That(_battle.FireJournal, Is.Empty);
+        }
+
+        [Test]
         public void PlanningDoesNotRequireMountAlreadyReadyForFuturePhase()
         {
             StartPlanning();
