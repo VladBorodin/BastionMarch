@@ -51,9 +51,15 @@ namespace BastionMarch.Simulation.Combat
             var results = new List<BattleInteriorFragmentCrewPlan>();
             if (origin != null)
                 Add(origin.Source, origin.RemainingUnits, origin, null, null);
+            // Origin accounting is independent of the neighbor equipment lookup.
+            var equipmentBySource = neighbors.Count > 1 && equipment.Count > 1
+                ? BattleInteriorEquipmentEffectIndex.Build(equipment, item => item.Source)
+                : null;
             foreach (var source in neighbors)
             {
-                var effect = equipment.SingleOrDefault(item => ReferenceEquals(item.Source, source));
+                var effect = equipmentBySource == null
+                    ? equipment.SingleOrDefault(item => ReferenceEquals(item.Source, source))
+                    : equipmentBySource[source].SingleOrDefault();
                 Add(source.Share, source.AvailableUnits - (effect?.AppliedUnits ?? 0L), null, source, effect);
             }
             return results.ToArray();

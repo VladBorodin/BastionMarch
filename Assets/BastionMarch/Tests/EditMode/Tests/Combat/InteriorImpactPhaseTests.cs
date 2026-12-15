@@ -368,6 +368,40 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(_battle.FireJournal.Count, Is.EqualTo(1));
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void EquipmentEffectIndexMatchesReferencesAndRejectsDuplicateMatches(bool duplicate)
+        {
+            // Value-equal objects must not alias each other in the lookup.
+            var first = new string(new[] { 's' });
+            var second = new string(new[] { 's' });
+            var missing = new string(new[] { 's' });
+            Assert.That(first, Is.EqualTo(second));
+            Assert.That(first, Is.Not.SameAs(second));
+            Assert.That(first, Is.Not.SameAs(missing));
+            Assert.That(second, Is.Not.SameAs(missing));
+            var firstEffect = Tuple.Create(first, 1);
+            var secondEffect = Tuple.Create(second, 2);
+            var effects = new List<Tuple<string, int>> { secondEffect, firstEffect };
+            if (duplicate)
+                effects.Add(Tuple.Create(first, 3));
+
+            // Internal phase helper: test identity and duplicate semantics without
+            // widening the public simulation API for tests.
+            var type = typeof(BattleInteriorPressureCrewPlan).Assembly.GetType(
+                "BastionMarch.Simulation.Combat.BattleInteriorEquipmentEffectIndex", true);
+            var build = type.GetMethod("Build", System.Reflection.BindingFlags.Static |
+                System.Reflection.BindingFlags.NonPublic).MakeGenericMethod(typeof(string), typeof(Tuple<string, int>));
+            Func<Tuple<string, int>, string> sourceOf = item => item.Item1;
+            var index = (ILookup<string, Tuple<string, int>>)build.Invoke(null, new object[] { effects, sourceOf });
+            Assert.That(index[missing].SingleOrDefault(), Is.Null);
+            Assert.That(index[second].SingleOrDefault(), Is.SameAs(secondEffect));
+            if (duplicate)
+                Assert.Throws<InvalidOperationException>(() => index[first].SingleOrDefault());
+            else
+                Assert.That(index[first].SingleOrDefault(), Is.SameAs(firstEffect));
+        }
+
         [Test]
         public void PressureCrewProfileRequiresExplicitDeliveryAndValidGameRules()
         {
@@ -443,9 +477,16 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(result.AppliedPressureCrewUnits, Is.EqualTo(apply ? result.PlannedPressureCrewUnits : 0L));
             Assert.That(result.PressureUnspentUnits + result.AppliedPressureCrewUnits +
                 result.AppliedPressureModuleUnits, Is.EqualTo(result.PressureAvailableUnits));
+            CollectionAssert.AreEqual(result.PressureShares.Where(source =>
+                result.PressureCrewPlans.Any(item => ReferenceEquals(item.Source, source))),
+                result.PressureCrewPlans.Select(item => item.Source));
             foreach (var item in result.PressureCrewPlans)
             {
                 Assert.That(item.Source.AvailableUnits, Is.Positive);
+                var matchedEffect = result.PressureModuleEffects.SingleOrDefault(effect =>
+                    ReferenceEquals(effect.Source, item.Source));
+                Assert.That(item.AvailableUnits, Is.EqualTo(item.Source.AvailableUnits -
+                    (matchedEffect?.AppliedUnits ?? 0L)));
                 Assert.That(item.AvailableUnits, Is.EqualTo(item.ReservedUnits + item.UnreservedUnits));
                 Assert.That(item.InjuryAssessments.Sum(value => value.Outcomes.Total),
                     Is.EqualTo(item.Allocation.ShelteredBudget.Total + item.Allocation.ExposedBudget.Total));
@@ -669,6 +710,12 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 else
                 {
                     Assert.That(item.NeighborProtection, Is.SameAs(result.NeighborFragmentShares.Single()));
+                    var matchedEffect = result.NeighborFragmentModuleEffects.SingleOrDefault(effect =>
+                        ReferenceEquals(effect.Source, item.NeighborProtection));
+                    if (matchedEffect == null)
+                        Assert.That(item.NeighborEquipmentEffect, Is.Null);
+                    else
+                        Assert.That(item.NeighborEquipmentEffect, Is.SameAs(matchedEffect));
                     Assert.That(item.AvailableUnits, Is.EqualTo(item.NeighborProtection.AvailableUnits -
                         (item.NeighborEquipmentEffect?.AppliedUnits ?? 0L)));
                     Assert.That(item.Allocation.ShelteredBudget.Total, Is.EqualTo(equipment ? 0 : 1));

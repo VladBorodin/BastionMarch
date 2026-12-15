@@ -95,11 +95,17 @@ namespace BastionMarch.Simulation.Combat
             if (profile == null)
                 return Array.Empty<BattleInteriorPressureCrewPlan>();
 
+            // Avoid an index allocation when a single scan is sufficient.
+            var equipmentBySource = shares.Count > 1 && equipment.Count > 1
+                ? BattleInteriorEquipmentEffectIndex.Build(equipment, item => item.Source)
+                : null;
             var results = new List<BattleInteriorPressureCrewPlan>();
             foreach (var source in shares)
             {
                 // Match the exact delivery assessment, never a global remainder.
-                var effect = equipment.SingleOrDefault(item => ReferenceEquals(item.Source, source));
+                var effect = equipmentBySource == null
+                    ? equipment.SingleOrDefault(item => ReferenceEquals(item.Source, source))
+                    : equipmentBySource[source].SingleOrDefault();
                 long available = source.AvailableUnits - (effect?.AppliedUnits ?? 0L);
                 if (!BattleInteriorCrewOutcomePlanner.TryAssess(participant, source.Share, available, profile,
                     out var allocation, out long reserved, out var assessments))
@@ -107,6 +113,28 @@ namespace BastionMarch.Simulation.Combat
                 results.Add(new BattleInteriorPressureCrewPlan(source, allocation, available, reserved, assessments));
             }
             return results.ToArray();
+        }
+    }
+
+    // A phase-local lookup for a single equipment channel. Preserve the old
+    // SingleOrDefault semantics: absent keys return no effect; duplicate effects
+    // for a queried source are rejected, not silently merged or overwritten.
+    internal static class BattleInteriorEquipmentEffectIndex
+    {
+        internal static ILookup<TSource, TEffect> Build<TSource, TEffect>(
+            IReadOnlyList<TEffect> equipment, Func<TEffect, TSource> sourceOf)
+            where TSource : class
+        {
+            return equipment.ToLookup(sourceOf, ReferenceComparer<TSource>.Instance);
+        }
+
+        private sealed class ReferenceComparer<T> : IEqualityComparer<T> where T : class
+        {
+            internal static readonly ReferenceComparer<T> Instance = new ReferenceComparer<T>();
+
+            public bool Equals(T x, T y) => ReferenceEquals(x, y);
+            public int GetHashCode(T obj) => obj == null ? 0 :
+                System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
         }
     }
 
