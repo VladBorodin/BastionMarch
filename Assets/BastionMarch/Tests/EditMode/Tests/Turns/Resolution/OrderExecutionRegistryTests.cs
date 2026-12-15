@@ -147,8 +147,9 @@ namespace BastionMarch.Simulation.EditModeTests
             var registryType = typeof(OrderExecutionRegistry);
             var constructor = registryType.GetConstructor(flags, null, new[] { typeof(object) }, null);
             var registry = (OrderExecutionRegistry)constructor.Invoke(new[] { authority });
-            var copy = (Func<OrderExecutionRegistry>)Delegate.CreateDelegate(typeof(Func<OrderExecutionRegistry>),
-                registry, registryType.GetMethod("CreateCopy", flags));
+            var copy = (Func<System.Collections.Generic.IEnumerable<Guid>, OrderExecutionRegistry>)
+                Delegate.CreateDelegate(typeof(Func<System.Collections.Generic.IEnumerable<Guid>, OrderExecutionRegistry>),
+                    registry, registryType.GetMethod("CreatePhaseCopy", flags));
             var replace = (Action<OrderExecutionRegistry, object>)Delegate.CreateDelegate(
                 typeof(Action<OrderExecutionRegistry, object>), registry, registryType.GetMethod("ReplaceFrom", flags));
 
@@ -165,8 +166,9 @@ namespace BastionMarch.Simulation.EditModeTests
             replace(seed, authority);
             Assert.Throws<InvalidOperationException>(() => initialActive.ApplyProgressTick());
 
+            var touched = new[] { initialActive.OrderId };
             // Warm up the same operation and deliberately discard a staged tick.
-            var discarded = copy();
+            var discarded = copy(touched);
             Assert.That(discarded.TryGet(initialActive.OrderId, out var discardedState), Is.True);
             discardedState.ApplyProgressTick();
             Assert.That(registry.TryGet(initialActive.OrderId, out var published), Is.True);
@@ -181,7 +183,7 @@ namespace BastionMarch.Simulation.EditModeTests
             for (int i = 0; i < iterations; i++)
             {
                 watch.Restart();
-                var prepared = copy();
+                var prepared = copy(touched);
                 watch.Stop();
                 copyTicks += watch.ElapsedTicks;
                 Assert.That(prepared.TryGet(initialActive.OrderId, out var next), Is.True);
@@ -214,10 +216,105 @@ namespace BastionMarch.Simulation.EditModeTests
                 if (ReferenceEquals(original, current))
                     reusedTerminal++;
             }
+            Assert.That(reusedTerminal, Is.EqualTo(historyCount));
             double msPerTick = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
             TestContext.WriteLine($"R22.10.8 history={historyCount} active=1 iterations={iterations} " +
                 $"copyMs={copyTicks * msPerTick:F3} publishMs={publishTicks * msPerTick:F3} " +
-                $"reusedTerminal={reusedTerminal}");
+                $"reusedTerminal={reusedTerminal} mode=phaseCopy");
+        }
+
+        [Test]
+        public void OwnedPhaseCopyIsolatesTouchedStatesAndRetainsUntouchedStates()
+        {
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.NonPublic;
+            var authority = new object();
+            var registryType = typeof(OrderExecutionRegistry);
+            var registry = (OrderExecutionRegistry)registryType.GetConstructor(flags, null,
+                new[] { typeof(object) }, null).Invoke(new[] { authority });
+            var copy = (Func<System.Collections.Generic.IEnumerable<Guid>, OrderExecutionRegistry>)
+                Delegate.CreateDelegate(typeof(Func<System.Collections.Generic.IEnumerable<Guid>, OrderExecutionRegistry>),
+                    registry, registryType.GetMethod("CreatePhaseCopy", flags));
+            var replace = (Action<OrderExecutionRegistry, object>)Delegate.CreateDelegate(
+                typeof(Action<OrderExecutionRegistry, object>), registry, registryType.GetMethod("ReplaceFrom", flags));
+
+            var seed = new OrderExecutionRegistry();
+            var touched = CreateState(requiredPhases: 3);
+            var untouched = CreateState(requiredPhases: 3);
+            var failed = CreateState();
+            failed.Fail();
+            seed.Add(touched);
+            seed.Add(untouched);
+            seed.Add(failed);
+            replace(seed, authority);
+
+            // A second mutation fails: the first staged mutation must not leak.
+            var discarded = copy(new[] { touched.OrderId, failed.OrderId });
+            Assert.That(discarded.TryGet(touched.OrderId, out var discardedTick), Is.True);
+            discardedTick.ApplyProgressTick();
+            Assert.That(discarded.TryGet(failed.OrderId, out var discardedFailure), Is.True);
+            Assert.Throws<InvalidOperationException>(() => discardedFailure.ApplyProgressTick());
+            Assert.That(touched.CompletedPhases, Is.Zero);
+            Assert.That(registry.TryGet(touched.OrderId, out var original), Is.True);
+            Assert.That(original, Is.SameAs(touched));
+
+            var newState = CreateState();
+            var prepared = copy(new[] { touched.OrderId, touched.OrderId, newState.OrderId });
+            Assert.That(prepared.TryGet(touched.OrderId, out var staged), Is.True);
+            Assert.That(staged, Is.Not.SameAs(touched));
+            Assert.That(prepared.TryGet(touched.OrderId, out var repeated), Is.True);
+            Assert.That(repeated, Is.SameAs(staged));
+            Assert.That(prepared.TryGet(untouched.OrderId, out var shared), Is.True);
+            Assert.That(shared, Is.SameAs(untouched));
+            Assert.Throws<InvalidOperationException>(() => shared.ApplyProgressTick());
+            Assert.That(prepared.TryGet(failed.OrderId, out var sharedFailure), Is.True);
+            Assert.That(sharedFailure, Is.SameAs(failed));
+
+            staged.ApplyProgressTick();
+            prepared.Add(newState);
+            Assert.That(registry.Count, Is.EqualTo(3));
+            Assert.That(registry.TryGet(newState.OrderId, out _), Is.False);
+            replace(prepared, authority);
+
+            Assert.That(registry.Count, Is.EqualTo(4));
+            Assert.That(registry.TryGet(touched.OrderId, out var published), Is.True);
+            Assert.That(published, Is.SameAs(staged));
+            Assert.That(published.CompletedPhases, Is.EqualTo(1));
+            Assert.That(touched.CompletedPhases, Is.Zero);
+            Assert.Throws<InvalidOperationException>(() => published.ApplyProgressTick());
+            Assert.That(registry.TryGet(untouched.OrderId, out var retained), Is.True);
+            Assert.That(retained, Is.SameAs(untouched));
+            Assert.That(registry.TryGet(failed.OrderId, out var retainedFailure), Is.True);
+            Assert.That(retainedFailure, Is.SameAs(failed));
+            Assert.That(retainedFailure.IsFailed, Is.True);
+            Assert.That(registry.TryGet(newState.OrderId, out var publishedNew), Is.True);
+            Assert.Throws<InvalidOperationException>(() => publishedNew.ApplyProgressTick());
+
+            var emptyPhase = copy(Array.Empty<Guid>());
+            replace(emptyPhase, authority);
+            Assert.That(registry.TryGet(touched.OrderId, out var afterEmptyPhase), Is.True);
+            Assert.That(afterEmptyPhase, Is.SameAs(published));
+        }
+
+        [Test]
+        public void StandalonePhaseCopyKeepsUntouchedMutableStatesIndependent()
+        {
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.NonPublic;
+            var registry = new OrderExecutionRegistry();
+            var state = CreateState(requiredPhases: 3);
+            registry.Add(state);
+            var copy = (Func<System.Collections.Generic.IEnumerable<Guid>, OrderExecutionRegistry>)
+                Delegate.CreateDelegate(typeof(Func<System.Collections.Generic.IEnumerable<Guid>, OrderExecutionRegistry>),
+                    registry, typeof(OrderExecutionRegistry).GetMethod("CreatePhaseCopy", flags));
+
+            var prepared = copy(Array.Empty<Guid>());
+            Assert.That(prepared.TryGet(state.OrderId, out var detached), Is.True);
+            Assert.That(detached, Is.Not.SameAs(state));
+            detached.ApplyProgressTick();
+            Assert.That(state.CompletedPhases, Is.Zero);
+            state.ApplyProgressTick();
+            Assert.That(detached.CompletedPhases, Is.EqualTo(1));
         }
 
         private static OrderExecutionState

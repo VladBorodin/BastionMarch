@@ -94,6 +94,30 @@ namespace BastionMarch.Simulation.Turns.Resolution
             return copy;
         }
 
+        // A session publishes only read-only states. Share untouched states, but
+        // detach every state that the current phase may write before committing it.
+        // Standalone registries may contain externally mutable states and must
+        // retain the original deep-copy semantics.
+        internal OrderExecutionRegistry CreatePhaseCopy(IEnumerable<Guid> touchedOrderIds)
+        {
+            if (touchedOrderIds == null)
+                throw new ArgumentNullException(nameof(touchedOrderIds));
+
+            if (_mutationAuthority == null)
+                return CreateCopy();
+
+            var copy = new OrderExecutionRegistry
+            {
+                _statesByOrderId = new Dictionary<Guid, OrderExecutionState>(_statesByOrderId)
+            };
+
+            foreach (Guid orderId in new HashSet<Guid>(touchedOrderIds))
+                if (_statesByOrderId.TryGetValue(orderId, out var state))
+                    copy._statesByOrderId[orderId] = state.CreateCopy();
+
+            return copy;
+        }
+
         internal void ReplaceFrom(OrderExecutionRegistry prepared, object authority = null)
         {
             RequireMutationAuthority(authority);

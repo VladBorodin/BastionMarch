@@ -267,8 +267,9 @@ namespace BastionMarch.Simulation.Turns.Resolution
             IReadOnlyList<ResolvedOrderPhaseIntent> resolutions =
                 OrderPhaseConflictResolver.Resolve(assessed);
 
-            // All execution mutations are staged on a copy.
-            OrderExecutionRegistry preparedRegistry = registry.CreateCopy();
+            // Only orders considered in this phase may mutate execution states.
+            OrderExecutionRegistry preparedRegistry =
+                registry.CreatePhaseCopy(resolutions.Select(resolution => resolution.OrderId));
 
             var commits = new List<OrderPhaseCommitResult>();
             var movesToCommit = new List<BrigadeMoveAssessment>();
