@@ -241,6 +241,53 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
             Assert.That(
                 graph.EdgeCount,
                 Is.EqualTo(4));
+
+            // Parallel passages retain the canonical order and identity.
+            CollectionAssert.AreEqual(
+                graph.Edges.Where(edge => edge.FromModuleId == left.Id).ToArray(),
+                outgoing.ToArray());
+            CollectionAssert.AreEqual(
+                outgoing.Select(edge => edge.PassageId).OrderBy(id => id).ToArray(),
+                outgoing.Select(edge => edge.PassageId).ToArray());
+        }
+
+        [Test]
+        public void OutgoingIndexPreservesOrderedEdgesAndIsolatedNodes()
+        {
+            var left = PlaceSmall(0, 0);
+            var middle = PlaceSmall(1, 0);
+            var right = PlaceSmall(2, 0);
+            var isolated = PlaceSmall(4, 0);
+            AddDoor(left, middle, ModulePassageTraversalMode.Bidirectional);
+            var oneWay = AddDoor(middle, right, ModulePassageTraversalMode.SourceToTargetOnly);
+
+            var graph = _grid.BuildTraversalGraph();
+            Assert.That(graph.ModuleCount, Is.EqualTo(4));
+            Assert.That(graph.EdgeCount, Is.EqualTo(3));
+            CollectionAssert.AreEqual(graph.ModuleIds.OrderBy(id => id).ToArray(), graph.ModuleIds);
+
+            // Compare every bucket with the original per-module filtering algorithm.
+            foreach (var id in graph.ModuleIds)
+            {
+                Assert.That(graph.TryGetOutgoingEdges(id, out var outgoing), Is.True);
+                var expected = graph.Edges.Where(edge => edge.FromModuleId == id).ToArray();
+                CollectionAssert.AreEqual(expected, outgoing);
+                CollectionAssert.AreEqual(expected.Select(edge => edge.PassageId).ToArray(),
+                    outgoing.Select(edge => edge.PassageId).ToArray());
+                Assert.Throws<NotSupportedException>(() => ((IList<ModuleTraversalEdge>)outgoing).Clear());
+            }
+
+            Assert.That(graph.HasTraversal(middle.Id, right.Id), Is.True);
+            Assert.That(graph.HasTraversal(right.Id, middle.Id), Is.False);
+            Assert.That(graph.TryGetOutgoingEdges(isolated.Id, out var empty), Is.True);
+            Assert.That(empty, Is.Empty);
+            Assert.That(graph.TryGetOutgoingEdges(Guid.Empty, out var missing), Is.False);
+            Assert.That(missing, Is.Empty);
+
+            oneWay.SetState(ModulePassageState.Closed);
+            var next = _grid.BuildTraversalGraph();
+            Assert.That(next.HasTraversal(middle.Id, right.Id), Is.False);
+            Assert.That(graph.HasTraversal(middle.Id, right.Id), Is.True);
         }
 
         [Test]

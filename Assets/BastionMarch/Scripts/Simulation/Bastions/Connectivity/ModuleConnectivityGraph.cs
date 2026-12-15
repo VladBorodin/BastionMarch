@@ -61,23 +61,24 @@ namespace BastionMarch.Simulation.Bastions
                         edge.PassageId)
                     .ToArray();
 
-            var moduleIdSet =
-                new HashSet<Guid>(
-                    orderedModuleIds);
+            // Group the already ordered edges during validation. No repeated
+            // scan per module and no adjacency state retained across graphs.
+            var outgoing = orderedModuleIds.ToDictionary(
+                moduleId => moduleId,
+                moduleId => new List<ModuleTraversalEdge>());
 
             foreach (
                 ModuleTraversalEdge edge
                 in orderedEdges)
             {
-                if (!moduleIdSet.Contains(
-                        edge.FromModuleId) ||
-                    !moduleIdSet.Contains(
-                        edge.ToModuleId))
+                if (!outgoing.TryGetValue(edge.FromModuleId, out var fromEdges) ||
+                    !outgoing.ContainsKey(edge.ToModuleId))
                 {
                     throw new ArgumentException(
                         "Traversal edge references a module outside the graph.",
                         nameof(edges));
                 }
+                fromEdges.Add(edge);
             }
 
             ModuleIds =
@@ -95,13 +96,7 @@ namespace BastionMarch.Simulation.Bastions
                     moduleId =>
                         (IReadOnlyList<
                             ModuleTraversalEdge>)
-                        new ReadOnlyCollection<
-                            ModuleTraversalEdge>(
-                                orderedEdges
-                                    .Where(edge =>
-                                        edge.FromModuleId ==
-                                        moduleId)
-                                    .ToArray()));
+                        outgoing[moduleId].AsReadOnly());
         }
 
         public bool ContainsModule(

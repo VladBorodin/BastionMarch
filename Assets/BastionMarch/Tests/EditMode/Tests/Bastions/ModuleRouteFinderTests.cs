@@ -208,6 +208,12 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
                         upperRight.Id)
                     .Route;
 
+            // Equal-length alternatives must preserve the existing node order.
+            Guid expectedMiddle = lowerRight.Id.CompareTo(upperLeft.Id) < 0
+                ? lowerRight.Id : upperLeft.Id;
+            CollectionAssert.AreEqual(
+                new[] { lowerLeft.Id, expectedMiddle, upperRight.Id },
+                first.ModuleIds);
             CollectionAssert.AreEqual(
                 first.Steps
                     .Select(step => step.PassageId)
