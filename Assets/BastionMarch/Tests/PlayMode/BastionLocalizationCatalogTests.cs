@@ -20,13 +20,12 @@ namespace BastionMarch.Presentation.PlayModeTests
         [UnityTest]
         public IEnumerator TablesTranslateAllDisplayedEnumValues()
         {
-            while (!BastionTexts.IsReady)
-                yield return null;
+            yield return PresentationTestWait.Localization();
 
-            string original = BastionTexts.CurrentLanguageCode;
+            string original = PresentationTestWait.CaptureLanguage();
             try
             {
-                foreach (string code in new[] { "ru", "en" })
+                foreach (string code in new[] { "ru", "en", "en", "ru" })
                 {
                     Assert.That(BastionTexts.TrySetLanguage(code), Is.True);
                     CheckEnum<BrigadeType>();
@@ -46,18 +45,16 @@ namespace BastionMarch.Presentation.PlayModeTests
             }
             finally
             {
-                if (!string.IsNullOrEmpty(original))
-                    BastionTexts.TrySetLanguage(original);
+                PresentationTestWait.RestoreLanguage(original);
             }
         }
 
         [UnityTest]
         public IEnumerator BothLocalesTranslateModuleNamesAndFullUiSentences()
         {
-            while (!BastionTexts.IsReady)
-                yield return null;
+            yield return PresentationTestWait.Localization();
 
-            string original = BastionTexts.CurrentLanguageCode;
+            string original = PresentationTestWait.CaptureLanguage();
             try
             {
                 Assert.That(BastionTexts.TrySetLanguage("ru"), Is.True);
@@ -82,9 +79,28 @@ namespace BastionMarch.Presentation.PlayModeTests
             }
             finally
             {
-                if (!string.IsNullOrEmpty(original))
-                    BastionTexts.TrySetLanguage(original);
+                PresentationTestWait.RestoreLanguage(original);
             }
+        }
+
+        [UnityTest]
+        public IEnumerator LocaleIsRestoredWhenLocalizedCheckThrows()
+        {
+            yield return PresentationTestWait.Localization();
+            string original = PresentationTestWait.CaptureLanguage();
+            Assert.Throws<InvalidOperationException>(() =>
+            {
+                try
+                {
+                    Assert.That(BastionTexts.TrySetLanguage(original == "ru" ? "en" : "ru"), Is.True);
+                    throw new InvalidOperationException("Synthetic localized check failure");
+                }
+                finally
+                {
+                    PresentationTestWait.RestoreLanguage(original);
+                }
+            });
+            Assert.That(BastionTexts.CurrentLanguageCode, Is.EqualTo(original));
         }
 
         private static void CheckEnum<TEnum>() where TEnum : struct, Enum

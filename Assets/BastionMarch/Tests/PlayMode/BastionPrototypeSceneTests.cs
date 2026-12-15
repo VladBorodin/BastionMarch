@@ -44,8 +44,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(selection, Is.Not.Null);
             Assert.That(bastionView, Is.Not.Null);
 
-            // Даём технической сцене построить маршрут.
-            yield return null;
+            // The setup has already verified the initial route is ready.
 
             Assert.That(routeController.CurrentBrigadeId.HasValue, Is.True);
             Assert.That(routeController.CurrentRoute.IsSuccess, Is.True);
@@ -134,8 +133,6 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(planView.State.Phases[0].Entries,
                 Is.Empty);
 
-            yield return null;
-
             Assert.That(routes.CurrentBrigadeId.HasValue, Is.True);
             Assert.That(routes.CurrentRoute.IsSuccess, Is.True);
 
@@ -194,13 +191,35 @@ namespace BastionMarch.Presentation.PlayModeTests
                 loading,
                 Is.Not.Null);
 
-            while (!loading.isDone)
-            {
-                yield return null;
-            }
+            yield return PresentationTestWait.Operation("Load prototype scene",
+                () => loading.isDone,
+                () => SceneManager.GetActiveScene().name == PrototypeSceneName &&
+                    SceneManager.GetActiveScene().isLoaded,
+                () => $"progress={loading.progress}, scene={SceneManager.GetActiveScene().name}");
 
-            // Даём компонентам выполнить Start.
-            yield return null;
+            yield return PresentationTestWait.Operation("Initialize prototype controllers",
+                PrototypeIsReady, () => true,
+                () => $"scene={SceneManager.GetActiveScene().name}; simulation, views or initial route not ready");
+        }
+
+        private static bool PrototypeIsReady()
+        {
+            var bootstrap = PresentationTestWait.FindUnique<BastionPrototypeBootstrap>();
+            var presenter = PresentationTestWait.FindUnique<BastionPresenter>();
+            var planning = PresentationTestWait.FindUnique<PrototypeMovePlanningController>();
+            var routes = PresentationTestWait.FindUnique<PrototypeRouteController>();
+            var selection = PresentationTestWait.FindUnique<ModuleSelectionController>();
+            var bastion = PresentationTestWait.FindUnique<BastionView>();
+            var grid = PresentationTestWait.FindUnique<BastionGridView>();
+            var route = PresentationTestWait.FindUnique<RouteView>();
+            var timeline = PresentationTestWait.FindUnique<TurnPlanView>();
+
+            return bootstrap != null && bootstrap.Bastion != null && bootstrap.TurnSession != null &&
+                presenter != null && presenter.CurrentState != null &&
+                planning != null && selection != null && bastion != null && bastion.State != null &&
+                grid != null && route != null && timeline != null && timeline.State != null &&
+                routes != null && routes.CurrentBrigadeId.HasValue && routes.CurrentRoute != null &&
+                routes.CurrentRoute.IsSuccess;
         }
 
         [UnityTest]
@@ -875,7 +894,7 @@ namespace BastionMarch.Presentation.PlayModeTests
 
             PhaseJournalPresentationState firstJournal = planView.Journal.Single();
             Assert.That(firstJournal.ActionPhase, Is.EqualTo(1));
-            while (!BastionTexts.IsReady) yield return null;
+            yield return PresentationTestWait.Localization();
             Assert.That(bootstrap.Bastion.TryGetBrigade(brigadeId, out Brigade movedBrigade), Is.True);
             string location = BastionTexts.Ui(UiTextKeys.JournalLocation,
                 BastionTexts.ModuleName(targetView.State.NameLocalizationKey),
@@ -989,8 +1008,8 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(result.RejectedOrderCount, Is.EqualTo(1));
             var work = result.ModuleWorkTicks.Single(t => t.BrigadeId == worker.Id);
             var phase = timeline.Journal.Single();
-            while (!BastionTexts.IsReady) yield return null;
-            string original = BastionTexts.CurrentLanguageCode;
+            yield return PresentationTestWait.Localization();
+            string original = PresentationTestWait.CaptureLanguage();
             try
             {
                 foreach (string code in new[] { "ru", "en" })
@@ -1011,8 +1030,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             }
             finally
             {
-                if (!string.IsNullOrEmpty(original))
-                    BastionTexts.TrySetLanguage(original);
+                PresentationTestWait.RestoreLanguage(original);
             }
         }
 
