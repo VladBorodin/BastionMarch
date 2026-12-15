@@ -329,6 +329,46 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(battle.CurrentTime, Is.SameAs(time));
         }
 
+        [TestCase(ArmorDirectedImpactKind.Kinetic)]
+        [TestCase(ArmorDirectedImpactKind.Thermal)]
+        public void ScenarioDirectedPathZeroUnitsAndStaleTimeLeaveProtectionUntouched(ArmorDirectedImpactKind kind)
+        {
+            var battle = OpenShieldContactPhase(out var participant, out var shield, out var budget);
+            var roof = new BastionHullFace(new GridPosition(1, 3), GridDirection.Up);
+            Assert.That(participant.Bastion.TryConfigureBaseArmor(new ArmorLayerDefinition("test.path.base", 100L, 5L, 5L, 1)), Is.True);
+            var time = battle.CurrentTime;
+            var start = new BattlePosition(-5m, 55m);
+            var end = new BattlePosition(-5m, 35m);
+            var before = shield.Shield;
+            long spent = budget.TotalSpentEnergyUnits;
+            var empty = battle.ResolveScenarioDirectedPath(time,
+                new System.Collections.Generic.Dictionary<Guid, PhaseGridEnergyBudget>(), start, end, kind, 0L);
+            Assert.That(empty.Status, Is.EqualTo(BattleDirectedPathStatus.Stopped));
+            Assert.That(empty.Entries, Is.Empty);
+            Assert.That(empty.ResidualUnits, Is.Zero);
+            Assert.That(shield.Shield, Is.SameAs(before));
+            Assert.That(budget.TotalSpentEnergyUnits, Is.EqualTo(spent));
+            Assert.That(battle.CurrentTime, Is.SameAs(time));
+
+            var budgets = new System.Collections.Generic.Dictionary<Guid, PhaseGridEnergyBudget> { { participant.Id, budget } };
+            var resolved = battle.ResolveScenarioDirectedPath(time, budgets, start, end, kind, 1L);
+            Assert.That(resolved.Status, Is.EqualTo(BattleDirectedPathStatus.Stopped));
+            Assert.That(resolved.Entries.Count, Is.EqualTo(1));
+            Assert.That(resolved.Entries[0].IncomingUnits, Is.EqualTo(1L));
+            Assert.That(resolved.ResidualUnits, Is.Zero);
+            Assert.That(battle.TryResolvePhase(time, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
+            var nextTime = battle.CurrentTime;
+            var after = shield.Shield;
+            Assert.That(budget.IsClosed, Is.True);
+            Assert.Throws<InvalidOperationException>(() => battle.ResolveScenarioDirectedPath(time, budgets, start, end, kind, 1L));
+            Assert.That(shield.Shield, Is.SameAs(after));
+            Assert.That(participant.Bastion.TryGetBaseArmor(roof, out var armor), Is.True);
+            Assert.That(armor.IsIntact, Is.True);
+            Assert.That(resolved.Entries.Count, Is.EqualTo(1));
+            Assert.That(battle.CurrentTime, Is.SameAs(nextTime));
+            Assert.That(battle.IsFaulted, Is.False);
+        }
+
         [Test]
         public void ScenarioDirectedPathRejectsMissingBudgetBeforeArmorOrShieldMutation()
         {
