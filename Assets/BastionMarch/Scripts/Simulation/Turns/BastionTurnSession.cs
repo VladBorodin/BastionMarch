@@ -71,7 +71,7 @@ namespace BastionMarch.Simulation.Turns
             if (isBattleFaulted == null)
                 throw new ArgumentNullException(nameof(isBattleFaulted));
 
-            Bastion.BindBattleAuthority(_clockAuthority);
+            Bastion.BindBattleAuthority(_clockAuthority, isBattleFaulted);
             _isBattleFaulted = isBattleFaulted;
             _managedByBattle = true;
             Draft.BindMutationGuard(RequireOperationalBattle);

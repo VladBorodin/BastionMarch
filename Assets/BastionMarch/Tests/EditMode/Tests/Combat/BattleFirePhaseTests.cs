@@ -470,6 +470,59 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         [Test]
+        public void BudgetOpenedBeforeBattleBindingRejectsSpendingAfterFault()
+        {
+            var bank = Install(_second.Participant.Bastion, 2,
+                new EnergyAccumulatorFeatureDefinition("bank", 500, 100, 100));
+            Assert.That(bank.TryGetEnergyAccumulator("bank", out var accumulator), Is.True);
+            var retained = _first.Participant.Bastion.GetOrCreatePhaseGridEnergyBudget(1, 1, 1);
+            Assert.That(retained.TrySpendForDirectGrid(1), Is.True);
+            Start(openBudgets: false);
+            OpenBudgets();
+            Assert.That(_first.Budget, Is.SameAs(retained));
+            Assert.That(retained.TrySpendForCharging(1), Is.True);
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            var journal = _battle.FireJournal;
+            Assert.That(accumulator.TryChargeForPhase(1, 2, 10), Is.True);
+            Assert.Throws<InvalidOperationException>(() => ResolveFire());
+            Assert.That(_battle.IsFaulted, Is.True);
+
+            AssertFaultedBudgetRejectsWrites(retained);
+            AssertFaultedBudgetRejectsWrites(_second.Budget);
+            Assert.That(retained.DirectGridSpentEnergyUnits, Is.EqualTo(1));
+            Assert.That(retained.ChargingSpentEnergyUnits, Is.EqualTo(1));
+            Assert.That(_battle.CurrentTime, Is.SameAs(time));
+            Assert.That(_battle.Space, Is.SameAs(space));
+            Assert.That(_battle.FireJournal, Is.SameAs(journal));
+            Assert.Throws<InvalidOperationException>(() => ResolveFire());
+            AssertFaultedBudgetRejectsWrites(retained);
+
+            // Fault authority belongs to this battle, not to all budgets.
+            var independent = new PhaseGridEnergyBudget(retained.PowerDistribution, 1, 1, 1);
+            Assert.That(independent.TrySpendForDirectGrid(1), Is.True);
+            Assert.That(independent.TrySpendForCharging(1), Is.True);
+            independent.Close();
+            Assert.That(independent.IsClosed, Is.True);
+        }
+
+        private static void AssertFaultedBudgetRejectsWrites(PhaseGridEnergyBudget budget)
+        {
+            var before = (budget.DirectGridSpentEnergyUnits, budget.ChargingSpentEnergyUnits,
+                budget.ShieldChargingSpentEnergyUnits, budget.RemainingEnergyUnits);
+            Assert.That(budget.IsClosed, Is.False);
+            Assert.That(budget.RemainingEnergyUnits, Is.GreaterThan(0));
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                Assert.That(budget.TrySpendForDirectGrid(1), Is.False);
+                Assert.That(budget.TrySpendForCharging(1), Is.False);
+            }
+            Assert.That((budget.DirectGridSpentEnergyUnits, budget.ChargingSpentEnergyUnits,
+                budget.ShieldChargingSpentEnergyUnits, budget.RemainingEnergyUnits), Is.EqualTo(before));
+            Assert.That(budget.IsClosed, Is.False);
+        }
+
+        [Test]
         public void CoordinatorOpensCanonicalBudgetAndReusesRemainingEnergy()
         {
             Start(openBudgets: false);
@@ -5841,6 +5894,8 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             // either retained local session is forbidden after the fault.
             Assert.Throws<InvalidOperationException>(() => _first.Local.GetCurrentPhaseGridEnergyBudget());
             Assert.Throws<InvalidOperationException>(() => _second.Local.GetCurrentPhaseGridEnergyBudget());
+            AssertFaultedBudgetRejectsWrites(_first.Budget);
+            AssertFaultedBudgetRejectsWrites(_second.Budget);
             AssertFaultedState();
 
             void AssertFaultedState()

@@ -32,11 +32,12 @@ namespace BastionMarch.Simulation.Bastions
         private object _turnSessionOwner;
         private bool _managedByBattle;
 
-        internal void BindBattleAuthority(object authority)
+        internal void BindBattleAuthority(object authority, Func<bool> isBattleFaulted)
         {
             RequireTurnSessionAuthority(authority);
             if (_turnSessionOwner == null || _managedByBattle)
                 throw new InvalidOperationException("Invalid battle authority binding.");
+            _phasePower.SetBattleFaultCheck(isBattleFaulted ?? throw new ArgumentNullException(nameof(isBattleFaulted)));
             _managedByBattle = true;
         }
 
@@ -77,6 +78,7 @@ namespace BastionMarch.Simulation.Bastions
         {
             if (owner == null || !ReferenceEquals(_turnSessionOwner, owner))
                 throw new InvalidOperationException("Turn session ownership mismatch.");
+            _phasePower.SetBattleFaultCheck(null);
             _managedByBattle = false;
             _turnSessionOwner = null;
         }

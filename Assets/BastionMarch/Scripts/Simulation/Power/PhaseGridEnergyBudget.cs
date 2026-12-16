@@ -56,6 +56,9 @@ namespace BastionMarch.Simulation.Power
         // The aggregate supplies a live authority check, including budgets created
         // before a session claimed the Bastion. Standalone budgets remain usable.
         private readonly Action<object> _requireCloseAuthority;
+        private readonly Func<bool> _isBattleFaulted;
+
+        private bool CannotMutate => IsClosed || (_isBattleFaulted?.Invoke() ?? false);
 
         public PhaseGridEnergyBudget(
             BastionPowerDistributionResult powerDistribution,
@@ -71,9 +74,10 @@ namespace BastionMarch.Simulation.Power
             int turnNumber,
             int actionPhase,
             long energyUnitsPerPowerUnitPerPhase,
-            Action<object> requireCloseAuthority)
+            Action<object> requireCloseAuthority, Func<bool> isBattleFaulted = null)
         {
             _requireCloseAuthority = requireCloseAuthority;
+            _isBattleFaulted = isBattleFaulted;
             if (powerDistribution == null)
                 throw new ArgumentNullException(
                     nameof(powerDistribution));
@@ -124,7 +128,7 @@ namespace BastionMarch.Simulation.Power
         {
             ValidateEnergyAmount(energyUnits);
 
-            if (IsClosed ||
+            if (CannotMutate ||
                 energyUnits > RemainingEnergyUnits)
             {
                 return false;
@@ -139,7 +143,7 @@ namespace BastionMarch.Simulation.Power
         {
             ValidateEnergyAmount(energyUnits);
 
-            if (IsClosed ||
+            if (CannotMutate ||
                 energyUnits > RemainingEnergyUnits)
             {
                 return false;
@@ -153,7 +157,7 @@ namespace BastionMarch.Simulation.Power
         internal bool TrySpendForShieldCharging(long energyUnits)
         {
             ValidateEnergyAmount(energyUnits);
-            if (IsClosed || energyUnits > RemainingEnergyUnits)
+            if (CannotMutate || energyUnits > RemainingEnergyUnits)
                 return false;
             ShieldChargingSpentEnergyUnits += energyUnits;
             return true;
@@ -195,7 +199,7 @@ namespace BastionMarch.Simulation.Power
                     "At least one claim is required.",
                     nameof(claims));
 
-            if (IsClosed || energyUnits > RemainingEnergyUnits)
+            if (CannotMutate || energyUnits > RemainingEnergyUnits)
                 return false;
 
             var requestIds = new HashSet<Guid>();
@@ -234,6 +238,8 @@ namespace BastionMarch.Simulation.Power
         internal void Close(object authority)
         {
             _requireCloseAuthority?.Invoke(authority);
+            if (_isBattleFaulted?.Invoke() == true)
+                throw new InvalidOperationException("Faulted battle budget cannot be closed.");
             IsClosed = true;
         }
 
@@ -254,6 +260,8 @@ namespace BastionMarch.Simulation.Power
             string mountKey,
             Guid? brigadeId = null)
         {
+            if (_isBattleFaulted?.Invoke() == true)
+                throw new InvalidOperationException("Faulted battle budget cannot record weapon actions.");
             if (IsClosed || HasExecutedWeaponAction(requestId, moduleId, mountKey))
                 throw new InvalidOperationException("Cannot record a duplicate or closed-phase weapon action.");
 

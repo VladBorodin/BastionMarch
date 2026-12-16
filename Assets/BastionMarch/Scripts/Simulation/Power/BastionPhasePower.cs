@@ -13,6 +13,12 @@ namespace BastionMarch.Simulation.Power
         private int _lastAccumulatorChargeTurnNumber;
         private int _lastAccumulatorChargeActionPhase;
         private PhaseGridEnergyBudget _phaseGridEnergyBudget;
+        private Func<bool> _isBattleFaulted;
+
+        // Existing budgets must observe later ownership binding and release.
+        internal void SetBattleFaultCheck(Func<bool> isBattleFaulted) => _isBattleFaulted = isBattleFaulted;
+
+        private bool IsBattleFaulted() => _isBattleFaulted?.Invoke() ?? false;
 
         internal BastionPowerDistributionResult ResolvePowerDistribution(
             IReadOnlyCollection<ModuleInstance> modules, bool hasSession)
@@ -77,7 +83,7 @@ namespace BastionMarch.Simulation.Power
                 turnNumber,
                 actionPhase,
                 energyUnitsPerPowerUnitPerPhase,
-                requireAuthority);
+                requireAuthority, IsBattleFaulted);
 
             // Validate conversion before publishing either the modes or the budget.
             ApplyPowerDistribution(modules, distribution);
@@ -136,7 +142,7 @@ namespace BastionMarch.Simulation.Power
                 throw new InvalidOperationException("Cannot open power for a completed Action Phase.");
 
             var budget = new PhaseGridEnergyBudget(distribution, turnNumber, actionPhase, factor,
-                requireAuthority);
+                requireAuthority, IsBattleFaulted);
             ApplyPowerDistribution(modules, distribution);
             _phaseGridEnergyBudget = budget;
         }
