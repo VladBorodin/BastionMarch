@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Combat.Resources;
+using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Turns.Planning;
 
@@ -15,7 +16,7 @@ namespace BastionMarch.Simulation.Combat
         internal static BattleFirePlanningFailureReason Assess(BattleTimeSnapshot time,
             IReadOnlyList<BattleFirePlanEntry> entries, BattleSpace space,
             IReadOnlyDictionary<Guid, (Bastion Bastion, TurnPlanDraft Draft)> localPlans,
-            IEnumerable<Guid> journaledOrderIds, out Guid? failedId)
+            BrigadeWorkProfileCatalog profiles, IEnumerable<Guid> journaledOrderIds, out Guid? failedId)
         {
             var ids = new HashSet<Guid>(journaledOrderIds);
             var mappings = new Dictionary<Guid, BastionBattleGridMapping>();
@@ -84,6 +85,12 @@ namespace BastionMarch.Simulation.Combat
                     return BattleFirePlanningFailureReason.LocalOrderConflict;
                 if (request.BrigadeId.HasValue && !draft.Participants.Any(item => item.BrigadeId == request.BrigadeId.Value))
                     return BattleFirePlanningFailureReason.BrigadeNotInPlan;
+                // The catalog and brigade type cannot change during execution.
+                // Do not require current deployment, staffing or a particular affinity.
+                if (request.BrigadeId.HasValue &&
+                    localPlan.Bastion.TryGetBrigade(request.BrigadeId.Value, out var brigade) &&
+                    !profiles.All.Any(profile => profile.BrigadeType == brigade.Type))
+                    return BattleFirePlanningFailureReason.WorkProfileMissing;
                 var reservations = draft.PhaseReservations.Where(item => item.ActionPhase == order.ActionPhase).ToArray();
                 if (request.BrigadeId.HasValue && reservations.Any(item => item.BrigadeId == request.BrigadeId.Value))
                     return BattleFirePlanningFailureReason.BrigadeReserved;

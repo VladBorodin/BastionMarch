@@ -3980,6 +3980,73 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         [Test]
+        public void MissingCrewProfileRejectsLastFireOrderBeforeConfirmation()
+        {
+            var mechanic = new Brigade(2, BrigadeType.Mechanic, 3, 6);
+            Assert.That(_second.Participant.Bastion.TryAddBrigade(mechanic), Is.True);
+            Assert.That(_second.Participant.Bastion.TryDeployBrigadeToModule(mechanic.Id, _second.Gun.Id).IsSuccess, Is.True);
+            var profiles = new BrigadeWorkProfileCatalog(InitialBrigadeWorkProfiles.CreateCatalog().All
+                .Where(profile => profile.BrigadeType != BrigadeType.Mechanic));
+            StartPlanning(profiles);
+            var time = _battle.CurrentTime;
+            var space = _battle.Space;
+            var firstDraft = _first.Local.Draft;
+            var secondDraft = _second.Local.Draft;
+            var first = Entry(_first);
+            var invalid = new BattleFireOrder(_second.Participant.Id,
+                new WeaponActionResourceRequest(Guid.NewGuid(), _second.Gun.Id, "main", brigadeId: mechanic.Id),
+                Order(_second).Target, 1, 1, new BattlePosition(15m, 5m));
+
+            Assert.That(_battle.TryConfirmPlanningWithFire(time, new[] { Entry(_second, invalid), first },
+                out var failure, out var failedId), Is.False);
+            Assert.That(failure, Is.EqualTo(BattleFirePlanningFailureReason.WorkProfileMissing));
+            Assert.That(failedId, Is.EqualTo(invalid.OrderId));
+            AssertUnchanged(time, space);
+            Assert.That(_battle.ConfirmedFirePlan, Is.Null);
+            Assert.That(_first.Local.ConfirmedPlan, Is.Null);
+            Assert.That(_second.Local.ConfirmedPlan, Is.Null);
+            Assert.That(_first.Local.Draft, Is.SameAs(firstDraft));
+            Assert.That(_second.Local.Draft, Is.SameAs(secondDraft));
+            Assert.That(_first.Local.Cycle.Stage, Is.EqualTo(TurnStage.Planning));
+            Assert.That(_second.Local.Cycle.Stage, Is.EqualTo(TurnStage.Planning));
+            Assert.That(_first.Local.ExecutionRegistry.Count, Is.Zero);
+            Assert.That(_second.Local.ExecutionRegistry.Count, Is.Zero);
+            Assert.That(_battle.FireJournal, Is.Empty);
+            Assert.Throws<InvalidOperationException>(() => _first.Local.GetCurrentPhaseGridEnergyBudget());
+            Assert.Throws<InvalidOperationException>(() => _second.Local.GetCurrentPhaseGridEnergyBudget());
+
+            // Correcting the intention does not require replacing the catalog.
+            ConfirmFire(first);
+            Assert.That(_battle.ConfirmedFirePlan.Single(), Is.SameAs(first));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void FirePlanAcceptsUncrewedMountOrOtherCrewTypeWithPartialCatalog(bool needsCrew)
+        {
+            var module = Install(_first.Participant.Bastion, 2,
+                new WeaponMountFeatureDefinition("test", "test.profile", WeaponDeliveryMode.InstantBeam,
+                    needsCrew ? 5 : 0, 0, 0, 1, 1, 100, energySupplyMode: WeaponEnergySupplyMode.DirectGrid));
+            Guid? brigadeId = null;
+            if (needsCrew)
+            {
+                var mechanic = new Brigade(2, BrigadeType.Mechanic, 3, 6);
+                Assert.That(_first.Participant.Bastion.TryAddBrigade(mechanic), Is.True);
+                // The crew may move to the requested mount in a later phase.
+                Assert.That(_first.Participant.Bastion.TryDeployBrigadeToModule(mechanic.Id, _first.Gun.Id).IsSuccess, Is.True);
+                brigadeId = mechanic.Id;
+            }
+            var profiles = new BrigadeWorkProfileCatalog(InitialBrigadeWorkProfiles.CreateCatalog().All
+                .Where(profile => needsCrew && profile.BrigadeType == BrigadeType.Mechanic));
+            StartPlanning(profiles);
+            var order = new BattleFireOrder(_first.Participant.Id,
+                new WeaponActionResourceRequest(Guid.NewGuid(), module.Id, "test", brigadeId: brigadeId),
+                Order(_first).Target, 1, 2, new BattlePosition(25m, 5m));
+            ConfirmFire(Entry(_first, order));
+            Assert.That(_battle.ConfirmedFirePlan.Single().Order, Is.SameAs(order));
+        }
+
+        [Test]
         public void PlanningDoesNotRequireMountAlreadyReadyForFuturePhase()
         {
             StartPlanning();

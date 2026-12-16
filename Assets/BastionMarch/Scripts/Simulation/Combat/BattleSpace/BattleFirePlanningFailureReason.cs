@@ -19,6 +19,7 @@ namespace BastionMarch.Simulation.Combat
         CrewAssignmentMismatch,
         TargetUnresolved,
         InvalidResourceConfiguration,
-        UnsupportedAimKind
+        UnsupportedAimKind,
+        WorkProfileMissing
     }
 }

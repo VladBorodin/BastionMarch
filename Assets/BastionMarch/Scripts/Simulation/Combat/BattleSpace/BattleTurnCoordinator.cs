@@ -240,7 +240,7 @@ namespace BastionMarch.Simulation.Combat
             var localPlans = _localSessions.ToDictionary(item => item.Key,
                 item => (Bastion: item.Value.Bastion, Draft: item.Value.Draft));
             failureReason = FirePlanValidator.Assess(expectedTime, entries, Space,
-                localPlans, FireJournal.Select(item => item.OrderId), out failedId);
+                localPlans, _profiles, FireJournal.Select(item => item.OrderId), out failedId);
             if (failureReason != BattleFirePlanningFailureReason.None)
                 return false;
 
