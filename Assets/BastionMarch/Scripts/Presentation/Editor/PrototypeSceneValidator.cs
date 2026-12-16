@@ -112,6 +112,10 @@ namespace BastionMarch.Presentation.EditorTools
                 CheckContainers(view, issues);
 
             CheckPrefab<ModuleView>(view, "_moduleViewPrefab", "ModuleView.prefab", 0, issues);
+            CheckPrefab<ModuleView>(view, "_layeredModuleViewPrefab", "ModuleViewLayered.prefab", 0, issues);
+            CheckReference(view, "_moduleVisualCatalog",
+                AssetDatabase.LoadAssetAtPath<BastionMarch.Presentation.Visuals.ModuleVisualCatalog>(
+                    TechnicalVisualProfileTools.SampleFolder + "/" + TechnicalVisualProfileTools.CatalogFileName), issues);
             CheckPrefab<PassageView>(view, "_passageViewPrefab", "PassageView.prefab", 20, issues);
             CheckPrefab<BrigadeView>(view, "_brigadeViewPrefab", "BrigadeView.prefab", 30, issues);
             CheckSorting(grid, -100, issues);

@@ -5,8 +5,10 @@ using BastionMarch.Presentation.Bastions;
 using BastionMarch.Presentation.Bastions.State;
 using BastionMarch.Presentation.Localization;
 using BastionMarch.Presentation.Prototype;
+using BastionMarch.Presentation.Visuals;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using BastionMarch.Simulation.Modules;
@@ -24,6 +26,106 @@ namespace BastionMarch.Presentation.PlayModeTests
     public sealed class BastionPrototypeSceneTests
     {
         private const string PrototypeSceneName = "BastionPrototype";
+
+        [UnityTest]
+        public IEnumerator OnlyCataloguedModuleUsesLayeredPrefab()
+        {
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var sample = view.ModuleViews.Single(m => m.State.DefinitionId == "machine-room.small");
+            var layers = sample.GetComponent<ModuleVisualLayers>();
+            Assert.That(layers, Is.Not.Null);
+            Assert.That(layers.HasValidBindings, Is.True);
+            Assert.That(layers.Fallback.enabled, Is.False);
+            Assert.That(layers.Body.enabled, Is.True);
+            Assert.That(layers.Body.sprite.name, Is.EqualTo("TS_Module_1x1"));
+            Assert.That(layers.Equipment.enabled, Is.False);
+            Assert.That(layers.Foreground.enabled, Is.False);
+            var collider = sample.GetComponent<BoxCollider2D>();
+            Assert.That(collider.enabled, Is.True);
+            Assert.That(collider.size, Is.EqualTo(Vector2.one));
+            Assert.That(collider.offset, Is.EqualTo(Vector2.zero));
+            Assert.That(sample.GetComponentsInChildren<Collider2D>(true).Length, Is.EqualTo(1));
+            Assert.That(sample.transform.localScale.x, Is.EqualTo(2.84f).Within(0.001f));
+            Assert.That(sample.transform.localScale.y, Is.EqualTo(1.84f).Within(0.001f));
+
+            foreach (var other in view.ModuleViews.Where(m => m != sample))
+            {
+                Assert.That(other.GetComponent<ModuleVisualLayers>(), Is.Null);
+                Assert.That(other.GetComponent<SpriteRenderer>().enabled, Is.True);
+            }
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator LayeredModuleKeepsSelectionAndTechnicalFeedbackAcrossRefresh()
+        {
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var presenter = Object.FindAnyObjectByType<BastionPresenter>();
+            var bootstrap = Object.FindAnyObjectByType<BastionPrototypeBootstrap>();
+            var selection = Object.FindAnyObjectByType<ModuleSelectionController>();
+            var sample = view.ModuleViews.Single(m => m.State.DefinitionId == "machine-room.small");
+            var layers = sample.GetComponent<ModuleVisualLayers>();
+            selection.ClearSelection();
+            Color before = layers.Body.color;
+            Assert.That(EventSystem.current, Is.Not.Null);
+            sample.OnPointerClick(new PointerEventData(EventSystem.current)
+                { button = PointerEventData.InputButton.Left });
+            Assert.That(selection.SelectedView, Is.SameAs(sample));
+            Assert.That(layers.Body.color, Is.Not.EqualTo(before));
+            Assert.That(layers.Body.color, Is.EqualTo(layers.Fallback.color));
+            Color selected = layers.Body.color;
+
+            Assert.That(bootstrap.Bastion.TryGetModule(sample.ModuleId, out var model), Is.True);
+            model.ApplyDamage(model.Definition.MaxDurability - model.Definition.DamagedDurabilityThreshold);
+            presenter.RefreshPresentation();
+            Assert.That(view.TryGetModuleView(sample.ModuleId, out var refreshed), Is.True);
+            Assert.That(refreshed, Is.SameAs(sample));
+            Assert.That(selection.SelectedView, Is.SameAs(sample));
+            Assert.That(sample.State.TechnicalState, Is.EqualTo(ModuleTechnicalState.Damaged));
+            Assert.That(layers.Body.color, Is.Not.EqualTo(selected));
+            Assert.That(layers.Body.color, Is.EqualTo(layers.Fallback.color));
+            Assert.That(layers.Body.enabled, Is.True);
+            Assert.That(layers.Fallback.enabled, Is.False);
+            selection.ClearSelection();
+            Assert.That(sample.IsSelected, Is.False);
+            Assert.That(layers.Body.color, Is.EqualTo(layers.Fallback.color));
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator ExistingLayeredModuleFallsBackAndRecoversWithoutRecreation()
+        {
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var presenter = Object.FindAnyObjectByType<BastionPresenter>();
+            var sample = view.ModuleViews.Single(m => m.State.DefinitionId == "machine-room.small");
+            var layers = sample.GetComponent<ModuleVisualLayers>();
+            var field = typeof(BastionView).GetField("_moduleVisualCatalog",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.That(field, Is.Not.Null);
+            var original = field.GetValue(view);
+            Assert.That(original, Is.Not.Null);
+            try
+            {
+                field.SetValue(view, null);
+                presenter.RefreshPresentation();
+                Assert.That(view.TryGetModuleView(sample.ModuleId, out var existing), Is.True);
+                Assert.That(existing, Is.SameAs(sample));
+                Assert.That(layers.Fallback.enabled, Is.True);
+                Assert.That(layers.Body.enabled, Is.False);
+                Assert.That(layers.Body.sprite, Is.Null);
+            }
+            finally
+            {
+                field.SetValue(view, original);
+                presenter.RefreshPresentation();
+            }
+            Assert.That(view.TryGetModuleView(sample.ModuleId, out var restored), Is.True);
+            Assert.That(restored, Is.SameAs(sample));
+            Assert.That(layers.Fallback.enabled, Is.False);
+            Assert.That(layers.Body.enabled, Is.True);
+            Assert.That(layers.Body.sprite.name, Is.EqualTo("TS_Module_1x1"));
+            yield return null;
+        }
 
         [UnityTest]
         public IEnumerator PrototypeSceneCanPlanMoveFromSelectedModule()

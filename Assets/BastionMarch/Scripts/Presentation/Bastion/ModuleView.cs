@@ -1,5 +1,6 @@
 using System;
 using BastionMarch.Presentation.Bastions.State;
+using BastionMarch.Presentation.Visuals;
 using BastionMarch.Simulation.Modules;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -209,6 +210,21 @@ namespace BastionMarch.Presentation.Bastions
                 Vector2.one;
         }
 
+        // A profile changes appearance only. Binding and hit geometry remain owned by ModuleView.
+        internal void ApplyVisualProfile(ModuleVisualProfile profile)
+        {
+            var layers = GetComponent<ModuleVisualLayers>();
+            if (!IsBound || layers == null || !layers.HasValidBindings)
+                return;
+
+            if (profile != null && !string.Equals(profile.DefinitionId,
+                    _state.DefinitionId, StringComparison.Ordinal))
+                profile = null;
+
+            layers.TryShowProfile(profile);
+            ApplyCurrentColor();
+        }
+
         public void SetSelected(
             bool isSelected)
         {
@@ -250,6 +266,16 @@ namespace BastionMarch.Presentation.Bastions
                         Color.white,
                         0.35f)
                     : baseColor;
+
+            // Keep the prototype state/selection feedback on every static visual layer.
+            // Damage and effect containers have their own future presentation contract.
+            var layers = GetComponent<ModuleVisualLayers>();
+            if (layers != null && layers.HasValidBindings && !layers.Fallback.enabled)
+            {
+                layers.Body.color = _bodyRenderer.color;
+                layers.Equipment.color = _bodyRenderer.color;
+                layers.Foreground.color = _bodyRenderer.color;
+            }
         }
 
         private Color GetTechnicalStateColor(

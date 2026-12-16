@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using BastionMarch.Presentation.Bastions.State;
+using BastionMarch.Presentation.Visuals;
 using UnityEngine;
 
 namespace BastionMarch.Presentation.Bastions
@@ -29,6 +30,12 @@ namespace BastionMarch.Presentation.Bastions
 
         [SerializeField]
         private ModuleView _moduleViewPrefab;
+
+        [SerializeField]
+        private ModuleView _layeredModuleViewPrefab;
+
+        [SerializeField]
+        private ModuleVisualCatalog _moduleVisualCatalog;
 
         [Header("Passage presentation")]
 
@@ -218,6 +225,7 @@ namespace BastionMarch.Presentation.Bastions
                 {
                     existingView.ApplyState(
                         moduleState);
+                    existingView.ApplyVisualProfile(FindVisualProfile(moduleState));
 
                     continue;
                 }
@@ -336,17 +344,34 @@ namespace BastionMarch.Presentation.Bastions
             }
         }
 
+        private ModuleVisualProfile FindVisualProfile(ModulePresentationState state)
+        {
+            return _moduleVisualCatalog != null &&
+                   _moduleVisualCatalog.TryGet(state.DefinitionId, out var profile)
+                ? profile : null;
+        }
+
         private void CreateModuleView(
             ModulePresentationState state)
         {
+            ModuleVisualProfile profile = FindVisualProfile(state);
+            ModuleView prefab = _moduleViewPrefab;
+            if (profile != null && _layeredModuleViewPrefab != null)
+            {
+                var layers = _layeredModuleViewPrefab.GetComponent<ModuleVisualLayers>();
+                if (layers != null && layers.HasValidBindings)
+                    prefab = _layeredModuleViewPrefab;
+            }
+
             ModuleView moduleView =
                 Instantiate(
-                    _moduleViewPrefab,
+                    prefab,
                     _moduleContainer);
 
             moduleView.Bind(
                 state,
                 _layout);
+            moduleView.ApplyVisualProfile(profile);
 
             moduleView.Clicked +=
                 HandleModuleViewClicked;

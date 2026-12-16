@@ -47,6 +47,17 @@ namespace BastionMarch.Presentation.EditModeTests
             Assert.That(ReadField(view, "_moduleViewPrefab"), Is.Null);
         }
 
+        [TestCase("_layeredModuleViewPrefab")]
+        [TestCase("_moduleVisualCatalog")]
+        public void MissingVisualIntegrationBindingIsReported(string field)
+        {
+            var view = OpenAndFind<BastionView>();
+            SetField(view, field, null);
+            Assert.That(PrototypeSceneValidator.ValidateScene(_preview),
+                Does.Contain("BastionView." + field + " must reference the expected object."));
+            Assert.That(ReadField(view, field), Is.Null);
+        }
+
         [Test]
         public void SharedContainersAreReported()
         {
