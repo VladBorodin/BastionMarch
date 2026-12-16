@@ -110,6 +110,56 @@ namespace BastionMarch.Presentation.EditModeTests
         }
 
         [Test]
+        public void CommittedProbeUsesForwardAndSoftShadowsWithoutChangingFiles()
+        {
+            string path = HybridRenderProbeTools.Folder + "/" + HybridRenderProbeTools.SceneFile;
+            byte[] sceneBytes = File.ReadAllBytes(path);
+            byte[] pipelineBytes = File.ReadAllBytes("Assets/Settings/UniversalRP.asset");
+            HybridRenderProbeTools.ValidateProbeInFolder(HybridRenderProbeTools.Folder);
+            Assert.That(File.ReadAllBytes(path), Is.EqualTo(sceneBytes));
+            Assert.That(File.ReadAllBytes("Assets/Settings/UniversalRP.asset"), Is.EqualTo(pipelineBytes));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ValidatorRejectsWrongRendererOrShadowsWithoutRepair(bool wrongRenderer)
+        {
+            OpenFixtureHost(save: true);
+            Assert.That(HybridRenderProbeTools.EnsureProbeInFolder(_folder), Is.True);
+            string path = _folder + "/" + HybridRenderProbeTools.SceneFile;
+            Scene probe = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
+            try
+            {
+                if (wrongRenderer)
+                {
+                    var camera = probe.GetRootGameObjects().Single(root => root.name == "ProbeCamera");
+                    var data = camera.GetComponent("UniversalAdditionalCameraData");
+                    Assert.That(data, Is.Not.Null);
+                    var serialized = new SerializedObject(data);
+                    var index = serialized.FindProperty("m_RendererIndex");
+                    Assert.That(index, Is.Not.Null);
+                    index.intValue = -1; // Explicitly use the default Renderer2D instead.
+                    serialized.ApplyModifiedPropertiesWithoutUndo();
+                }
+                else
+                {
+                    var light = probe.GetRootGameObjects().Single(root => root.name == "DirectionalLight").GetComponent<Light>();
+                    light.shadows = LightShadows.None;
+                }
+                EditorSceneManager.MarkSceneDirty(probe);
+                Assert.That(EditorSceneManager.SaveScene(probe), Is.True);
+            }
+            finally
+            {
+                EditorSceneManager.CloseScene(probe, true);
+            }
+            byte[] bytes = File.ReadAllBytes(path);
+            var error = Assert.Throws<InvalidOperationException>(() => HybridRenderProbeTools.ValidateProbeInFolder(_folder));
+            Assert.That(error.Message, Does.Contain(wrongRenderer ? "RendererForward" : "Soft Shadows"));
+            Assert.That(File.ReadAllBytes(path), Is.EqualTo(bytes));
+        }
+
+        [Test]
         public void RepeatPreservesOutputBytesAndGuids()
         {
             OpenFixtureHost(save: true);

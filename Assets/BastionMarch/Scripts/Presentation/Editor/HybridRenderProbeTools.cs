@@ -4,6 +4,8 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using Object = UnityEngine.Object;
 
 namespace BastionMarch.Presentation.EditorTools
@@ -16,6 +18,9 @@ namespace BastionMarch.Presentation.EditorTools
         public const string LitFile = "ProbeMeshLit.mat";
         public const string UnlitFile = "ProbeMeshUnlit.mat";
         public const string SpriteFile = "ProbeSpriteUnlit.mat";
+        private const string PipelinePath = "Assets/Settings/UniversalRP.asset";
+        private const string Renderer2DPath = "Assets/Settings/Renderer2D.asset";
+        private const string ForwardRendererPath = "Assets/Settings/RendererForward.asset";
         private const string LitShader = "Universal Render Pipeline/Lit";
         private const string UnlitShader = "Universal Render Pipeline/Unlit";
         private const string SpriteShader = "Universal Render Pipeline/2D/Sprite-Unlit-Default";
@@ -34,6 +39,7 @@ namespace BastionMarch.Presentation.EditorTools
                 if (!AssetDatabase.IsValidFolder(Folder))
                 {
                     RequireSavedSceneSetup(EditorSceneManager.GetSceneManagerSetup());
+                    RequireForwardRendererIndex();
                     if (Occupied(Folder))
                         throw new InvalidOperationException("Probe folder path is occupied.");
                     if (string.IsNullOrEmpty(AssetDatabase.CreateFolder("Assets/BastionMarch/Scenes", "TechnicalHybrid")))
@@ -86,6 +92,7 @@ namespace BastionMarch.Presentation.EditorTools
             // Unity cannot add an ordinary scene while an untitled scene is open.
             // Fail before creating any output and never save or discard the user's work.
             RequireSavedSceneSetup(EditorSceneManager.GetSceneManagerSetup());
+            int forwardIndex = RequireForwardRendererIndex();
             Scene previous = SceneManager.GetActiveScene();
             Scene probe = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
             try
@@ -99,7 +106,7 @@ namespace BastionMarch.Presentation.EditorTools
                 Material lit = CreateMaterial(folder + "/" + LitFile, litShader, meshColor);
                 Material unlit = CreateMaterial(folder + "/" + UnlitFile, unlitShader, meshColor);
                 Material sprite = CreateMaterial(folder + "/" + SpriteFile, spriteShader, Color.white);
-                BuildProbe(probe, source, lit, unlit, sprite);
+                BuildProbe(probe, source, lit, unlit, sprite, forwardIndex);
                 if (!EditorSceneManager.SaveScene(probe, folder + "/" + SceneFile))
                     throw new IOException("Cannot save probe scene.");
             }
@@ -116,7 +123,7 @@ namespace BastionMarch.Presentation.EditorTools
             return true;
         }
 
-        private static void BuildProbe(Scene scene, Sprite source, Material lit, Material unlit, Material sprite)
+        private static void BuildProbe(Scene scene, Sprite source, Material lit, Material unlit, Material sprite, int forwardIndex)
         {
             // EditMode tests may prohibit SetActiveScene even for a loaded scene.
             // Create every object directly in the target scene instead.
@@ -126,9 +133,13 @@ namespace BastionMarch.Presentation.EditorTools
             camera.orthographicSize = 3.5f;
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = new Color(0.08f, 0.10f, 0.13f);
+            var cameraData = camera.GetUniversalAdditionalCameraData();
+            cameraData.SetRenderer(forwardIndex);
+            cameraData.renderShadows = true;
             var light = CreateRoot(scene, "DirectionalLight", typeof(Light)).GetComponent<Light>();
             light.type = LightType.Directional;
             light.intensity = 1.2f;
+            light.shadows = LightShadows.Soft;
             light.transform.rotation = Quaternion.Euler(35f, -25f, 0f);
             BuildSample(scene, "UnlitSample", -2.2f, unlit, source, sprite);
             BuildSample(scene, "LitSample", 2.2f, lit, source, sprite);
@@ -188,6 +199,7 @@ namespace BastionMarch.Presentation.EditorTools
         {
             RequireEditMode();
             RequireFolder(folder);
+            int forwardIndex = RequireForwardRendererIndex();
             Sprite source = LoadSource();
             Material lit = LoadMaterial(folder + "/" + LitFile, LitShader);
             Material unlit = LoadMaterial(folder + "/" + UnlitFile, UnlitShader);
@@ -207,6 +219,15 @@ namespace BastionMarch.Presentation.EditorTools
                     camera.transform.rotation != Quaternion.identity || !Mathf.Approximately(camera.orthographicSize, 3.5f) ||
                     light == null || light.type != LightType.Directional)
                     throw new InvalidOperationException("Probe camera or directional light is invalid.");
+                var cameraData = camera.GetComponent<UniversalAdditionalCameraData>();
+                // URP exposes SetRenderer, but the serialized index is needed to
+                // reject an invalid override that would silently fall back to default.
+                var index = cameraData != null ? new SerializedObject(cameraData).FindProperty("m_RendererIndex") : null;
+                if (index == null || index.intValue != forwardIndex || !cameraData.renderShadows)
+                    throw new InvalidOperationException("Probe camera must explicitly use RendererForward with shadows enabled.");
+                if (!light.enabled || light.shadows != LightShadows.Soft ||
+                    Quaternion.Angle(light.transform.rotation, Quaternion.Euler(35f, -25f, 0f)) > 0.1f)
+                    throw new InvalidOperationException("Probe directional light must use the reference rotation and Soft Shadows.");
                 ValidateSample(FindRoot(roots, "UnlitSample"), -2.2f, unlit, source, sprite);
                 ValidateSample(FindRoot(roots, "LitSample"), 2.2f, lit, source, sprite);
             }
@@ -214,6 +235,37 @@ namespace BastionMarch.Presentation.EditorTools
             {
                 if (preview.IsValid()) EditorSceneManager.ClosePreviewScene(preview);
             }
+        }
+
+        private static int RequireForwardRendererIndex()
+        {
+            var pipeline = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(PipelinePath);
+            var defaultRenderer = AssetDatabase.LoadAssetAtPath<ScriptableRendererData>(Renderer2DPath);
+            var forward = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(ForwardRendererPath);
+            if (pipeline == null || GraphicsSettings.currentRenderPipeline != pipeline || defaultRenderer == null ||
+                forward == null || forward.renderingMode != RenderingMode.Forward)
+                throw new InvalidOperationException("Expected UniversalRP with the existing Renderer2D and RendererForward assets (Forward path).");
+
+            // Read only: registering or replacing renderers is an explicit editor action.
+            var serialized = new SerializedObject(pipeline);
+            var list = serialized.FindProperty("m_RendererDataList");
+            var defaultIndex = serialized.FindProperty("m_DefaultRendererIndex");
+            if (list == null || !list.isArray || defaultIndex == null || defaultIndex.intValue < 0 ||
+                defaultIndex.intValue >= list.arraySize ||
+                list.GetArrayElementAtIndex(defaultIndex.intValue).objectReferenceValue != defaultRenderer)
+                throw new InvalidOperationException("Renderer2D must remain the default renderer of UniversalRP.");
+
+            int index = -1;
+            for (int i = 0; i < list.arraySize; i++)
+            {
+                if (list.GetArrayElementAtIndex(i).objectReferenceValue != forward) continue;
+                if (index >= 0)
+                    throw new InvalidOperationException("RendererForward is registered more than once in UniversalRP.");
+                index = i;
+            }
+            if (index < 0)
+                throw new InvalidOperationException("Register RendererForward in UniversalRP before creating the probe.");
+            return index;
         }
 
         private static void ValidateSample(GameObject root, float x, Material mesh, Sprite source, Material sprite)
