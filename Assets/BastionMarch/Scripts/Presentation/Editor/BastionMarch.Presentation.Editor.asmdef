@@ -2,7 +2,8 @@
     "name": "BastionMarch.Presentation.Editor",
     "rootNamespace": "",
     "references": [
-        "BastionMarch.Presentation"
+        "BastionMarch.Presentation",
+        "BastionMarch.Simulation"
     ],
     "includePlatforms": [
         "Editor"
