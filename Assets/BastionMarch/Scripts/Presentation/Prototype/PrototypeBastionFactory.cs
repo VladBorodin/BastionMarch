@@ -94,11 +94,38 @@ namespace BastionMarch.Presentation.Prototype
                 bastion,
                 installedModules);
 
+            InstallPrototypeExteriorAttachments(bastion);
+
             InstallPrototypeBrigades(
                 bastion,
                 installedModules);
 
             return bastion;
+        }
+
+        private static void InstallPrototypeExteriorAttachments(Bastion bastion)
+        {
+            // Geometry-only fixtures, not a weapon catalog or socket placements.
+            decimal roof = bastion.DeckCount;
+            BastionHullFace RoofFace(int x) =>
+                new BastionHullFace(new GridPosition(x, bastion.DeckCount - 1), GridDirection.Up);
+
+            var mountOnly = new BastionExteriorAttachment(Guid.NewGuid(), new[] { RoofFace(0) });
+            var antenna = new BastionExteriorAttachment(Guid.NewGuid(), new[] { RoofFace(2) },
+                new[] { new BastionAttachmentLocalBounds(2.42m, roof, 2.58m, roof + 0.8m) },
+                Array.Empty<BastionAttachmentLocalBounds>(),
+                new[] { new BastionAttachmentLocalBounds(2.32m, roof, 2.68m, roof + 0.12m) });
+            var body = new BastionAttachmentLocalBounds(4.05m, roof, 4.90m, roof + 0.55m);
+            var extension = new BastionAttachmentLocalBounds(4.90m, roof + 0.22m, 5.45m, roof + 0.36m);
+            var turret = new BastionExteriorAttachment(Guid.NewGuid(), new[] { RoofFace(4) },
+                new[] { body, extension }, new[] { body },
+                new[] { new BastionAttachmentLocalBounds(4m, roof, 5m, roof + 0.1m) });
+
+            foreach (var attachment in new[] { mountOnly, antenna, turret })
+            {
+                if (!bastion.TryInstallExteriorAttachment(attachment))
+                    throw new InvalidOperationException("Prototype exterior attachment could not be installed.");
+            }
         }
 
         private static ModuleInstance InstallFirstAvailable(

@@ -29,6 +29,189 @@ namespace BastionMarch.Presentation.PlayModeTests
         private const string PrototypeSceneName = "BastionPrototype";
 
         [UnityTest]
+        public IEnumerator PrototypeExteriorOutlineRendersIndependentGeometryAndRetiresRemovedAttachment()
+        {
+            var presenter = Object.FindAnyObjectByType<BastionPresenter>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var layout = view.GetComponent<BastionGridLayout>();
+            var outline = view.GetComponentInChildren<BastionExteriorAttachmentOutlineView>();
+            Assert.That(outline, Is.Not.Null);
+            var before = presenter.CurrentState;
+            Assert.That(before.ExteriorAttachmentCount, Is.EqualTo(3));
+            Assert.That(outline.RenderedMountingFaceCount, Is.EqualTo(3));
+            Assert.That(outline.RenderedContactRegionCount, Is.EqualTo(3));
+            Assert.That(outline.RenderedObstructionRegionCount, Is.EqualTo(1));
+            Assert.That(outline.RenderedMountingZoneCount, Is.EqualTo(2));
+            Assert.That(outline.GetComponentsInChildren<LineRenderer>().Length, Is.EqualTo(9));
+            Assert.That(outline.GetComponentsInChildren<Collider2D>(), Is.Empty);
+            Assert.That(outline.GetComponentsInChildren<Collider>(), Is.Empty);
+
+            foreach (var attachment in before.ExteriorAttachments)
+            {
+                foreach (var face in attachment.MountingFaces)
+                {
+                    Assert.That(outline.TryGetMountingFaceRenderer(attachment.AttachmentId, face, out var line), Is.True);
+                    layout.GetBoundarySegmentLocal(BastionLocalBoundarySegment.FromFace(face), out var start, out var end);
+                    Assert.That(line.positionCount, Is.EqualTo(2));
+                    Assert.That(line.loop, Is.False);
+                    AssertExteriorPoint(line, 0, layout, start);
+                    AssertExteriorPoint(line, 1, layout, end);
+                }
+
+                AssertExteriorRegions(outline, layout, attachment, BastionExteriorAttachmentOutlineView.RegionKind.Contact,
+                    attachment.ContactBounds);
+                AssertExteriorRegions(outline, layout, attachment, BastionExteriorAttachmentOutlineView.RegionKind.FireObstruction,
+                    attachment.FireObstructionBounds);
+                AssertExteriorRegions(outline, layout, attachment, BastionExteriorAttachmentOutlineView.RegionKind.MountingZone,
+                    attachment.MountingZones);
+            }
+
+            var mountOnly = before.ExteriorAttachments.Single(a => a.ContactBounds.Count == 0);
+            Assert.That(mountOnly.FireObstructionBounds, Is.Empty);
+            Assert.That(mountOnly.MountingZones, Is.Empty);
+            var antenna = before.ExteriorAttachments.Single(a => a.ContactBounds.Count == 1);
+            Assert.That(antenna.FireObstructionBounds, Is.Empty);
+            var turret = before.ExteriorAttachments.Single(a => a.ContactBounds.Count == 2);
+            var contactKind = BastionExteriorAttachmentOutlineView.RegionKind.Contact;
+            var obstructionKind = BastionExteriorAttachmentOutlineView.RegionKind.FireObstruction;
+            Assert.That(outline.TryGetRegionRenderer(antenna.AttachmentId, contactKind, 0,
+                antenna.ContactBounds[0], out var retained), Is.True);
+            Assert.That(outline.TryGetRegionRenderer(turret.AttachmentId, contactKind, 0,
+                turret.ContactBounds[0], out var removed), Is.True);
+            Assert.That(outline.TryGetRegionRenderer(turret.AttachmentId, obstructionKind, 0,
+                turret.FireObstructionBounds[0], out var obstruction), Is.True);
+            Assert.That(obstruction, Is.Not.SameAs(removed));
+            Assert.That(obstruction.sortingOrder, Is.GreaterThan(removed.sortingOrder));
+            Assert.That(obstruction.startColor, Is.Not.EqualTo(removed.startColor));
+            var material = retained.sharedMaterial;
+
+            presenter.RefreshPresentation();
+            Assert.That(outline.TryGetRegionRenderer(antenna.AttachmentId, contactKind, 0,
+                antenna.ContactBounds[0], out var same), Is.True);
+            Assert.That(same, Is.SameAs(retained));
+            Assert.That(same.sharedMaterial, Is.SameAs(material));
+
+            Assert.That(presenter.SourceBastion.TryRemoveExteriorAttachment(turret.AttachmentId, out _), Is.True);
+            presenter.RefreshPresentation();
+            Assert.That(outline.RenderedMountingFaceCount, Is.EqualTo(2));
+            Assert.That(outline.RenderedContactRegionCount, Is.EqualTo(1));
+            Assert.That(outline.RenderedObstructionRegionCount, Is.Zero);
+            Assert.That(outline.RenderedMountingZoneCount, Is.EqualTo(1));
+            Assert.That(outline.TryGetRegionRenderer(turret.AttachmentId, contactKind, 0,
+                turret.ContactBounds[0], out _), Is.False);
+            Assert.That(removed.enabled, Is.False);
+            Assert.That(obstruction.enabled, Is.False);
+            Assert.That(retained.enabled, Is.True);
+            var after = presenter.CurrentState;
+            CollectionAssert.AreEqual(before.HullFaces, after.HullFaces);
+            CollectionAssert.AreEqual(before.PartitionBoundaries, after.PartitionBoundaries);
+            Assert.That(view.ModuleViews.Count, Is.EqualTo(before.Modules.Count));
+            Assert.That(view.PassageViews.Count, Is.EqualTo(before.Passages.Count));
+            Assert.That(before.ExteriorAttachmentCount, Is.EqualTo(3));
+            yield return null;
+            Assert.That(removed == null, Is.True);
+            Assert.That(obstruction == null, Is.True);
+            Assert.That(outline.GetComponentsInChildren<LineRenderer>().Length, Is.EqualTo(4));
+        }
+
+        [UnityTest]
+        public IEnumerator ExteriorOutlineProjectsOutsideGridAndClearsWithoutChangingSnapshot()
+        {
+            var root = new GameObject("ExteriorOutlineFixture");
+            try
+            {
+                root.transform.position = new Vector3(7f, -3f, 0f);
+                root.transform.localScale = new Vector3(-1.25f, 1.5f, 1f);
+                root.transform.rotation = Quaternion.Euler(0f, 0f, 17f);
+                var layout = root.AddComponent<BastionGridLayout>();
+                var overlay = new GameObject("OffsetOutline");
+                overlay.transform.SetParent(root.transform, false);
+                overlay.transform.localPosition = new Vector3(0.7f, -0.5f, 0f);
+                var outline = overlay.AddComponent<BastionExteriorAttachmentOutlineView>();
+                var bastion = new Bastion("exterior-outline", 1, 1);
+                var face = new BastionHullFace(new GridPosition(0, 0), GridDirection.Left);
+                var bounds = new BastionAttachmentLocalBounds(-0.5m, 0.2m, 0m, 0.8m);
+                var attachment = new BastionExteriorAttachment(Guid.NewGuid(), new[] { face }, new[] { bounds },
+                    Array.Empty<BastionAttachmentLocalBounds>(), Array.Empty<BastionAttachmentLocalBounds>());
+                Assert.That(bastion.TryInstallExteriorAttachment(attachment), Is.True);
+
+                var state = BastionPresentationStateFactory.Capture(bastion);
+                outline.Render(state, layout);
+                var kind = BastionExteriorAttachmentOutlineView.RegionKind.Contact;
+                Assert.That(outline.TryGetRegionRenderer(attachment.Id, kind, 0, bounds, out var line), Is.True);
+                AssertExteriorRectangle(line, layout, new Vector3(-1.5f, 0.4f, 0f), new Vector3(0f, 1.6f, 0f));
+                Assert.That(outline.TryGetMountingFaceRenderer(attachment.Id, face, out var mount), Is.True);
+                layout.GetBoundarySegmentLocal(BastionLocalBoundarySegment.FromFace(face), out var start, out var end);
+                AssertExteriorPoint(mount, 0, layout, start);
+                AssertExteriorPoint(mount, 1, layout, end);
+                Assert.Throws<ArgumentException>(() => layout.GetAttachmentBoundsLocal(default, out _, out _));
+                var material = line.sharedMaterial;
+
+                // Change relative transforms; retained geometry must reproject.
+                overlay.transform.localPosition += Vector3.right;
+                outline.Render(state, layout);
+                Assert.That(outline.TryGetRegionRenderer(attachment.Id, kind, 0, bounds, out var same), Is.True);
+                Assert.That(same, Is.SameAs(line));
+                AssertExteriorRectangle(same, layout, new Vector3(-1.5f, 0.4f, 0f), new Vector3(0f, 1.6f, 0f));
+
+                outline.Clear();
+                Assert.That(outline.RenderedMountingFaceCount, Is.Zero);
+                Assert.That(outline.RenderedContactRegionCount, Is.Zero);
+                Assert.That(line.enabled, Is.False);
+                Assert.That(mount.enabled, Is.False);
+                yield return null;
+                Assert.That(outline.GetComponentsInChildren<LineRenderer>(), Is.Empty);
+                Assert.That(state.ExteriorAttachmentCount, Is.EqualTo(1));
+
+                outline.Render(state, layout);
+                Assert.That(outline.TryGetRegionRenderer(attachment.Id, kind, 0, bounds, out var restored), Is.True);
+                Assert.That(restored.sharedMaterial, Is.SameAs(material));
+                Assert.That(restored.enabled, Is.True);
+
+                Assert.That(bastion.TryRemoveExteriorAttachment(attachment.Id, out _), Is.True);
+                outline.Render(BastionPresentationStateFactory.Capture(bastion), layout);
+                Assert.That(outline.RenderedMountingFaceCount, Is.Zero);
+                Assert.That(outline.RenderedContactRegionCount, Is.Zero);
+                Assert.That(restored.enabled, Is.False);
+                yield return null;
+                Assert.That(outline.GetComponentsInChildren<LineRenderer>(), Is.Empty);
+            }
+            finally
+            {
+                Object.Destroy(root);
+            }
+        }
+
+        private static void AssertExteriorRegions(BastionExteriorAttachmentOutlineView outline, BastionGridLayout layout,
+            ExteriorAttachmentPresentationState attachment, BastionExteriorAttachmentOutlineView.RegionKind kind,
+            System.Collections.Generic.IReadOnlyList<BastionAttachmentLocalBounds> bounds)
+        {
+            for (int i = 0; i < bounds.Count; i++)
+            {
+                Assert.That(outline.TryGetRegionRenderer(attachment.AttachmentId, kind, i, bounds[i], out var line), Is.True);
+                layout.GetAttachmentBoundsLocal(bounds[i], out var min, out var max);
+                AssertExteriorRectangle(line, layout, min, max);
+            }
+        }
+
+        private static void AssertExteriorRectangle(LineRenderer line, BastionGridLayout layout, Vector3 min, Vector3 max)
+        {
+            Assert.That(line.positionCount, Is.EqualTo(4));
+            Assert.That(line.loop, Is.True);
+            AssertExteriorPoint(line, 0, layout, min);
+            AssertExteriorPoint(line, 1, layout, new Vector3(max.x, min.y, min.z));
+            AssertExteriorPoint(line, 2, layout, max);
+            AssertExteriorPoint(line, 3, layout, new Vector3(min.x, max.y, max.z));
+        }
+
+        private static void AssertExteriorPoint(LineRenderer line, int index, BastionGridLayout layout, Vector3 expectedLocal)
+        {
+            Assert.That(line.useWorldSpace, Is.False);
+            Assert.That(Vector3.Distance(line.transform.TransformPoint(line.GetPosition(index)),
+                layout.transform.TransformPoint(expectedLocal)), Is.LessThan(0.001f));
+        }
+
+        [UnityTest]
         public IEnumerator PrototypePartitionOutlineRendersSnapshotWithoutInterferingWithHullOrPassages()
         {
             var presenter = Object.FindAnyObjectByType<BastionPresenter>();

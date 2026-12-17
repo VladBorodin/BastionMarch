@@ -23,12 +23,13 @@ namespace BastionMarch.Presentation.Bastions
 
         private readonly SegmentProjection _project;
         private readonly int _capVertices;
+        private readonly bool _closedRectangle;
         private readonly Dictionary<TKey, LineRenderer> _lines = new();
         private Material _material;
 
         public TechnicalBoundaryLines(Transform root, float lineWidth, int sortingOrder,
             Color lineColor, string materialName, Func<TKey, string> nameFor,
-            SegmentProjection project, int capVertices = 2)
+            SegmentProjection project, int capVertices = 2, bool closedRectangle = false)
         {
             _root = root;
             _lineWidth = lineWidth;
@@ -38,6 +39,7 @@ namespace BastionMarch.Presentation.Bastions
             _nameFor = nameFor;
             _project = project;
             _capVertices = capVertices;
+            _closedRectangle = closedRectangle;
         }
 
         public int Count => _lines.Count;
@@ -76,9 +78,23 @@ namespace BastionMarch.Presentation.Bastions
 
                 // Reproject on every refresh, including a changed grid layout.
                 _project(key, layout, out Vector3 start, out Vector3 end);
-                line.SetPosition(0, line.transform.InverseTransformPoint(layout.transform.TransformPoint(start)));
-                line.SetPosition(1, line.transform.InverseTransformPoint(layout.transform.TransformPoint(end)));
+                SetLocalPosition(line, 0, layout, start);
+                if (_closedRectangle)
+                {
+                    SetLocalPosition(line, 1, layout, new Vector3(end.x, start.y, start.z));
+                    SetLocalPosition(line, 2, layout, end);
+                    SetLocalPosition(line, 3, layout, new Vector3(start.x, end.y, end.z));
+                }
+                else
+                {
+                    SetLocalPosition(line, 1, layout, end);
+                }
             }
+        }
+
+        private static void SetLocalPosition(LineRenderer line, int index, BastionGridLayout layout, Vector3 point)
+        {
+            line.SetPosition(index, line.transform.InverseTransformPoint(layout.transform.TransformPoint(point)));
         }
 
         public void Clear()
@@ -104,8 +120,8 @@ namespace BastionMarch.Presentation.Bastions
             lineObject.transform.SetParent(_root, false);
             var line = lineObject.AddComponent<LineRenderer>();
             line.useWorldSpace = false;
-            line.positionCount = 2;
-            line.loop = false;
+            line.positionCount = _closedRectangle ? 4 : 2;
+            line.loop = _closedRectangle;
             line.widthMultiplier = _lineWidth;
             line.startColor = _lineColor;
             line.endColor = _lineColor;

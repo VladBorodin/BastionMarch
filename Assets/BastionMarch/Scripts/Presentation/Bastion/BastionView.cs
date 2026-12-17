@@ -55,6 +55,7 @@ namespace BastionMarch.Presentation.Bastions
 
         private BastionHullOutlineView _hullOutline;
         private BastionPartitionOutlineView _partitionOutline;
+        private BastionExteriorAttachmentOutlineView _exteriorAttachmentOutline;
 
         private readonly Dictionary<Guid, ModuleView>
             _moduleViewsById = new();
@@ -156,6 +157,7 @@ namespace BastionMarch.Presentation.Bastions
 
             RenderHullOutline(state);
             RenderPartitionOutline(state);
+            RenderExteriorAttachmentOutline(state);
 
             RenderModules(
                 state.Modules);
@@ -206,6 +208,8 @@ namespace BastionMarch.Presentation.Bastions
                 _hullOutline.Clear();
             if (_partitionOutline != null)
                 _partitionOutline.Clear();
+            if (_exteriorAttachmentOutline != null)
+                _exteriorAttachmentOutline.Clear();
 
             State = null;
 
@@ -236,6 +240,19 @@ namespace BastionMarch.Presentation.Bastions
                 _partitionOutline = root.AddComponent<BastionPartitionOutlineView>();
             }
             _partitionOutline.Render(state, _layout);
+        }
+
+        private void RenderExteriorAttachmentOutline(BastionPresentationState state)
+        {
+            if (_exteriorAttachmentOutline == null)
+            {
+                if (state.ExteriorAttachmentCount == 0)
+                    return;
+                var root = new GameObject("GeneratedExteriorAttachmentOutline");
+                root.transform.SetParent(transform, false);
+                _exteriorAttachmentOutline = root.AddComponent<BastionExteriorAttachmentOutlineView>();
+            }
+            _exteriorAttachmentOutline.Render(state, _layout);
         }
 
         private void RenderModules(

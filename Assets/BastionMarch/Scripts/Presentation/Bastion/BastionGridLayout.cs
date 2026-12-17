@@ -266,6 +266,17 @@ namespace BastionMarch.Presentation.Bastions
                 segment.StartDeck + deckDelta * endOffset);
         }
 
+        /// <summary>Projects exterior cell-space bounds without clipping to the hull.</summary>
+        public void GetAttachmentBoundsLocal(BastionAttachmentLocalBounds bounds,
+            out Vector3 min, out Vector3 max)
+        {
+            if (!bounds.IsValid)
+                throw new ArgumentException("Invalid attachment bounds.", nameof(bounds));
+
+            min = GetBoundaryPointLocal(bounds.MinX, bounds.MinDeck);
+            max = GetBoundaryPointLocal(bounds.MaxX, bounds.MaxDeck);
+        }
+
         private Vector3 GetBoundaryPointLocal(decimal x, decimal deck) =>
             new Vector3(_localOrigin.x + (float)x * _cellWidth,
                 _localOrigin.y + (float)deck * _deckHeight, 0f);
