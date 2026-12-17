@@ -171,15 +171,11 @@ namespace BastionMarch.Presentation.Bastions
 
             ResolveReferences();
 
-            transform.localPosition =
-                _layout.GetBoundaryCenterLocal(
-                    _state.Boundary);
+            GetMarkerGeometry(out Vector3 center, out Vector2 markerSize);
+            transform.localPosition = center;
 
             transform.localRotation =
                 Quaternion.identity;
-
-            Vector2 markerSize =
-                GetMarkerSize();
 
             transform.localScale =
                 new Vector3(
@@ -192,6 +188,27 @@ namespace BastionMarch.Presentation.Bastions
 
             _bodyRenderer.sortingOrder =
                 _sortingOrder;
+        }
+
+        private void GetMarkerGeometry(out Vector3 center, out Vector2 markerSize)
+        {
+            if (_state.HasConfiguredOpening)
+            {
+                _layout.GetBoundaryIntervalLocal(_state.Boundary,
+                    _state.StartOffset.Value, _state.EndOffset.Value, out Vector3 start, out Vector3 end);
+                center = (start + end) * 0.5f;
+                // Keep the authoritative interval length, without inflating short apertures.
+                markerSize = _state.IsHorizontal
+                    ? new Vector2(_markerThickness, end.y - start.y)
+                    : new Vector2(end.x - start.x, _markerThickness);
+                return;
+            }
+
+            // Legacy marker geometry is illustrative only, not a protection aperture.
+            center = _layout.GetBoundaryCenterLocal(_state.Boundary);
+            markerSize = GetMarkerSize();
+            if (_state.Type == ModulePassageType.Door && _state.IsHorizontal)
+                center.y = _layout.GetCellBottomLeftLocal(_state.Boundary.CellA).y + markerSize.y * 0.5f;
         }
 
         private Vector2 GetMarkerSize()

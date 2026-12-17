@@ -22,6 +22,70 @@ namespace BastionMarch.Presentation.PlayModeTests
                 InitialModuleDefinitions.CreateCatalog();
         }
 
+        [TestCase(ModulePassageType.Door, 0, 75)]
+        [TestCase(ModulePassageType.Hatch, 20, 45)]
+        public void CapturesConfiguredOpeningOffsetsWithoutChangingEarlierSnapshot(
+            ModulePassageType type, int startPercent, int endPercent)
+        {
+            var bastion = new Bastion("opening-test", 2, 2);
+            var definition = _catalog.GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            var firstCell = new GridPosition(0, 0);
+            var secondCell = type == ModulePassageType.Door
+                ? new GridPosition(1, 0) : new GridPosition(0, 1);
+            var first = bastion.TryInstallModule(definition, firstCell).Module;
+            var second = bastion.TryInstallModule(definition, secondCell).Module;
+            // Deliberately reverse traversal source/target: offsets remain canonical.
+            var installed = bastion.TryInstallPassage(second.Id, first.Id,
+                new GridBoundarySegment(secondCell, firstCell), type, ModulePassageTraversalMode.Bidirectional);
+            Assert.That(installed.IsSuccess, Is.True);
+            var passage = installed.Passage;
+            var legacy = BastionPresentationStateFactory.Capture(bastion).Passages.Single();
+            Assert.That(legacy.HasConfiguredOpening, Is.False);
+            Assert.That(legacy.StartOffset, Is.Null);
+            Assert.That(legacy.EndOffset, Is.Null);
+
+            decimal start = startPercent / 100m;
+            decimal end = endPercent / 100m;
+            Assert.That(bastion.TryConfigurePassageProtection(passage.Id, start, end,
+                new ArmorLayerDefinition("test-cover", 100, 0, 0, 0)), Is.True);
+            var configured = BastionPresentationStateFactory.Capture(bastion).Passages.Single();
+            Assert.That(configured.PassageId, Is.EqualTo(legacy.PassageId));
+            Assert.That(configured.HasConfiguredOpening, Is.True);
+            Assert.That(configured.StartOffset, Is.EqualTo(start));
+            Assert.That(configured.EndOffset, Is.EqualTo(end));
+            Assert.That(legacy.HasConfiguredOpening, Is.False);
+            Assert.That(legacy.EndOffset, Is.Null);
+
+            passage.SetState(ModulePassageState.Closed);
+            var closed = BastionPresentationStateFactory.Capture(bastion).Passages.Single();
+            Assert.That(closed.StartOffset, Is.EqualTo(start));
+            Assert.That(closed.EndOffset, Is.EqualTo(end));
+            Assert.That(closed.State, Is.EqualTo(ModulePassageState.Closed));
+            Assert.That(configured.State, Is.EqualTo(ModulePassageState.Open));
+        }
+
+        [Test]
+        public void InvalidConfiguredOpeningIntervalsAreRejectedBySnapshot()
+        {
+            var wall = new GridBoundarySegment(new GridPosition(0, 0), new GridPosition(1, 0));
+            var floor = new GridBoundarySegment(new GridPosition(0, 0), new GridPosition(0, 1));
+            PassagePresentationState Snapshot(ModulePassageType type, GridBoundarySegment boundary,
+                decimal? start, decimal? end) =>
+                new PassagePresentationState(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+                    boundary, type, ModulePassageTraversalMode.Bidirectional, ModulePassageState.Open, start, end);
+
+            Assert.Throws<ArgumentException>(() => Snapshot(ModulePassageType.Door, wall, 0m, null));
+            Assert.Throws<ArgumentException>(() => Snapshot(ModulePassageType.Door, wall, null, 0.7m));
+            Assert.Throws<ArgumentException>(() => Snapshot(ModulePassageType.Door, wall, 0.1m, 0.7m));
+            Assert.Throws<ArgumentException>(() => Snapshot(ModulePassageType.Door, wall, 0m, 0m));
+            Assert.Throws<ArgumentException>(() => Snapshot(ModulePassageType.Door, wall, 0m, 1.1m));
+            Assert.Throws<ArgumentException>(() => Snapshot(ModulePassageType.Hatch, floor, -0.1m, 0.7m));
+            Assert.Throws<ArgumentException>(() => Snapshot(ModulePassageType.Hatch, floor, 0.8m, 0.7m));
+            Assert.Throws<ArgumentException>(() => Snapshot(ModulePassageType.Door, floor, 0m, 0.7m));
+            Assert.Throws<ArgumentException>(() => Snapshot(ModulePassageType.Hatch, wall, 0.2m, 0.7m));
+            Assert.Throws<ArgumentException>(() => Snapshot(ModulePassageType.Ladder, floor, 0.2m, 0.7m));
+        }
+
         [Test]
         public void CapturesPartitionsWithoutSeamsInsideMulticellModule()
         {

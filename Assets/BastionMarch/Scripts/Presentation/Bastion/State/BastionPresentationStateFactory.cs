@@ -139,7 +139,9 @@ namespace BastionMarch.Presentation.Bastions.State
                 traversalMode:
                     passage.TraversalMode,
                 state:
-                    passage.State);
+                    passage.State,
+                startOffset: passage.StartOffset,
+                endOffset: passage.EndOffset);
         }
 
         public static BrigadePresentationState

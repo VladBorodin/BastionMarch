@@ -247,6 +247,25 @@ namespace BastionMarch.Presentation.Bastions
             end = GetBoundaryPointLocal(segment.EndX, segment.EndDeck);
         }
 
+        /// <summary>
+        /// Maps a normalized interval on a canonical partition into local Unity
+        /// coordinates. Offsets increase along positive X or Deck, not travel direction.
+        /// </summary>
+        public void GetBoundaryIntervalLocal(GridBoundarySegment boundary, decimal startOffset, decimal endOffset,
+            out Vector3 start, out Vector3 end)
+        {
+            if (startOffset < 0m || startOffset >= 1m || endOffset <= startOffset || endOffset > 1m)
+                throw new ArgumentException("Boundary offsets must describe a nonempty interval in [0, 1].");
+
+            var segment = BastionLocalBoundarySegment.FromPartition(boundary);
+            decimal dx = segment.EndX - segment.StartX;
+            decimal deckDelta = segment.EndDeck - segment.StartDeck;
+            start = GetBoundaryPointLocal(segment.StartX + dx * startOffset,
+                segment.StartDeck + deckDelta * startOffset);
+            end = GetBoundaryPointLocal(segment.StartX + dx * endOffset,
+                segment.StartDeck + deckDelta * endOffset);
+        }
+
         private Vector3 GetBoundaryPointLocal(decimal x, decimal deck) =>
             new Vector3(_localOrigin.x + (float)x * _cellWidth,
                 _localOrigin.y + (float)deck * _deckHeight, 0f);

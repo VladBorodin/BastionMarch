@@ -161,6 +161,96 @@ namespace BastionMarch.Presentation.PlayModeTests
                     verticalState));
         }
 
+        [Test]
+        public void LegacyDoorMarkerStartsAtFloorWithoutInventingConfiguredInterval()
+        {
+            var layout = CreateLayout();
+            var view = CreatePassageView();
+            var boundary = new GridBoundarySegment(new GridPosition(0, 1), new GridPosition(1, 1));
+            var state = Snapshot(boundary, ModulePassageType.Door);
+            view.Bind(state, layout);
+
+            Assert.That(state.HasConfiguredOpening, Is.False);
+            Assert.That(view.transform.localPosition.x, Is.EqualTo(3f).Within(0.0001f));
+            Assert.That(view.transform.localPosition.y - view.transform.localScale.y * 0.5f,
+                Is.EqualTo(2f).Within(0.0001f));
+            Assert.That(view.transform.localScale.y, Is.EqualTo(1.1f).Within(0.0001f));
+        }
+
+        [Test]
+        public void ConfiguredDoorUsesExactFloorBasedLengthAcrossStateRefresh()
+        {
+            var layout = CreateLayout();
+            var view = CreatePassageView();
+            var boundary = new GridBoundarySegment(new GridPosition(1, 1), new GridPosition(0, 1));
+            var door = Snapshot(boundary, ModulePassageType.Door, 0m, 0.75m);
+            view.Bind(door, layout);
+            Assert.That(view.transform.localPosition.x, Is.EqualTo(3f).Within(0.0001f));
+            Assert.That(view.transform.localPosition.y, Is.EqualTo(2.75f).Within(0.0001f));
+            Assert.That(view.transform.localScale.y, Is.EqualTo(1.5f).Within(0.0001f));
+            Assert.That(view.transform.localPosition.y - view.transform.localScale.y * 0.5f,
+                Is.EqualTo(2f).Within(0.0001f));
+
+            Vector3 position = view.transform.localPosition;
+            Vector3 size = view.transform.localScale;
+            Color openColor = view.GetComponent<SpriteRenderer>().color;
+            view.ApplyState(new PassagePresentationState(door.PassageId, door.SourceModuleId, door.TargetModuleId,
+                boundary, door.Type, door.TraversalMode, ModulePassageState.Closed, 0m, 0.75m));
+            Assert.That(view.transform.localPosition, Is.EqualTo(position));
+            Assert.That(view.transform.localScale, Is.EqualTo(size));
+            Assert.That(view.GetComponent<SpriteRenderer>().color, Is.Not.EqualTo(openColor));
+        }
+
+        [Test]
+        public void ConfiguredHatchUsesExactOffsetAlongFloorRatherThanCenteredMarker()
+        {
+            var layout = CreateLayout();
+            var view = CreatePassageView();
+            // The input order is reversed; interval still increases towards +X.
+            var boundary = new GridBoundarySegment(new GridPosition(2, 2), new GridPosition(2, 1));
+            var hatch = Snapshot(boundary, ModulePassageType.Hatch, 0.1m, 0.4m);
+            view.Bind(hatch, layout);
+            Assert.That(view.transform.localPosition.y, Is.EqualTo(4f).Within(0.0001f));
+            Assert.That(view.transform.localPosition.x, Is.EqualTo(6.75f).Within(0.0001f));
+            Assert.That(view.transform.localScale.x, Is.EqualTo(0.9f).Within(0.0001f));
+            Assert.That(view.transform.localPosition.x - view.transform.localScale.x * 0.5f,
+                Is.EqualTo(6.3f).Within(0.0001f));
+            Assert.That(view.transform.localPosition.x + view.transform.localScale.x * 0.5f,
+                Is.EqualTo(7.2f).Within(0.0001f));
+        }
+
+        [TestCase(ModulePassageType.Hatch)]
+        [TestCase(ModulePassageType.Ladder)]
+        [TestCase(ModulePassageType.Stairway)]
+        [TestCase(ModulePassageType.Elevator)]
+        public void UnconfiguredVerticalTransitionRetainsCenteredTechnicalMarker(ModulePassageType type)
+        {
+            var layout = CreateLayout();
+            var view = CreatePassageView();
+            var boundary = new GridBoundarySegment(new GridPosition(0, 0), new GridPosition(0, 1));
+            view.Bind(Snapshot(boundary, type), layout);
+            Assert.That(view.transform.localPosition, Is.EqualTo(new Vector3(1.5f, 2f, 0f)));
+            Assert.That(view.State.HasConfiguredOpening, Is.False);
+        }
+
+        [Test]
+        public void BoundaryIntervalProjectionRejectsInvalidOffsets()
+        {
+            var layout = CreateLayout();
+            var boundary = new GridBoundarySegment(new GridPosition(0, 0), new GridPosition(1, 0));
+            Assert.Throws<ArgumentException>(() =>
+                layout.GetBoundaryIntervalLocal(boundary, 0.5m, 0.5m, out _, out _));
+            Assert.Throws<ArgumentException>(() =>
+                layout.GetBoundaryIntervalLocal(boundary, -0.1m, 0.5m, out _, out _));
+            Assert.Throws<ArgumentException>(() =>
+                layout.GetBoundaryIntervalLocal(boundary, 0m, 1.1m, out _, out _));
+        }
+
+        private static PassagePresentationState Snapshot(GridBoundarySegment boundary, ModulePassageType type,
+            decimal? start = null, decimal? end = null) =>
+            new PassagePresentationState(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+                boundary, type, ModulePassageTraversalMode.Bidirectional, ModulePassageState.Open, start, end);
+
         private BastionGridLayout CreateLayout()
         {
             var gameObject =

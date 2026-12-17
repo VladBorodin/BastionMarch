@@ -26,6 +26,12 @@ namespace BastionMarch.Presentation.Bastions.State
 
         public ModulePassageState State { get; }
 
+        // Null means unknown/unconfigured protection geometry, not an open interval.
+        // Offsets increase along the canonical partition (up for a wall, right for a floor).
+        public decimal? StartOffset { get; }
+        public decimal? EndOffset { get; }
+        public bool HasConfiguredOpening => StartOffset.HasValue;
+
         public bool IsHorizontal =>
             Boundary.IsHorizontalPassage;
 
@@ -39,7 +45,9 @@ namespace BastionMarch.Presentation.Bastions.State
             GridBoundarySegment boundary,
             ModulePassageType type,
             ModulePassageTraversalMode traversalMode,
-            ModulePassageState state)
+            ModulePassageState state,
+            decimal? startOffset = null,
+            decimal? endOffset = null)
         {
             if (passageId == Guid.Empty)
             {
@@ -92,6 +100,28 @@ namespace BastionMarch.Presentation.Bastions.State
                 throw new ArgumentOutOfRangeException(
                     nameof(state));
             }
+
+            if (startOffset.HasValue != endOffset.HasValue)
+                throw new ArgumentException("Both opening offsets must be supplied together.");
+            if (startOffset.HasValue)
+            {
+                if (startOffset.Value < 0m || startOffset.Value >= 1m ||
+                    endOffset.Value <= startOffset.Value || endOffset.Value > 1m)
+                    throw new ArgumentException("Opening offsets must describe a nonempty interval in [0, 1].");
+                BastionLocalBoundarySegment.FromPartition(boundary);
+                if (type == ModulePassageType.Door)
+                {
+                    if (!boundary.IsHorizontalPassage || startOffset.Value != 0m)
+                        throw new ArgumentException("A configured door must start at the foot of a vertical wall.");
+                }
+                else if (type != ModulePassageType.Hatch || !boundary.IsVerticalPassage)
+                {
+                    throw new ArgumentException("Configured opening intervals require a door or hatch on its matching boundary.");
+                }
+            }
+
+            StartOffset = startOffset;
+            EndOffset = endOffset;
 
             PassageId = passageId;
             SourceModuleId = sourceModuleId;
