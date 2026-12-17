@@ -37,7 +37,8 @@ namespace BastionMarch.Presentation.Bastions
                 _lines = new TechnicalBoundaryLines<BastionHullFace>(transform, LineWidth, SortingOrder,
                     LineColor, "Runtime Bastion Hull Outline Material",
                     face => $"HullFace_{face.Cell.X}_{face.Cell.Deck}_{face.Direction}",
-                    BastionLocalBoundarySegment.FromFace);
+                    (BastionHullFace face, BastionGridLayout grid, out Vector3 start, out Vector3 end) =>
+                        grid.GetBoundarySegmentLocal(BastionLocalBoundarySegment.FromFace(face), out start, out end));
             _lines.Render(state.HullFaces, layout);
         }
 

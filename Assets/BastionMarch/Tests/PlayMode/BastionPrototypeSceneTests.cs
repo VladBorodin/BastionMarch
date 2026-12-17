@@ -41,9 +41,30 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(boundaries, Is.Not.Empty);
             CollectionAssert.AreEqual(BastionPartitionTopology.Capture(presenter.SourceBastion), boundaries);
             Assert.That(outline.RenderedBoundaryCount, Is.EqualTo(boundaries.Count));
+            var configured = presenter.CurrentState.Passages.Where(p => p.HasConfiguredOpening).ToArray();
+            Assert.That(configured.Any(p => p.Type == ModulePassageType.Door), Is.True);
+            Assert.That(configured.Any(p => p.Type == ModulePassageType.Hatch), Is.True);
+            Assert.That(configured.Length, Is.EqualTo(presenter.CurrentState.Passages.Count(
+                p => p.Type == ModulePassageType.Door || p.Type == ModulePassageType.Hatch)));
+            var layout = view.GetComponent<BastionGridLayout>();
+            Assert.That(layout, Is.Not.Null);
+            foreach (var opening in configured)
+            {
+                Assert.That(boundaries, Does.Contain(opening.Boundary));
+                Assert.That(outline.TryGetBoundaryRenderer(opening.Boundary, out _), Is.False);
+                Assert.That(outline.TryGetSegmentRenderer(opening.Boundary, opening.StartOffset.Value,
+                    opening.EndOffset.Value, out _), Is.False);
+                if (opening.StartOffset.Value > 0m)
+                    AssertPartitionInterval(outline, layout, opening.Boundary, 0m, opening.StartOffset.Value);
+                if (opening.EndOffset.Value < 1m)
+                    AssertPartitionInterval(outline, layout, opening.Boundary, opening.EndOffset.Value, 1m);
+            }
+            int expectedSegmentCount = boundaries.Count + configured.Count(p => p.Type == ModulePassageType.Hatch);
+            Assert.That(outline.RenderedSegmentCount, Is.EqualTo(expectedSegmentCount));
             Assert.That(outline.GetComponentsInChildren<Collider2D>(true), Is.Empty);
             Assert.That(outline.GetComponentsInChildren<Collider>(true), Is.Empty);
-            Assert.That(outline.TryGetBoundaryRenderer(boundaries[0], out var line), Is.True);
+            var intactBoundary = boundaries.First(b => !configured.Any(p => p.Boundary == b));
+            Assert.That(outline.TryGetBoundaryRenderer(intactBoundary, out var line), Is.True);
             Assert.That(line.sortingOrder, Is.EqualTo(6));
             Assert.That(line.positionCount, Is.EqualTo(2));
             var material = line.sharedMaterial;
@@ -52,10 +73,11 @@ namespace BastionMarch.Presentation.PlayModeTests
 
             presenter.RefreshPresentation();
             Assert.That(outline.RenderedBoundaryCount, Is.EqualTo(boundaries.Count));
-            Assert.That(outline.TryGetBoundaryRenderer(boundaries[0], out var same), Is.True);
+            Assert.That(outline.RenderedSegmentCount, Is.EqualTo(expectedSegmentCount));
+            Assert.That(outline.TryGetBoundaryRenderer(intactBoundary, out var same), Is.True);
             Assert.That(same, Is.SameAs(line));
             Assert.That(same.sharedMaterial, Is.SameAs(material));
-            Assert.That(outline.GetComponentsInChildren<LineRenderer>().Length, Is.EqualTo(boundaries.Count));
+            Assert.That(outline.GetComponentsInChildren<LineRenderer>().Length, Is.EqualTo(expectedSegmentCount));
             Assert.That(view.PassageViews.Count, Is.EqualTo(passageCount));
             Assert.That(hull.RenderedFaceCount, Is.EqualTo(hullCount));
             yield return null;
@@ -120,6 +142,210 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Object.Destroy(root);
             }
             yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator PartitionOutlineSubtractsConfiguredIntervalsRegardlessOfPassageState()
+        {
+            var root = new GameObject("PartitionOpeningFixture");
+            try
+            {
+                var layout = root.AddComponent<BastionGridLayout>();
+                var child = new GameObject("Outline");
+                child.transform.SetParent(root.transform, false);
+                var outline = child.AddComponent<BastionPartitionOutlineView>();
+                var bastion = new Bastion("openings", 2, 2);
+                var definition = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+
+                var lowerLeft = bastion.TryInstallModule(definition, new GridPosition(0, 0));
+                var lowerRight = bastion.TryInstallModule(definition, new GridPosition(1, 0));
+                var upperLeft = bastion.TryInstallModule(definition, new GridPosition(0, 1));
+                var upperRight = bastion.TryInstallModule(definition, new GridPosition(1, 1));
+                Assert.That(lowerLeft.IsSuccess && lowerRight.IsSuccess && upperLeft.IsSuccess && upperRight.IsSuccess, Is.True);
+
+                var wall = new GridBoundarySegment(new GridPosition(1, 0), new GridPosition(0, 0));
+                var floor = new GridBoundarySegment(new GridPosition(0, 1), new GridPosition(0, 0));
+                var legacy = new GridBoundarySegment(new GridPosition(1, 0), new GridPosition(1, 1));
+                var door = bastion.TryInstallPassage(lowerRight.Module.Id, lowerLeft.Module.Id,
+                    wall, ModulePassageType.Door, ModulePassageTraversalMode.Bidirectional);
+                var hatch = bastion.TryInstallPassage(upperLeft.Module.Id, lowerLeft.Module.Id,
+                    floor, ModulePassageType.Hatch, ModulePassageTraversalMode.Bidirectional);
+                var ladder = bastion.TryInstallPassage(lowerRight.Module.Id, upperRight.Module.Id,
+                    legacy, ModulePassageType.Ladder, ModulePassageTraversalMode.Bidirectional);
+                Assert.That(door.IsSuccess && hatch.IsSuccess && ladder.IsSuccess, Is.True);
+
+                var before = BastionPresentationStateFactory.Capture(bastion);
+                outline.Render(before, layout);
+                Assert.That(outline.RenderedBoundaryCount, Is.EqualTo(4));
+                Assert.That(outline.RenderedSegmentCount, Is.EqualTo(4));
+                Assert.That(outline.TryGetBoundaryRenderer(wall, out var oldWall), Is.True);
+                Assert.That(outline.TryGetBoundaryRenderer(floor, out var oldFloor), Is.True);
+                Assert.That(outline.TryGetBoundaryRenderer(legacy, out var legacyLine), Is.True);
+                var material = legacyLine.sharedMaterial;
+
+                var cover = new ArmorLayerDefinition("test-cover", 100, 0, 0, 0);
+                Assert.That(bastion.TryConfigurePassageProtection(door.Passage.Id, 0m, 0.75m, cover), Is.True);
+                Assert.That(bastion.TryConfigurePassageProtection(hatch.Passage.Id, 0.2m, 0.6m, cover), Is.True);
+                var configured = BastionPresentationStateFactory.Capture(bastion);
+                CollectionAssert.AreEqual(before.PartitionBoundaries, configured.PartitionBoundaries);
+                outline.Render(configured, layout);
+                Assert.That(outline.RenderedBoundaryCount, Is.EqualTo(4));
+                Assert.That(outline.RenderedSegmentCount, Is.EqualTo(5));
+
+                Assert.That(outline.TryGetBoundaryRenderer(wall, out _), Is.False);
+                Assert.That(outline.TryGetBoundaryRenderer(floor, out _), Is.False);
+                Assert.That(outline.TryGetSegmentRenderer(wall, 0m, 0.75m, out _), Is.False);
+                Assert.That(outline.TryGetSegmentRenderer(floor, 0.2m, 0.6m, out _), Is.False);
+                Assert.That(oldWall.enabled || oldFloor.enabled, Is.False);
+
+                var wallTop = AssertPartitionInterval(outline, layout, wall, 0.75m, 1m);
+                var floorLeft = AssertPartitionInterval(outline, layout, floor, 0m, 0.2m);
+                var floorRight = AssertPartitionInterval(outline, layout, floor, 0.6m, 1m);
+                Assert.That(Vector3.Distance(wallTop.GetPosition(0), new Vector3(3f, 1.5f, 0f)), Is.LessThan(0.001f));
+                Assert.That(Vector3.Distance(wallTop.GetPosition(1), new Vector3(3f, 2f, 0f)), Is.LessThan(0.001f));
+                Assert.That(Vector3.Distance(floorLeft.GetPosition(1), new Vector3(0.6f, 2f, 0f)), Is.LessThan(0.001f));
+                Assert.That(Vector3.Distance(floorRight.GetPosition(0), new Vector3(1.8f, 2f, 0f)), Is.LessThan(0.001f));
+                Assert.That(outline.TryGetBoundaryRenderer(legacy, out var retainedLegacy), Is.True);
+                Assert.That(retainedLegacy, Is.SameAs(legacyLine));
+                Assert.That(wallTop.sharedMaterial, Is.SameAs(material));
+
+                yield return null;
+                Assert.That(oldWall == null && oldFloor == null, Is.True);
+                Assert.That(outline.GetComponentsInChildren<LineRenderer>().Length, Is.EqualTo(5));
+
+                door.Passage.SetState(ModulePassageState.Closed);
+                hatch.Passage.SetState(ModulePassageState.Destroyed);
+                var changed = BastionPresentationStateFactory.Capture(bastion);
+                CollectionAssert.AreEqual(before.PartitionBoundaries, changed.PartitionBoundaries);
+                outline.Render(changed, layout);
+                Assert.That(outline.RenderedSegmentCount, Is.EqualTo(5));
+                Assert.That(AssertPartitionInterval(outline, layout, wall, 0.75m, 1m), Is.SameAs(wallTop));
+                Assert.That(AssertPartitionInterval(outline, layout, floor, 0m, 0.2m), Is.SameAs(floorLeft));
+                Assert.That(AssertPartitionInterval(outline, layout, floor, 0.6m, 1m), Is.SameAs(floorRight));
+                Assert.That(outline.GetComponentsInChildren<LineRenderer>().Length, Is.EqualTo(5));
+            }
+            finally
+            {
+                Object.Destroy(root);
+            }
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator FullConfiguredOpeningRetiresEntireLineWithoutRemovingTopology()
+        {
+            var root = new GameObject("FullPartitionOpeningFixture");
+            try
+            {
+                var layout = root.AddComponent<BastionGridLayout>();
+                var outline = root.AddComponent<BastionPartitionOutlineView>();
+                var bastion = new Bastion("full opening", 2, 1);
+                var definition = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+                var left = bastion.TryInstallModule(definition, new GridPosition(0, 0));
+                var right = bastion.TryInstallModule(definition, new GridPosition(1, 0));
+                Assert.That(left.IsSuccess && right.IsSuccess, Is.True);
+                var boundary = new GridBoundarySegment(new GridPosition(0, 0), new GridPosition(1, 0));
+                var door = bastion.TryInstallPassage(left.Module.Id, right.Module.Id,
+                    boundary, ModulePassageType.Door, ModulePassageTraversalMode.Bidirectional);
+                Assert.That(door.IsSuccess, Is.True);
+
+                var before = BastionPresentationStateFactory.Capture(bastion);
+                outline.Render(before, layout);
+                Assert.That(outline.TryGetBoundaryRenderer(boundary, out var whole), Is.True);
+                var material = whole.sharedMaterial;
+
+                Assert.That(bastion.TryConfigurePassageProtection(door.Passage.Id, 0m, 1m,
+                    new ArmorLayerDefinition("test-cover", 100, 0, 0, 0)), Is.True);
+                var configured = BastionPresentationStateFactory.Capture(bastion);
+                CollectionAssert.AreEqual(before.PartitionBoundaries, configured.PartitionBoundaries);
+                Assert.That(configured.PartitionBoundaries, Does.Contain(boundary));
+                outline.Render(configured, layout);
+                Assert.That(outline.RenderedBoundaryCount, Is.Zero);
+                Assert.That(outline.RenderedSegmentCount, Is.Zero);
+                Assert.That(outline.TryGetBoundaryRenderer(boundary, out _), Is.False);
+                Assert.That(whole.enabled, Is.False);
+                yield return null;
+                Assert.That(whole == null, Is.True);
+                Assert.That(outline.GetComponentsInChildren<LineRenderer>(), Is.Empty);
+
+                // Replaying the previous immutable snapshot restores only its visual line.
+                outline.Render(before, layout);
+                Assert.That(outline.RenderedBoundaryCount, Is.EqualTo(1));
+                Assert.That(outline.RenderedSegmentCount, Is.EqualTo(1));
+                Assert.That(outline.TryGetBoundaryRenderer(boundary, out var restored), Is.True);
+                Assert.That(restored.sharedMaterial, Is.SameAs(material));
+                Assert.That(outline.GetComponentsInChildren<LineRenderer>().Length, Is.EqualTo(1));
+            }
+            finally
+            {
+                Object.Destroy(root);
+            }
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator PartitionOutlineMergesOverlappingIntervalsAndNeverInventsTopology()
+        {
+            var root = new GameObject("OverlappingOpeningFixture");
+            try
+            {
+                var layout = root.AddComponent<BastionGridLayout>();
+                var outline = root.AddComponent<BastionPartitionOutlineView>();
+                var bastion = new Bastion("interval fixture", 1, 2);
+                var definition = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+                var lower = bastion.TryInstallModule(definition, new GridPosition(0, 0));
+                var upper = bastion.TryInstallModule(definition, new GridPosition(0, 1));
+                Assert.That(lower.IsSuccess && upper.IsSuccess, Is.True);
+                var before = BastionPresentationStateFactory.Capture(bastion);
+                var boundary = before.PartitionBoundaries.Single();
+
+                PassagePresentationState Opening(decimal start, decimal end) =>
+                    new PassagePresentationState(Guid.NewGuid(), lower.Module.Id, upper.Module.Id, boundary,
+                        ModulePassageType.Hatch, ModulePassageTraversalMode.Bidirectional, ModulePassageState.Open, start, end);
+
+                // Synthetic overlapping/adjacent intervals exercise the projector
+                // without relying on the current Simulation's one-passage-per-edge rule.
+                var openings = new[] { Opening(0.7m, 0.8m), Opening(0.2m, 0.5m), Opening(0.4m, 0.7m) };
+                BastionPresentationState Snapshot(GridBoundarySegment[] partitions) =>
+                    new BastionPresentationState(before.BastionId, before.Name, before.Width, before.DeckCount,
+                        before.Modules, openings, before.Brigades, before.HullFaces, partitions);
+
+                outline.Render(Snapshot(new[] { boundary }), layout);
+                Assert.That(outline.RenderedBoundaryCount, Is.EqualTo(1));
+                Assert.That(outline.RenderedSegmentCount, Is.EqualTo(2));
+                var left = AssertPartitionInterval(outline, layout, boundary, 0m, 0.2m);
+                var right = AssertPartitionInterval(outline, layout, boundary, 0.8m, 1m);
+                Assert.That(outline.TryGetSegmentRenderer(boundary, 0.5m, 0.7m, out _), Is.False);
+                Assert.That(outline.TryGetBoundaryRenderer(boundary, out _), Is.False);
+
+                outline.Render(Snapshot(Array.Empty<GridBoundarySegment>()), layout);
+                Assert.That(outline.RenderedBoundaryCount, Is.Zero);
+                Assert.That(outline.RenderedSegmentCount, Is.Zero);
+                Assert.That(left.enabled || right.enabled, Is.False);
+                yield return null;
+                Assert.That(outline.GetComponentsInChildren<LineRenderer>(), Is.Empty);
+            }
+            finally
+            {
+                Object.Destroy(root);
+            }
+            yield return null;
+        }
+
+        private static LineRenderer AssertPartitionInterval(BastionPartitionOutlineView outline, BastionGridLayout layout,
+            GridBoundarySegment boundary, decimal startOffset, decimal endOffset)
+        {
+            Assert.That(outline.TryGetSegmentRenderer(boundary, startOffset, endOffset, out var line), Is.True);
+            Assert.That(line.enabled, Is.True);
+            Assert.That(line.positionCount, Is.EqualTo(2));
+            Assert.That(line.sortingOrder, Is.EqualTo(6));
+            Assert.That(line.numCapVertices, Is.Zero);
+            layout.GetBoundaryIntervalLocal(boundary, startOffset, endOffset, out Vector3 start, out Vector3 end);
+            Assert.That(Vector3.Distance(line.transform.TransformPoint(line.GetPosition(0)),
+                layout.transform.TransformPoint(start)), Is.LessThan(0.001f));
+            Assert.That(Vector3.Distance(line.transform.TransformPoint(line.GetPosition(1)),
+                layout.transform.TransformPoint(end)), Is.LessThan(0.001f));
+            return line;
         }
 
         [UnityTest]

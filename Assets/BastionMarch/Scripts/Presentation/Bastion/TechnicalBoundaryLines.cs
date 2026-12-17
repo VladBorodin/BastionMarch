@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using BastionMarch.Simulation.Bastions;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
@@ -19,13 +18,17 @@ namespace BastionMarch.Presentation.Bastions
         private readonly Color _lineColor;
         private readonly string _materialName;
         private readonly Func<TKey, string> _nameFor;
-        private readonly Func<TKey, BastionLocalBoundarySegment> _segmentFor;
+        public delegate void SegmentProjection(TKey key, BastionGridLayout layout,
+            out Vector3 start, out Vector3 end);
+
+        private readonly SegmentProjection _project;
+        private readonly int _capVertices;
         private readonly Dictionary<TKey, LineRenderer> _lines = new();
         private Material _material;
 
         public TechnicalBoundaryLines(Transform root, float lineWidth, int sortingOrder,
             Color lineColor, string materialName, Func<TKey, string> nameFor,
-            Func<TKey, BastionLocalBoundarySegment> segmentFor)
+            SegmentProjection project, int capVertices = 2)
         {
             _root = root;
             _lineWidth = lineWidth;
@@ -33,7 +36,8 @@ namespace BastionMarch.Presentation.Bastions
             _lineColor = lineColor;
             _materialName = materialName;
             _nameFor = nameFor;
-            _segmentFor = segmentFor;
+            _project = project;
+            _capVertices = capVertices;
         }
 
         public int Count => _lines.Count;
@@ -71,8 +75,7 @@ namespace BastionMarch.Presentation.Bastions
                 }
 
                 // Reproject on every refresh, including a changed grid layout.
-                layout.GetBoundarySegmentLocal(_segmentFor(key),
-                    out Vector3 start, out Vector3 end);
+                _project(key, layout, out Vector3 start, out Vector3 end);
                 line.SetPosition(0, line.transform.InverseTransformPoint(layout.transform.TransformPoint(start)));
                 line.SetPosition(1, line.transform.InverseTransformPoint(layout.transform.TransformPoint(end)));
             }
@@ -106,7 +109,7 @@ namespace BastionMarch.Presentation.Bastions
             line.widthMultiplier = _lineWidth;
             line.startColor = _lineColor;
             line.endColor = _lineColor;
-            line.numCapVertices = 2;
+            line.numCapVertices = _capVertices;
             line.sortingOrder = _sortingOrder;
             line.shadowCastingMode = ShadowCastingMode.Off;
             line.receiveShadows = false;

@@ -203,6 +203,7 @@ namespace BastionMarch.Presentation.Prototype
                         // Состояния закрытых и повреждённых переходов
                         // проверяются в отдельных тестах Simulation.
                         result.Passage.SetState(ModulePassageState.Open);
+                        ConfigurePrototypeOpening(bastion, result.Passage);
 
                         if (boundary.IsVerticalPassage)
                         {
@@ -224,6 +225,31 @@ namespace BastionMarch.Presentation.Prototype
                 throw new InvalidOperationException(
                     "Prototype bastion did not produce any passages.");
             }
+        }
+
+        private static void ConfigurePrototypeOpening(Bastion bastion, ModulePassage passage)
+        {
+            // Demo-only geometry; retain the proportions of the technical markers.
+            // These values are not a production armor or passage-size catalog.
+            decimal start;
+            decimal end;
+            switch (passage.Type)
+            {
+                case ModulePassageType.Door:
+                    start = 0m;
+                    end = 0.55m;
+                    break;
+                case ModulePassageType.Hatch:
+                    start = 0.225m;
+                    end = 0.775m;
+                    break;
+                default:
+                    return;
+            }
+
+            var cover = new ArmorLayerDefinition("prototype-passage-cover", 100, 0, 0, 0);
+            if (!bastion.TryConfigurePassageProtection(passage.Id, start, end, cover))
+                throw new InvalidOperationException("Prototype door or hatch could not be configured.");
         }
 
         private static ModulePassageType GetPrototypePassageType(

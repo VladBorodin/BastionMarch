@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using BastionMarch.Presentation.Bastions.State;
 using BastionMarch.Simulation.Bastions;
 using UnityEngine;
@@ -6,8 +8,9 @@ using UnityEngine;
 namespace BastionMarch.Presentation.Bastions
 {
     /// <summary>
-    /// Technical internal compartment boundaries. A line marks constructive
-    /// topology, not a solid wall or the current condition of an opening.
+    /// Technical internal compartment boundaries. Draws the portions outside
+    /// configured openings, regardless of the current passage state.
+    /// Does not create collision or protection geometry.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class BastionPartitionOutlineView : MonoBehaviour
@@ -16,14 +19,24 @@ namespace BastionMarch.Presentation.Bastions
         private const int SortingOrder = 6;
         private static readonly Color LineColor = new(0.58f, 0.59f, 0.62f, 1f);
 
-        private TechnicalBoundaryLines<GridBoundarySegment> _lines;
+        private TechnicalBoundaryLines<(GridBoundarySegment Boundary, decimal Start, decimal End)> _lines;
 
-        public int RenderedBoundaryCount => _lines?.Count ?? 0;
+        /// <summary>Number of topology boundaries with at least one visible segment.</summary>
+        public int RenderedBoundaryCount { get; private set; }
 
-        public bool TryGetBoundaryRenderer(GridBoundarySegment boundary, out LineRenderer renderer)
+        /// <summary>Number of visible line renderers; a partition may have zero, one or several.</summary>
+        public int RenderedSegmentCount => _lines?.Count ?? 0;
+
+        /// <summary>Returns the renderer only when the entire boundary remains continuous.</summary>
+        public bool TryGetBoundaryRenderer(GridBoundarySegment boundary, out LineRenderer renderer) =>
+            TryGetSegmentRenderer(boundary, 0m, 1m, out renderer);
+
+        /// <summary>Looks up a visible canonical interval, excluding the opening itself.</summary>
+        public bool TryGetSegmentRenderer(GridBoundarySegment boundary, decimal startOffset, decimal endOffset,
+            out LineRenderer renderer)
         {
             renderer = null;
-            return _lines != null && _lines.TryGet(boundary, out renderer);
+            return _lines != null && _lines.TryGet((boundary, startOffset, endOffset), out renderer);
         }
 
         public void Render(BastionPresentationState state, BastionGridLayout layout)
@@ -34,14 +47,59 @@ namespace BastionMarch.Presentation.Bastions
                 throw new ArgumentNullException(nameof(layout));
 
             if (_lines == null)
-                _lines = new TechnicalBoundaryLines<GridBoundarySegment>(transform, LineWidth, SortingOrder,
-                    LineColor, "Runtime Bastion Partition Outline Material",
-                    boundary => $"Partition_{boundary.CellA.X}_{boundary.CellA.Deck}_{boundary.CellB.X}_{boundary.CellB.Deck}",
-                    BastionLocalBoundarySegment.FromPartition);
-            _lines.Render(state.PartitionBoundaries, layout);
+                _lines = new TechnicalBoundaryLines<(GridBoundarySegment Boundary, decimal Start, decimal End)>(
+                    transform, LineWidth, SortingOrder, LineColor, "Runtime Bastion Partition Outline Material",
+                    NameFor, ProjectSegment, capVertices: 0);
+
+            // Topology remains the authoritative source of boundaries. Unknown
+            // openings do not cut holes. Merge any overlapping configured intervals
+            // before drawing their complement, in canonical offset order.
+            var openings = state.Passages.Where(passage => passage.HasConfiguredOpening)
+                .ToLookup(passage => passage.Boundary);
+            var segments = new List<(GridBoundarySegment Boundary, decimal Start, decimal End)>();
+            int visibleBoundaries = 0;
+
+            foreach (var boundary in state.PartitionBoundaries)
+            {
+                int initialCount = segments.Count;
+                decimal cursor = 0m;
+                foreach (var opening in openings[boundary].OrderBy(passage => passage.StartOffset.Value))
+                {
+                    decimal start = opening.StartOffset.Value;
+                    decimal end = opening.EndOffset.Value;
+                    if (cursor < start)
+                        segments.Add((boundary, cursor, start));
+                    cursor = Math.Max(cursor, end);
+                }
+
+                if (cursor < 1m)
+                    segments.Add((boundary, cursor, 1m));
+                if (segments.Count != initialCount)
+                    visibleBoundaries++;
+            }
+
+            _lines.Render(segments, layout);
+            RenderedBoundaryCount = visibleBoundaries;
         }
 
-        public void Clear() => _lines?.Clear();
+        private static string NameFor((GridBoundarySegment Boundary, decimal Start, decimal End) key)
+        {
+            var boundary = key.Boundary;
+            string name = $"Partition_{boundary.CellA.X}_{boundary.CellA.Deck}_{boundary.CellB.X}_{boundary.CellB.Deck}";
+            return key.Start == 0m && key.End == 1m
+                ? name
+                : FormattableString.Invariant($"{name}_Solid_{key.Start:G29}_{key.End:G29}");
+        }
+
+        private static void ProjectSegment((GridBoundarySegment Boundary, decimal Start, decimal End) key,
+            BastionGridLayout layout, out Vector3 start, out Vector3 end) =>
+            layout.GetBoundaryIntervalLocal(key.Boundary, key.Start, key.End, out start, out end);
+
+        public void Clear()
+        {
+            _lines?.Clear();
+            RenderedBoundaryCount = 0;
+        }
 
         private void OnDestroy() => _lines?.Dispose();
     }
