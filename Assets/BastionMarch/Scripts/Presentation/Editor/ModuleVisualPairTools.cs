@@ -94,11 +94,31 @@ namespace BastionMarch.Presentation.EditorTools
             foreach (char c in id)
                 if (!(c >= 'a' && c <= 'z') && !(c >= '0' && c <= '9') && c != '.' && c != '-')
                     throw new ArgumentException("DefinitionId cannot be used as an asset filename.", nameof(id));
-            if (!InitialModuleDefinitions.CreateCatalog().TryGet(id, out _))
+            if (!InitialModuleDefinitions.CreateCatalog().TryGet(id, out var definition))
                 throw new ArgumentException("Unknown DefinitionId: " + id, nameof(id));
             if (!IsPersistentSprite(body) || (equipment != null && !IsPersistentSprite(equipment)) ||
                 (foreground != null && !IsPersistentSprite(foreground)))
                 throw new ArgumentException("Body and any optional layers must be persistent sprite assets.");
+
+            // This convention is for technical PNGs only; do not constrain future art resolution.
+            // Use the domain definition as read-only input rather than inferring a footprint from a picture.
+            CheckTechnicalCanvas(body, "Body", definition.Size.Width, definition.Size.Height);
+            CheckTechnicalCanvas(equipment, "Equipment", definition.Size.Width, definition.Size.Height);
+            CheckTechnicalCanvas(foreground, "Foreground", definition.Size.Width, definition.Size.Height);
+        }
+
+        private static void CheckTechnicalCanvas(Sprite sprite, string layer, int columns, int rows)
+        {
+            if (sprite == null)
+                return;
+            string path = AssetDatabase.GetAssetPath(sprite);
+            if (!TechnicalSpriteTools.IsTechnicalSpritePath(path))
+                return;
+            var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (!TechnicalSpriteTools.MatchesSettings(importer) ||
+                !TechnicalSpriteTools.MatchesNominalCanvas(sprite, columns, rows))
+                throw new ArgumentException(layer + " technical sprite must use the full " +
+                    columns + "x" + rows + " module canvas at 64 PPU with technical import settings: " + path);
         }
 
         private static bool IsPersistentSprite(Sprite sprite) => sprite != null &&

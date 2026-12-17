@@ -13,6 +13,7 @@ namespace BastionMarch.Presentation.EditModeTests
     {
         private const string Id = "ventilation.standard";
         private string _folder;
+        private string _spriteFolder;
         private Sprite _sample;
         private string ProfilePath => _folder + "/" + ModuleVisualPairTools.ProfileName(Id);
         private string PrefabPath => _folder + "/" + ModuleVisualPairTools.PrefabName(Id);
@@ -32,6 +33,8 @@ namespace BastionMarch.Presentation.EditModeTests
         {
             if (!string.IsNullOrEmpty(_folder) && AssetDatabase.IsValidFolder(_folder))
                 AssetDatabase.DeleteAsset(_folder);
+            if (!string.IsNullOrEmpty(_spriteFolder) && AssetDatabase.IsValidFolder(_spriteFolder))
+                AssetDatabase.DeleteAsset(_spriteFolder);
         }
 
         [Test]
@@ -130,6 +133,73 @@ namespace BastionMarch.Presentation.EditModeTests
                 Object.DestroyImmediate(texture);
             }
             Assert.That(Directory.GetFiles(_folder), Is.Empty);
+        }
+
+        [TestCase("repair-bay.standard", 1, 5.84f, 1.84f)]
+        [TestCase("machine-room.large", 2, 5.84f, 3.84f)]
+        public void MulticellPairUsesContinuousCanvasAndOneRootHitArea(string id, int rows,
+            float visualWidth, float visualHeight)
+        {
+            Sprite body = CreateMulticellSprite(rows);
+            string path = _folder + "/" + ModuleVisualPairTools.PrefabName(id);
+            Assert.That(ModuleVisualPairTools.EnsurePair(_folder, _folder, id, body), Is.True);
+            ModuleVisualPairTools.ValidatePair(_folder, _folder, id, body);
+
+            GameObject root = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                var layers = root.GetComponent<ModuleVisualLayers>();
+                Assert.That(layers.Body.sprite, Is.EqualTo(body));
+                Assert.That(layers.Fallback.enabled, Is.False);
+                Assert.That(layers.Body.enabled, Is.True);
+                Assert.That(layers.Body.transform.localPosition, Is.EqualTo(Vector3.zero));
+                Assert.That(root.GetComponentsInChildren<Collider2D>(true).Length, Is.EqualTo(1));
+                var hit = root.GetComponent<BoxCollider2D>();
+                root.transform.localScale = new Vector3(visualWidth, visualHeight, 1f);
+                Vector2 canvas = body.rect.size / body.pixelsPerUnit;
+                Vector3 fitted = layers.Body.transform.TransformVector(new Vector3(canvas.x, canvas.y, 0f));
+                Assert.That(fitted.x, Is.EqualTo(visualWidth).Within(0.0001f));
+                Assert.That(fitted.y, Is.EqualTo(visualHeight).Within(0.0001f));
+                Assert.That(hit.size, Is.EqualTo(Vector2.one));
+                Assert.That(hit.offset, Is.EqualTo(Vector2.zero));
+                Assert.That(hit.enabled, Is.True);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+        }
+
+        [TestCase("repair-bay.standard")]
+        [TestCase("machine-room.large")]
+        public void WrongTechnicalBodySizeIsRejectedWithoutOutput(string id)
+        {
+            Assert.Throws<ArgumentException>(() =>
+                ModuleVisualPairTools.EnsurePair(_folder, _folder, id, _sample));
+            Assert.That(Directory.GetFiles(_folder), Is.Empty);
+        }
+
+        [Test]
+        public void WrongTechnicalOptionalLayerIsRejectedWithoutOutput()
+        {
+            Sprite body = CreateMulticellSprite(1);
+            Assert.Throws<ArgumentException>(() =>
+                ModuleVisualPairTools.EnsurePair(_folder, _folder, "repair-bay.standard", body, _sample));
+            Assert.Throws<ArgumentException>(() =>
+                ModuleVisualPairTools.EnsurePair(_folder, _folder, "repair-bay.standard", body, null, _sample));
+            Assert.That(Directory.GetFiles(_folder), Is.Empty);
+        }
+
+        private Sprite CreateMulticellSprite(int rows)
+        {
+            string name = "__BMVisualPairSpriteTest_" + Guid.NewGuid().ToString("N");
+            _spriteFolder = TechnicalSpriteTools.TechnicalFolder + "/" + name;
+            Assert.That(AssetDatabase.CreateFolder(TechnicalSpriteTools.TechnicalFolder, name), Is.Not.Empty);
+            Assert.That(TechnicalSpriteTools.EnsureMulticellSamples(_spriteFolder), Is.EqualTo(2));
+            var sprite = AssetDatabase.LoadAssetAtPath<Sprite>(
+                TechnicalSpriteTools.ModuleSamplePath(_spriteFolder, 2, rows));
+            Assert.That(sprite, Is.Not.Null);
+            return sprite;
         }
 
         [Test]
