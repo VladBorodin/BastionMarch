@@ -717,6 +717,9 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Is.EqualTo(
                     presenter.CurrentState.PassageCount));
 
+            var layout = bastionView.GetComponent<BastionGridLayout>();
+            Assert.That(layout, Is.Not.Null);
+
             foreach (
                 PassageView passageView
                 in bastionView.PassageViews)
@@ -747,6 +750,39 @@ namespace BastionMarch.Presentation.PlayModeTests
                     passageView.State,
                     Is.SameAs(
                         passageState));
+
+                // Check the instantiated prefab's actual rendered extent, not
+                // merely its transform scale (the source sprite is not unit-sized).
+                SpriteRenderer renderer = passageView.GetComponent<SpriteRenderer>();
+                Assert.That(renderer, Is.Not.Null);
+                Assert.That(renderer.sprite, Is.Not.Null);
+                Assert.That(renderer.enabled, Is.True);
+
+                bool sameDeck = passageState.IsHorizontal;
+                float fraction = passageState.HasConfiguredOpening
+                    ? (float)(passageState.EndOffset.Value - passageState.StartOffset.Value)
+                    : 0.55f;
+                Vector3 expectedLocalCenter = layout.GetBoundaryCenterLocal(passageState.Boundary);
+                if (passageState.HasConfiguredOpening)
+                {
+                    layout.GetBoundaryIntervalLocal(passageState.Boundary, passageState.StartOffset.Value,
+                        passageState.EndOffset.Value, out Vector3 start, out Vector3 end);
+                    expectedLocalCenter = (start + end) * 0.5f;
+                }
+                else if (sameDeck && passageState.Type == ModulePassageType.Door)
+                {
+                    expectedLocalCenter.y = layout.GetCellBottomLeftLocal(passageState.Boundary.CellA).y
+                        + layout.DeckHeight * fraction * 0.5f;
+                }
+
+                Vector3 expectedWorldCenter = layout.transform.TransformPoint(expectedLocalCenter);
+                Vector3 layoutScale = layout.transform.lossyScale;
+                float expectedWidth = (sameDeck ? 0.22f : layout.CellWidth * fraction) * Mathf.Abs(layoutScale.x);
+                float expectedHeight = (sameDeck ? layout.DeckHeight * fraction : 0.22f) * Mathf.Abs(layoutScale.y);
+                Assert.That(renderer.bounds.center.x, Is.EqualTo(expectedWorldCenter.x).Within(0.001f));
+                Assert.That(renderer.bounds.center.y, Is.EqualTo(expectedWorldCenter.y).Within(0.001f));
+                Assert.That(renderer.bounds.size.x, Is.EqualTo(expectedWidth).Within(0.001f));
+                Assert.That(renderer.bounds.size.y, Is.EqualTo(expectedHeight).Within(0.001f));
             }
 
             yield return null;

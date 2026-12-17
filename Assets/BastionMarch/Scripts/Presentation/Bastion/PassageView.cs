@@ -172,22 +172,49 @@ namespace BastionMarch.Presentation.Bastions
             ResolveReferences();
 
             GetMarkerGeometry(out Vector3 center, out Vector2 markerSize);
-            transform.localPosition = center;
-
-            transform.localRotation =
-                Quaternion.identity;
-
-            transform.localScale =
-                new Vector3(
-                    markerSize.x,
-                    markerSize.y,
-                    1f);
+            ApplyMarkerGeometry(center, markerSize);
 
             _bodyRenderer.color =
                 GetCurrentColor();
 
             _bodyRenderer.sortingOrder =
                 _sortingOrder;
+        }
+
+        private void ApplyMarkerGeometry(Vector3 center, Vector2 markerSize)
+        {
+            transform.localRotation = Quaternion.identity;
+
+            // Marker dimensions are in layout units, not sprite scale factors.
+            // The prototype uses a non-unit built-in sprite in Simple draw mode.
+            Sprite sprite = _bodyRenderer.sprite;
+            if (sprite == null)
+            {
+                // Keep logical geometry available to sprite-less view fixtures.
+                transform.localScale = new Vector3(markerSize.x, markerSize.y, 1f);
+                transform.localPosition = center;
+                return;
+            }
+
+            Bounds spriteBounds = sprite.bounds;
+            if (spriteBounds.size.x <= 0f || spriteBounds.size.y <= 0f)
+                throw new InvalidOperationException("PassageView requires a sprite with nonempty bounds.");
+
+            var scale = new Vector3(
+                markerSize.x / spriteBounds.size.x,
+                markerSize.y / spriteBounds.size.y,
+                1f);
+
+            // Compensate for a non-centered sprite pivot (and renderer flips),
+            // so that the rendered marker, not its transform, lies on the opening.
+            Vector3 spriteCenter = spriteBounds.center;
+            if (_bodyRenderer.flipX)
+                spriteCenter.x = -spriteCenter.x;
+            if (_bodyRenderer.flipY)
+                spriteCenter.y = -spriteCenter.y;
+
+            transform.localScale = scale;
+            transform.localPosition = center - Vector3.Scale(spriteCenter, scale);
         }
 
         private void GetMarkerGeometry(out Vector3 center, out Vector2 markerSize)

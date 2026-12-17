@@ -233,6 +233,57 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(view.State.HasConfiguredOpening, Is.False);
         }
 
+        [TestCase(16, 16, 0.5f, 0.5f)]
+        [TestCase(32, 16, 0.25f, 0.75f)]
+        public void RenderedMarkerMatchesOpeningRegardlessOfSpriteSizeAndPivot(
+            int width, int height, float pivotX, float pivotY)
+        {
+            var layout = CreateLayout();
+            var view = CreatePassageView();
+            var renderer = view.GetComponent<SpriteRenderer>();
+            var texture = new Texture2D(width, height);
+            Sprite sprite = null;
+            try
+            {
+                sprite = Sprite.Create(texture, new Rect(0f, 0f, width, height),
+                    new Vector2(pivotX, pivotY), 100f, 0, SpriteMeshType.FullRect);
+                renderer.sprite = sprite;
+
+                var door = Snapshot(new GridBoundarySegment(new GridPosition(0, 1), new GridPosition(1, 1)),
+                    ModulePassageType.Door, 0m, 0.75m);
+                view.Bind(door, layout);
+                AssertRenderedBounds(renderer, new Vector2(3f, 2.75f), new Vector2(0.22f, 1.5f));
+                Assert.That(renderer.bounds.min.y, Is.EqualTo(2f).Within(0.0001f));
+
+                var hatch = new PassagePresentationState(door.PassageId, door.SourceModuleId, door.TargetModuleId,
+                    new GridBoundarySegment(new GridPosition(2, 1), new GridPosition(2, 2)),
+                    ModulePassageType.Hatch, door.TraversalMode, ModulePassageState.Closed, 0.1m, 0.4m);
+                view.ApplyState(hatch);
+                AssertRenderedBounds(renderer, new Vector2(6.75f, 4f), new Vector2(0.9f, 0.22f));
+
+                renderer.flipX = true;
+                renderer.flipY = true;
+                view.Refresh();
+                AssertRenderedBounds(renderer, new Vector2(6.75f, 4f), new Vector2(0.9f, 0.22f));
+            }
+            finally
+            {
+                renderer.sprite = null;
+                if (sprite != null)
+                    UnityEngine.Object.DestroyImmediate(sprite);
+                UnityEngine.Object.DestroyImmediate(texture);
+            }
+        }
+
+        private static void AssertRenderedBounds(SpriteRenderer renderer, Vector2 center, Vector2 size)
+        {
+            Bounds bounds = renderer.bounds;
+            Assert.That(bounds.center.x, Is.EqualTo(center.x).Within(0.0001f));
+            Assert.That(bounds.center.y, Is.EqualTo(center.y).Within(0.0001f));
+            Assert.That(bounds.size.x, Is.EqualTo(size.x).Within(0.0001f));
+            Assert.That(bounds.size.y, Is.EqualTo(size.y).Within(0.0001f));
+        }
+
         [Test]
         public void BoundaryIntervalProjectionRejectsInvalidOffsets()
         {
