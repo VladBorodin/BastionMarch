@@ -23,6 +23,82 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [Test]
+        public void CapturesHullMaskFacesIndependentlyOfModuleOccupancy()
+        {
+            var mask = new BastionHullMask(2, 2, new[]
+            {
+                new GridPosition(0, 0), new GridPosition(1, 0), new GridPosition(0, 1)
+            });
+            var bastion = new Bastion("hull-test", 2, 2, mask);
+            var empty = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(empty.Modules, Is.Empty);
+            Assert.That(empty.HullFaces.Count, Is.EqualTo(8));
+            CollectionAssert.AreEqual(mask.EnumerateExteriorFaces().ToArray(), empty.HullFaces);
+            Assert.That(empty.HullFaces.Contains(new BastionHullFace(
+                new GridPosition(0, 1), GridDirection.Right)), Is.True);
+            Assert.That(empty.HullFaces.Contains(new BastionHullFace(
+                new GridPosition(1, 0), GridDirection.Up)), Is.True);
+            Assert.That(empty.HullFaces.Contains(new BastionHullFace(
+                new GridPosition(0, 0), GridDirection.Right)), Is.False);
+
+            var module = bastion.TryInstallModule(_catalog.GetRequired(ModuleDefinitionIds.SmallMachineRoom),
+                new GridPosition(0, 0)).Module;
+            Assert.That(module, Is.Not.Null);
+            var occupied = BastionPresentationStateFactory.Capture(bastion);
+            CollectionAssert.AreEqual(empty.HullFaces, occupied.HullFaces);
+            Assert.That(bastion.TryRemoveModule(module.Id, out _), Is.True);
+            CollectionAssert.AreEqual(empty.HullFaces, BastionPresentationStateFactory.Capture(bastion).HullFaces);
+            Assert.That(empty.Modules, Is.Empty);
+        }
+
+        [Test]
+        public void CapturesEnclosedVoidBoundaryWithoutInventingInteriorFaces()
+        {
+            var cells = from deck in Enumerable.Range(0, 3)
+                        from x in Enumerable.Range(0, 3)
+                        where x != 1 || deck != 1
+                        select new GridPosition(x, deck);
+            var mask = new BastionHullMask(3, 3, cells);
+            var state = BastionPresentationStateFactory.Capture(new Bastion("void", 3, 3, mask));
+            Assert.That(state.HullFaces.Count, Is.EqualTo(16));
+            CollectionAssert.AreEquivalent(new[]
+            {
+                new BastionHullFace(new GridPosition(0, 1), GridDirection.Right),
+                new BastionHullFace(new GridPosition(2, 1), GridDirection.Left),
+                new BastionHullFace(new GridPosition(1, 0), GridDirection.Up),
+                new BastionHullFace(new GridPosition(1, 2), GridDirection.Down)
+            }, state.HullFaces.Where(face => face.AdjacentCell == new GridPosition(1, 1)).ToArray());
+        }
+
+        [Test]
+        public void HullSnapshotCopiesSuppliedFacesAndRejectsDuplicateOrOutOfBoundsKeys()
+        {
+            var face = new BastionHullFace(new GridPosition(0, 0), GridDirection.Left);
+            var faces = new[] { face };
+            var modules = Array.Empty<ModulePresentationState>();
+            var passages = Array.Empty<PassagePresentationState>();
+            var brigades = Array.Empty<BrigadePresentationState>();
+            var state = new BastionPresentationState(Guid.NewGuid(), "test", 2, 2,
+                modules, passages, brigades, faces);
+            faces[0] = new BastionHullFace(new GridPosition(1, 1), GridDirection.Up);
+            Assert.That(state.HullFaces[0], Is.EqualTo(face));
+
+            Assert.Throws<ArgumentException>(() => new BastionPresentationState(Guid.NewGuid(),
+                "test", 2, 2, modules, passages, brigades, new[] { face, face }));
+            var outside = new BastionHullFace(new GridPosition(2, 0), GridDirection.Right);
+            Assert.Throws<ArgumentException>(() => new BastionPresentationState(Guid.NewGuid(),
+                "test", 2, 2, modules, passages, brigades, new[] { outside }));
+        }
+
+        [Test]
+        public void SnapshotWithoutHullDataDoesNotInventRectangle()
+        {
+            var state = new BastionPresentationState(Guid.NewGuid(), "test", 2, 2,
+                Array.Empty<ModulePresentationState>());
+            Assert.That(state.HullFaces, Is.Empty);
+        }
+
+        [Test]
         public void CapturesBastionAndModuleState()
         {
             var bastion =

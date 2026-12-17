@@ -28,6 +28,100 @@ namespace BastionMarch.Presentation.PlayModeTests
         private const string PrototypeSceneName = "BastionPrototype";
 
         [UnityTest]
+        public IEnumerator PrototypeHullOutlineUsesSnapshotAndReusesFaceRenderers()
+        {
+            var presenter = Object.FindAnyObjectByType<BastionPresenter>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var outline = view.GetComponentInChildren<BastionHullOutlineView>();
+            Assert.That(outline, Is.Not.Null);
+            var faces = presenter.CurrentState.HullFaces;
+            Assert.That(faces, Is.Not.Empty);
+            CollectionAssert.AreEqual(presenter.SourceBastion.HullMask.EnumerateExteriorFaces().ToArray(), faces);
+            Assert.That(outline.RenderedFaceCount, Is.EqualTo(faces.Count));
+            Assert.That(outline.GetComponentsInChildren<Collider2D>(true), Is.Empty);
+            Assert.That(outline.GetComponentsInChildren<Collider>(true), Is.Empty);
+            Assert.That(outline.TryGetFaceRenderer(faces[0], out var line), Is.True);
+            Assert.That(line.positionCount, Is.EqualTo(2));
+            Assert.That(line.sortingOrder, Is.EqualTo(8));
+            var material = line.sharedMaterial;
+
+            presenter.RefreshPresentation();
+            Assert.That(outline.RenderedFaceCount, Is.EqualTo(faces.Count));
+            Assert.That(outline.TryGetFaceRenderer(faces[0], out var refreshed), Is.True);
+            Assert.That(refreshed, Is.SameAs(line));
+            Assert.That(refreshed.sharedMaterial, Is.SameAs(material));
+            Assert.That(outline.GetComponentsInChildren<LineRenderer>().Length, Is.EqualTo(faces.Count));
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator HullOutlineReplacesChangedFacesEvenWhenDimensionsAndFaceCountMatch()
+        {
+            var root = new GameObject("HullOutlineFixture");
+            try
+            {
+                var layout = root.AddComponent<BastionGridLayout>();
+                root.transform.position = new Vector3(7f, -3f, 0f);
+                root.transform.localScale = new Vector3(-1f, 1f, 1f);
+                var child = new GameObject("Outline");
+                child.transform.SetParent(root.transform, false);
+                child.transform.localPosition = new Vector3(2f, 3f, 0f);
+                var outline = child.AddComponent<BastionHullOutlineView>();
+                var full = BastionPresentationStateFactory.Capture(new Bastion("full", 2, 2));
+                var mask = new BastionHullMask(2, 2, new[]
+                {
+                    new GridPosition(0, 0), new GridPosition(1, 0), new GridPosition(0, 1)
+                });
+                var cut = BastionPresentationStateFactory.Capture(new Bastion("cut", 2, 2, mask));
+                Assert.That(full.HullFaces.Count, Is.EqualTo(cut.HullFaces.Count));
+                var retained = new BastionHullFace(new GridPosition(0, 0), GridDirection.Down);
+                var removed = new BastionHullFace(new GridPosition(1, 1), GridDirection.Up);
+                var added = new BastionHullFace(new GridPosition(1, 0), GridDirection.Up);
+
+                outline.Render(full, layout);
+                Assert.That(outline.TryGetFaceRenderer(retained, out var retainedLine), Is.True);
+                Assert.That(outline.TryGetFaceRenderer(removed, out var removedLine), Is.True);
+                Assert.That(outline.TryGetFaceRenderer(added, out _), Is.False);
+                Assert.That(Vector3.Distance(retainedLine.transform.TransformPoint(retainedLine.GetPosition(0)),
+                    root.transform.TransformPoint(Vector3.zero)), Is.LessThan(0.001f));
+                Assert.That(Vector3.Distance(retainedLine.transform.TransformPoint(retainedLine.GetPosition(1)),
+                    root.transform.TransformPoint(new Vector3(3f, 0f, 0f))), Is.LessThan(0.001f));
+
+                outline.Render(cut, layout);
+                Assert.That(outline.RenderedFaceCount, Is.EqualTo(cut.HullFaces.Count));
+                Assert.That(outline.TryGetFaceRenderer(retained, out var same), Is.True);
+                Assert.That(same, Is.SameAs(retainedLine));
+                Assert.That(outline.TryGetFaceRenderer(removed, out _), Is.False);
+                Assert.That(removedLine.enabled, Is.False);
+                Assert.That(outline.TryGetFaceRenderer(added, out var addedLine), Is.True);
+                Assert.That(Vector3.Distance(addedLine.transform.TransformPoint(addedLine.GetPosition(0)),
+                    root.transform.TransformPoint(new Vector3(3f, 2f, 0f))), Is.LessThan(0.001f));
+                Assert.That(Vector3.Distance(addedLine.transform.TransformPoint(addedLine.GetPosition(1)),
+                    root.transform.TransformPoint(new Vector3(6f, 2f, 0f))), Is.LessThan(0.001f));
+                yield return null;
+                Assert.That(removedLine == null, Is.True);
+                Assert.That(outline.GetComponentsInChildren<LineRenderer>().Length, Is.EqualTo(cut.HullFaces.Count));
+
+                outline.Render(new BastionPresentationState(Guid.NewGuid(), "no hull", 2, 2,
+                    Array.Empty<ModulePresentationState>()), layout);
+                Assert.That(outline.RenderedFaceCount, Is.Zero);
+                Assert.That(addedLine.enabled, Is.False);
+                yield return null;
+                Assert.That(outline.GetComponentsInChildren<LineRenderer>(), Is.Empty);
+
+                outline.Render(cut, layout);
+                Assert.That(outline.RenderedFaceCount, Is.EqualTo(cut.HullFaces.Count));
+                outline.Clear();
+                Assert.That(outline.RenderedFaceCount, Is.Zero);
+            }
+            finally
+            {
+                Object.Destroy(root);
+            }
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator OnlyCataloguedModuleUsesLayeredPrefab()
         {
             var view = Object.FindAnyObjectByType<BastionView>();

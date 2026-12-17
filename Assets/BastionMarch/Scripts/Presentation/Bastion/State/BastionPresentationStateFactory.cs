@@ -67,7 +67,8 @@ namespace BastionMarch.Presentation.Bastions.State
                 deckCount: bastion.DeckCount,
                 modules: moduleStates,
                 passages: passageStates,
-                brigades: brigadeStates);
+                brigades: brigadeStates,
+                hullFaces: bastion.HullMask.EnumerateExteriorFaces());
         }
 
         public static ModulePresentationState CaptureModule(

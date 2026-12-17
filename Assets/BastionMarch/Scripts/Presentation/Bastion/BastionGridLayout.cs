@@ -236,6 +236,21 @@ namespace BastionMarch.Presentation.Bastions
                 0.5f;
         }
 
+        /// <summary>Maps domain cell-space boundary endpoints without changing their topology.</summary>
+        public void GetBoundarySegmentLocal(BastionLocalBoundarySegment segment,
+            out Vector3 start, out Vector3 end)
+        {
+            if (!segment.IsValid)
+                throw new ArgumentException("Invalid boundary segment.", nameof(segment));
+
+            start = GetBoundaryPointLocal(segment.StartX, segment.StartDeck);
+            end = GetBoundaryPointLocal(segment.EndX, segment.EndDeck);
+        }
+
+        private Vector3 GetBoundaryPointLocal(decimal x, decimal deck) =>
+            new Vector3(_localOrigin.x + (float)x * _cellWidth,
+                _localOrigin.y + (float)deck * _deckHeight, 0f);
+
         /// <summary>
         /// Центр общей границы двух соседних клеток
         /// в мировых координатах.

@@ -53,6 +53,8 @@ namespace BastionMarch.Presentation.Bastions
         [SerializeField]
         private BrigadeView _brigadeViewPrefab;
 
+        private BastionHullOutlineView _hullOutline;
+
         private readonly Dictionary<Guid, ModuleView>
             _moduleViewsById = new();
 
@@ -151,6 +153,8 @@ namespace BastionMarch.Presentation.Bastions
                     state.DeckCount);
             }
 
+            RenderHullOutline(state);
+
             RenderModules(
                 state.Modules);
 
@@ -196,10 +200,25 @@ namespace BastionMarch.Presentation.Bastions
             ClearPassageViews();
             ClearModuleViews();
             _gridView.ClearGrid();
+            if (_hullOutline != null)
+                _hullOutline.Clear();
 
             State = null;
 
             StateRendered?.Invoke(null);
+        }
+
+        private void RenderHullOutline(BastionPresentationState state)
+        {
+            if (_hullOutline == null)
+            {
+                if (state.HullFaces.Count == 0)
+                    return;
+                var root = new GameObject("GeneratedHullOutline");
+                root.transform.SetParent(transform, false);
+                _hullOutline = root.AddComponent<BastionHullOutlineView>();
+            }
+            _hullOutline.Render(state, _layout);
         }
 
         private void RenderModules(

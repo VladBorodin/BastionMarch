@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using BastionMarch.Simulation.Bastions;
 
 namespace BastionMarch.Presentation.Bastions.State
 {
@@ -36,6 +37,13 @@ namespace BastionMarch.Presentation.Bastions.State
         {
             get;
         }
+
+        /// <summary>
+        /// Constructive hull/non-hull faces, not a claim about armor,
+        /// openings or whether a void communicates with the outside.
+        /// Empty when no hull geometry was supplied to the snapshot.
+        /// </summary>
+        public IReadOnlyList<BastionHullFace> HullFaces { get; }
 
         public int ModuleCount =>
             Modules.Count;
@@ -97,7 +105,8 @@ namespace BastionMarch.Presentation.Bastions.State
             IEnumerable<PassagePresentationState>
                 passages,
             IEnumerable<BrigadePresentationState>
-                brigades)
+                brigades,
+            IEnumerable<BastionHullFace> hullFaces = null)
         {
             if (bastionId == Guid.Empty)
             {
@@ -221,6 +230,19 @@ namespace BastionMarch.Presentation.Bastions.State
                     "outside the snapshot.",
                     nameof(brigades));
             }
+
+            BastionHullFace[] hullFaceArray =
+                hullFaces == null ? Array.Empty<BastionHullFace>() : hullFaces.ToArray();
+            var uniqueHullFaces = new HashSet<BastionHullFace>();
+            foreach (var face in hullFaceArray)
+            {
+                if (face.Cell.X < 0 || face.Cell.X >= width ||
+                    face.Cell.Deck < 0 || face.Cell.Deck >= deckCount)
+                    throw new ArgumentException("Hull face cell lies outside the snapshot.", nameof(hullFaces));
+                if (!uniqueHullFaces.Add(face))
+                    throw new ArgumentException("Hull faces contain a duplicate.", nameof(hullFaces));
+            }
+            HullFaces = new ReadOnlyCollection<BastionHullFace>(hullFaceArray);
 
             BastionId = bastionId;
             Name = name;
