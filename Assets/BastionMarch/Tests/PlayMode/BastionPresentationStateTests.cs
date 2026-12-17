@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using BastionMarch.Presentation.Bastions.State;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Modules.Catalog;
+using BastionMarch.Simulation.Modules.Features;
 using BastionMarch.Simulation.Power;
 using NUnit.Framework;
 
@@ -20,6 +22,155 @@ namespace BastionMarch.Presentation.PlayModeTests
         {
             _catalog =
                 InitialModuleDefinitions.CreateCatalog();
+        }
+
+        [Test]
+        public void CapturesExteriorAttachmentsWithoutInferringGeometryOrChangingTopology()
+        {
+            var bastion = new Bastion("exterior", 2, 1);
+            var baseline = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(baseline.ExteriorAttachmentCount, Is.Zero);
+
+            var firstFace = new BastionHullFace(new GridPosition(0, 0), GridDirection.Up);
+            var secondFace = new BastionHullFace(new GridPosition(1, 0), GridDirection.Up);
+            var contact = new BastionAttachmentLocalBounds(-0.25m, 1m, 1.4m, 2.5m);
+            var obstruction = new BastionAttachmentLocalBounds(0.1m, 1m, 0.6m, 1.6m);
+            var zone = new BastionAttachmentLocalBounds(0.2m, 1m, 0.8m, 1.2m);
+            var explicitGeometry = new BastionExteriorAttachment(Guid.NewGuid(), new[] { firstFace },
+                new[] { contact }, new[] { obstruction }, new[] { zone });
+            var mountOnly = new BastionExteriorAttachment(Guid.NewGuid(), new[] { secondFace });
+            Assert.That(bastion.TryInstallExteriorAttachment(explicitGeometry), Is.True);
+            Assert.That(bastion.TryInstallExteriorAttachment(mountOnly), Is.True);
+
+            var captured = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(captured.ExteriorAttachmentCount, Is.EqualTo(2));
+            CollectionAssert.AreEqual(new[] { explicitGeometry.Id, mountOnly.Id }.OrderBy(id => id),
+                captured.ExteriorAttachments.Select(item => item.AttachmentId));
+            CollectionAssert.AreEqual(baseline.HullFaces, captured.HullFaces);
+            CollectionAssert.AreEqual(baseline.PartitionBoundaries, captured.PartitionBoundaries);
+            Assert.That(captured.ModuleCount, Is.Zero);
+
+            Assert.That(captured.TryGetExteriorAttachment(explicitGeometry.Id, out var item), Is.True);
+            CollectionAssert.AreEqual(new[] { firstFace }, item.MountingFaces);
+            CollectionAssert.AreEqual(new[] { contact }, item.ContactBounds);
+            CollectionAssert.AreEqual(new[] { obstruction }, item.FireObstructionBounds);
+            CollectionAssert.AreEqual(new[] { zone }, item.MountingZones);
+            Assert.That(item.HasSocketBinding, Is.False);
+            Assert.That(item.SocketModuleId, Is.Null);
+            Assert.That(item.SocketKey, Is.Null);
+            Assert.That(item.SocketFace, Is.Null);
+
+            Assert.That(captured.TryGetExteriorAttachment(mountOnly.Id, out var legacy), Is.True);
+            CollectionAssert.AreEqual(new[] { secondFace }, legacy.MountingFaces);
+            Assert.That(legacy.ContactBounds, Is.Empty);
+            Assert.That(legacy.FireObstructionBounds, Is.Empty);
+            Assert.That(legacy.MountingZones, Is.Empty);
+
+            Assert.That(bastion.TryRemoveExteriorAttachment(explicitGeometry.Id, out _), Is.True);
+            var after = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(after.ExteriorAttachmentCount, Is.EqualTo(1));
+            Assert.That(after.TryGetExteriorAttachment(explicitGeometry.Id, out var removed), Is.False);
+            Assert.That(removed, Is.Null);
+            Assert.That(captured.TryGetExteriorAttachment(explicitGeometry.Id, out var retained), Is.True);
+            Assert.That(retained, Is.SameAs(item));
+            CollectionAssert.AreEqual(new[] { contact }, retained.ContactBounds);
+            Assert.Throws<NotSupportedException>(() =>
+                ((IList<ExteriorAttachmentPresentationState>)captured.ExteriorAttachments).Clear());
+            Assert.That(baseline.ExteriorAttachmentCount, Is.Zero);
+        }
+
+        [Test]
+        public void CapturesNamedExteriorSocketBindingAsValues()
+        {
+            var bastion = new Bastion("socket", 1, 1);
+            var source = _catalog.GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            var socket = new ExteriorSocketFeatureDefinition("test.mount", ExteriorSocketFunction.WeaponMount,
+                new GridPosition(0, 0), GridDirection.Up);
+            var definition = new ModuleDefinition(source.Id, source.NameLocalizationKey, source.Category, source.Type,
+                new GridSize(1, 1), source.MassKg, source.Cost, source.MaxDurability,
+                source.DamagedDurabilityThreshold, source.CriticalDurabilityThreshold, source.IdlePowerConsumption,
+                source.ActivePowerConsumption, source.HeatGeneration, source.CrewRequirement,
+                new IModuleFeatureDefinition[] { socket });
+            var installed = bastion.TryInstallModule(definition, new GridPosition(0, 0));
+            Assert.That(installed.IsSuccess, Is.True);
+
+            var face = new BastionHullFace(new GridPosition(0, 0), GridDirection.Up);
+            var attachment = new BastionExteriorAttachment(Guid.NewGuid(), new[] { face },
+                Array.Empty<BastionAttachmentLocalBounds>(), Array.Empty<BastionAttachmentLocalBounds>(),
+                Array.Empty<BastionAttachmentLocalBounds>(),
+                new BastionExteriorSocketBinding(installed.Module.Id, "test.mount", face));
+            Assert.That(bastion.TryInstallExteriorAttachment(attachment), Is.True);
+            var captured = BastionPresentationStateFactory.Capture(bastion);
+            var item = captured.ExteriorAttachments.Single();
+            Assert.That(item.AttachmentId, Is.EqualTo(attachment.Id));
+            Assert.That(item.HasSocketBinding, Is.True);
+            Assert.That(item.SocketModuleId, Is.EqualTo(installed.Module.Id));
+            Assert.That(item.SocketKey, Is.EqualTo("test.mount"));
+            Assert.That(item.SocketFace, Is.EqualTo(face));
+            Assert.That(item.ContactBounds, Is.Empty);
+            Assert.That(item.FireObstructionBounds, Is.Empty);
+            Assert.That(item.MountingZones, Is.Empty);
+        }
+
+        [Test]
+        public void ExteriorAttachmentPresentationCopiesAndValidatesInputCollections()
+        {
+            var face = new BastionHullFace(new GridPosition(0, 0), GridDirection.Up);
+            var anotherFace = new BastionHullFace(new GridPosition(0, 0), GridDirection.Left);
+            var bounds = new BastionAttachmentLocalBounds(-1m, 0m, 1m, 2m);
+            var faces = new List<BastionHullFace> { face };
+            var contacts = new List<BastionAttachmentLocalBounds> { bounds };
+            var blockers = new List<BastionAttachmentLocalBounds> { bounds };
+            var zones = new List<BastionAttachmentLocalBounds> { bounds };
+            var item = new ExteriorAttachmentPresentationState(Guid.NewGuid(), faces, contacts, blockers, zones);
+            faces.Clear();
+            contacts.Clear();
+            blockers.Clear();
+            zones.Clear();
+            CollectionAssert.AreEqual(new[] { face }, item.MountingFaces);
+            CollectionAssert.AreEqual(new[] { bounds }, item.ContactBounds);
+            CollectionAssert.AreEqual(new[] { bounds }, item.FireObstructionBounds);
+            CollectionAssert.AreEqual(new[] { bounds }, item.MountingZones);
+            Assert.Throws<NotSupportedException>(() => ((IList<BastionHullFace>)item.MountingFaces).Clear());
+            Assert.Throws<NotSupportedException>(() => ((IList<BastionAttachmentLocalBounds>)item.ContactBounds).Clear());
+            Assert.Throws<NotSupportedException>(() => ((IList<BastionAttachmentLocalBounds>)item.FireObstructionBounds).Clear());
+            Assert.Throws<NotSupportedException>(() => ((IList<BastionAttachmentLocalBounds>)item.MountingZones).Clear());
+
+            var empty = Array.Empty<BastionAttachmentLocalBounds>();
+            Assert.Throws<ArgumentException>(() => new ExteriorAttachmentPresentationState(Guid.Empty,
+                new[] { face }, empty, empty, empty));
+            Assert.Throws<ArgumentException>(() => new ExteriorAttachmentPresentationState(Guid.NewGuid(),
+                new[] { face, face }, empty, empty, empty));
+            Assert.Throws<ArgumentException>(() => new ExteriorAttachmentPresentationState(Guid.NewGuid(),
+                new[] { face }, new[] { default(BastionAttachmentLocalBounds) }, empty, empty));
+            Assert.Throws<ArgumentException>(() => new ExteriorAttachmentPresentationState(Guid.NewGuid(),
+                new[] { face }, empty, empty, empty, socketKey: "incomplete"));
+            Assert.Throws<ArgumentException>(() => new ExteriorAttachmentPresentationState(Guid.NewGuid(),
+                new[] { face }, empty, empty, empty, Guid.NewGuid(), "detached", anotherFace));
+        }
+
+        [Test]
+        public void SnapshotRejectsDetachedExteriorMountsAndDuplicateIdentities()
+        {
+            var baseline = BastionPresentationStateFactory.Capture(new Bastion("exterior", 2, 1));
+            var face = new BastionHullFace(new GridPosition(0, 0), GridDirection.Up);
+            var internalFace = new BastionHullFace(new GridPosition(0, 0), GridDirection.Right);
+            var empty = Array.Empty<BastionAttachmentLocalBounds>();
+            var valid = new ExteriorAttachmentPresentationState(Guid.NewGuid(), new[] { face }, empty, empty, empty);
+            var detached = new ExteriorAttachmentPresentationState(Guid.NewGuid(), new[] { internalFace }, empty, empty, empty);
+            var absentModule = new ExteriorAttachmentPresentationState(Guid.NewGuid(), new[] { face }, empty, empty, empty,
+                Guid.NewGuid(), "mount", face);
+
+            BastionPresentationState Snapshot(params ExteriorAttachmentPresentationState[] attachments) =>
+                new BastionPresentationState(baseline.BastionId, baseline.Name, baseline.Width, baseline.DeckCount,
+                    baseline.Modules, baseline.Passages, baseline.Brigades, baseline.HullFaces, baseline.PartitionBoundaries,
+                    attachments);
+
+            Assert.That(Snapshot(valid).ExteriorAttachmentCount, Is.EqualTo(1));
+            Assert.Throws<ArgumentException>(() => Snapshot(valid, valid));
+            Assert.Throws<ArgumentException>(() => Snapshot(detached));
+            Assert.Throws<ArgumentException>(() => Snapshot(absentModule));
+            Assert.Throws<ArgumentException>(() => Snapshot(valid, null));
         }
 
         [TestCase(ModulePassageType.Door, 0, 75)]

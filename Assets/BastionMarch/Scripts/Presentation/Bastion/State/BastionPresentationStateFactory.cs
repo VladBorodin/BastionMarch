@@ -69,7 +69,21 @@ namespace BastionMarch.Presentation.Bastions.State
                 passages: passageStates,
                 brigades: brigadeStates,
                 hullFaces: bastion.HullMask.EnumerateExteriorFaces(),
-                partitionBoundaries: BastionPartitionTopology.Capture(bastion));
+                partitionBoundaries: BastionPartitionTopology.Capture(bastion),
+                exteriorAttachments: bastion.ExteriorAttachments
+                    .OrderBy(attachment => attachment.Id).Select(CaptureExteriorAttachment));
+        }
+
+        public static ExteriorAttachmentPresentationState CaptureExteriorAttachment(BastionExteriorAttachment attachment)
+        {
+            if (attachment == null)
+                throw new ArgumentNullException(nameof(attachment));
+
+            var binding = attachment.SocketBinding;
+            return new ExteriorAttachmentPresentationState(
+                attachment.Id, attachment.MountingFaces, attachment.ContactBounds,
+                attachment.FireObstructionBounds, attachment.MountingZones,
+                binding?.ModuleId, binding?.SocketKey, binding?.Face);
         }
 
         public static ModulePresentationState CaptureModule(

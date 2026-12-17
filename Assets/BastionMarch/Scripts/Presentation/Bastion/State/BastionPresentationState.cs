@@ -52,6 +52,14 @@ namespace BastionMarch.Presentation.Bastions.State
         /// </summary>
         public IReadOnlyList<GridBoundarySegment> PartitionBoundaries { get; }
 
+        /// <summary>
+        /// Installed exterior elements and their explicit geometry.
+        /// Not additional hull cells, modules or a claim about weapon readiness.
+        /// </summary>
+        public IReadOnlyList<ExteriorAttachmentPresentationState> ExteriorAttachments { get; }
+
+        public int ExteriorAttachmentCount => ExteriorAttachments.Count;
+
         public int ModuleCount =>
             Modules.Count;
 
@@ -114,7 +122,8 @@ namespace BastionMarch.Presentation.Bastions.State
             IEnumerable<BrigadePresentationState>
                 brigades,
             IEnumerable<BastionHullFace> hullFaces = null,
-            IEnumerable<GridBoundarySegment> partitionBoundaries = null)
+            IEnumerable<GridBoundarySegment> partitionBoundaries = null,
+            IEnumerable<ExteriorAttachmentPresentationState> exteriorAttachments = null)
         {
             if (bastionId == Guid.Empty)
             {
@@ -269,6 +278,22 @@ namespace BastionMarch.Presentation.Bastions.State
             }
             PartitionBoundaries = new ReadOnlyCollection<GridBoundarySegment>(partitionArray);
 
+            var attachmentArray = exteriorAttachments == null
+                ? Array.Empty<ExteriorAttachmentPresentationState>() : exteriorAttachments.ToArray();
+            ValidateNoNullItems(attachmentArray, nameof(exteriorAttachments));
+            ValidateUniqueIds(attachmentArray.Select(attachment => attachment.AttachmentId),
+                "Exterior attachments contain duplicate ids.", nameof(exteriorAttachments));
+            foreach (var attachment in attachmentArray)
+            {
+                if (attachment.MountingFaces.Any(face => !uniqueHullFaces.Contains(face)))
+                    throw new ArgumentException("Exterior attachment references a face outside the snapshot hull.",
+                        nameof(exteriorAttachments));
+                if (attachment.HasSocketBinding && !moduleIds.Contains(attachment.SocketModuleId.Value))
+                    throw new ArgumentException("Exterior attachment socket references a module outside the snapshot.",
+                        nameof(exteriorAttachments));
+            }
+            ExteriorAttachments = new ReadOnlyCollection<ExteriorAttachmentPresentationState>(attachmentArray);
+
             BastionId = bastionId;
             Name = name;
             Width = width;
@@ -288,6 +313,12 @@ namespace BastionMarch.Presentation.Bastions.State
                 new ReadOnlyCollection<
                     BrigadePresentationState>(
                         brigadeArray);
+        }
+
+        public bool TryGetExteriorAttachment(Guid attachmentId, out ExteriorAttachmentPresentationState attachment)
+        {
+            attachment = ExteriorAttachments.FirstOrDefault(item => item.AttachmentId == attachmentId);
+            return attachment != null;
         }
 
         public bool TryGetModule(
