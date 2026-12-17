@@ -182,7 +182,7 @@ namespace BastionMarch.Presentation.Bastions
                 _sortingOrder;
 
             _markerParts ??= new PassageMarkerParts(_bodyRenderer);
-            _markerParts.Render(_state);
+            _markerParts.Render(_state, _layout, markerSize);
         }
 
         private void ApplyMarkerGeometry(Vector3 center, Vector2 markerSize)

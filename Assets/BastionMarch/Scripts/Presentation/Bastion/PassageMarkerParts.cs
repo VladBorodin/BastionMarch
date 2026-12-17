@@ -6,9 +6,9 @@ using UnityEngine;
 namespace BastionMarch.Presentation.Bastions
 {
     /// <summary>
-    /// Technical aperture-state marker, not a physical door mechanism.
-    /// Uses the existing sprite/material and normalized subintervals of
-    /// the already positioned and scaled PassageView.
+    /// Technical passage glyphs, not physical mechanisms.
+    /// Uses the existing sprite/material and normalized rectangles relative
+    /// to the already positioned and scaled PassageView.
     /// </summary>
     internal sealed class PassageMarkerParts
     {
@@ -20,13 +20,11 @@ namespace BastionMarch.Presentation.Bastions
             _body = body;
         }
 
-        public void Render(PassagePresentationState state)
+        public void Render(PassagePresentationState state, BastionGridLayout layout, Vector2 markerSize)
         {
             int used = 0;
             _body.enabled = true;
 
-            // Other transition types keep their existing colored marker until
-            // they get dedicated ladder, stairway and elevator representations.
             bool aperture = state.Type == ModulePassageType.Door || state.Type == ModulePassageType.Hatch;
             if (aperture && _body.sprite != null)
             {
@@ -67,8 +65,13 @@ namespace BastionMarch.Presentation.Bastions
                 }
             }
 
+            else if (state.IsVertical && _body.sprite != null)
+            {
+                used = RenderVerticalTransition(state, layout, markerSize);
+            }
+
             // Keep the child renderers for future snapshots instead of
-            // creating/destroying objects when a door changes state.
+            // creating/destroying objects when a passage changes state.
             for (int i = used; i < _parts.Count; i++)
             {
                 if (_parts[i] != null)
@@ -76,7 +79,89 @@ namespace BastionMarch.Presentation.Bastions
             }
         }
 
+        private int RenderVerticalTransition(PassagePresentationState state, BastionGridLayout layout, Vector2 markerSize)
+        {
+            // The marker is centered on the shared floor. Use the LOWER cell,
+            // from its floor up to the boundary, independently of traversal direction.
+            float widthFraction;
+            switch (state.Type)
+            {
+                case ModulePassageType.Ladder:
+                    widthFraction = 0.20f;
+                    break;
+                case ModulePassageType.Stairway:
+                    widthFraction = 0.65f;
+                    break;
+                case ModulePassageType.Elevator:
+                    widthFraction = 0.35f;
+                    break;
+                default:
+                    return 0;
+            }
+
+            float width = layout.CellWidth * widthFraction;
+            float height = layout.DeckHeight;
+            float stroke = Mathf.Min(width * 0.12f, height * 0.045f);
+            float left = -width * 0.5f;
+            float bottom = -height;
+            int used = 0;
+
+            // In a non-open state retain the colored boundary marker as an
+            // unavailable-transition indication, not a new physical wall.
+            _body.enabled = state.State != ModulePassageState.Open;
+
+            void AddRectangle(float x, float y, float w, float h)
+            {
+                var centerFraction = new Vector2(x / markerSize.x, y / markerSize.y);
+                var sizeFraction = new Vector2(w / markerSize.x, h / markerSize.y);
+                SetRectangle(used++, centerFraction, sizeFraction, _body.color);
+            }
+
+            if (state.Type == ModulePassageType.Stairway)
+            {
+                // Canonical technical silhouette rising towards +X. It is
+                // not a traversal direction, physical stair count or collision shape.
+                const int stepCount = 5;
+                float run = width / stepCount;
+                float rise = height / stepCount;
+                for (int i = 0; i < stepCount; i++)
+                {
+                    AddRectangle(left + i * run + stroke * 0.5f, bottom + (i + 0.5f) * rise, stroke, rise);
+                    AddRectangle(left + (i + 0.5f) * run, bottom + (i + 1f) * rise - stroke * 0.5f, run, stroke);
+                }
+            }
+            else
+            {
+                // Ladder rails or elevator shaft guides.
+                AddRectangle(left + stroke * 0.5f, bottom + height * 0.5f, stroke, height);
+                AddRectangle(-left - stroke * 0.5f, bottom + height * 0.5f, stroke, height);
+                if (state.Type == ModulePassageType.Ladder)
+                {
+                    const int rungCount = 5;
+                    for (int i = 1; i <= rungCount; i++)
+                        AddRectangle(0f, bottom + height * i / (rungCount + 1), width, stroke);
+                }
+                else
+                {
+                    // Only the shaft limits, not an invented car position.
+                    AddRectangle(0f, bottom + stroke * 0.5f, width, stroke);
+                    AddRectangle(0f, -stroke * 0.5f, width, stroke);
+                }
+            }
+
+            return used;
+        }
+
         private void SetPart(int index, bool verticalWall, float start, float end, float across, Color color)
+        {
+            float along = end - start;
+            float offset = (start + end) * 0.5f - 0.5f;
+            var centerFraction = verticalWall ? new Vector2(0f, offset) : new Vector2(offset, 0f);
+            var sizeFraction = verticalWall ? new Vector2(across, along) : new Vector2(along, across);
+            SetRectangle(index, centerFraction, sizeFraction, color);
+        }
+
+        private void SetRectangle(int index, Vector2 centerFraction, Vector2 sizeFraction, Color color)
         {
             SpriteRenderer part = GetOrCreatePart(index);
             part.sprite = _body.sprite;
@@ -97,14 +182,9 @@ namespace BastionMarch.Presentation.Bastions
             if (_body.flipY)
                 spriteCenter.y = -spriteCenter.y;
 
-            float along = end - start;
-            float offset = (start + end) * 0.5f - 0.5f;
-            Vector3 scale = verticalWall
-                ? new Vector3(across, along, 1f)
-                : new Vector3(along, across, 1f);
-            Vector3 offsetFromCenter = verticalWall
-                ? new Vector3(0f, bounds.size.y * offset, 0f)
-                : new Vector3(bounds.size.x * offset, 0f, 0f);
+            var scale = new Vector3(sizeFraction.x, sizeFraction.y, 1f);
+            var offsetFromCenter = new Vector3(bounds.size.x * centerFraction.x,
+                bounds.size.y * centerFraction.y, 0f);
 
             part.transform.localRotation = Quaternion.identity;
             part.transform.localScale = scale;

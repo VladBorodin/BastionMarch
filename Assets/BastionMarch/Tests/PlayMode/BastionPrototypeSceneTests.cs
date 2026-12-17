@@ -945,6 +945,8 @@ namespace BastionMarch.Presentation.PlayModeTests
 
             var layout = bastionView.GetComponent<BastionGridLayout>();
             Assert.That(layout, Is.Not.Null);
+            foreach (var type in new[] { ModulePassageType.Ladder, ModulePassageType.Stairway, ModulePassageType.Elevator })
+                Assert.That(presenter.CurrentState.Passages.Any(p => p.Type == type), Is.True);
 
             foreach (
                 PassageView passageView
@@ -984,10 +986,20 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Assert.That(renderer.sprite, Is.Not.Null);
                 bool openAperture = passageState.State == ModulePassageState.Open &&
                     (passageState.Type == ModulePassageType.Door || passageState.Type == ModulePassageType.Hatch);
-                Assert.That(renderer.enabled, Is.EqualTo(!openAperture));
+                int verticalParts = passageState.IsVertical ? passageState.Type switch
+                {
+                    ModulePassageType.Ladder => 7,
+                    ModulePassageType.Stairway => 10,
+                    ModulePassageType.Elevator => 4,
+                    _ => 0
+                } : 0;
+                if (verticalParts > 0)
+                    Assert.That(passageState.State, Is.EqualTo(ModulePassageState.Open));
+
+                Assert.That(renderer.enabled, Is.EqualTo(!openAperture && verticalParts == 0));
                 var visible = passageView.GetComponentsInChildren<SpriteRenderer>(true)
                     .Where(part => part.enabled && part.sprite != null).ToArray();
-                Assert.That(visible, Has.Length.EqualTo(openAperture ? 2 : 1));
+                Assert.That(visible, Has.Length.EqualTo(verticalParts > 0 ? verticalParts : openAperture ? 2 : 1));
                 Bounds renderedBounds = visible[0].bounds;
                 foreach (var part in visible.Skip(1))
                     renderedBounds.Encapsulate(part.bounds);
@@ -1009,10 +1021,26 @@ namespace BastionMarch.Presentation.PlayModeTests
                         + layout.DeckHeight * fraction * 0.5f;
                 }
 
+                float localWidth = sameDeck ? 0.22f : layout.CellWidth * fraction;
+                float localHeight = sameDeck ? layout.DeckHeight * fraction : 0.22f;
+                if (verticalParts > 0)
+                {
+                    Assert.That(passageState.HasConfiguredOpening, Is.False);
+                    expectedLocalCenter.y -= layout.DeckHeight * 0.5f;
+                    localHeight = layout.DeckHeight;
+                    localWidth = layout.CellWidth * (passageState.Type switch
+                    {
+                        ModulePassageType.Ladder => 0.20f,
+                        ModulePassageType.Stairway => 0.65f,
+                        ModulePassageType.Elevator => 0.35f,
+                        _ => throw new InvalidOperationException("Unexpected vertical glyph type.")
+                    });
+                }
+
                 Vector3 expectedWorldCenter = layout.transform.TransformPoint(expectedLocalCenter);
                 Vector3 layoutScale = layout.transform.lossyScale;
-                float expectedWidth = (sameDeck ? 0.22f : layout.CellWidth * fraction) * Mathf.Abs(layoutScale.x);
-                float expectedHeight = (sameDeck ? layout.DeckHeight * fraction : 0.22f) * Mathf.Abs(layoutScale.y);
+                float expectedWidth = localWidth * Mathf.Abs(layoutScale.x);
+                float expectedHeight = localHeight * Mathf.Abs(layoutScale.y);
                 Assert.That(renderedBounds.center.x, Is.EqualTo(expectedWorldCenter.x).Within(0.001f));
                 Assert.That(renderedBounds.center.y, Is.EqualTo(expectedWorldCenter.y).Within(0.001f));
                 Assert.That(renderedBounds.size.x, Is.EqualTo(expectedWidth).Within(0.001f));

@@ -366,6 +366,119 @@ namespace BastionMarch.Presentation.PlayModeTests
             }
         }
 
+        [TestCase(ModulePassageType.Ladder, 0.20f, 7)]
+        [TestCase(ModulePassageType.Stairway, 0.65f, 10)]
+        [TestCase(ModulePassageType.Elevator, 0.35f, 4)]
+        public void VerticalTransitionGlyphConnectsFloorsAndReusesParts(ModulePassageType type,
+            float widthFraction, int partCount)
+        {
+            var layout = CreateLayout();
+            layout.transform.position = new Vector3(12f, -5f, 0f);
+            layout.transform.localScale = new Vector3(-1.5f, 1.25f, 1f);
+            var view = CreatePassageView();
+            view.transform.SetParent(layout.transform, false);
+            var body = view.GetComponent<SpriteRenderer>();
+            var texture = new Texture2D(32, 16);
+            Sprite sprite = null;
+            try
+            {
+                sprite = Sprite.Create(texture, new Rect(0f, 0f, 32f, 16f), new Vector2(0.25f, 0.75f),
+                    100f, 0, SpriteMeshType.FullRect);
+                body.sprite = sprite;
+                body.flipX = true;
+                body.flipY = true;
+
+                // Reverse the input boundary order; the glyph still rises from
+                // the floor of the lower cell to the shared upper floor.
+                var boundary = new GridBoundarySegment(new GridPosition(2, 2), new GridPosition(2, 1));
+                var open = Snapshot(boundary, type);
+                view.Bind(open, layout);
+                Assert.That(open.HasConfiguredOpening, Is.False);
+                Assert.That(body.enabled, Is.False);
+                var parts = VisibleRenderers(view);
+                Assert.That(parts, Has.Length.EqualTo(partCount));
+                var position = view.transform.localPosition;
+                var scale = view.transform.localScale;
+
+                Vector3 center = layout.transform.TransformPoint(new Vector3(7.5f, 3f, 0f));
+                float expectedWidth = layout.CellWidth * widthFraction * 1.5f;
+                float expectedHeight = layout.DeckHeight * 1.25f;
+                AssertVisibleBounds(view, new Vector2(center.x, center.y), new Vector2(expectedWidth, expectedHeight));
+                foreach (var part in parts)
+                {
+                    Assert.That(part.sprite, Is.SameAs(body.sprite));
+                    Assert.That(part.sharedMaterial, Is.SameAs(body.sharedMaterial));
+                    Assert.That(part.sortingOrder, Is.EqualTo(body.sortingOrder + 1));
+                }
+
+                if (type == ModulePassageType.Stairway)
+                {
+                    // Treads advance in canonical +X and +Y even when the
+                    // bastion transform is mirrored.
+                    var treads = parts.Where((part, index) => index % 2 == 1)
+                        .Select(part => layout.transform.InverseTransformPoint(part.bounds.center)).ToArray();
+                    Assert.That(treads, Has.Length.EqualTo(5));
+                    for (int i = 1; i < treads.Length; i++)
+                    {
+                        Assert.That(treads[i].x, Is.GreaterThan(treads[i - 1].x));
+                        Assert.That(treads[i].y, Is.GreaterThan(treads[i - 1].y));
+                    }
+                }
+                else
+                {
+                    // Two full-height rails, followed by either five rungs
+                    // or two shaft limits; no elevator car is invented.
+                    Assert.That(parts[0].bounds.size.y, Is.EqualTo(expectedHeight).Within(0.001f));
+                    Assert.That(parts[1].bounds.size.y, Is.EqualTo(expectedHeight).Within(0.001f));
+                    foreach (var span in parts.Skip(2))
+                        Assert.That(span.bounds.size.x, Is.EqualTo(expectedWidth).Within(0.001f));
+                }
+
+                var reversed = new PassagePresentationState(open.PassageId, open.TargetModuleId, open.SourceModuleId,
+                    boundary, type, ModulePassageTraversalMode.SourceToTargetOnly, ModulePassageState.Open);
+                var previousCenters = parts.Select(part => part.bounds.center).ToArray();
+                view.ApplyState(reversed);
+                CollectionAssert.AreEqual(parts, VisibleRenderers(view));
+                for (int i = 0; i < parts.Length; i++)
+                    Assert.That(Vector3.Distance(parts[i].bounds.center, previousCenters[i]), Is.LessThan(0.001f));
+
+                var blocked = new PassagePresentationState(open.PassageId, open.SourceModuleId, open.TargetModuleId,
+                    boundary, type, open.TraversalMode, ModulePassageState.Blocked);
+                view.ApplyState(blocked);
+                Assert.That(body.enabled, Is.True);
+                Assert.That(VisibleRenderers(view), Has.Length.EqualTo(partCount + 1));
+                Assert.That(parts.All(part => part.enabled && part.color == body.color), Is.True);
+
+                view.ApplyState(open);
+                view.Refresh();
+                Assert.That(body.enabled, Is.False);
+                CollectionAssert.AreEqual(parts, VisibleRenderers(view));
+                Assert.That(view.transform.localPosition, Is.EqualTo(position));
+                Assert.That(view.transform.localScale, Is.EqualTo(scale));
+                Assert.That(view.GetComponentsInChildren<SpriteRenderer>(true), Has.Length.EqualTo(partCount + 1));
+                Assert.That(view.GetComponentsInChildren<Collider2D>(true), Is.Empty);
+                Assert.That(view.GetComponentsInChildren<Collider>(true), Is.Empty);
+
+                // Replaying a different type on the same view must also hide
+                // any pooled glyph parts left over from the taller silhouette.
+                var hatch = new PassagePresentationState(open.PassageId, open.SourceModuleId, open.TargetModuleId,
+                    boundary, ModulePassageType.Hatch, open.TraversalMode, ModulePassageState.Open);
+                view.ApplyState(hatch);
+                Assert.That(VisibleRenderers(view), Has.Length.EqualTo(2));
+                Assert.That(parts.Skip(2).All(part => !part.enabled), Is.True);
+                view.ApplyState(open);
+                CollectionAssert.AreEqual(parts, VisibleRenderers(view));
+            }
+            finally
+            {
+                foreach (var part in view.GetComponentsInChildren<SpriteRenderer>(true))
+                    part.sprite = null;
+                if (sprite != null)
+                    UnityEngine.Object.DestroyImmediate(sprite);
+                UnityEngine.Object.DestroyImmediate(texture);
+            }
+        }
+
         private static SpriteRenderer[] VisibleRenderers(PassageView view) =>
             view.GetComponentsInChildren<SpriteRenderer>(true)
                 .Where(renderer => renderer.enabled && renderer.sprite != null).ToArray();
