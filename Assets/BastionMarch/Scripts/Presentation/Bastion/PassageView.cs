@@ -86,6 +86,7 @@ namespace BastionMarch.Presentation.Bastions
 
         private PassagePresentationState _state;
         private BastionGridLayout _layout;
+        private PassageMarkerParts _markerParts;
 
         public Guid PassageId =>
             _state != null
@@ -179,6 +180,9 @@ namespace BastionMarch.Presentation.Bastions
 
             _bodyRenderer.sortingOrder =
                 _sortingOrder;
+
+            _markerParts ??= new PassageMarkerParts(_bodyRenderer);
+            _markerParts.Render(_state);
         }
 
         private void ApplyMarkerGeometry(Vector3 center, Vector2 markerSize)

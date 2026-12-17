@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using BastionMarch.Presentation.Bastions;
 using BastionMarch.Presentation.Bastions.State;
 using BastionMarch.Simulation.Bastions;
@@ -252,8 +253,16 @@ namespace BastionMarch.Presentation.PlayModeTests
                 var door = Snapshot(new GridBoundarySegment(new GridPosition(0, 1), new GridPosition(1, 1)),
                     ModulePassageType.Door, 0m, 0.75m);
                 view.Bind(door, layout);
-                AssertRenderedBounds(renderer, new Vector2(3f, 2.75f), new Vector2(0.22f, 1.5f));
-                Assert.That(renderer.bounds.min.y, Is.EqualTo(2f).Within(0.0001f));
+                Assert.That(renderer.enabled, Is.False);
+                AssertVisibleBounds(view, new Vector2(3f, 2.75f), new Vector2(0.22f, 1.5f));
+                Assert.That(VisibleRenderers(view).Min(part => part.bounds.min.y), Is.EqualTo(2f).Within(0.0001f));
+
+                renderer.flipX = true;
+                renderer.flipY = true;
+                view.Refresh();
+                AssertVisibleBounds(view, new Vector2(3f, 2.75f), new Vector2(0.22f, 1.5f));
+                renderer.flipX = false;
+                renderer.flipY = false;
 
                 var hatch = new PassagePresentationState(door.PassageId, door.SourceModuleId, door.TargetModuleId,
                     new GridBoundarySegment(new GridPosition(2, 1), new GridPosition(2, 2)),
@@ -268,16 +277,114 @@ namespace BastionMarch.Presentation.PlayModeTests
             }
             finally
             {
-                renderer.sprite = null;
+                foreach (var part in view.GetComponentsInChildren<SpriteRenderer>(true))
+                    part.sprite = null;
                 if (sprite != null)
                     UnityEngine.Object.DestroyImmediate(sprite);
                 UnityEngine.Object.DestroyImmediate(texture);
             }
         }
 
-        private static void AssertRenderedBounds(SpriteRenderer renderer, Vector2 center, Vector2 size)
+        [TestCase(ModulePassageType.Door)]
+        [TestCase(ModulePassageType.Hatch)]
+        public void ApertureStatesChangeVisiblePartsWithoutMovingOrRecreatingView(ModulePassageType type)
         {
-            Bounds bounds = renderer.bounds;
+            var layout = CreateLayout();
+            var view = CreatePassageView();
+            var body = view.GetComponent<SpriteRenderer>();
+            var texture = new Texture2D(16, 16);
+            Sprite sprite = null;
+            try
+            {
+                sprite = Sprite.Create(texture, new Rect(0f, 0f, 16f, 16f), new Vector2(0.5f, 0.5f),
+                    100f, 0, SpriteMeshType.FullRect);
+                body.sprite = sprite;
+                bool door = type == ModulePassageType.Door;
+                var boundary = door
+                    ? new GridBoundarySegment(new GridPosition(0, 0), new GridPosition(1, 0))
+                    : new GridBoundarySegment(new GridPosition(0, 0), new GridPosition(0, 1));
+                var open = Snapshot(boundary, type, door ? 0m : 0.2m, door ? 0.75m : 0.6m);
+                view.Bind(open, layout);
+                Vector3 position = view.transform.localPosition;
+                Vector3 scale = view.transform.localScale;
+                var frame = VisibleRenderers(view);
+                Assert.That(body.enabled, Is.False);
+                Assert.That(frame, Has.Length.EqualTo(2));
+                Vector2 center = door ? new Vector2(3f, 0.75f) : new Vector2(1.2f, 2f);
+                Vector2 size = door ? new Vector2(0.22f, 1.5f) : new Vector2(1.2f, 0.22f);
+                AssertVisibleBounds(view, center, size);
+                foreach (var part in frame)
+                {
+                    Assert.That(part.bounds.Contains(new Vector3(center.x, center.y, 0f)), Is.False);
+                    Assert.That(part.sprite, Is.SameAs(body.sprite));
+                    Assert.That(part.sharedMaterial, Is.SameAs(body.sharedMaterial));
+                    Assert.That(part.sortingOrder, Is.EqualTo(body.sortingOrder + 1));
+                }
+
+                PassagePresentationState WithState(ModulePassageState state) =>
+                    new PassagePresentationState(open.PassageId, open.SourceModuleId, open.TargetModuleId,
+                        open.Boundary, open.Type, open.TraversalMode, state, open.StartOffset, open.EndOffset);
+
+                view.ApplyState(WithState(ModulePassageState.Closed));
+                Assert.That(body.enabled, Is.True);
+                CollectionAssert.AreEqual(new[] { body }, VisibleRenderers(view));
+                AssertVisibleBounds(view, center, size);
+
+                view.ApplyState(WithState(ModulePassageState.Locked));
+                Assert.That(body.enabled, Is.True);
+                Assert.That(VisibleRenderers(view), Has.Length.EqualTo(2));
+                Assert.That(frame[0].enabled, Is.True);
+                Assert.That(frame[1].enabled, Is.False);
+
+                view.ApplyState(WithState(ModulePassageState.Blocked));
+                Assert.That(body.enabled, Is.True);
+                Assert.That(VisibleRenderers(view), Has.Length.EqualTo(3));
+
+                view.ApplyState(WithState(ModulePassageState.Destroyed));
+                Assert.That(body.enabled, Is.False);
+                Assert.That(VisibleRenderers(view), Has.Length.EqualTo(3));
+                AssertVisibleBounds(view, center, size);
+
+                // Replay the old snapshot to verify the view reuses its parts;
+                // this does not restore a destroyed passage in Simulation.
+                view.ApplyState(open);
+                view.Refresh();
+                CollectionAssert.AreEqual(frame, VisibleRenderers(view));
+                Assert.That(view.transform.localPosition, Is.EqualTo(position));
+                Assert.That(view.transform.localScale, Is.EqualTo(scale));
+                Assert.That(view.GetComponentsInChildren<SpriteRenderer>(true), Has.Length.EqualTo(4));
+                Assert.That(view.GetComponentsInChildren<Collider2D>(true), Is.Empty);
+                Assert.That(view.GetComponentsInChildren<Collider>(true), Is.Empty);
+            }
+            finally
+            {
+                foreach (var part in view.GetComponentsInChildren<SpriteRenderer>(true))
+                    part.sprite = null;
+                if (sprite != null)
+                    UnityEngine.Object.DestroyImmediate(sprite);
+                UnityEngine.Object.DestroyImmediate(texture);
+            }
+        }
+
+        private static SpriteRenderer[] VisibleRenderers(PassageView view) =>
+            view.GetComponentsInChildren<SpriteRenderer>(true)
+                .Where(renderer => renderer.enabled && renderer.sprite != null).ToArray();
+
+        private static void AssertVisibleBounds(PassageView view, Vector2 center, Vector2 size)
+        {
+            var renderers = VisibleRenderers(view);
+            Assert.That(renderers, Is.Not.Empty);
+            Bounds bounds = renderers[0].bounds;
+            foreach (var renderer in renderers.Skip(1))
+                bounds.Encapsulate(renderer.bounds);
+            AssertBounds(bounds, center, size);
+        }
+
+        private static void AssertRenderedBounds(SpriteRenderer renderer, Vector2 center, Vector2 size) =>
+            AssertBounds(renderer.bounds, center, size);
+
+        private static void AssertBounds(Bounds bounds, Vector2 center, Vector2 size)
+        {
             Assert.That(bounds.center.x, Is.EqualTo(center.x).Within(0.0001f));
             Assert.That(bounds.center.y, Is.EqualTo(center.y).Within(0.0001f));
             Assert.That(bounds.size.x, Is.EqualTo(size.x).Within(0.0001f));

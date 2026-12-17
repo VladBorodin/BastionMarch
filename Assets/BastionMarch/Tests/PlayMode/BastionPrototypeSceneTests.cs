@@ -982,7 +982,15 @@ namespace BastionMarch.Presentation.PlayModeTests
                 SpriteRenderer renderer = passageView.GetComponent<SpriteRenderer>();
                 Assert.That(renderer, Is.Not.Null);
                 Assert.That(renderer.sprite, Is.Not.Null);
-                Assert.That(renderer.enabled, Is.True);
+                bool openAperture = passageState.State == ModulePassageState.Open &&
+                    (passageState.Type == ModulePassageType.Door || passageState.Type == ModulePassageType.Hatch);
+                Assert.That(renderer.enabled, Is.EqualTo(!openAperture));
+                var visible = passageView.GetComponentsInChildren<SpriteRenderer>(true)
+                    .Where(part => part.enabled && part.sprite != null).ToArray();
+                Assert.That(visible, Has.Length.EqualTo(openAperture ? 2 : 1));
+                Bounds renderedBounds = visible[0].bounds;
+                foreach (var part in visible.Skip(1))
+                    renderedBounds.Encapsulate(part.bounds);
 
                 bool sameDeck = passageState.IsHorizontal;
                 float fraction = passageState.HasConfiguredOpening
@@ -1005,10 +1013,10 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Vector3 layoutScale = layout.transform.lossyScale;
                 float expectedWidth = (sameDeck ? 0.22f : layout.CellWidth * fraction) * Mathf.Abs(layoutScale.x);
                 float expectedHeight = (sameDeck ? layout.DeckHeight * fraction : 0.22f) * Mathf.Abs(layoutScale.y);
-                Assert.That(renderer.bounds.center.x, Is.EqualTo(expectedWorldCenter.x).Within(0.001f));
-                Assert.That(renderer.bounds.center.y, Is.EqualTo(expectedWorldCenter.y).Within(0.001f));
-                Assert.That(renderer.bounds.size.x, Is.EqualTo(expectedWidth).Within(0.001f));
-                Assert.That(renderer.bounds.size.y, Is.EqualTo(expectedHeight).Within(0.001f));
+                Assert.That(renderedBounds.center.x, Is.EqualTo(expectedWorldCenter.x).Within(0.001f));
+                Assert.That(renderedBounds.center.y, Is.EqualTo(expectedWorldCenter.y).Within(0.001f));
+                Assert.That(renderedBounds.size.x, Is.EqualTo(expectedWidth).Within(0.001f));
+                Assert.That(renderedBounds.size.y, Is.EqualTo(expectedHeight).Within(0.001f));
             }
 
             yield return null;
@@ -1034,7 +1042,8 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(bastionView, Is.Not.Null);
 
             PassagePresentationState beforeState =
-                presenter.CurrentState.Passages.First();
+                presenter.CurrentState.Passages.First(p => p.Type == ModulePassageType.Door &&
+                    p.HasConfiguredOpening);
 
             bool viewFoundBefore =
                 bastionView.TryGetPassageView(
@@ -1051,14 +1060,15 @@ namespace BastionMarch.Presentation.PlayModeTests
                         passage.Id ==
                         beforeState.PassageId);
 
-            ModulePassageState newState =
-                modelPassage.State ==
-                ModulePassageState.Blocked
-                    ? ModulePassageState.Open
-                    : ModulePassageState.Blocked;
+            var body = beforeView.GetComponent<SpriteRenderer>();
+            Assert.That(beforeState.State, Is.EqualTo(ModulePassageState.Open));
+            Assert.That(body.enabled, Is.False);
+            var openParts = beforeView.GetComponentsInChildren<SpriteRenderer>(true)
+                .Where(part => part != body && part.enabled).ToArray();
+            Assert.That(openParts, Has.Length.EqualTo(2));
 
-            modelPassage.SetState(
-                newState);
+            ModulePassageState newState = ModulePassageState.Closed;
+            modelPassage.SetState(newState);
 
             // Старый снимок не меняется самостоятельно.
             Assert.That(
@@ -1093,6 +1103,19 @@ namespace BastionMarch.Presentation.PlayModeTests
                 afterView.State.State,
                 Is.EqualTo(
                     newState));
+
+            Assert.That(body.enabled, Is.True);
+            Assert.That(openParts.All(part => !part.enabled), Is.True);
+
+            modelPassage.SetState(ModulePassageState.Open);
+            presenter.RefreshPresentation();
+            Assert.That(bastionView.TryGetPassageView(beforeState.PassageId, out var reopened), Is.True);
+            Assert.That(reopened, Is.SameAs(beforeView));
+            Assert.That(reopened.State.State, Is.EqualTo(ModulePassageState.Open));
+            Assert.That(body.enabled, Is.False);
+            CollectionAssert.AreEqual(openParts, reopened.GetComponentsInChildren<SpriteRenderer>(true)
+                .Where(part => part != body && part.enabled).ToArray());
+            Assert.That(reopened.GetComponentsInChildren<SpriteRenderer>(true), Has.Length.EqualTo(3));
 
             yield return null;
         }
