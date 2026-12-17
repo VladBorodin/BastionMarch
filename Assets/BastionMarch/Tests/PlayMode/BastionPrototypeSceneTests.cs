@@ -12,6 +12,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using BastionMarch.Simulation.Modules;
+using BastionMarch.Simulation.Modules.Catalog;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Turns;
@@ -26,6 +27,100 @@ namespace BastionMarch.Presentation.PlayModeTests
     public sealed class BastionPrototypeSceneTests
     {
         private const string PrototypeSceneName = "BastionPrototype";
+
+        [UnityTest]
+        public IEnumerator PrototypePartitionOutlineRendersSnapshotWithoutInterferingWithHullOrPassages()
+        {
+            var presenter = Object.FindAnyObjectByType<BastionPresenter>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var outline = view.GetComponentInChildren<BastionPartitionOutlineView>();
+            var hull = view.GetComponentInChildren<BastionHullOutlineView>();
+            Assert.That(outline, Is.Not.Null);
+            Assert.That(hull, Is.Not.Null);
+            var boundaries = presenter.CurrentState.PartitionBoundaries;
+            Assert.That(boundaries, Is.Not.Empty);
+            CollectionAssert.AreEqual(BastionPartitionTopology.Capture(presenter.SourceBastion), boundaries);
+            Assert.That(outline.RenderedBoundaryCount, Is.EqualTo(boundaries.Count));
+            Assert.That(outline.GetComponentsInChildren<Collider2D>(true), Is.Empty);
+            Assert.That(outline.GetComponentsInChildren<Collider>(true), Is.Empty);
+            Assert.That(outline.TryGetBoundaryRenderer(boundaries[0], out var line), Is.True);
+            Assert.That(line.sortingOrder, Is.EqualTo(6));
+            Assert.That(line.positionCount, Is.EqualTo(2));
+            var material = line.sharedMaterial;
+            var passageCount = view.PassageViews.Count;
+            var hullCount = hull.RenderedFaceCount;
+
+            presenter.RefreshPresentation();
+            Assert.That(outline.RenderedBoundaryCount, Is.EqualTo(boundaries.Count));
+            Assert.That(outline.TryGetBoundaryRenderer(boundaries[0], out var same), Is.True);
+            Assert.That(same, Is.SameAs(line));
+            Assert.That(same.sharedMaterial, Is.SameAs(material));
+            Assert.That(outline.GetComponentsInChildren<LineRenderer>().Length, Is.EqualTo(boundaries.Count));
+            Assert.That(view.PassageViews.Count, Is.EqualTo(passageCount));
+            Assert.That(hull.RenderedFaceCount, Is.EqualTo(hullCount));
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator PartitionOutlineTracksMulticellPlacementAndRemoval()
+        {
+            var root = new GameObject("PartitionOutlineFixture");
+            try
+            {
+                var layout = root.AddComponent<BastionGridLayout>();
+                var child = new GameObject("Outline");
+                child.transform.SetParent(root.transform, false);
+                var outline = child.AddComponent<BastionPartitionOutlineView>();
+                var bastion = new Bastion("multicell", 3, 2);
+                var before = BastionPresentationStateFactory.Capture(bastion);
+                outline.Render(before, layout);
+                Assert.That(outline.RenderedBoundaryCount, Is.EqualTo(7));
+
+                var retained = new GridBoundarySegment(new GridPosition(1, 0), new GridPosition(2, 0));
+                var floor = new GridBoundarySegment(new GridPosition(2, 0), new GridPosition(2, 1));
+                var removed = new GridBoundarySegment(new GridPosition(0, 0), new GridPosition(1, 0));
+                Assert.That(outline.TryGetBoundaryRenderer(retained, out var retainedLine), Is.True);
+                Assert.That(outline.TryGetBoundaryRenderer(floor, out var floorLine), Is.True);
+                Assert.That(outline.TryGetBoundaryRenderer(removed, out var removedLine), Is.True);
+                Assert.That(Vector3.Distance(retainedLine.GetPosition(0), new Vector3(6f, 0f, 0f)),
+                    Is.LessThan(0.001f));
+                Assert.That(Vector3.Distance(retainedLine.GetPosition(1), new Vector3(6f, 2f, 0f)),
+                    Is.LessThan(0.001f));
+                Assert.That(Vector3.Distance(floorLine.GetPosition(0), new Vector3(6f, 2f, 0f)),
+                    Is.LessThan(0.001f));
+                Assert.That(Vector3.Distance(floorLine.GetPosition(1), new Vector3(9f, 2f, 0f)),
+                    Is.LessThan(0.001f));
+
+                var installed = bastion.TryInstallModule(InitialModuleDefinitions.CreateCatalog()
+                    .GetRequired(ModuleDefinitionIds.LargeMachineRoom), new GridPosition(0, 0));
+                Assert.That(installed.IsSuccess, Is.True);
+                outline.Render(BastionPresentationStateFactory.Capture(bastion), layout);
+                Assert.That(outline.RenderedBoundaryCount, Is.EqualTo(3));
+                Assert.That(outline.TryGetBoundaryRenderer(retained, out var same), Is.True);
+                Assert.That(same, Is.SameAs(retainedLine));
+                Assert.That(outline.TryGetBoundaryRenderer(removed, out _), Is.False);
+                Assert.That(removedLine.enabled, Is.False);
+                yield return null;
+                Assert.That(removedLine == null, Is.True);
+                Assert.That(outline.GetComponentsInChildren<LineRenderer>().Length, Is.EqualTo(3));
+
+                Assert.That(bastion.TryRemoveModule(installed.Module.Id, out _), Is.True);
+                outline.Render(BastionPresentationStateFactory.Capture(bastion), layout);
+                Assert.That(outline.RenderedBoundaryCount, Is.EqualTo(7));
+                Assert.That(outline.TryGetBoundaryRenderer(removed, out var restoredLine), Is.True);
+                Assert.That(restoredLine.enabled, Is.True);
+                outline.Clear();
+                Assert.That(outline.RenderedBoundaryCount, Is.Zero);
+                Assert.That(restoredLine.enabled, Is.False);
+                yield return null;
+                Assert.That(outline.GetComponentsInChildren<LineRenderer>(), Is.Empty);
+            }
+            finally
+            {
+                Object.Destroy(root);
+            }
+            yield return null;
+        }
 
         [UnityTest]
         public IEnumerator PrototypeHullOutlineUsesSnapshotAndReusesFaceRenderers()

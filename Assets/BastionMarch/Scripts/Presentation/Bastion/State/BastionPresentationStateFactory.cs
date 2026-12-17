@@ -68,7 +68,8 @@ namespace BastionMarch.Presentation.Bastions.State
                 modules: moduleStates,
                 passages: passageStates,
                 brigades: brigadeStates,
-                hullFaces: bastion.HullMask.EnumerateExteriorFaces());
+                hullFaces: bastion.HullMask.EnumerateExteriorFaces(),
+                partitionBoundaries: BastionPartitionTopology.Capture(bastion));
         }
 
         public static ModulePresentationState CaptureModule(

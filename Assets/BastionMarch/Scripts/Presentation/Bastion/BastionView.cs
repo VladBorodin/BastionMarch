@@ -54,6 +54,7 @@ namespace BastionMarch.Presentation.Bastions
         private BrigadeView _brigadeViewPrefab;
 
         private BastionHullOutlineView _hullOutline;
+        private BastionPartitionOutlineView _partitionOutline;
 
         private readonly Dictionary<Guid, ModuleView>
             _moduleViewsById = new();
@@ -154,6 +155,7 @@ namespace BastionMarch.Presentation.Bastions
             }
 
             RenderHullOutline(state);
+            RenderPartitionOutline(state);
 
             RenderModules(
                 state.Modules);
@@ -202,6 +204,8 @@ namespace BastionMarch.Presentation.Bastions
             _gridView.ClearGrid();
             if (_hullOutline != null)
                 _hullOutline.Clear();
+            if (_partitionOutline != null)
+                _partitionOutline.Clear();
 
             State = null;
 
@@ -219,6 +223,19 @@ namespace BastionMarch.Presentation.Bastions
                 _hullOutline = root.AddComponent<BastionHullOutlineView>();
             }
             _hullOutline.Render(state, _layout);
+        }
+
+        private void RenderPartitionOutline(BastionPresentationState state)
+        {
+            if (_partitionOutline == null)
+            {
+                if (state.PartitionBoundaries.Count == 0)
+                    return;
+                var root = new GameObject("GeneratedPartitionOutline");
+                root.transform.SetParent(transform, false);
+                _partitionOutline = root.AddComponent<BastionPartitionOutlineView>();
+            }
+            _partitionOutline.Render(state, _layout);
         }
 
         private void RenderModules(

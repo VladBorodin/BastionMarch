@@ -23,6 +23,93 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [Test]
+        public void CapturesPartitionsWithoutSeamsInsideMulticellModule()
+        {
+            var bastion = new Bastion("partition-test", 3, 2);
+            var before = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(before.PartitionBoundaries.Count, Is.EqualTo(7));
+            var installed = bastion.TryInstallModule(_catalog.GetRequired(ModuleDefinitionIds.LargeMachineRoom),
+                new GridPosition(0, 0));
+            Assert.That(installed.IsSuccess, Is.True);
+
+            var after = BastionPresentationStateFactory.Capture(bastion);
+            CollectionAssert.AreEqual(BastionPartitionTopology.Capture(bastion), after.PartitionBoundaries);
+            CollectionAssert.AreEqual(new[]
+            {
+                new GridBoundarySegment(new GridPosition(1, 0), new GridPosition(2, 0)),
+                new GridBoundarySegment(new GridPosition(2, 0), new GridPosition(2, 1)),
+                new GridBoundarySegment(new GridPosition(1, 1), new GridPosition(2, 1))
+            }, after.PartitionBoundaries);
+            Assert.That(before.PartitionBoundaries.Count, Is.EqualTo(7));
+            CollectionAssert.AreEqual(before.HullFaces, after.HullFaces);
+            Assert.That(bastion.TryRemoveModule(installed.Module.Id, out _), Is.True);
+            CollectionAssert.AreEqual(before.PartitionBoundaries,
+                BastionPresentationStateFactory.Capture(bastion).PartitionBoundaries);
+            Assert.That(after.PartitionBoundaries.Count, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void PartitionsDoNotExtendIntoHullVoid()
+        {
+            var mask = new BastionHullMask(2, 2, new[]
+            {
+                new GridPosition(0, 0), new GridPosition(1, 0), new GridPosition(0, 1)
+            });
+            var state = BastionPresentationStateFactory.Capture(new Bastion("cut", 2, 2, mask));
+            CollectionAssert.AreEqual(new[]
+            {
+                new GridBoundarySegment(new GridPosition(0, 0), new GridPosition(1, 0)),
+                new GridBoundarySegment(new GridPosition(0, 0), new GridPosition(0, 1))
+            }, state.PartitionBoundaries);
+            Assert.That(state.PartitionBoundaries.All(edge =>
+                mask.Contains(edge.CellA) && mask.Contains(edge.CellB)), Is.True);
+        }
+
+        [Test]
+        public void PassageStateDoesNotRemoveConstructivePartition()
+        {
+            var bastion = new Bastion("door-partition", 2, 1);
+            var definition = _catalog.GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            var source = bastion.TryInstallModule(definition, new GridPosition(0, 0)).Module;
+            var target = bastion.TryInstallModule(definition, new GridPosition(1, 0)).Module;
+            var passage = AddDoor(bastion, source, target);
+            var open = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(open.PartitionBoundaries.Count, Is.EqualTo(1));
+            Assert.That(open.PartitionBoundaries.Contains(passage.Boundary), Is.True);
+            Assert.That(open.Passages.Single().State, Is.EqualTo(ModulePassageState.Open));
+
+            passage.SetState(ModulePassageState.Closed);
+            var closed = BastionPresentationStateFactory.Capture(bastion);
+            CollectionAssert.AreEqual(open.PartitionBoundaries, closed.PartitionBoundaries);
+            Assert.That(closed.Passages.Single().State, Is.EqualTo(ModulePassageState.Closed));
+            Assert.That(open.Passages.Single().State, Is.EqualTo(ModulePassageState.Open));
+        }
+
+        [Test]
+        public void PartitionSnapshotCopiesKeysAndRejectsDuplicateMalformedOrOutsideBoundaries()
+        {
+            var edge = new GridBoundarySegment(new GridPosition(0, 0), new GridPosition(1, 0));
+            var other = new GridBoundarySegment(new GridPosition(0, 0), new GridPosition(0, 1));
+            var edges = new[] { edge };
+            var modules = Array.Empty<ModulePresentationState>();
+            var passages = Array.Empty<PassagePresentationState>();
+            var brigades = Array.Empty<BrigadePresentationState>();
+            BastionPresentationState Capture(GridBoundarySegment[] partitions) =>
+                new BastionPresentationState(Guid.NewGuid(), "test", 2, 2, modules, passages, brigades,
+                    partitionBoundaries: partitions);
+
+            var state = Capture(edges);
+            edges[0] = other;
+            Assert.That(state.PartitionBoundaries[0], Is.EqualTo(edge));
+            Assert.Throws<ArgumentException>(() => Capture(new[] { edge, edge }));
+            Assert.Throws<ArgumentException>(() => Capture(new[] { default(GridBoundarySegment) }));
+            var outside = new GridBoundarySegment(new GridPosition(1, 0), new GridPosition(2, 0));
+            Assert.Throws<ArgumentException>(() => Capture(new[] { outside }));
+            Assert.That(new BastionPresentationState(Guid.NewGuid(), "legacy", 2, 2, modules)
+                .PartitionBoundaries, Is.Empty);
+        }
+
+        [Test]
         public void CapturesHullMaskFacesIndependentlyOfModuleOccupancy()
         {
             var mask = new BastionHullMask(2, 2, new[]

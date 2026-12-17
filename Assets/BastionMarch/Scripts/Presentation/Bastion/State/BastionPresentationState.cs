@@ -45,6 +45,13 @@ namespace BastionMarch.Presentation.Bastions.State
         /// </summary>
         public IReadOnlyList<BastionHullFace> HullFaces { get; }
 
+        /// <summary>
+        /// Constructive shared boundaries between compartments. A passage
+        /// can occupy part of a partition; this list does not imply a solid wall.
+        /// Empty when no partition topology was supplied.
+        /// </summary>
+        public IReadOnlyList<GridBoundarySegment> PartitionBoundaries { get; }
+
         public int ModuleCount =>
             Modules.Count;
 
@@ -106,7 +113,8 @@ namespace BastionMarch.Presentation.Bastions.State
                 passages,
             IEnumerable<BrigadePresentationState>
                 brigades,
-            IEnumerable<BastionHullFace> hullFaces = null)
+            IEnumerable<BastionHullFace> hullFaces = null,
+            IEnumerable<GridBoundarySegment> partitionBoundaries = null)
         {
             if (bastionId == Guid.Empty)
             {
@@ -243,6 +251,23 @@ namespace BastionMarch.Presentation.Bastions.State
                     throw new ArgumentException("Hull faces contain a duplicate.", nameof(hullFaces));
             }
             HullFaces = new ReadOnlyCollection<BastionHullFace>(hullFaceArray);
+
+            GridBoundarySegment[] partitionArray = partitionBoundaries == null
+                ? Array.Empty<GridBoundarySegment>() : partitionBoundaries.ToArray();
+            var uniquePartitions = new HashSet<GridBoundarySegment>();
+            foreach (var boundary in partitionArray)
+            {
+                if (boundary.CellA.X < 0 || boundary.CellA.X >= width ||
+                    boundary.CellA.Deck < 0 || boundary.CellA.Deck >= deckCount ||
+                    boundary.CellB.X < 0 || boundary.CellB.X >= width ||
+                    boundary.CellB.Deck < 0 || boundary.CellB.Deck >= deckCount)
+                    throw new ArgumentException("Partition cell lies outside the snapshot.", nameof(partitionBoundaries));
+                // Use the domain's segment conversion to reject malformed/default keys.
+                BastionLocalBoundarySegment.FromPartition(boundary);
+                if (!uniquePartitions.Add(boundary))
+                    throw new ArgumentException("Partition boundaries contain a duplicate.", nameof(partitionBoundaries));
+            }
+            PartitionBoundaries = new ReadOnlyCollection<GridBoundarySegment>(partitionArray);
 
             BastionId = bastionId;
             Name = name;
