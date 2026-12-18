@@ -17,6 +17,8 @@ namespace BastionMarch.Presentation.Bastions
     {
         private const float LineWidth = 0.075f;
         private const int SortingOrder = 6;
+        private const float ReferenceWidth = 0.035f;
+        private static readonly Color ReferenceColor = new(0.39f, 0.43f, 0.48f, 1f);
         private static readonly Color LineColor = new(0.58f, 0.59f, 0.62f, 1f);
 
         private TechnicalBoundaryLines<(GridBoundarySegment Boundary, decimal Start, decimal End)> _lines;
@@ -54,32 +56,33 @@ namespace BastionMarch.Presentation.Bastions
             // Topology remains the authoritative source of boundaries. Unknown
             // openings do not cut holes. Merge any overlapping configured intervals
             // before drawing their complement, in canonical offset order.
-            var openings = state.Passages.Where(passage => passage.HasConfiguredOpening)
-                .ToLookup(passage => passage.Boundary);
+            var openings = state.Passages.ToLookup(passage => passage.Boundary);
             var segments = new List<(GridBoundarySegment Boundary, decimal Start, decimal End)>();
             int visibleBoundaries = 0;
 
             foreach (var boundary in state.PartitionBoundaries)
             {
                 int initialCount = segments.Count;
-                decimal cursor = 0m;
-                foreach (var opening in openings[boundary].OrderBy(passage => passage.StartOffset.Value))
-                {
-                    decimal start = opening.StartOffset.Value;
-                    decimal end = opening.EndOffset.Value;
-                    if (cursor < start)
-                        segments.Add((boundary, cursor, start));
-                    cursor = Math.Max(cursor, end);
-                }
-
-                if (cursor < 1m)
-                    segments.Add((boundary, cursor, 1m));
+                foreach (var interval in PartitionBoundaryIntervals.Solid(openings[boundary]))
+                    segments.Add((boundary, interval.Start, interval.End));
                 if (segments.Count != initialCount)
                     visibleBoundaries++;
             }
 
             _lines.Render(segments, layout);
             RenderedBoundaryCount = visibleBoundaries;
+
+            var represented = new HashSet<GridBoundarySegment>(state.PartitionProtection
+                .Where(item => item.BaseLayer != null || item.Reinforcement != null)
+                .Select(item => item.Boundary));
+            foreach (var segment in segments)
+            {
+                if (!_lines.TryGet(segment, out var line))
+                    continue;
+                bool reference = represented.Contains(segment.Boundary);
+                line.widthMultiplier = reference ? ReferenceWidth : LineWidth;
+                line.startColor = line.endColor = reference ? ReferenceColor : LineColor;
+            }
         }
 
         private static string NameFor((GridBoundarySegment Boundary, decimal Start, decimal End) key)

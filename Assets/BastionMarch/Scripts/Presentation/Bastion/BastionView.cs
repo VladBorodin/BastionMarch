@@ -56,6 +56,7 @@ namespace BastionMarch.Presentation.Bastions
         private BastionHullOutlineView _hullOutline;
         private BastionHullProtectionView _hullProtection;
         private BastionPartitionOutlineView _partitionOutline;
+        private BastionPartitionProtectionView _partitionProtection;
         private BastionExteriorAttachmentOutlineView _exteriorAttachmentOutline;
         private BastionExteriorSocketMarkerView _exteriorSocketMarkers;
 
@@ -160,6 +161,7 @@ namespace BastionMarch.Presentation.Bastions
             RenderHullOutline(state);
             RenderHullProtection(state);
             RenderPartitionOutline(state);
+            RenderPartitionProtection(state);
             RenderExteriorAttachmentOutline(state);
             RenderExteriorSocketMarkers(state);
 
@@ -214,6 +216,8 @@ namespace BastionMarch.Presentation.Bastions
                 _hullProtection.Clear();
             if (_partitionOutline != null)
                 _partitionOutline.Clear();
+            if (_partitionProtection != null)
+                _partitionProtection.Clear();
             if (_exteriorAttachmentOutline != null)
                 _exteriorAttachmentOutline.Clear();
             if (_exteriorSocketMarkers != null)
@@ -264,6 +268,19 @@ namespace BastionMarch.Presentation.Bastions
                 _partitionOutline = root.AddComponent<BastionPartitionOutlineView>();
             }
             _partitionOutline.Render(state, _layout);
+        }
+
+        private void RenderPartitionProtection(BastionPresentationState state)
+        {
+            if (_partitionProtection == null)
+            {
+                if (!BastionPartitionProtectionView.HasRenderableData(state))
+                    return;
+                var root = new GameObject("GeneratedPartitionProtection");
+                root.transform.SetParent(transform, false);
+                _partitionProtection = root.AddComponent<BastionPartitionProtectionView>();
+            }
+            _partitionProtection.Render(state, _layout);
         }
 
         private void RenderExteriorAttachmentOutline(BastionPresentationState state)

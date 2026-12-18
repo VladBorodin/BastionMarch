@@ -14,6 +14,7 @@ using UnityEngine.TestTools;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Modules.Catalog;
 using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Combat;
 using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Turns;
 using BastionMarch.Simulation.Turns.Orders;
@@ -21,6 +22,7 @@ using BastionMarch.Simulation.Turns.Planning;
 using BastionMarch.Simulation.Turns.Resolution;
 using Object = UnityEngine.Object;
 using ProtectionChannel = BastionMarch.Presentation.Bastions.BastionHullProtectionView.Channel;
+using PartitionProtectionChannel = BastionMarch.Presentation.Bastions.BastionPartitionProtectionView.Channel;
 
 namespace BastionMarch.Presentation.PlayModeTests
 {
@@ -28,6 +30,216 @@ namespace BastionMarch.Presentation.PlayModeTests
     public sealed class BastionPrototypeSceneTests
     {
         private const string PrototypeSceneName = "BastionPrototype";
+
+        [UnityTest]
+        public IEnumerator PrototypePartitionProtectionRendersLayersAndIsolationWithoutFillingOpenings()
+        {
+            var presenter = Object.FindAnyObjectByType<BastionPresenter>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var layout = view.GetComponent<BastionGridLayout>();
+            var protection = view.GetComponentInChildren<BastionPartitionProtectionView>();
+            var outline = view.GetComponentInChildren<BastionPartitionOutlineView>();
+            Assert.That(protection, Is.Not.Null);
+            Assert.That(protection.RenderedSegmentCount, Is.GreaterThan(0));
+            Assert.That(protection.GetComponentsInChildren<Collider>(), Is.Empty);
+            Assert.That(protection.GetComponentsInChildren<Collider2D>(), Is.Empty);
+
+            var before = presenter.CurrentState;
+            GridBoundarySegment UpperWall(int x) => new GridBoundarySegment(
+                new GridPosition(x, before.DeckCount - 1), new GridPosition(x + 1, before.DeckCount - 1));
+
+            var intact = GetPartitionProtectionLine(protection, UpperWall(0), PartitionProtectionChannel.BaseArmor, 0m, 1m, 0);
+            var damaged = GetPartitionProtectionLine(protection, UpperWall(1), PartitionProtectionChannel.BaseArmor, 0m, 1m, 0);
+            Assert.That(intact.startColor, Is.Not.EqualTo(damaged.startColor));
+            GetPartitionProtectionLine(protection, UpperWall(1), PartitionProtectionChannel.BaseArmor, 0m, 1m, 1);
+            GetPartitionProtectionLine(protection, UpperWall(3), PartitionProtectionChannel.BaseArmor, 0m, 1m, 1);
+            var reinforcement = GetPartitionProtectionLine(protection, UpperWall(3), PartitionProtectionChannel.Reinforcement,
+                0m, 1m, 0);
+            Assert.That(protection.TryGetSegmentRenderer(UpperWall(3), PartitionProtectionChannel.Breach,
+                0m, 1m, 0, out _), Is.False);
+            GetPartitionProtectionLine(protection, UpperWall(5), PartitionProtectionChannel.Breach, 0m, 1m, 0);
+            var isolated = GetPartitionProtectionLine(protection, UpperWall(0), PartitionProtectionChannel.Isolation, 0m, 1m, 0);
+            var uncertain = GetPartitionProtectionLine(protection, UpperWall(1), PartitionProtectionChannel.Isolation, 0m, 1m, 0);
+            var lost = GetPartitionProtectionLine(protection, UpperWall(5), PartitionProtectionChannel.Isolation, 0m, 1m, 0);
+            Assert.That(isolated.startColor, Is.Not.EqualTo(uncertain.startColor));
+            Assert.That(lost.startColor, Is.Not.EqualTo(uncertain.startColor));
+            Assert.That(lost.startColor, Is.Not.EqualTo(isolated.startColor));
+            Assert.That(protection.TryGetSegmentRenderer(UpperWall(2), PartitionProtectionChannel.Isolation,
+                0m, 1m, 0, out _), Is.False);
+
+            var scale = Mathf.Min(layout.CellWidth, layout.DeckHeight);
+            layout.GetBoundaryIntervalLocal(UpperWall(3), 0m, 1m, out var a, out var b);
+            AssertExteriorPoint(reinforcement, 0, layout, a - Vector3.right * scale * 0.12f);
+            AssertExteriorPoint(reinforcement, 1, layout, b - Vector3.right * scale * 0.12f);
+            Assert.That(outline.TryGetBoundaryRenderer(UpperWall(0), out var reference), Is.True);
+            Assert.That(reference.widthMultiplier, Is.LessThan(intact.widthMultiplier));
+
+            var door = before.Passages.First(item => item.Type == ModulePassageType.Door);
+            var hatch = before.Passages.First(item => item.Type == ModulePassageType.Hatch);
+            foreach (var opening in new[] { door, hatch })
+            {
+                Assert.That(protection.TryGetSegmentRenderer(opening.Boundary, PartitionProtectionChannel.BaseArmor,
+                    0m, 1m, 0, out _), Is.False);
+                Assert.That(protection.TryGetSegmentRenderer(opening.Boundary, PartitionProtectionChannel.BaseArmor,
+                    opening.StartOffset.Value, opening.EndOffset.Value, 0, out _), Is.False);
+                if (opening.StartOffset.Value > 0m)
+                    GetPartitionProtectionLine(protection, opening.Boundary, PartitionProtectionChannel.BaseArmor,
+                        0m, opening.StartOffset.Value, 0);
+                if (opening.EndOffset.Value < 1m)
+                    GetPartitionProtectionLine(protection, opening.Boundary, PartitionProtectionChannel.BaseArmor,
+                        opening.EndOffset.Value, 1m, 0);
+            }
+
+            var openCover = GetPartitionProtectionLine(protection, door.Boundary, PartitionProtectionChannel.PassageCover,
+                door.StartOffset.Value, door.EndOffset.Value, 0, door.PassageId);
+            layout.GetBoundaryIntervalLocal(door.Boundary, door.StartOffset.Value, door.EndOffset.Value, out a, out b);
+            AssertExteriorPoint(openCover, 0, layout, (a + b) * 0.5f + Vector3.right * scale * 0.12f);
+            AssertExteriorPoint(openCover, 1, layout, (a + b) * 0.5f + Vector3.right * scale * 0.21f);
+            var openColor = openCover.startColor;
+
+            int count = protection.RenderedSegmentCount;
+            var material = intact.sharedMaterial;
+            presenter.RefreshPresentation();
+            Assert.That(protection.RenderedSegmentCount, Is.EqualTo(count));
+            Assert.That(GetPartitionProtectionLine(protection, UpperWall(0), PartitionProtectionChannel.BaseArmor,
+                0m, 1m, 0), Is.SameAs(intact));
+            Assert.That(intact.sharedMaterial, Is.SameAs(material));
+
+            Assert.That(presenter.SourceBastion.TryGetPassage(door.PassageId, out var modelPassage), Is.True);
+            modelPassage.SetState(ModulePassageState.Closed);
+            Assert.That(presenter.SourceBastion.TryApplyPassageCoverDamage(door.PassageId, 20L, out _), Is.True);
+            presenter.RefreshPresentation();
+            var closedCover = GetPartitionProtectionLine(protection, door.Boundary, PartitionProtectionChannel.PassageCover,
+                door.StartOffset.Value, door.EndOffset.Value, 0, door.PassageId);
+            Assert.That(closedCover, Is.SameAs(openCover));
+            Assert.That(closedCover.startColor, Is.Not.EqualTo(openColor));
+            AssertExteriorPoint(closedCover, 0, layout, a + Vector3.right * scale * 0.12f);
+            AssertExteriorPoint(closedCover, 1, layout, b + Vector3.right * scale * 0.12f);
+            GetPartitionProtectionLine(protection, door.Boundary, PartitionProtectionChannel.PassageCover,
+                door.StartOffset.Value, door.EndOffset.Value, 1, door.PassageId);
+
+            Assert.That(presenter.SourceBastion.TryApplyPassageCoverDamage(door.PassageId, 80L, out _), Is.True);
+            presenter.RefreshPresentation();
+            GetPartitionProtectionLine(protection, door.Boundary, PartitionProtectionChannel.PassageCover,
+                door.StartOffset.Value, door.EndOffset.Value, 1, door.PassageId);
+            Assert.That(protection.TryGetSegmentRenderer(door.Boundary, PartitionProtectionChannel.Breach,
+                door.EndOffset.Value, 1m, 0, out _), Is.False);
+            Assert.That(door.Cover.IsIntact, Is.True);
+            Assert.That(door.State, Is.EqualTo(ModulePassageState.Open));
+            CollectionAssert.AreEqual(before.PartitionBoundaries, presenter.CurrentState.PartitionBoundaries);
+            yield return null;
+            Assert.That(protection.GetComponentsInChildren<LineRenderer>().Length, Is.EqualTo(protection.RenderedSegmentCount));
+            view.Clear();
+            Assert.That(protection.RenderedSegmentCount, Is.Zero);
+            Assert.That(intact.enabled, Is.False);
+            yield return null;
+            Assert.That(protection.GetComponentsInChildren<LineRenderer>(), Is.Empty);
+        }
+
+        [UnityTest]
+        public IEnumerator PartitionProtectionHandlesHiddenBoundariesFullHatchAndMissingProjection()
+        {
+            var root = new GameObject("PartitionProtectionFixture");
+            try
+            {
+                root.transform.position = new Vector3(7f, -3f, 0f);
+                root.transform.localScale = new Vector3(-1.25f, 1.5f, 1f);
+                root.transform.rotation = Quaternion.Euler(0f, 0f, 17f);
+                var layout = root.AddComponent<BastionGridLayout>();
+                var overlay = new GameObject("OffsetPartitionProtection");
+                overlay.transform.SetParent(root.transform, false);
+                overlay.transform.localPosition = new Vector3(0.7f, -0.5f, 0f);
+                var protection = overlay.AddComponent<BastionPartitionProtectionView>();
+                var outline = root.AddComponent<BastionPartitionOutlineView>();
+
+                var bastion = new Bastion("partition-protection", 2, 2);
+                var firstCell = new GridPosition(0, 0);
+                var secondCell = new GridPosition(0, 1);
+                var floor = new GridBoundarySegment(firstCell, secondCell);
+                var armor = new ArmorLayerDefinition("partition", 100L, 0L, 0L, 0);
+                Assert.That(bastion.TryInstallPartitionReinforcement(floor, armor), Is.True);
+                var captured = BastionPresentationStateFactory.Capture(bastion);
+                protection.Render(captured, layout);
+                outline.Render(captured, layout);
+                Assert.That(protection.RenderedSegmentCount, Is.EqualTo(1));
+                Assert.That(protection.TryGetSegmentRenderer(floor, PartitionProtectionChannel.BaseArmor, 0m, 1m, 0,
+                    out _), Is.False);
+                var reinforcement = GetPartitionProtectionLine(protection, floor, PartitionProtectionChannel.Reinforcement,
+                    0m, 1m, 0);
+                AssertExteriorPoint(reinforcement, 0, layout, new Vector3(0f, 1.76f, 0f));
+                AssertExteriorPoint(reinforcement, 1, layout, new Vector3(3f, 1.76f, 0f));
+                var material = reinforcement.sharedMaterial;
+                Assert.That(bastion.TryConfigurePartitionArmor(armor), Is.True);
+                var catalog = InitialModuleDefinitions.CreateCatalog();
+                var large = bastion.TryInstallModule(catalog.GetRequired(ModuleDefinitionIds.LargeMachineRoom), firstCell);
+                Assert.That(large.IsSuccess, Is.True);
+                protection.Render(BastionPresentationStateFactory.Capture(bastion), layout);
+                Assert.That(protection.RenderedSegmentCount, Is.Zero);
+                Assert.That(reinforcement.enabled, Is.False);
+                yield return null;
+                Assert.That(reinforcement == null, Is.True);
+                Assert.That(bastion.TryRemoveModule(large.Module.Id, out _), Is.True);
+
+                var definition = catalog.GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+                var first = bastion.TryInstallModule(definition, firstCell).Module;
+                var second = bastion.TryInstallModule(definition, secondCell).Module;
+                var installed = bastion.TryInstallPassage(first.Id, second.Id, floor,
+                    ModulePassageType.Hatch, ModulePassageTraversalMode.Bidirectional);
+                Assert.That(installed.IsSuccess, Is.True);
+                Assert.That(bastion.TryConfigurePassageProtection(installed.Passage.Id, 0m, 1m, armor), Is.True);
+                installed.Passage.SetState(ModulePassageState.Closed);
+                Assert.That(bastion.TryConfigurePartitionIsolation(floor, BattleInteriorIsolationState.Isolated), Is.True);
+                var full = BastionPresentationStateFactory.Capture(bastion);
+                protection.Render(full, layout);
+                outline.Render(full, layout);
+                Assert.That(protection.TryGetSegmentRenderer(floor, PartitionProtectionChannel.BaseArmor, 0m, 1m, 0,
+                    out _), Is.False);
+                Assert.That(protection.TryGetSegmentRenderer(floor, PartitionProtectionChannel.Reinforcement, 0m, 1m, 0,
+                    out _), Is.False);
+                Assert.That(outline.TryGetBoundaryRenderer(floor, out _), Is.False);
+                var cover = GetPartitionProtectionLine(protection, floor, PartitionProtectionChannel.PassageCover,
+                    0m, 1m, 0, installed.Passage.Id);
+                AssertExteriorPoint(cover, 0, layout, new Vector3(0f, 2.24f, 0f));
+                AssertExteriorPoint(cover, 1, layout, new Vector3(3f, 2.24f, 0f));
+                Assert.That(cover.sharedMaterial, Is.SameAs(material));
+                GetPartitionProtectionLine(protection, floor, PartitionProtectionChannel.Isolation, 0m, 1m, 0);
+
+                // Missing protection data must clear the overlay, but not the
+                // structural reference or the geometry of the known opening.
+                var topologyOnly = new BastionPresentationState(full.BastionId, full.Name, full.Width, full.DeckCount,
+                    full.Modules, full.Passages, full.Brigades, full.HullFaces, full.PartitionBoundaries);
+                protection.Render(topologyOnly, layout);
+                outline.Render(topologyOnly, layout);
+                Assert.That(protection.RenderedSegmentCount, Is.Zero);
+                Assert.That(cover.enabled, Is.False);
+                Assert.That(outline.TryGetBoundaryRenderer(floor, out _), Is.False);
+                var other = new GridBoundarySegment(firstCell, new GridPosition(1, 0));
+                Assert.That(outline.TryGetBoundaryRenderer(other, out var plainReference), Is.True);
+                Assert.That(plainReference.widthMultiplier, Is.EqualTo(0.075f));
+                yield return null;
+                Assert.That(protection.GetComponentsInChildren<LineRenderer>(), Is.Empty);
+                protection.Render(full, layout);
+                Assert.That(GetPartitionProtectionLine(protection, floor, PartitionProtectionChannel.PassageCover,
+                    0m, 1m, 0, installed.Passage.Id).sharedMaterial, Is.SameAs(material));
+                protection.Clear();
+                Assert.That(protection.RenderedSegmentCount, Is.Zero);
+                yield return null;
+                Assert.That(protection.GetComponentsInChildren<LineRenderer>(), Is.Empty);
+            }
+            finally
+            {
+                Object.Destroy(root);
+            }
+        }
+
+        private static LineRenderer GetPartitionProtectionLine(BastionPartitionProtectionView view,
+            GridBoundarySegment boundary, PartitionProtectionChannel channel, decimal start, decimal end, int piece,
+            Guid passageId = default)
+        {
+            Assert.That(view.TryGetSegmentRenderer(boundary, channel, start, end, piece, out var line, passageId), Is.True,
+                $"Missing {channel} {boundary} [{start}, {end}] piece {piece}");
+            return line;
+        }
 
         [UnityTest]
         public IEnumerator PrototypeHullProtectionRendersIndependentLayersAndCoverStatesAcrossRefresh()

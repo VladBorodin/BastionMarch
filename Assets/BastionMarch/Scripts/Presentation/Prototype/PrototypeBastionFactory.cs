@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Collections.Generic;
 using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Combat;
 using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Modules.Catalog;
@@ -97,6 +98,7 @@ namespace BastionMarch.Presentation.Prototype
             InstallPrototypeExteriorAttachments(bastion);
             InstallPrototypeSocketBinding(bastion, installedModules[0]);
             ConfigurePrototypeHullProtection(bastion);
+            ConfigurePrototypePartitionProtection(bastion);
 
             InstallPrototypeBrigades(
                 bastion,
@@ -148,6 +150,30 @@ namespace BastionMarch.Presentation.Prototype
                 if ((i == 0 || i == 3) &&
                     !bastion.TryApplyExteriorOpeningCoverDamage(opening.Id, i == 0 ? 20L : 60L, out _))
                     throw new InvalidOperationException("Prototype exterior cover damage could not be applied.");
+            }
+        }
+
+        private static void ConfigurePrototypePartitionProtection(Bastion bastion)
+        {
+            // Fixed samples on the upper deck, away from the working crew routes.
+            // Keep every installed passage open in the prototype.
+            var armor = new ArmorLayerDefinition("prototype-partition", 100L, 0L, 0L, 0);
+            var reinforcement = new ArmorLayerDefinition("prototype-reinforcement", 80L, 0L, 0L, 0);
+            GridBoundarySegment UpperWall(int x) => new GridBoundarySegment(
+                new GridPosition(x, bastion.DeckCount - 1), new GridPosition(x + 1, bastion.DeckCount - 1));
+
+            if (!bastion.TryConfigurePartitionArmor(armor) ||
+                !bastion.TryApplyPartitionArmorDamage(UpperWall(1), 40L, out _) ||
+                !bastion.TryInstallPartitionReinforcement(UpperWall(3), reinforcement) ||
+                !bastion.TryApplyPartitionArmorDamage(UpperWall(3), 100L, out _) ||
+                !bastion.TryApplyPartitionReinforcementDamage(UpperWall(3), 20L, out _) ||
+                !bastion.TryApplyPartitionArmorDamage(UpperWall(5), 100L, out _))
+                throw new InvalidOperationException("Prototype partition armor could not be configured.");
+
+            foreach (int x in new[] { 0, 1, 3, 5 })
+            {
+                if (!bastion.TryConfigurePartitionIsolation(UpperWall(x), BattleInteriorIsolationState.Isolated))
+                    throw new InvalidOperationException("Prototype partition isolation could not be configured.");
             }
         }
 
