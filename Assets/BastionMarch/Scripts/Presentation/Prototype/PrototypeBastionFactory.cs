@@ -39,8 +39,8 @@ namespace BastionMarch.Presentation.Prototype
             installedModules.Add(
                 InstallFirstAvailable(
                     bastion,
-                    WithPrototypeSockets(catalog.GetRequired(
-                        ModuleDefinitionIds.LargeMachineRoom))));
+                    WithPrototypeShield(WithPrototypeSockets(catalog.GetRequired(
+                        ModuleDefinitionIds.LargeMachineRoom)), true, null)));
 
             installedModules.Add(
                 InstallFirstAvailable(
@@ -80,9 +80,8 @@ namespace BastionMarch.Presentation.Prototype
             installedModules.Add(
                 InstallFirstAvailable(
                     bastion,
-                    catalog.GetRequired(
-                        ModuleDefinitionIds
-                            .SmallMachineRoom)));
+                    WithPrototypeShield(catalog.GetRequired(ModuleDefinitionIds.SmallMachineRoom),
+                        false, new GridPosition(0, 0))));
 
             PreparePowerState(
                 bastion,
@@ -175,6 +174,20 @@ namespace BastionMarch.Presentation.Prototype
                 if (!bastion.TryConfigurePartitionIsolation(UpperWall(x), BattleInteriorIsolationState.Isolated))
                     throw new InvalidOperationException("Prototype partition isolation could not be configured.");
             }
+        }
+
+        private static ModuleDefinition WithPrototypeShield(ModuleDefinition source, bool supportsGlobal,
+            GridPosition? localEmitterOffset)
+        {
+            // Demonstration features on existing modules only; the catalog,
+            // footprint, crew and power parameters stay unchanged.
+            var shield = new ShieldModuleFeatureDefinition(new ShieldFieldDefinition(100L, 25L, 1L, 3L, 1L),
+                supportsGlobal, localEmitterOffset, 2, 20L);
+            return new ModuleDefinition(source.Id, source.NameLocalizationKey, source.Category, source.Type,
+                source.Size, source.MassKg, source.Cost, source.MaxDurability,
+                source.DamagedDurabilityThreshold, source.CriticalDurabilityThreshold,
+                source.IdlePowerConsumption, source.ActivePowerConsumption, source.HeatGeneration,
+                source.CrewRequirement, source.Features.Concat(new IModuleFeatureDefinition[] { shield }));
         }
 
         private static ModuleDefinition WithPrototypeSockets(ModuleDefinition source)

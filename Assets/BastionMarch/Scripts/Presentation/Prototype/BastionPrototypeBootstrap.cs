@@ -1,6 +1,7 @@
 using System;
 using BastionMarch.Presentation.Bastions;
 using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Combat;
 using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Turns;
 using UnityEngine;
@@ -46,6 +47,8 @@ namespace BastionMarch.Presentation.Prototype
 
             TurnSession = new BastionTurnSession(Bastion, InitialBrigadeWorkProfiles.CreateCatalog());
 
+            ConfigurePrototypeShields();
+
             _bastionPresenter.Initialize(Bastion);
 
             ModuleSelectionController moduleSelection = FindAnyObjectByType<ModuleSelectionController>();
@@ -77,6 +80,21 @@ namespace BastionMarch.Presentation.Prototype
                 turnPlanView,
                 _bastionPresenter);
 
+        }
+
+        private void ConfigurePrototypeShields()
+        {
+            // Planning commands only: do not advance phases or grant free charge.
+            foreach (var module in Bastion.Modules)
+            {
+                if (module.Shield == null)
+                    continue;
+                bool global = module.Shield.Definition.SupportsGlobal;
+                if (!TurnSession.TryRequestShieldConfiguration(module.Id,
+                    global ? ShieldCoverageMode.Global : ShieldCoverageMode.Local,
+                    global ? (GridDirection?)null : GridDirection.Up))
+                    throw new InvalidOperationException("Prototype shield configuration could not be requested.");
+            }
         }
 
         private void ResolvePresenter()

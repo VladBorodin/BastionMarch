@@ -277,7 +277,8 @@ namespace BastionMarch.Presentation.Bastions
             max = GetBoundaryPointLocal(bounds.MaxX, bounds.MaxDeck);
         }
 
-        private Vector3 GetBoundaryPointLocal(decimal x, decimal deck) =>
+        /// <summary>Projects cell-space points, including coordinates beyond the hull.</summary>
+        public Vector3 GetBoundaryPointLocal(decimal x, decimal deck) =>
             new Vector3(_localOrigin.x + (float)x * _cellWidth,
                 _localOrigin.y + (float)deck * _deckHeight, 0f);
 

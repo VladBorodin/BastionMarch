@@ -13,6 +13,8 @@ using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Modules.Catalog;
+using BastionMarch.Simulation.Modules.Features;
+using BastionMarch.Simulation.Power;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Combat;
 using BastionMarch.Simulation.Crew;
@@ -23,6 +25,7 @@ using BastionMarch.Simulation.Turns.Resolution;
 using Object = UnityEngine.Object;
 using ProtectionChannel = BastionMarch.Presentation.Bastions.BastionHullProtectionView.Channel;
 using PartitionProtectionChannel = BastionMarch.Presentation.Bastions.BastionPartitionProtectionView.Channel;
+using ShieldChannel = BastionMarch.Presentation.Bastions.BastionShieldView.Channel;
 
 namespace BastionMarch.Presentation.PlayModeTests
 {
@@ -30,6 +33,206 @@ namespace BastionMarch.Presentation.PlayModeTests
     public sealed class BastionPrototypeSceneTests
     {
         private const string PrototypeSceneName = "BastionPrototype";
+
+        [UnityTest]
+        public IEnumerator PrototypeShieldsUseConfiguredGeometryAndOneGaugePerModule()
+        {
+            var presenter = Object.FindAnyObjectByType<BastionPresenter>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var layout = view.GetComponent<BastionGridLayout>();
+            var overlay = view.GetComponentInChildren<BastionShieldView>();
+            Assert.That(overlay, Is.Not.Null);
+            Assert.That(overlay.gameObject.name, Is.EqualTo("GeneratedShields"));
+            Assert.That(overlay.RenderedShieldCount, Is.EqualTo(2));
+            Assert.That(overlay.GetComponentsInChildren<Collider>(), Is.Empty);
+            Assert.That(overlay.GetComponentsInChildren<Collider2D>(), Is.Empty);
+
+            var state = presenter.CurrentState;
+            Assert.That(state.ModuleCount, Is.EqualTo(7));
+            var global = state.Shields.Single(item => item.Mode == ShieldCoverageMode.Global);
+            var local = state.Shields.Single(item => item.Mode == ShieldCoverageMode.Local);
+            Assert.That(global.Boundaries.Count, Is.EqualTo(4));
+            Assert.That(local.Boundaries.Count, Is.EqualTo(1));
+            Assert.That(local.Direction, Is.EqualTo(GridDirection.Up));
+            foreach (var shield in state.Shields)
+            {
+                Assert.That(shield.Stage, Is.EqualTo(ShieldSetupStage.SettingUp));
+                Assert.That(shield.SetupPhasesRemaining, Is.EqualTo(2));
+                Assert.That(shield.CurrentCharge, Is.Zero);
+                Assert.That(shield.IsFieldActive, Is.False);
+                GetShieldLine(overlay, shield.ModuleId, ShieldChannel.ChargeTrack, -1, 0);
+                GetShieldLine(overlay, shield.ModuleId, ShieldChannel.ActivationThreshold, -1, 0);
+                GetShieldLine(overlay, shield.ModuleId, ShieldChannel.SetupRemaining, -1, 0);
+                Assert.That(overlay.TryGetLine(shield.ModuleId, ShieldChannel.ChargeTrack, 0, 0, out _), Is.False);
+                Assert.That(overlay.TryGetLine(shield.ModuleId, ShieldChannel.ChargeFill, -1, 0, out _), Is.False);
+                for (int i = 0; i < shield.Boundaries.Count; i++)
+                {
+                    var edge = shield.Boundaries[i];
+                    var first = GetShieldLine(overlay, shield.ModuleId, ShieldChannel.FieldBoundary, i, 0);
+                    var next = GetShieldLine(overlay, shield.ModuleId, ShieldChannel.FieldBoundary, i, 1);
+                    AssertExteriorPoint(first, 0, layout, layout.GetBoundaryPointLocal(edge.StartX, edge.StartDeck));
+                    Assert.That(Vector3.Distance(first.transform.TransformPoint(first.GetPosition(1)),
+                        next.transform.TransformPoint(next.GetPosition(0))), Is.GreaterThan(0.001f));
+                }
+            }
+
+            var globalLine = GetShieldLine(overlay, global.ModuleId, ShieldChannel.FieldBoundary, 2, 0);
+            var localLine = GetShieldLine(overlay, local.ModuleId, ShieldChannel.FieldBoundary, 0, 0);
+            Assert.That(localLine.widthMultiplier, Is.GreaterThan(globalLine.widthMultiplier));
+            Assert.That(localLine.sortingOrder, Is.GreaterThan(globalLine.sortingOrder));
+            GetShieldLine(overlay, local.ModuleId, ShieldChannel.LocalEndpoint, 0, 0);
+            GetShieldLine(overlay, local.ModuleId, ShieldChannel.LocalEndpoint, 0, 1);
+            Assert.That(overlay.TryGetLine(global.ModuleId, ShieldChannel.LocalEndpoint, 0, 0, out _), Is.False);
+            var last = GetShieldLine(overlay, local.ModuleId, ShieldChannel.FieldBoundary, 0, 5);
+            var localEdge = local.Boundaries.Single();
+            AssertExteriorPoint(last, 1, layout, layout.GetBoundaryPointLocal(localEdge.EndX, localEdge.EndDeck));
+            int count = overlay.RenderedSegmentCount;
+            var material = globalLine.sharedMaterial;
+            presenter.RefreshPresentation();
+            Assert.That(overlay.RenderedSegmentCount, Is.EqualTo(count));
+            Assert.That(GetShieldLine(overlay, global.ModuleId, ShieldChannel.FieldBoundary, 2, 0), Is.SameAs(globalLine));
+            Assert.That(globalLine.sharedMaterial, Is.SameAs(material));
+
+            view.Clear();
+            Assert.That(overlay.RenderedShieldCount, Is.Zero);
+            Assert.That(overlay.RenderedSegmentCount, Is.Zero);
+            Assert.That(globalLine.enabled, Is.False);
+            yield return null;
+            Assert.That(overlay.GetComponentsInChildren<LineRenderer>(), Is.Empty);
+        }
+
+        [UnityTest]
+        public IEnumerator ShieldOverlayTracksPaidSetupAndChargeAndClearsUnconfirmedGeometry()
+        {
+            var root = new GameObject("ShieldOverlayFixture");
+            try
+            {
+                root.transform.position = new Vector3(7f, -3f, 0f);
+                root.transform.localScale = new Vector3(-1.25f, 1.5f, 1f);
+                root.transform.rotation = Quaternion.Euler(0f, 0f, 17f);
+                var layout = root.AddComponent<BastionGridLayout>();
+                var child = new GameObject("OffsetShieldOverlay");
+                child.transform.SetParent(root.transform, false);
+                child.transform.localPosition = new Vector3(0.7f, -0.5f, 0f);
+                var overlay = child.AddComponent<BastionShieldView>();
+
+                var bastion = new Bastion("shield-progress-view", 4, 4);
+                var sample = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+                var definition = new ModuleDefinition("shield.view.test", "shield.view.test.name",
+                    sample.Category, sample.Type, new GridSize(1, 1), 1, 1, 10, 5, 2, 0, 1, 0,
+                    new CrewRequirement(0, 0, 0), new IModuleFeatureDefinition[]
+                    {
+                        new ShieldModuleFeatureDefinition(new ShieldFieldDefinition(100L, 40L, 1L, 3L, 1L),
+                            true, new GridPosition(0, 0), 2, 10L)
+                    });
+                var installed = bastion.TryInstallModule(definition, new GridPosition(1, 2));
+                Assert.That(installed.IsSuccess, Is.True);
+                var module = installed.Module;
+                var generatorDefinition = new ModuleDefinition("shield.view.generator", "shield.view.generator.name",
+                    sample.Category, sample.Type, new GridSize(1, 1), 1, 1, 10, 5, 2, 0, 0, 0,
+                    new CrewRequirement(0, 0, 0), new IModuleFeatureDefinition[]
+                    { new PowerGenerationFeatureDefinition(101, 0) });
+                var generator = bastion.TryInstallModule(generatorDefinition, new GridPosition(0, 0));
+                Assert.That(generator.IsSuccess, Is.True);
+                generator.Module.SetPowerMode(ModulePowerMode.Active);
+                module.SetPowerMode(ModulePowerMode.Active);
+                BastionPresentationState Refresh()
+                {
+                    var snapshot = BastionPresentationStateFactory.Capture(bastion);
+                    overlay.Render(snapshot, layout);
+                    return snapshot;
+                }
+
+                Refresh();
+                Assert.That(overlay.RenderedShieldCount, Is.EqualTo(1));
+                Assert.That(overlay.RenderedSegmentCount, Is.EqualTo(2));
+                var track = GetShieldLine(overlay, module.Id, ShieldChannel.ChargeTrack, -1, 0);
+                Assert.That(overlay.TryGetLine(module.Id, ShieldChannel.FieldBoundary, 0, 0, out _), Is.False);
+                var material = track.sharedMaterial;
+
+                var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog(), 4);
+                Assert.That(session.TryRequestShieldConfiguration(module.Id, ShieldCoverageMode.Local, GridDirection.Up), Is.True);
+                Refresh();
+                var setup = GetShieldLine(overlay, module.Id, ShieldChannel.SetupRemaining, -1, 0);
+                float setupLength = Vector3.Distance(setup.GetPosition(0), setup.GetPosition(1));
+                var first = GetShieldLine(overlay, module.Id, ShieldChannel.FieldBoundary, 0, 0);
+                var last = GetShieldLine(overlay, module.Id, ShieldChannel.FieldBoundary, 0, 5);
+                var endpoint = GetShieldLine(overlay, module.Id, ShieldChannel.LocalEndpoint, 0, 1);
+                AssertExteriorPoint(first, 0, layout, new Vector3(0f, 9f, 0f));
+                AssertExteriorPoint(last, 1, layout, new Vector3(9f, 9f, 0f));
+                var setupColor = first.startColor;
+                Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+                session.ResolveCurrentPhase();
+                Refresh();
+                Assert.That(GetShieldLine(overlay, module.Id, ShieldChannel.SetupRemaining, -1, 0), Is.SameAs(setup));
+                Assert.That(Vector3.Distance(setup.GetPosition(0), setup.GetPosition(1)),
+                    Is.EqualTo(setupLength * 0.5f).Within(0.001f));
+
+                session.ResolveCurrentPhase();
+                Refresh();
+                Assert.That(overlay.TryGetLine(module.Id, ShieldChannel.SetupRemaining, -1, 0, out _), Is.False);
+                Assert.That(setup.enabled, Is.False);
+                Assert.That(GetShieldLine(overlay, module.Id, ShieldChannel.FieldBoundary, 0, 0), Is.SameAs(first));
+                Assert.That(first.startColor, Is.Not.EqualTo(setupColor));
+                var chargingColor = first.startColor;
+                session.ResolveCurrentPhase();
+                var ready = Refresh().Shields.Single();
+                Assert.That(ready.Stage, Is.EqualTo(ShieldSetupStage.Ready));
+                Assert.That(ready.IsFieldActive, Is.Null);
+                Assert.That(ready.CurrentCharge, Is.EqualTo(40L));
+                Assert.That(first.startColor, Is.Not.EqualTo(chargingColor));
+                Assert.That(overlay.TryGetLine(module.Id, ShieldChannel.FieldBoundary, 0, 1, out _), Is.True);
+                var fill = GetShieldLine(overlay, module.Id, ShieldChannel.ChargeFill, -1, 0);
+                Assert.That(Vector3.Distance(fill.GetPosition(0), fill.GetPosition(1)),
+                    Is.EqualTo(Vector3.Distance(track.GetPosition(0), track.GetPosition(1)) * 0.4f).Within(0.001f));
+
+                session.ResolveCurrentPhase();
+                Refresh();
+                Assert.That(GetShieldLine(overlay, module.Id, ShieldChannel.ChargeFill, -1, 0), Is.SameAs(fill));
+                Assert.That(Vector3.Distance(fill.GetPosition(0), fill.GetPosition(1)),
+                    Is.EqualTo(Vector3.Distance(track.GetPosition(0), track.GetPosition(1)) * 0.8f).Within(0.001f));
+
+                Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+                Assert.That(session.TryRequestShieldConfiguration(module.Id, ShieldCoverageMode.Global, null), Is.True);
+                var global = Refresh();
+                Assert.That(global.Shields.Single().CurrentCharge, Is.EqualTo(55L));
+                Assert.That(overlay.TryGetLine(module.Id, ShieldChannel.LocalEndpoint, 0, 1, out _), Is.False);
+                Assert.That(endpoint.enabled, Is.False);
+                for (int i = 0; i < 4; i++)
+                    GetShieldLine(overlay, module.Id, ShieldChannel.FieldBoundary, i, 0);
+                Assert.That(GetShieldLine(overlay, module.Id, ShieldChannel.ChargeTrack, -1, 0), Is.SameAs(track));
+                Assert.That(track.sharedMaterial, Is.SameAs(material));
+
+                var missing = new BastionPresentationState(global.BastionId, global.Name, global.Width, global.DeckCount,
+                    global.Modules, global.Passages, global.Brigades);
+                overlay.Render(missing, layout);
+                Assert.That(overlay.RenderedShieldCount, Is.Zero);
+                Assert.That(overlay.RenderedSegmentCount, Is.Zero);
+                Assert.That(track.enabled, Is.False);
+                yield return null;
+                Assert.That(overlay.GetComponentsInChildren<LineRenderer>(), Is.Empty);
+                overlay.Render(global, layout);
+                Assert.That(GetShieldLine(overlay, module.Id, ShieldChannel.ChargeTrack, -1, 0).sharedMaterial,
+                    Is.SameAs(material));
+                overlay.Clear();
+                Assert.That(overlay.RenderedSegmentCount, Is.Zero);
+                yield return null;
+                Assert.That(overlay.GetComponentsInChildren<LineRenderer>(), Is.Empty);
+            }
+            finally
+            {
+                Object.Destroy(root);
+            }
+        }
+
+        private static LineRenderer GetShieldLine(BastionShieldView overlay, Guid moduleId, ShieldChannel channel,
+            int boundary, int piece)
+        {
+            Assert.That(overlay.TryGetLine(moduleId, channel, boundary, piece, out var line), Is.True,
+                $"Missing shield {moduleId} {channel} boundary {boundary} piece {piece}");
+            return line;
+        }
+
 
         [UnityTest]
         public IEnumerator PrototypePartitionProtectionRendersLayersAndIsolationWithoutFillingOpenings()

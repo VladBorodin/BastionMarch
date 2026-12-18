@@ -57,6 +57,7 @@ namespace BastionMarch.Presentation.Bastions
         private BastionHullProtectionView _hullProtection;
         private BastionPartitionOutlineView _partitionOutline;
         private BastionPartitionProtectionView _partitionProtection;
+        private BastionShieldView _shields;
         private BastionExteriorAttachmentOutlineView _exteriorAttachmentOutline;
         private BastionExteriorSocketMarkerView _exteriorSocketMarkers;
 
@@ -162,6 +163,7 @@ namespace BastionMarch.Presentation.Bastions
             RenderHullProtection(state);
             RenderPartitionOutline(state);
             RenderPartitionProtection(state);
+            RenderShields(state);
             RenderExteriorAttachmentOutline(state);
             RenderExteriorSocketMarkers(state);
 
@@ -218,6 +220,8 @@ namespace BastionMarch.Presentation.Bastions
                 _partitionOutline.Clear();
             if (_partitionProtection != null)
                 _partitionProtection.Clear();
+            if (_shields != null)
+                _shields.Clear();
             if (_exteriorAttachmentOutline != null)
                 _exteriorAttachmentOutline.Clear();
             if (_exteriorSocketMarkers != null)
@@ -281,6 +285,19 @@ namespace BastionMarch.Presentation.Bastions
                 _partitionProtection = root.AddComponent<BastionPartitionProtectionView>();
             }
             _partitionProtection.Render(state, _layout);
+        }
+
+        private void RenderShields(BastionPresentationState state)
+        {
+            if (_shields == null)
+            {
+                if (!state.HasShieldSnapshot || state.ShieldCount == 0)
+                    return;
+                var root = new GameObject("GeneratedShields");
+                root.transform.SetParent(transform, false);
+                _shields = root.AddComponent<BastionShieldView>();
+            }
+            _shields.Render(state, _layout);
         }
 
         private void RenderExteriorAttachmentOutline(BastionPresentationState state)
