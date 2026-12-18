@@ -21,7 +21,8 @@ namespace BastionMarch.Presentation.Bastions
             ChargeTrack,
             ChargeFill,
             ActivationThreshold,
-            SetupRemaining
+            SetupRemaining,
+            FieldRim
         }
 
         private const int GlobalSortingOrder = 10;
@@ -40,18 +41,23 @@ namespace BastionMarch.Presentation.Bastions
             public readonly Color Color;
             public readonly float Width;
             public readonly int SortingOrder;
+            public readonly Vector3[] Path;
+            public readonly bool Closed;
 
-            public GlyphLine(Vector3 start, Vector3 end, Color color, float width, int sortingOrder)
+            public GlyphLine(Vector3 start, Vector3 end, Color color, float width, int sortingOrder,
+                Vector3[] path = null, bool closed = false)
             {
                 Start = start;
                 End = end;
                 Color = color;
                 Width = width;
                 SortingOrder = sortingOrder;
+                Path = path;
+                Closed = closed;
             }
         }
 
-        // Stable key per module, authoritative boundary index and diagnostic piece.
+        // Stable key per module, visual sector and diagnostic piece.
         private readonly Dictionary<(Guid ModuleId, Channel Kind, int Boundary, int Piece), GlyphLine> _glyphs = new();
         private TechnicalBoundaryLines<(Guid ModuleId, Channel Kind, int Boundary, int Piece)> _lines;
 
@@ -76,15 +82,13 @@ namespace BastionMarch.Presentation.Bastions
             if (state.HasShieldSnapshot)
             {
                 var modules = state.Modules.ToDictionary(module => module.ModuleId);
+                var contours = ShieldVisualContour.Build(state, layout);
                 foreach (var shield in state.Shields)
                 {
                     Color color = StatusColor(shield);
                     AddGauge(shield, modules[shield.ModuleId], layout, color);
-                    if (shield.GeometryStatus == BattleShieldGeometryStatus.Captured)
-                    {
-                        for (int i = 0; i < shield.Boundaries.Count; i++)
-                            AddBoundary(shield, i, layout, color);
-                    }
+                    if (contours.TryGetValue(shield.ModuleId, out var contour))
+                        AddContour(shield, contour, layout, color);
                     RenderedShieldCount++;
                 }
             }
@@ -106,6 +110,17 @@ namespace BastionMarch.Presentation.Bastions
                 line.startColor = line.endColor = pair.Value.Color;
                 line.widthMultiplier = pair.Value.Width;
                 line.sortingOrder = pair.Value.SortingOrder;
+
+                // TechnicalBoundaryLines owns lifetime and projects straight
+                // gauges/ticks. Curves also need their intermediate vertices.
+                var path = pair.Value.Path;
+                line.loop = pair.Value.Closed;
+                line.positionCount = path?.Length ?? 2;
+                if (path == null)
+                    continue;
+                var projection = line.transform.worldToLocalMatrix * layout.transform.localToWorldMatrix;
+                for (int i = 0; i < path.Length; i++)
+                    line.SetPosition(i, projection.MultiplyPoint3x4(path[i]));
             }
         }
 
@@ -122,51 +137,64 @@ namespace BastionMarch.Presentation.Bastions
             };
         }
 
-        private void AddBoundary(ShieldPresentationState shield, int index, BastionGridLayout layout, Color color)
+        private void AddContour(ShieldPresentationState shield, ShieldVisualContour contour,
+            BastionGridLayout layout, Color color)
         {
-            var edge = shield.Boundaries[index];
-            var a = layout.GetBoundaryPointLocal(edge.StartX, edge.StartDeck);
-            var b = layout.GetBoundaryPointLocal(edge.EndX, edge.EndDeck);
             float scale = Mathf.Min(layout.CellWidth, layout.DeckHeight);
-            bool local = shield.Mode == ShieldCoverageMode.Local;
+            bool local = !contour.Closed;
             float width = scale * (local ? 0.075f : 0.045f);
             int order = local ? LocalSortingOrder : GlobalSortingOrder;
 
-            // Solid is reserved for confirmed activity. The current snapshot
-            // never returns true; a Ready state without a grant stays dashed.
-            if (shield.IsFieldActive == true)
+            void Stroke(Channel kind, int sector, int piece, Vector3[] path, Color tint,
+                float thickness, int layer, bool closed = false)
             {
-                Add(shield.ModuleId, Channel.FieldBoundary, index, 0, a, b, color, width, order);
+                _glyphs.Add((shield.ModuleId, kind, sector, piece),
+                    new GlyphLine(path[0], path[path.Length - 1], tint, thickness, layer, path, closed));
             }
-            else
+
+            // A faint rim connects the dashes without filling the interior.
+            var rim = color;
+            rim.a = 0.12f;
+            Stroke(Channel.FieldRim, -1, 0, contour.Points, rim, 0.13f * scale, order - 1, contour.Closed);
+            float duty = shield.Stage switch
             {
-                float lengthCells = (float)(Math.Abs(edge.EndX - edge.StartX) + Math.Abs(edge.EndDeck - edge.StartDeck));
-                int count = Mathf.Clamp(Mathf.CeilToInt(Mathf.Min(96f, lengthCells * 2f)), 2, 96);
-                float duty = shield.Stage switch
+                ShieldSetupStage.SettingUp => 0.45f,
+                ShieldSetupStage.Charging => 0.24f,
+                ShieldSetupStage.Ready => 0.70f,
+                _ => 0.35f
+            };
+            for (int index = 0; index < shield.Boundaries.Count; index++)
+            {
+                float start = contour.SectorStart(index);
+                float end = contour.SectorStart(index + 1);
+                // Only confirmed activity gets a continuous, full-strength line.
+                if (shield.IsFieldActive == true)
                 {
-                    ShieldSetupStage.SettingUp => 0.45f,
-                    ShieldSetupStage.Charging => 0.24f,
-                    ShieldSetupStage.Ready => 0.70f,
-                    _ => 0.35f
-                };
-                float period = 1f / (count - 1 + duty);
+                    Stroke(Channel.FieldBoundary, index, 0, contour.Slice(start, end), color, width, order);
+                    continue;
+                }
+
+                // Leave half a gap at either end of each closed sector. Open
+                // arcs keep the first and last dashes flush with the ticks.
+                float length = end - start;
+                int count = local ? 6 : Mathf.Clamp(Mathf.RoundToInt(length / (scale * 0.56f)), 2, 96);
+                float period = length / (local ? count - 1 + duty : count);
+                float offset = local ? 0f : (1f - duty) * 0.5f;
                 for (int piece = 0; piece < count; piece++)
                 {
-                    float from = piece * period;
-                    float to = piece == count - 1 ? 1f : (piece + duty) * period;
-                    Add(shield.ModuleId, Channel.FieldBoundary, index, piece,
-                        Vector3.Lerp(a, b, from), Vector3.Lerp(a, b, to), color, width, order);
+                    float from = start + (piece + offset) * period;
+                    float to = local && piece == count - 1 ? end : from + duty * period;
+                    Stroke(Channel.FieldBoundary, index, piece, contour.Slice(from, to), color, width, order);
                 }
             }
 
-            // Local endpoints remain identifiable even over the same global edge.
-            // These short perpendicular ticks are markers, not field coverage.
             if (local)
             {
-                Vector3 normal = edge.StartX == edge.EndX ? Vector3.right : Vector3.up;
-                Vector3 tick = normal * (scale * 0.105f);
-                Add(shield.ModuleId, Channel.LocalEndpoint, index, 0, a - tick, a + tick, color, width, order);
-                Add(shield.ModuleId, Channel.LocalEndpoint, index, 1, b - tick, b + tick, color, width, order);
+                var a = contour.Points[0];
+                var b = contour.Points[contour.Points.Length - 1];
+                var tick = contour.Normal * (scale * 0.105f);
+                Add(shield.ModuleId, Channel.LocalEndpoint, 0, 0, a - tick, a + tick, color, width, order);
+                Add(shield.ModuleId, Channel.LocalEndpoint, 0, 1, b - tick, b + tick, color, width, order);
             }
         }
 

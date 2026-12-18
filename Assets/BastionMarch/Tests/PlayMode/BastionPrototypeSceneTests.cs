@@ -35,7 +35,7 @@ namespace BastionMarch.Presentation.PlayModeTests
         private const string PrototypeSceneName = "BastionPrototype";
 
         [UnityTest]
-        public IEnumerator PrototypeShieldsUseConfiguredGeometryAndOneGaugePerModule()
+        public IEnumerator PrototypeShieldBubbleEnclosesEquipmentAndKeepsOneGaugePerModule()
         {
             var presenter = Object.FindAnyObjectByType<BastionPresenter>();
             var view = Object.FindAnyObjectByType<BastionView>();
@@ -67,12 +67,11 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Assert.That(overlay.TryGetLine(shield.ModuleId, ShieldChannel.ChargeFill, -1, 0, out _), Is.False);
                 for (int i = 0; i < shield.Boundaries.Count; i++)
                 {
-                    var edge = shield.Boundaries[i];
                     var first = GetShieldLine(overlay, shield.ModuleId, ShieldChannel.FieldBoundary, i, 0);
                     var next = GetShieldLine(overlay, shield.ModuleId, ShieldChannel.FieldBoundary, i, 1);
-                    AssertExteriorPoint(first, 0, layout, layout.GetBoundaryPointLocal(edge.StartX, edge.StartDeck));
-                    Assert.That(Vector3.Distance(first.transform.TransformPoint(first.GetPosition(1)),
-                        next.transform.TransformPoint(next.GetPosition(0))), Is.GreaterThan(0.001f));
+                    var tip = first.transform.TransformPoint(first.GetPosition(first.positionCount - 1));
+                    Assert.That(Vector3.Distance(tip, next.transform.TransformPoint(next.GetPosition(0))),
+                        Is.GreaterThan(0.001f));
                 }
             }
 
@@ -85,13 +84,40 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(overlay.TryGetLine(global.ModuleId, ShieldChannel.LocalEndpoint, 0, 0, out _), Is.False);
             var last = GetShieldLine(overlay, local.ModuleId, ShieldChannel.FieldBoundary, 0, 5);
             var localEdge = local.Boundaries.Single();
-            AssertExteriorPoint(last, 1, layout, layout.GetBoundaryPointLocal(localEdge.EndX, localEdge.EndDeck));
+            var bubble = GetShieldLine(overlay, global.ModuleId, ShieldChannel.FieldRim, -1, 0);
+            var arc = GetShieldLine(overlay, local.ModuleId, ShieldChannel.FieldRim, -1, 0);
+            Assert.That(bubble.loop, Is.True);
+            Assert.That(arc.loop, Is.False);
+            Assert.That(bubble.startColor.a, Is.LessThan(globalLine.startColor.a));
+            var ring = ShieldPath(bubble, layout);
+            Assert.That(ring.Length, Is.GreaterThan(32));
+            AssertShieldEnclosesSnapshot(ring, layout, state);
+            var points = ShieldPath(arc, layout);
+            foreach (var point in points)
+                AssertInsideBubble(ring, point);
+            var start = layout.GetBoundaryPointLocal(localEdge.StartX, localEdge.StartDeck);
+            var end = layout.GetBoundaryPointLocal(localEdge.EndX, localEdge.EndDeck);
+            Assert.That(points[0].x, Is.EqualTo(start.x).Within(0.001f));
+            Assert.That(points[points.Length - 1].x, Is.EqualTo(end.x).Within(0.001f));
+            Assert.That(points[points.Length / 2].y, Is.GreaterThan(points[0].y));
+            Assert.That(points.Min(point => point.y), Is.GreaterThan(start.y));
+            foreach (var box in state.ExteriorAttachments.SelectMany(item => item.ContactBounds
+                         .Concat(item.FireObstructionBounds).Concat(item.MountingZones)))
+            {
+                layout.GetAttachmentBoundsLocal(box, out var min, out var max);
+                if (max.x >= start.x && min.x <= end.x)
+                    Assert.That(points.Min(point => point.y), Is.GreaterThan(max.y));
+            }
+            AssertExteriorPoint(localLine, 0, layout, points[0]);
+            AssertExteriorPoint(last, last.positionCount - 1, layout, points[points.Length - 1]);
             int count = overlay.RenderedSegmentCount;
             var material = globalLine.sharedMaterial;
             presenter.RefreshPresentation();
             Assert.That(overlay.RenderedSegmentCount, Is.EqualTo(count));
             Assert.That(GetShieldLine(overlay, global.ModuleId, ShieldChannel.FieldBoundary, 2, 0), Is.SameAs(globalLine));
             Assert.That(globalLine.sharedMaterial, Is.SameAs(material));
+            Assert.That(GetShieldLine(overlay, global.ModuleId, ShieldChannel.FieldRim, -1, 0), Is.SameAs(bubble));
+            CollectionAssert.AreEqual(ring, ShieldPath(bubble, layout));
 
             view.Clear();
             Assert.That(overlay.RenderedShieldCount, Is.Zero);
@@ -99,6 +125,47 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(globalLine.enabled, Is.False);
             yield return null;
             Assert.That(overlay.GetComponentsInChildren<LineRenderer>(), Is.Empty);
+        }
+
+        [UnityTest]
+        public IEnumerator ShieldBubbleRefitsProtrusionsAndShrinksWhenRemoved()
+        {
+            var state = Object.FindAnyObjectByType<BastionPresenter>().CurrentState;
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var layout = view.GetComponent<BastionGridLayout>();
+            var overlay = view.GetComponentInChildren<BastionShieldView>();
+            var global = state.Shields.Single(item => item.Mode == ShieldCoverageMode.Global);
+            var bubble = GetShieldLine(overlay, global.ModuleId, ShieldChannel.FieldRim, -1, 0);
+            var original = ShieldPath(bubble, layout);
+            var edges = global.Boundaries.ToArray();
+            var empty = Array.Empty<BastionAttachmentLocalBounds>();
+
+            // Exercise each projection separately. A contact rectangle must
+            // not be required for a reservation or an obstruction to count.
+            void Check(BastionAttachmentLocalBounds[] contacts, BastionAttachmentLocalBounds[] obstructions,
+                BastionAttachmentLocalBounds[] zones)
+            {
+                var extra = new ExteriorAttachmentPresentationState(Guid.NewGuid(), new[] { state.HullFaces.First() },
+                    contacts, obstructions, zones);
+                var expanded = new BastionPresentationState(state.BastionId, state.Name, state.Width, state.DeckCount,
+                    state.Modules, state.Passages, state.Brigades, state.HullFaces, state.PartitionBoundaries,
+                    state.ExteriorAttachments.Concat(new[] { extra }), shields: state.Shields.Reverse());
+                overlay.Render(expanded, layout);
+                Assert.That(GetShieldLine(overlay, global.ModuleId, ShieldChannel.FieldRim, -1, 0), Is.SameAs(bubble));
+                var updated = ShieldPath(bubble, layout);
+                Assert.That(updated.SequenceEqual(original), Is.False);
+                AssertShieldEnclosesSnapshot(updated, layout, expanded);
+                CollectionAssert.AreEqual(edges, global.Boundaries);
+                overlay.Render(state, layout);
+                CollectionAssert.AreEqual(original, ShieldPath(bubble, layout));
+            }
+
+            Check(new[] { new BastionAttachmentLocalBounds(-4m, 1m, 0m, 2m) }, empty, empty);
+            Check(empty, new[] { new BastionAttachmentLocalBounds(8m, 2m, 12m, 3m) }, empty);
+            Check(empty, empty, new[] { new BastionAttachmentLocalBounds(1m, -5m, 2m, 0m) });
+            Check(new[] { new BastionAttachmentLocalBounds(6.5m, 3m, 7m, 8m) }, empty, empty);
+            yield return null;
+            Assert.That(overlay.GetComponentsInChildren<LineRenderer>().Length, Is.EqualTo(overlay.RenderedSegmentCount));
         }
 
         [UnityTest]
@@ -159,7 +226,10 @@ namespace BastionMarch.Presentation.PlayModeTests
                 var last = GetShieldLine(overlay, module.Id, ShieldChannel.FieldBoundary, 0, 5);
                 var endpoint = GetShieldLine(overlay, module.Id, ShieldChannel.LocalEndpoint, 0, 1);
                 AssertExteriorPoint(first, 0, layout, new Vector3(0f, 9f, 0f));
-                AssertExteriorPoint(last, 1, layout, new Vector3(9f, 9f, 0f));
+                AssertExteriorPoint(last, last.positionCount - 1, layout, new Vector3(9f, 9f, 0f));
+                var rim = GetShieldLine(overlay, module.Id, ShieldChannel.FieldRim, -1, 0);
+                Assert.That(rim.loop, Is.False);
+                Assert.That(ShieldPath(rim, layout)[rim.positionCount / 2].y, Is.GreaterThan(9f));
                 var setupColor = first.startColor;
                 Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
                 session.ResolveCurrentPhase();
@@ -196,6 +266,9 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Assert.That(session.TryRequestShieldConfiguration(module.Id, ShieldCoverageMode.Global, null), Is.True);
                 var global = Refresh();
                 Assert.That(global.Shields.Single().CurrentCharge, Is.EqualTo(55L));
+                Assert.That(GetShieldLine(overlay, module.Id, ShieldChannel.FieldRim, -1, 0), Is.SameAs(rim));
+                Assert.That(rim.loop, Is.True);
+                AssertShieldEnclosesSnapshot(ShieldPath(rim, layout), layout, global);
                 Assert.That(overlay.TryGetLine(module.Id, ShieldChannel.LocalEndpoint, 0, 1, out _), Is.False);
                 Assert.That(endpoint.enabled, Is.False);
                 for (int i = 0; i < 4; i++)
@@ -223,6 +296,45 @@ namespace BastionMarch.Presentation.PlayModeTests
             {
                 Object.Destroy(root);
             }
+        }
+
+        private static Vector3[] ShieldPath(LineRenderer line, BastionGridLayout layout)
+        {
+            Assert.That(line.useWorldSpace, Is.False);
+            return Enumerable.Range(0, line.positionCount).Select(index =>
+                layout.transform.InverseTransformPoint(line.transform.TransformPoint(line.GetPosition(index)))).ToArray();
+        }
+
+        private static void AssertShieldEnclosesSnapshot(Vector3[] ring, BastionGridLayout layout,
+            BastionPresentationState state)
+        {
+            foreach (var edge in state.Shields.Single(item => item.Mode == ShieldCoverageMode.Global).Boundaries)
+            {
+                AssertInsideBubble(ring, layout.GetBoundaryPointLocal(edge.StartX, edge.StartDeck));
+                AssertInsideBubble(ring, layout.GetBoundaryPointLocal(edge.EndX, edge.EndDeck));
+            }
+            foreach (var box in state.ExteriorAttachments.SelectMany(item => item.ContactBounds
+                         .Concat(item.FireObstructionBounds).Concat(item.MountingZones)))
+            {
+                layout.GetAttachmentBoundsLocal(box, out var min, out var max);
+                AssertInsideBubble(ring, min);
+                AssertInsideBubble(ring, max);
+                AssertInsideBubble(ring, new Vector3(min.x, max.y, min.z));
+                AssertInsideBubble(ring, new Vector3(max.x, min.y, min.z));
+            }
+        }
+
+        private static void AssertInsideBubble(Vector3[] ring, Vector3 point)
+        {
+            // A convex counterclockwise loop must keep the point strictly to
+            // the left of every chord, including the seam back to vertex zero.
+            float clearance = float.PositiveInfinity;
+            for (int i = 0; i < ring.Length; i++)
+            {
+                var edge = ring[(i + 1) % ring.Length] - ring[i];
+                clearance = Mathf.Min(clearance, Vector3.Cross(edge.normalized, point - ring[i]).z);
+            }
+            Assert.That(clearance, Is.GreaterThan(0.001f), $"Shield crosses {point}");
         }
 
         private static LineRenderer GetShieldLine(BastionShieldView overlay, Guid moduleId, ShieldChannel channel,
