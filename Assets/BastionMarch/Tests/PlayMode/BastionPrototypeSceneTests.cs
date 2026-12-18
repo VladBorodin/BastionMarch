@@ -35,6 +35,142 @@ namespace BastionMarch.Presentation.PlayModeTests
         private const string PrototypeSceneName = "BastionPrototype";
 
         [UnityTest]
+        public IEnumerator TechnicalStandKeepsAllStructuralLayersAndHitTargetsAlignedAcrossPoses()
+        {
+            var presenter = Object.FindAnyObjectByType<BastionPresenter>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var selection = Object.FindAnyObjectByType<ModuleSelectionController>();
+            var layout = view.GetComponent<BastionGridLayout>();
+            var root = view.transform;
+
+            // Exercise the populated regression scene, not isolated glyphs.
+            var layers = new MonoBehaviour[]
+            {
+                view.GetComponentInChildren<BastionGridView>(),
+                view.GetComponentInChildren<BastionHullOutlineView>(),
+                view.GetComponentInChildren<BastionPartitionOutlineView>(),
+                view.GetComponentInChildren<BastionHullProtectionView>(),
+                view.GetComponentInChildren<BastionPartitionProtectionView>(),
+                view.GetComponentInChildren<BastionExteriorAttachmentOutlineView>(),
+                view.GetComponentInChildren<BastionExteriorSocketMarkerView>(),
+                view.GetComponentInChildren<BastionShieldView>()
+            };
+            foreach (var layer in layers)
+            {
+                Assert.That(layer, Is.Not.Null);
+                Assert.That(layer.GetComponentsInChildren<LineRenderer>(), Is.Not.Empty, layer.name);
+                Assert.That(layer.GetComponentsInChildren<Collider2D>(true), Is.Empty, layer.name);
+                Assert.That(layer.GetComponentsInChildren<Collider>(true), Is.Empty, layer.name);
+            }
+
+            LineRenderer[] CurrentLines() => layers.SelectMany(layer =>
+                layer.GetComponentsInChildren<LineRenderer>()).ToArray();
+
+            var lines = CurrentLines().ToDictionary(line => line, line => ShieldPath(line, layout));
+            var orders = lines.Keys.ToDictionary(line => line, line => line.sortingOrder);
+            var materials = lines.Keys.ToDictionary(line => line, line => line.sharedMaterial);
+            var modules = view.ModuleViews.ToArray();
+            var passages = view.PassageViews.ToArray();
+            var brigades = view.BrigadeViews.ToArray();
+            Assert.That(modules.Any(item => item.State.Size.Width > 1 && item.State.Size.Height > 1), Is.True);
+            Assert.That(passages, Is.Not.Empty);
+            Assert.That(brigades, Is.Not.Empty);
+
+            // Include the visible sprites and the presentation roots in the
+            // same projection comparison as the structural line vertices.
+            var spriteRoots = modules.Select(item => item.transform)
+                .Concat(passages.Select(item => item.transform))
+                .Concat(brigades.Select(item => item.transform))
+                .ToArray();
+            var spriteCenters = spriteRoots.ToDictionary(item => item,
+                item => layout.transform.InverseTransformPoint(item.position));
+            var moduleTop = modules.SelectMany(item => item.GetComponentsInChildren<SpriteRenderer>())
+                .Where(item => item.enabled).Max(item => item.sortingOrder);
+            var partitionLines = layers[2].GetComponentsInChildren<LineRenderer>();
+            Assert.That(layers[0].GetComponentsInChildren<LineRenderer>().Max(item => item.sortingOrder),
+                Is.LessThan(moduleTop));
+            Assert.That(partitionLines.Min(item => item.sortingOrder), Is.GreaterThan(moduleTop));
+            Assert.That(layers[1].GetComponentsInChildren<LineRenderer>().Min(item => item.sortingOrder),
+                Is.GreaterThan(partitionLines.Max(item => item.sortingOrder)));
+            Assert.That(layers[4].GetComponentsInChildren<LineRenderer>().Min(item => item.sortingOrder),
+                Is.GreaterThan(partitionLines.Max(item => item.sortingOrder)));
+            Assert.That(passages.Min(item => item.GetComponent<SpriteRenderer>().sortingOrder),
+                Is.GreaterThan(layers[1].GetComponentsInChildren<LineRenderer>().Max(item => item.sortingOrder)));
+
+            var originalPosition = root.localPosition;
+            var originalRotation = root.localRotation;
+            var originalScale = root.localScale;
+            try
+            {
+                var poses = new[]
+                {
+                    (Scale: new Vector3(0.7f, 0.7f, 1f), Angle: 0f),
+                    (Scale: new Vector3(-1.25f, 1.25f, 1f), Angle: 0f),
+                    (Scale: new Vector3(-1.1f, 1.6f, 1f), Angle: 17f)
+                };
+                foreach (var pose in poses)
+                {
+                    root.localPosition = originalPosition + new Vector3(1.7f, -0.8f, 0f);
+                    root.localRotation = originalRotation * Quaternion.Euler(0f, 0f, pose.Angle);
+                    root.localScale = Vector3.Scale(originalScale, pose.Scale);
+                    presenter.RefreshPresentation();
+                    Physics2D.SyncTransforms();
+
+                    CollectionAssert.AreEquivalent(modules, view.ModuleViews);
+                    CollectionAssert.AreEquivalent(passages, view.PassageViews);
+                    CollectionAssert.AreEquivalent(brigades, view.BrigadeViews);
+                    CollectionAssert.AreEquivalent(lines.Keys, CurrentLines());
+
+                    foreach (var pair in lines)
+                    {
+                        var line = pair.Key;
+                        Assert.That(line.enabled, Is.True, line.name);
+                        Assert.That(line.positionCount, Is.EqualTo(pair.Value.Length), line.name);
+                        Assert.That(line.sortingOrder, Is.EqualTo(orders[line]), line.name);
+                        Assert.That(line.sharedMaterial, Is.SameAs(materials[line]), line.name);
+                        for (int i = 0; i < pair.Value.Length; i++)
+                            AssertExteriorPoint(line, i, layout, pair.Value[i]);
+                    }
+
+                    foreach (var pair in spriteCenters)
+                        Assert.That(Vector3.Distance(pair.Key.position, layout.transform.TransformPoint(pair.Value)),
+                            Is.LessThan(0.001f), pair.Key.name);
+
+                    // Resolve a real transformed 2D hit, then dispatch the
+                    // same pointer handler used by the EventSystem.
+                    foreach (var module in modules)
+                    {
+                        var state = module.State;
+                        var center = layout.GetModuleCenterWorld(state.Position, state.Size);
+                        var hits = Physics2D.OverlapPointAll((Vector2)center)
+                            .Where(hit => hit.transform.IsChildOf(root)).ToArray();
+                        Assert.That(hits.Length, Is.EqualTo(1), module.name);
+                        Assert.That(hits[0], Is.SameAs(module.GetComponent<BoxCollider2D>()));
+                        Assert.That(EventSystem.current, Is.Not.Null);
+                        ExecuteEvents.Execute(hits[0].gameObject, new PointerEventData(EventSystem.current)
+                            { button = PointerEventData.InputButton.Left }, ExecuteEvents.pointerClickHandler);
+                        Assert.That(selection.SelectedView, Is.SameAs(module));
+                        Assert.That(selection.SelectedState.ModuleId, Is.EqualTo(module.ModuleId));
+                    }
+                }
+            }
+            finally
+            {
+                selection.ClearSelection();
+                root.localPosition = originalPosition;
+                root.localRotation = originalRotation;
+                root.localScale = originalScale;
+                presenter.RefreshPresentation();
+                Physics2D.SyncTransforms();
+            }
+
+            // Deferred destruction must not leave duplicate geometry after a
+            // refresh. All populated layers stay live at the original pose.
+            yield return null;
+            CollectionAssert.AreEquivalent(lines.Keys, CurrentLines());
+        }
+
+        [UnityTest]
         public IEnumerator PrototypeShieldBubbleEnclosesEquipmentAndKeepsOneGaugePerModule()
         {
             var presenter = Object.FindAnyObjectByType<BastionPresenter>();
