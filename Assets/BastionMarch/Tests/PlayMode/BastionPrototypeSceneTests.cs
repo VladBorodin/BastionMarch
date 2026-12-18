@@ -29,6 +29,79 @@ namespace BastionMarch.Presentation.PlayModeTests
         private const string PrototypeSceneName = "BastionPrototype";
 
         [UnityTest]
+        public IEnumerator PrototypeExteriorSocketMarkersUseFaceDirectionAndRefreshReservation()
+        {
+            var presenter = Object.FindAnyObjectByType<BastionPresenter>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var layout = view.GetComponent<BastionGridLayout>();
+            var markers = view.GetComponentInChildren<BastionExteriorSocketMarkerView>();
+            Assert.That(markers, Is.Not.Null);
+            var state = presenter.CurrentState;
+            Assert.That(state.ExteriorSocketCount, Is.EqualTo(3));
+            Assert.That(markers.RenderedSocketCount, Is.EqualTo(3));
+            Assert.That(markers.RenderedReservedSocketCount, Is.EqualTo(1));
+            Assert.That(markers.GetComponentsInChildren<LineRenderer>().Length, Is.EqualTo(10));
+            Assert.That(markers.GetComponentsInChildren<Collider>(), Is.Empty);
+            Assert.That(markers.GetComponentsInChildren<Collider2D>(), Is.Empty);
+
+            var mount = state.ExteriorSockets.Single(socket => socket.SocketKey == "prototype.mount");
+            var port = state.ExteriorSockets.Single(socket => socket.SocketKey == "prototype.port");
+            var hatch = state.ExteriorSockets.Single(socket => socket.SocketKey == "prototype.hatch");
+            Assert.That(state.TryGetExteriorSocket(mount.ModuleId, "prototype.internal", out _), Is.False);
+            Assert.That(mount.Face, Is.EqualTo(port.Face));
+            Assert.That(mount.IsReserved, Is.True);
+            Assert.That(port.IsReserved, Is.False);
+            Assert.That(hatch.IsReserved, Is.False);
+            Assert.That(markers.TryGetStemRenderer(mount.ModuleId, mount.SocketKey, mount.Face, out var stem), Is.True);
+            Assert.That(markers.TryGetStemRenderer(port.ModuleId, port.SocketKey, port.Face, out var portStem), Is.True);
+            Assert.That(markers.TryGetStemRenderer(hatch.ModuleId, hatch.SocketKey, hatch.Face, out var hatchStem), Is.True);
+            layout.GetBoundarySegmentLocal(BastionLocalBoundarySegment.FromFace(mount.Face), out var a, out var b);
+            var centerA = Vector3.Lerp(a, b, 1f / 3f);
+            var centerB = Vector3.Lerp(a, b, 2f / 3f);
+            var length = Mathf.Min(layout.CellWidth, layout.DeckHeight) * 0.26f;
+            AssertExteriorPoint(stem, 0, layout, centerA);
+            AssertExteriorPoint(stem, 1, layout, centerA + Vector3.left * length);
+            AssertExteriorPoint(portStem, 0, layout, centerB);
+            AssertExteriorPoint(portStem, 1, layout, centerB + Vector3.left * length);
+            layout.GetBoundarySegmentLocal(BastionLocalBoundarySegment.FromFace(hatch.Face), out a, out b);
+            AssertExteriorPoint(hatchStem, 0, layout, (a + b) * 0.5f);
+            AssertExteriorPoint(hatchStem, 1, layout, (a + b) * 0.5f + Vector3.down * length);
+            Assert.That(markers.TryGetReservationRenderer(mount.ModuleId, mount.SocketKey, mount.Face, out var bar), Is.True);
+            Assert.That(markers.TryGetReservationRenderer(port.ModuleId, port.SocketKey, port.Face, out _), Is.False);
+            var material = stem.sharedMaterial;
+
+            presenter.RefreshPresentation();
+            Assert.That(markers.TryGetStemRenderer(mount.ModuleId, mount.SocketKey, mount.Face, out var same), Is.True);
+            Assert.That(same, Is.SameAs(stem));
+            Assert.That(same.sharedMaterial, Is.SameAs(material));
+
+            var bound = state.ExteriorAttachments.Single(item => item.HasSocketBinding);
+            Assert.That(presenter.SourceBastion.TryRemoveExteriorAttachment(bound.AttachmentId, out _), Is.True);
+            presenter.RefreshPresentation();
+            Assert.That(markers.RenderedSocketCount, Is.EqualTo(3));
+            Assert.That(markers.RenderedReservedSocketCount, Is.Zero);
+            Assert.That(markers.TryGetReservationRenderer(mount.ModuleId, mount.SocketKey, mount.Face, out _), Is.False);
+            Assert.That(bar.enabled, Is.False);
+            Assert.That(markers.TryGetStemRenderer(mount.ModuleId, mount.SocketKey, mount.Face, out same), Is.True);
+            Assert.That(same, Is.SameAs(stem));
+            Assert.That(mount.IsReserved, Is.True);
+            Assert.That(presenter.CurrentState.TryGetExteriorSocket(mount.ModuleId, mount.SocketKey, out var released), Is.True);
+            Assert.That(released.IsReserved, Is.False);
+            yield return null;
+            Assert.That(bar == null, Is.True);
+            Assert.That(markers.GetComponentsInChildren<LineRenderer>().Length, Is.EqualTo(9));
+
+            view.Clear();
+            Assert.That(markers.RenderedSocketCount, Is.Zero);
+            Assert.That(stem.enabled, Is.False);
+            yield return null;
+            Assert.That(markers.GetComponentsInChildren<LineRenderer>(), Is.Empty);
+            presenter.RefreshPresentation();
+            Assert.That(markers.RenderedSocketCount, Is.EqualTo(3));
+            Assert.That(markers.RenderedReservedSocketCount, Is.Zero);
+        }
+
+        [UnityTest]
         public IEnumerator PrototypeExteriorOutlineRendersIndependentGeometryAndRetiresRemovedAttachment()
         {
             var presenter = Object.FindAnyObjectByType<BastionPresenter>();
@@ -37,12 +110,12 @@ namespace BastionMarch.Presentation.PlayModeTests
             var outline = view.GetComponentInChildren<BastionExteriorAttachmentOutlineView>();
             Assert.That(outline, Is.Not.Null);
             var before = presenter.CurrentState;
-            Assert.That(before.ExteriorAttachmentCount, Is.EqualTo(3));
-            Assert.That(outline.RenderedMountingFaceCount, Is.EqualTo(3));
+            Assert.That(before.ExteriorAttachmentCount, Is.EqualTo(4));
+            Assert.That(outline.RenderedMountingFaceCount, Is.EqualTo(4));
             Assert.That(outline.RenderedContactRegionCount, Is.EqualTo(3));
             Assert.That(outline.RenderedObstructionRegionCount, Is.EqualTo(1));
             Assert.That(outline.RenderedMountingZoneCount, Is.EqualTo(2));
-            Assert.That(outline.GetComponentsInChildren<LineRenderer>().Length, Is.EqualTo(9));
+            Assert.That(outline.GetComponentsInChildren<LineRenderer>().Length, Is.EqualTo(10));
             Assert.That(outline.GetComponentsInChildren<Collider2D>(), Is.Empty);
             Assert.That(outline.GetComponentsInChildren<Collider>(), Is.Empty);
 
@@ -66,7 +139,7 @@ namespace BastionMarch.Presentation.PlayModeTests
                     attachment.MountingZones);
             }
 
-            var mountOnly = before.ExteriorAttachments.Single(a => a.ContactBounds.Count == 0);
+            var mountOnly = before.ExteriorAttachments.Single(a => a.ContactBounds.Count == 0 && !a.HasSocketBinding);
             Assert.That(mountOnly.FireObstructionBounds, Is.Empty);
             Assert.That(mountOnly.MountingZones, Is.Empty);
             var antenna = before.ExteriorAttachments.Single(a => a.ContactBounds.Count == 1);
@@ -93,7 +166,7 @@ namespace BastionMarch.Presentation.PlayModeTests
 
             Assert.That(presenter.SourceBastion.TryRemoveExteriorAttachment(turret.AttachmentId, out _), Is.True);
             presenter.RefreshPresentation();
-            Assert.That(outline.RenderedMountingFaceCount, Is.EqualTo(2));
+            Assert.That(outline.RenderedMountingFaceCount, Is.EqualTo(3));
             Assert.That(outline.RenderedContactRegionCount, Is.EqualTo(1));
             Assert.That(outline.RenderedObstructionRegionCount, Is.Zero);
             Assert.That(outline.RenderedMountingZoneCount, Is.EqualTo(1));
@@ -107,11 +180,11 @@ namespace BastionMarch.Presentation.PlayModeTests
             CollectionAssert.AreEqual(before.PartitionBoundaries, after.PartitionBoundaries);
             Assert.That(view.ModuleViews.Count, Is.EqualTo(before.Modules.Count));
             Assert.That(view.PassageViews.Count, Is.EqualTo(before.Passages.Count));
-            Assert.That(before.ExteriorAttachmentCount, Is.EqualTo(3));
+            Assert.That(before.ExteriorAttachmentCount, Is.EqualTo(4));
             yield return null;
             Assert.That(removed == null, Is.True);
             Assert.That(obstruction == null, Is.True);
-            Assert.That(outline.GetComponentsInChildren<LineRenderer>().Length, Is.EqualTo(4));
+            Assert.That(outline.GetComponentsInChildren<LineRenderer>().Length, Is.EqualTo(5));
         }
 
         [UnityTest]

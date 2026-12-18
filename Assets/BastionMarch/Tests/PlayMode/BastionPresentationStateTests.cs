@@ -25,6 +25,102 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [Test]
+        public void CapturesOnlyExteriorNamedSocketsAndActualReservations()
+        {
+            var bastion = new Bastion("sockets", 2, 2);
+            var source = _catalog.GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            var local = new GridPosition(0, 0);
+            var definition = new ModuleDefinition(source.Id, source.NameLocalizationKey, source.Category, source.Type,
+                source.Size, source.MassKg, source.Cost, source.MaxDurability, source.DamagedDurabilityThreshold,
+                source.CriticalDurabilityThreshold, source.IdlePowerConsumption, source.ActivePowerConsumption,
+                source.HeatGeneration, source.CrewRequirement, new IModuleFeatureDefinition[]
+                {
+                    new ExteriorSocketFeatureDefinition("mount", ExteriorSocketFunction.WeaponMount, local, GridDirection.Up),
+                    new ExteriorSocketFeatureDefinition("unreserved", ExteriorSocketFunction.WeaponMount, local, GridDirection.Up),
+                    new ExteriorSocketFeatureDefinition("hatch", ExteriorSocketFunction.InfantryHatch, local, GridDirection.Right),
+                    new ExteriorSocketFeatureDefinition("internal", ExteriorSocketFunction.WeaponMount, local, GridDirection.Left)
+                });
+            var cell = new GridPosition(1, 1);
+            var placed = bastion.TryInstallModule(definition, cell);
+            Assert.That(placed.IsSuccess, Is.True);
+            var id = placed.Module.Id;
+            var roof = new BastionHullFace(cell, GridDirection.Up);
+            var side = new BastionHullFace(cell, GridDirection.Right);
+
+            var attachment = new BastionExteriorAttachment(Guid.NewGuid(), new[] { roof },
+                Array.Empty<BastionAttachmentLocalBounds>(), Array.Empty<BastionAttachmentLocalBounds>(),
+                Array.Empty<BastionAttachmentLocalBounds>(), new BastionExteriorSocketBinding(id, "mount", roof));
+            var opening = new BastionExteriorOpening(Guid.NewGuid(), side, BastionExteriorOpeningType.Hatch, 0.1m, 0.4m,
+                new BastionExteriorSocketBinding(id, "hatch", side));
+            Assert.That(bastion.TryInstallExteriorAttachment(attachment), Is.True);
+            Assert.That(bastion.TryInstallExteriorAttachment(new BastionExteriorAttachment(Guid.NewGuid(), new[] { roof })), Is.True);
+            Assert.That(bastion.TryInstallExteriorOpening(opening), Is.True);
+
+            var captured = BastionPresentationStateFactory.Capture(bastion);
+            CollectionAssert.AreEqual(new[] { "hatch", "mount", "unreserved" },
+                captured.ExteriorSockets.Select(socket => socket.SocketKey));
+            Assert.That(captured.ExteriorSocketCount, Is.EqualTo(3));
+            Assert.That(captured.TryGetExteriorSocket(id, "internal", out _), Is.False);
+            Assert.That(captured.TryGetExteriorSocket(id, "mount", out var mount), Is.True);
+            Assert.That(mount.Face, Is.EqualTo(roof));
+            Assert.That(mount.Function, Is.EqualTo(ExteriorSocketFunction.WeaponMount));
+            Assert.That(mount.IsReserved, Is.True);
+            Assert.That(captured.TryGetExteriorSocket(id, "unreserved", out var unreserved), Is.True);
+            Assert.That(unreserved.Face, Is.EqualTo(roof));
+            Assert.That(unreserved.IsReserved, Is.False);
+            Assert.That(captured.TryGetExteriorSocket(id, "hatch", out var hatch), Is.True);
+            Assert.That(hatch.Face, Is.EqualTo(side));
+            Assert.That(hatch.Function, Is.EqualTo(ExteriorSocketFunction.InfantryHatch));
+            Assert.That(hatch.IsReserved, Is.True);
+            Assert.Throws<NotSupportedException>(() =>
+                ((IList<ExteriorSocketPresentationState>)captured.ExteriorSockets).Clear());
+
+            Assert.That(bastion.TryRemoveExteriorAttachment(attachment.Id, out _), Is.True);
+            Assert.That(bastion.TryRemoveExteriorOpening(opening.Id, out _), Is.True);
+            var after = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(after.ExteriorSocketCount, Is.EqualTo(3));
+            Assert.That(after.ExteriorSockets.All(socket => !socket.IsReserved), Is.True);
+            Assert.That(mount.IsReserved, Is.True);
+            Assert.That(hatch.IsReserved, Is.True);
+            Assert.That(bastion.TryRemoveModule(id, out _), Is.True);
+            Assert.That(BastionPresentationStateFactory.Capture(bastion).ExteriorSocketCount, Is.Zero);
+        }
+
+        [Test]
+        public void ExteriorSocketSnapshotRejectsInconsistentKeysAndGeometry()
+        {
+            var bastion = new Bastion("sockets", 2, 1);
+            var installed = bastion.TryInstallModule(_catalog.GetRequired(ModuleDefinitionIds.SmallMachineRoom),
+                new GridPosition(0, 0));
+            Assert.That(installed.IsSuccess, Is.True);
+            var state = BastionPresentationStateFactory.Capture(bastion);
+            var id = installed.Module.Id;
+            var face = new BastionHullFace(new GridPosition(0, 0), GridDirection.Up);
+            var socket = new ExteriorSocketPresentationState(id, "test", ExteriorSocketFunction.WeaponMount, face, false);
+            var copySource = new List<ExteriorSocketPresentationState> { socket };
+            BastionPresentationState Build(IEnumerable<ExteriorSocketPresentationState> items) =>
+                new BastionPresentationState(state.BastionId, state.Name, state.Width, state.DeckCount, state.Modules,
+                    state.Passages, state.Brigades, state.HullFaces, state.PartitionBoundaries,
+                    state.ExteriorAttachments, items);
+
+            var copy = Build(copySource);
+            copySource.Clear();
+            Assert.That(copy.ExteriorSocketCount, Is.EqualTo(1));
+            Assert.That(copy.TryGetExteriorSocket(id, "test", out var found), Is.True);
+            Assert.That(found, Is.SameAs(socket));
+            Assert.Throws<ArgumentException>(() => Build(new[] { socket, socket }));
+            Assert.Throws<ArgumentException>(() => Build(new ExteriorSocketPresentationState[] { null }));
+            Assert.Throws<ArgumentException>(() => Build(new[] { new ExteriorSocketPresentationState(Guid.NewGuid(),
+                "test", ExteriorSocketFunction.WeaponMount, face, false) }));
+            Assert.Throws<ArgumentException>(() => Build(new[] { new ExteriorSocketPresentationState(id,
+                "test", ExteriorSocketFunction.WeaponMount,
+                new BastionHullFace(new GridPosition(1, 0), GridDirection.Up), false) }));
+            Assert.Throws<ArgumentException>(() => Build(new[] { new ExteriorSocketPresentationState(id,
+                "test", ExteriorSocketFunction.WeaponMount,
+                new BastionHullFace(new GridPosition(0, 0), GridDirection.Right), false) }));
+        }
+
+        [Test]
         public void CapturesExteriorAttachmentsWithoutInferringGeometryOrChangingTopology()
         {
             var bastion = new Bastion("exterior", 2, 1);

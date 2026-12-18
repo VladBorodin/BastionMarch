@@ -56,6 +56,7 @@ namespace BastionMarch.Presentation.Bastions
         private BastionHullOutlineView _hullOutline;
         private BastionPartitionOutlineView _partitionOutline;
         private BastionExteriorAttachmentOutlineView _exteriorAttachmentOutline;
+        private BastionExteriorSocketMarkerView _exteriorSocketMarkers;
 
         private readonly Dictionary<Guid, ModuleView>
             _moduleViewsById = new();
@@ -158,6 +159,7 @@ namespace BastionMarch.Presentation.Bastions
             RenderHullOutline(state);
             RenderPartitionOutline(state);
             RenderExteriorAttachmentOutline(state);
+            RenderExteriorSocketMarkers(state);
 
             RenderModules(
                 state.Modules);
@@ -210,6 +212,8 @@ namespace BastionMarch.Presentation.Bastions
                 _partitionOutline.Clear();
             if (_exteriorAttachmentOutline != null)
                 _exteriorAttachmentOutline.Clear();
+            if (_exteriorSocketMarkers != null)
+                _exteriorSocketMarkers.Clear();
 
             State = null;
 
@@ -253,6 +257,19 @@ namespace BastionMarch.Presentation.Bastions
                 _exteriorAttachmentOutline = root.AddComponent<BastionExteriorAttachmentOutlineView>();
             }
             _exteriorAttachmentOutline.Render(state, _layout);
+        }
+
+        private void RenderExteriorSocketMarkers(BastionPresentationState state)
+        {
+            if (_exteriorSocketMarkers == null)
+            {
+                if (state.ExteriorSocketCount == 0)
+                    return;
+                var root = new GameObject("GeneratedExteriorSocketMarkers");
+                root.transform.SetParent(transform, false);
+                _exteriorSocketMarkers = root.AddComponent<BastionExteriorSocketMarkerView>();
+            }
+            _exteriorSocketMarkers.Render(state, _layout);
         }
 
         private void RenderModules(

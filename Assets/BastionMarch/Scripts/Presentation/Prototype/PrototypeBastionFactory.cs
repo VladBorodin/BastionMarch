@@ -5,6 +5,7 @@ using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Modules.Catalog;
+using BastionMarch.Simulation.Modules.Features;
 using BastionMarch.Simulation.Power;
 
 namespace BastionMarch.Presentation.Prototype
@@ -37,9 +38,8 @@ namespace BastionMarch.Presentation.Prototype
             installedModules.Add(
                 InstallFirstAvailable(
                     bastion,
-                    catalog.GetRequired(
-                        ModuleDefinitionIds
-                            .LargeMachineRoom)));
+                    WithPrototypeSockets(catalog.GetRequired(
+                        ModuleDefinitionIds.LargeMachineRoom))));
 
             installedModules.Add(
                 InstallFirstAvailable(
@@ -95,12 +95,47 @@ namespace BastionMarch.Presentation.Prototype
                 installedModules);
 
             InstallPrototypeExteriorAttachments(bastion);
+            InstallPrototypeSocketBinding(bastion, installedModules[0]);
 
             InstallPrototypeBrigades(
                 bastion,
                 installedModules);
 
             return bastion;
+        }
+
+        private static ModuleDefinition WithPrototypeSockets(ModuleDefinition source)
+        {
+            // Local to the regression fixture: keep the catalog, footprint,
+            // propulsion and all other original module parameters intact.
+            var sockets = new IModuleFeatureDefinition[]
+            {
+                new ExteriorSocketFeatureDefinition("prototype.mount", ExteriorSocketFunction.WeaponMount,
+                    new GridPosition(0, 1), GridDirection.Left),
+                new ExteriorSocketFeatureDefinition("prototype.port", ExteriorSocketFunction.WeaponPort,
+                    new GridPosition(0, 1), GridDirection.Left),
+                new ExteriorSocketFeatureDefinition("prototype.hatch", ExteriorSocketFunction.InfantryHatch,
+                    new GridPosition(0, 0), GridDirection.Down),
+                new ExteriorSocketFeatureDefinition("prototype.internal", ExteriorSocketFunction.WeaponMount,
+                    new GridPosition(1, 0), GridDirection.Right)
+            };
+            return new ModuleDefinition(source.Id, source.NameLocalizationKey, source.Category, source.Type,
+                source.Size, source.MassKg, source.Cost, source.MaxDurability,
+                source.DamagedDurabilityThreshold, source.CriticalDurabilityThreshold,
+                source.IdlePowerConsumption, source.ActivePowerConsumption, source.HeatGeneration,
+                source.CrewRequirement, source.Features.Concat(sockets));
+        }
+
+        private static void InstallPrototypeSocketBinding(Bastion bastion, ModuleInstance module)
+        {
+            var face = new BastionHullFace(new GridPosition(module.Position.X, module.Position.Deck + 1),
+                GridDirection.Left);
+            var attachment = new BastionExteriorAttachment(Guid.NewGuid(), new[] { face },
+                Array.Empty<BastionAttachmentLocalBounds>(), Array.Empty<BastionAttachmentLocalBounds>(),
+                Array.Empty<BastionAttachmentLocalBounds>(),
+                new BastionExteriorSocketBinding(module.Id, "prototype.mount", face));
+            if (!bastion.TryInstallExteriorAttachment(attachment))
+                throw new InvalidOperationException("Prototype named socket could not be reserved.");
         }
 
         private static void InstallPrototypeExteriorAttachments(Bastion bastion)

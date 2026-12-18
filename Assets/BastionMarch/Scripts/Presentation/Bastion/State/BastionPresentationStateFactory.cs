@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Modules;
+using BastionMarch.Simulation.Modules.Features;
 using BastionMarch.Simulation.Crew;
 
 namespace BastionMarch.Presentation.Bastions.State
@@ -71,7 +72,28 @@ namespace BastionMarch.Presentation.Bastions.State
                 hullFaces: bastion.HullMask.EnumerateExteriorFaces(),
                 partitionBoundaries: BastionPartitionTopology.Capture(bastion),
                 exteriorAttachments: bastion.ExteriorAttachments
-                    .OrderBy(attachment => attachment.Id).Select(CaptureExteriorAttachment));
+                    .OrderBy(attachment => attachment.Id).Select(CaptureExteriorAttachment),
+                exteriorSockets: CaptureExteriorSockets(bastion));
+        }
+
+        private static IEnumerable<ExteriorSocketPresentationState> CaptureExteriorSockets(Bastion bastion)
+        {
+            foreach (var module in bastion.Modules.OrderBy(item => item.Id))
+            {
+                foreach (var socket in module.Definition.GetFeatures<ExteriorSocketFeatureDefinition>()
+                    .OrderBy(item => item.SocketKey, StringComparer.Ordinal))
+                {
+                    var face = new BastionHullFace(new GridPosition(
+                        module.Position.X + socket.LocalCell.X, module.Position.Deck + socket.LocalCell.Deck),
+                        socket.Direction);
+                    if (BastionExteriorSocketCompatibility.Assess(bastion, module.Id, socket.SocketKey,
+                        socket.Function, face) != BastionExteriorSocketCompatibilityResult.Compatible)
+                        continue;
+
+                    yield return new ExteriorSocketPresentationState(module.Id, socket.SocketKey,
+                        socket.Function, face, bastion.IsExteriorSocketReserved(module.Id, socket.SocketKey));
+                }
+            }
         }
 
         public static ExteriorAttachmentPresentationState CaptureExteriorAttachment(BastionExteriorAttachment attachment)

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Modules.Features;
 
 namespace BastionMarch.Presentation.Bastions.State
 {
@@ -59,6 +60,11 @@ namespace BastionMarch.Presentation.Bastions.State
         public IReadOnlyList<ExteriorAttachmentPresentationState> ExteriorAttachments { get; }
 
         public int ExteriorAttachmentCount => ExteriorAttachments.Count;
+
+        /// <summary>Structurally exterior named sockets, independent of installed equipment.</summary>
+        public IReadOnlyList<ExteriorSocketPresentationState> ExteriorSockets { get; }
+
+        public int ExteriorSocketCount => ExteriorSockets.Count;
 
         public int ModuleCount =>
             Modules.Count;
@@ -123,7 +129,8 @@ namespace BastionMarch.Presentation.Bastions.State
                 brigades,
             IEnumerable<BastionHullFace> hullFaces = null,
             IEnumerable<GridBoundarySegment> partitionBoundaries = null,
-            IEnumerable<ExteriorAttachmentPresentationState> exteriorAttachments = null)
+            IEnumerable<ExteriorAttachmentPresentationState> exteriorAttachments = null,
+            IEnumerable<ExteriorSocketPresentationState> exteriorSockets = null)
         {
             if (bastionId == Guid.Empty)
             {
@@ -294,6 +301,35 @@ namespace BastionMarch.Presentation.Bastions.State
             }
             ExteriorAttachments = new ReadOnlyCollection<ExteriorAttachmentPresentationState>(attachmentArray);
 
+            var socketArray = exteriorSockets == null
+                ? Array.Empty<ExteriorSocketPresentationState>() : exteriorSockets.ToArray();
+            ValidateNoNullItems(socketArray, nameof(exteriorSockets));
+            var modulesById = moduleArray.ToDictionary(module => module.ModuleId);
+            var socketsByKey = new Dictionary<(Guid, string), ExteriorSocketPresentationState>();
+            foreach (var socket in socketArray)
+            {
+                if (!modulesById.TryGetValue(socket.ModuleId, out var module) ||
+                    !uniqueHullFaces.Contains(socket.Face) || !IsSocketOnModulePerimeter(socket, module))
+                    throw new ArgumentException("Socket must be on its module's exterior face.", nameof(exteriorSockets));
+                if (!socketsByKey.TryAdd((socket.ModuleId, socket.SocketKey), socket))
+                    throw new ArgumentException("Duplicate named module socket.", nameof(exteriorSockets));
+            }
+
+            // Legacy callers may omit socket data entirely. A supplied socket
+            // projection must agree with the captured named attachment bindings.
+            if (exteriorSockets != null)
+            {
+                foreach (var attachment in attachmentArray.Where(item => item.HasSocketBinding))
+                {
+                    if (!socketsByKey.TryGetValue((attachment.SocketModuleId.Value, attachment.SocketKey), out var socket) ||
+                        socket.Face != attachment.SocketFace.Value || socket.Function != ExteriorSocketFunction.WeaponMount ||
+                        !socket.IsReserved)
+                        throw new ArgumentException("Attachment binding does not match a reserved socket.", nameof(exteriorSockets));
+                }
+            }
+
+            ExteriorSockets = new ReadOnlyCollection<ExteriorSocketPresentationState>(socketArray);
+
             BastionId = bastionId;
             Name = name;
             Width = width;
@@ -313,6 +349,31 @@ namespace BastionMarch.Presentation.Bastions.State
                 new ReadOnlyCollection<
                     BrigadePresentationState>(
                         brigadeArray);
+        }
+
+        private static bool IsSocketOnModulePerimeter(ExteriorSocketPresentationState socket,
+            ModulePresentationState module)
+        {
+            long x = (long)socket.Face.Cell.X - module.Position.X;
+            long deck = (long)socket.Face.Cell.Deck - module.Position.Deck;
+            if (x < 0 || deck < 0 || x >= module.Size.Width || deck >= module.Size.Height)
+                return false;
+
+            switch (socket.Face.Direction)
+            {
+                case GridDirection.Left: return x == 0;
+                case GridDirection.Right: return x == module.Size.Width - 1;
+                case GridDirection.Down: return deck == 0;
+                case GridDirection.Up: return deck == module.Size.Height - 1;
+                default: return false;
+            }
+        }
+
+        public bool TryGetExteriorSocket(Guid moduleId, string socketKey, out ExteriorSocketPresentationState socket)
+        {
+            socket = ExteriorSockets.FirstOrDefault(item =>
+                item.ModuleId == moduleId && string.Equals(item.SocketKey, socketKey, StringComparison.Ordinal));
+            return socket != null;
         }
 
         public bool TryGetExteriorAttachment(Guid attachmentId, out ExteriorAttachmentPresentationState attachment)
