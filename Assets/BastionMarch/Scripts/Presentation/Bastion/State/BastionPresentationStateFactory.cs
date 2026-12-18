@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Combat;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Modules.Features;
 using BastionMarch.Simulation.Crew;
@@ -62,6 +63,7 @@ namespace BastionMarch.Presentation.Bastions.State
                                 brigade));
 
             var hullFaces = bastion.HullMask.EnumerateExteriorFaces().ToArray();
+            var partitionBoundaries = BastionPartitionTopology.Capture(bastion);
 
             return new BastionPresentationState(
                 bastionId: bastion.Id,
@@ -72,11 +74,23 @@ namespace BastionMarch.Presentation.Bastions.State
                 passages: passageStates,
                 brigades: brigadeStates,
                 hullFaces: hullFaces,
-                partitionBoundaries: BastionPartitionTopology.Capture(bastion),
+                partitionBoundaries: partitionBoundaries,
                 exteriorAttachments: bastion.ExteriorAttachments
                     .OrderBy(attachment => attachment.Id).Select(CaptureExteriorAttachment),
                 exteriorSockets: CaptureExteriorSockets(bastion),
-                hullFaceProtection: hullFaces.Select(face => CaptureHullFaceProtection(bastion, face)));
+                hullFaceProtection: hullFaces.Select(face => CaptureHullFaceProtection(bastion, face)),
+                partitionProtection: partitionBoundaries.Select(boundary => CapturePartitionProtection(bastion, boundary)));
+        }
+
+        private static PartitionProtectionPresentationState CapturePartitionProtection(Bastion bastion,
+            GridBoundarySegment boundary)
+        {
+            var armor = BastionArmorBreachQuery.AssessPartition(bastion, boundary);
+            Guid? passageId = bastion.TryGetPassageAtBoundary(boundary, out var passage)
+                ? passage.Id : (Guid?)null;
+            bastion.TryGetPartitionIsolation(boundary, out var declared);
+            var effective = BattlePartitionIsolationQuery.Assess(bastion, boundary, declared);
+            return new PartitionProtectionPresentationState(armor, passageId, declared, effective);
         }
 
         private static HullFaceProtectionPresentationState CaptureHullFaceProtection(Bastion bastion,
@@ -196,7 +210,8 @@ namespace BastionMarch.Presentation.Bastions.State
                 state:
                     passage.State,
                 startOffset: passage.StartOffset,
-                endOffset: passage.EndOffset);
+                endOffset: passage.EndOffset,
+                cover: ArmorLayerPresentationState.Capture(passage.Cover));
         }
 
         public static BrigadePresentationState

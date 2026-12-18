@@ -75,6 +75,13 @@ namespace BastionMarch.Presentation.Bastions.State
         public IReadOnlyList<ExteriorOpeningPresentationState> ExteriorOpenings { get; }
         public int ExteriorOpeningCount => ExteriorOpenings.Count;
 
+        /// <summary>
+        /// Complete per-partition protection projection when supplied.
+        /// Topology without this projection does not establish protection or isolation.
+        /// </summary>
+        public bool HasPartitionProtectionSnapshot { get; }
+        public IReadOnlyList<PartitionProtectionPresentationState> PartitionProtection { get; }
+
         public int ModuleCount =>
             Modules.Count;
 
@@ -140,7 +147,8 @@ namespace BastionMarch.Presentation.Bastions.State
             IEnumerable<GridBoundarySegment> partitionBoundaries = null,
             IEnumerable<ExteriorAttachmentPresentationState> exteriorAttachments = null,
             IEnumerable<ExteriorSocketPresentationState> exteriorSockets = null,
-            IEnumerable<HullFaceProtectionPresentationState> hullFaceProtection = null)
+            IEnumerable<HullFaceProtectionPresentationState> hullFaceProtection = null,
+            IEnumerable<PartitionProtectionPresentationState> partitionProtection = null)
         {
             if (bastionId == Guid.Empty)
             {
@@ -373,6 +381,13 @@ namespace BastionMarch.Presentation.Bastions.State
             HullFaceProtection = Array.AsReadOnly(protectionArray);
             ExteriorOpenings = Array.AsReadOnly(openingArray);
 
+            HasPartitionProtectionSnapshot = partitionProtection != null;
+            var partitionProtectionArray = partitionProtection == null
+                ? Array.Empty<PartitionProtectionPresentationState>() : partitionProtection.ToArray();
+            if (HasPartitionProtectionSnapshot)
+                ValidatePartitionProtection(bastionId, uniquePartitions, passageArray, partitionProtectionArray);
+            PartitionProtection = Array.AsReadOnly(partitionProtectionArray);
+
             BastionId = bastionId;
             Name = name;
             Width = width;
@@ -394,6 +409,36 @@ namespace BastionMarch.Presentation.Bastions.State
                         brigadeArray);
         }
 
+        private static void ValidatePartitionProtection(Guid bastionId, HashSet<GridBoundarySegment> partitions,
+            IEnumerable<PassagePresentationState> passages, PartitionProtectionPresentationState[] partitionProtection)
+        {
+            ValidateNoNullItems(partitionProtection, nameof(partitionProtection));
+            var passagesByBoundary = new Dictionary<GridBoundarySegment, Guid>();
+            foreach (var passage in passages)
+            {
+                if (!partitions.Contains(passage.Boundary) ||
+                    !passagesByBoundary.TryAdd(passage.Boundary, passage.PassageId))
+                    throw new ArgumentException("Passage must occupy a unique snapshot partition.", nameof(passages));
+            }
+
+            var protectedPartitions = new HashSet<GridBoundarySegment>();
+            foreach (var protection in partitionProtection)
+            {
+                if (protection.BastionId != bastionId || !partitions.Contains(protection.Boundary) ||
+                    !protectedPartitions.Add(protection.Boundary))
+                    throw new ArgumentException("Partition protection references a foreign or duplicate boundary.",
+                        nameof(partitionProtection));
+                Guid? passageId = passagesByBoundary.TryGetValue(protection.Boundary, out var id)
+                    ? id : (Guid?)null;
+                if (protection.PassageId != passageId)
+                    throw new ArgumentException("Partition protection must match its captured passage.",
+                        nameof(partitionProtection));
+            }
+            if (!protectedPartitions.SetEquals(partitions))
+                throw new ArgumentException("Partition protection must cover exactly the snapshot partitions.",
+                    nameof(partitionProtection));
+        }
+
         private static bool IsSocketOnModulePerimeter(ExteriorSocketPresentationState socket,
             ModulePresentationState module)
         {
@@ -410,6 +455,12 @@ namespace BastionMarch.Presentation.Bastions.State
                 case GridDirection.Up: return deck == module.Size.Height - 1;
                 default: return false;
             }
+        }
+
+        public bool TryGetPartitionProtection(GridBoundarySegment boundary, out PartitionProtectionPresentationState protection)
+        {
+            protection = PartitionProtection.FirstOrDefault(item => item.Boundary.Equals(boundary));
+            return protection != null;
         }
 
         public bool TryGetHullFaceProtection(BastionHullFace face, out HullFaceProtectionPresentationState protection)

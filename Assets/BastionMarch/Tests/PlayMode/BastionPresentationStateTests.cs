@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using BastionMarch.Presentation.Bastions.State;
 using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Combat;
 using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Modules.Catalog;
@@ -22,6 +23,203 @@ namespace BastionMarch.Presentation.PlayModeTests
         {
             _catalog =
                 InitialModuleDefinitions.CreateCatalog();
+        }
+
+        [Test]
+        public void CapturesPartitionLayersAndHistoricalReinforcementOnlyOnExistingBoundaries()
+        {
+            var bastion = new Bastion("partition-protection", 2, 2);
+            var boundary = new GridBoundarySegment(new GridPosition(0, 0), new GridPosition(1, 0));
+            var other = new GridBoundarySegment(new GridPosition(0, 0), new GridPosition(0, 1));
+            var armor = new ArmorLayerDefinition("partition", 100L, 30L, 20L, 5);
+            var reinforcement = new ArmorLayerDefinition("reinforcement", 50L, 20L, 10L, 2);
+
+            Assert.That(bastion.TryInstallPartitionReinforcement(boundary, reinforcement), Is.True);
+            var unconfigured = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(unconfigured.HasPartitionProtectionSnapshot, Is.True);
+            CollectionAssert.AreEqual(unconfigured.PartitionBoundaries,
+                unconfigured.PartitionProtection.Select(item => item.Boundary));
+            Assert.That(unconfigured.TryGetPartitionProtection(boundary, out var missingBase), Is.True);
+            Assert.That(missingBase.BastionId, Is.EqualTo(bastion.Id));
+            Assert.That(missingBase.BaseLayer, Is.Null);
+            Assert.That(missingBase.Reinforcement.DefinitionId, Is.EqualTo("reinforcement"));
+            Assert.That(missingBase.Reinforcement.IsIntact, Is.True);
+            Assert.That(missingBase.ArmorStatus, Is.EqualTo(BastionArmorBreachStatus.BaseLayerNotConfigured));
+            Assert.That(missingBase.HasPassage, Is.False);
+            Assert.That(missingBase.DeclaredIsolation, Is.EqualTo(BattleInteriorIsolationState.Unknown));
+            Assert.That(missingBase.EffectiveIsolation, Is.EqualTo(BattleInteriorIsolationState.Unknown));
+
+            Assert.That(bastion.TryConfigurePartitionArmor(armor), Is.True);
+            Assert.That(bastion.TryConfigurePartitionIsolation(boundary, BattleInteriorIsolationState.Isolated), Is.True);
+            Assert.That(bastion.TryApplyPartitionArmorDamage(boundary, 100L, out _), Is.True);
+            Assert.That(bastion.TryApplyPartitionReinforcementDamage(boundary, 20L, out _), Is.True);
+            var damaged = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(damaged.TryGetPartitionProtection(boundary, out var layered), Is.True);
+            Assert.That(layered.BaseLayer.IsDestroyed, Is.True);
+            Assert.That(layered.Reinforcement.CurrentIntegrity, Is.EqualTo(30L));
+            Assert.That(layered.ArmorStatus, Is.EqualTo(BastionArmorBreachStatus.Damaged));
+            Assert.That(layered.IsBreached, Is.False);
+            Assert.That(layered.DeclaredIsolation, Is.EqualTo(BattleInteriorIsolationState.Isolated));
+            Assert.That(layered.EffectiveIsolation, Is.EqualTo(BattleInteriorIsolationState.Unknown));
+            Assert.That(damaged.TryGetPartitionProtection(other, out var intact), Is.True);
+            Assert.That(intact.ArmorStatus, Is.EqualTo(BastionArmorBreachStatus.Intact));
+            Assert.That(intact.Reinforcement, Is.Null);
+            Assert.That(intact.EffectiveIsolation, Is.EqualTo(BattleInteriorIsolationState.Unknown));
+
+            var installed = bastion.TryInstallModule(_catalog.GetRequired(ModuleDefinitionIds.LargeMachineRoom),
+                new GridPosition(0, 0));
+            Assert.That(installed.IsSuccess, Is.True);
+            var hidden = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(hidden.HasPartitionProtectionSnapshot, Is.True);
+            Assert.That(hidden.PartitionProtection, Is.Empty);
+            Assert.That(hidden.TryGetPartitionProtection(boundary, out _), Is.False);
+            Assert.That(bastion.TryRemoveModule(installed.Module.Id, out _), Is.True);
+
+            var restored = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(restored.TryGetPartitionProtection(boundary, out var historical), Is.True);
+            Assert.That(historical.BaseLayer.IsDestroyed, Is.True);
+            Assert.That(historical.Reinforcement.CurrentIntegrity, Is.EqualTo(30L));
+            Assert.That(historical.DeclaredIsolation, Is.EqualTo(BattleInteriorIsolationState.Isolated));
+
+            Assert.That(bastion.TryApplyPartitionReinforcementDamage(boundary, 30L, out _), Is.True);
+            var breachedSnapshot = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(breachedSnapshot.TryGetPartitionProtection(boundary, out var breached), Is.True);
+            Assert.That(breached.IsBreached, Is.True);
+            Assert.That(breached.Reinforcement.IsDestroyed, Is.True);
+            Assert.That(breached.HasPassage, Is.False);
+            Assert.That(breached.DeclaredIsolation, Is.EqualTo(BattleInteriorIsolationState.Isolated));
+            Assert.That(breached.EffectiveIsolation, Is.EqualTo(BattleInteriorIsolationState.NotIsolated));
+            Assert.That(layered.Reinforcement.CurrentIntegrity, Is.EqualTo(30L));
+            Assert.That(layered.IsBreached, Is.False);
+            Assert.That(missingBase.Reinforcement.IsIntact, Is.True);
+            Assert.That(missingBase.BaseLayer, Is.Null);
+        }
+
+        [TestCase(ModulePassageType.Door, 0, 55)]
+        [TestCase(ModulePassageType.Hatch, 20, 75)]
+        public void CapturesPassageCoverAndIsolationSeparatelyFromPartitionArmor(ModulePassageType type,
+            int startPercent, int endPercent)
+        {
+            var bastion = new Bastion("partition-cover", 2, 2);
+            var firstCell = new GridPosition(0, 0);
+            var secondCell = type == ModulePassageType.Door
+                ? new GridPosition(1, 0) : new GridPosition(0, 1);
+            var definition = _catalog.GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            var first = bastion.TryInstallModule(definition, firstCell).Module;
+            var second = bastion.TryInstallModule(definition, secondCell).Module;
+            var boundary = new GridBoundarySegment(firstCell, secondCell);
+            var installed = bastion.TryInstallPassage(first.Id, second.Id, boundary,
+                type, ModulePassageTraversalMode.Bidirectional);
+            Assert.That(installed.IsSuccess, Is.True);
+            var passage = installed.Passage;
+            Assert.That(bastion.TryConfigurePartitionArmor(new ArmorLayerDefinition("partition", 100L, 0L, 0L, 0)), Is.True);
+            Assert.That(bastion.TryConfigurePartitionIsolation(boundary, BattleInteriorIsolationState.Isolated), Is.True);
+            passage.SetState(ModulePassageState.Closed);
+
+            var legacy = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(legacy.TryGetPartitionProtection(boundary, out var unknown), Is.True);
+            Assert.That(unknown.HasPassage, Is.True);
+            Assert.That(unknown.PassageId, Is.EqualTo(passage.Id));
+            Assert.That(unknown.EffectiveIsolation, Is.EqualTo(BattleInteriorIsolationState.Unknown));
+            Assert.That(legacy.Passages.Single().HasConfiguredCover, Is.False);
+            Assert.That(legacy.Passages.Single().Cover, Is.Null);
+
+            Assert.That(bastion.TryConfigurePassageProtection(passage.Id, startPercent / 100m, endPercent / 100m,
+                new ArmorLayerDefinition("cover", 80L, 0L, 0L, 0)), Is.True);
+            var closed = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(closed.TryGetPartitionProtection(boundary, out var isolated), Is.True);
+            Assert.That(isolated.ArmorStatus, Is.EqualTo(BastionArmorBreachStatus.Intact));
+            Assert.That(isolated.DeclaredIsolation, Is.EqualTo(BattleInteriorIsolationState.Isolated));
+            Assert.That(isolated.EffectiveIsolation, Is.EqualTo(BattleInteriorIsolationState.Isolated));
+            Assert.That(closed.TryGetPassage(isolated.PassageId.Value, out var originalCover), Is.True);
+            Assert.That(originalCover.HasConfiguredCover, Is.True);
+            Assert.That(originalCover.Cover.DefinitionId, Is.EqualTo("cover"));
+            Assert.That(originalCover.Cover.MaximumIntegrity, Is.EqualTo(80L));
+            Assert.That(originalCover.Cover.IsIntact, Is.True);
+            passage.SetState(ModulePassageState.Locked);
+            var locked = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(locked.TryGetPartitionProtection(boundary, out var lockedProtection), Is.True);
+            Assert.That(lockedProtection.EffectiveIsolation, Is.EqualTo(BattleInteriorIsolationState.Isolated));
+
+            Assert.That(bastion.TryApplyPassageCoverDamage(passage.Id, 20L, out _), Is.True);
+            var damaged = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(damaged.TryGetPartitionProtection(boundary, out var damagedProtection), Is.True);
+            Assert.That(damagedProtection.ArmorStatus, Is.EqualTo(BastionArmorBreachStatus.Intact));
+            Assert.That(damagedProtection.EffectiveIsolation, Is.EqualTo(BattleInteriorIsolationState.Unknown));
+            Assert.That(damaged.Passages.Single().Cover.CurrentIntegrity, Is.EqualTo(60L));
+
+            passage.SetState(ModulePassageState.Open);
+            var opened = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(opened.TryGetPartitionProtection(boundary, out var openedProtection), Is.True);
+            Assert.That(openedProtection.EffectiveIsolation, Is.EqualTo(BattleInteriorIsolationState.NotIsolated));
+            Assert.That(opened.Passages.Single().Cover.CurrentIntegrity, Is.EqualTo(60L));
+
+            passage.SetState(ModulePassageState.Closed);
+            Assert.That(bastion.TryApplyPassageCoverDamage(passage.Id, 60L, out _), Is.True);
+            var destroyed = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(destroyed.TryGetPartitionProtection(boundary, out var lost), Is.True);
+            Assert.That(lost.IsBreached, Is.False);
+            Assert.That(lost.ArmorStatus, Is.EqualTo(BastionArmorBreachStatus.Intact));
+            Assert.That(lost.EffectiveIsolation, Is.EqualTo(BattleInteriorIsolationState.NotIsolated));
+            Assert.That(destroyed.Passages.Single().State, Is.EqualTo(ModulePassageState.Destroyed));
+            Assert.That(destroyed.Passages.Single().Cover.IsDestroyed, Is.True);
+            Assert.That(originalCover.Cover.IsIntact, Is.True);
+            Assert.That(originalCover.State, Is.EqualTo(ModulePassageState.Closed));
+            Assert.That(legacy.Passages.Single().Cover, Is.Null);
+        }
+
+        [Test]
+        public void PartitionProtectionSnapshotRequiresCompleteConsistentReadOnlyData()
+        {
+            var bastion = new Bastion("partition-validation", 2, 1);
+            var definition = _catalog.GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            var first = bastion.TryInstallModule(definition, new GridPosition(0, 0)).Module;
+            var second = bastion.TryInstallModule(definition, new GridPosition(1, 0)).Module;
+            var boundary = new GridBoundarySegment(first.Position, second.Position);
+            var installed = bastion.TryInstallPassage(first.Id, second.Id, boundary, ModulePassageType.Door,
+                ModulePassageTraversalMode.Bidirectional);
+            Assert.That(installed.IsSuccess, Is.True);
+            Assert.That(bastion.TryConfigurePassageProtection(installed.Passage.Id, 0m, 0.55m,
+                new ArmorLayerDefinition("cover", 80L, 0L, 0L, 0)), Is.True);
+
+            var source = BastionPresentationStateFactory.Capture(bastion);
+            var row = source.PartitionProtection.Single();
+            var passage = source.Passages.Single();
+            BastionPresentationState Snapshot(IEnumerable<PartitionProtectionPresentationState> protection,
+                IEnumerable<PassagePresentationState> passages = null) =>
+                new BastionPresentationState(source.BastionId, source.Name, source.Width, source.DeckCount,
+                    source.Modules, passages ?? source.Passages, source.Brigades,
+                    partitionBoundaries: source.PartitionBoundaries, partitionProtection: protection);
+
+            var topologyOnly = Snapshot(null);
+            Assert.That(topologyOnly.HasPartitionProtectionSnapshot, Is.False);
+            Assert.That(topologyOnly.PartitionProtection, Is.Empty);
+            Assert.That(topologyOnly.TryGetPartitionProtection(boundary, out _), Is.False);
+            var supplied = new[] { row };
+            var complete = Snapshot(supplied);
+            supplied[0] = null;
+            Assert.That(complete.HasPartitionProtectionSnapshot, Is.True);
+            Assert.That(complete.PartitionProtection.Single(), Is.SameAs(row));
+            Assert.Throws<NotSupportedException>(() =>
+                ((IList<PartitionProtectionPresentationState>)complete.PartitionProtection)[0] = null);
+
+            var foreign = BastionPresentationStateFactory.Capture(new Bastion("foreign", 2, 1))
+                .PartitionProtection.Single();
+            Assert.Throws<ArgumentException>(() => Snapshot(Array.Empty<PartitionProtectionPresentationState>()));
+            Assert.Throws<ArgumentException>(() => Snapshot(new[] { row, row }));
+            Assert.Throws<ArgumentException>(() => Snapshot(new PartitionProtectionPresentationState[] { null }));
+            Assert.Throws<ArgumentException>(() => Snapshot(new[] { foreign }));
+            Assert.Throws<ArgumentException>(() => Snapshot(new[] { row }, Array.Empty<PassagePresentationState>()));
+
+            var differentPassage = new PassagePresentationState(Guid.NewGuid(), first.Id, second.Id, boundary,
+                passage.Type, passage.TraversalMode, passage.State);
+            Assert.Throws<ArgumentException>(() => Snapshot(new[] { row }, new[] { differentPassage }));
+            Assert.Throws<ArgumentException>(() => Snapshot(new[] { row }, new[] { passage, differentPassage }));
+            Assert.Throws<ArgumentException>(() => new PassagePresentationState(passage.PassageId, first.Id, second.Id,
+                boundary, passage.Type, passage.TraversalMode, passage.State, cover: passage.Cover));
+            Assert.Throws<ArgumentException>(() => new PassagePresentationState(passage.PassageId, first.Id, second.Id,
+                boundary, passage.Type, passage.TraversalMode, ModulePassageState.Destroyed,
+                passage.StartOffset, passage.EndOffset, passage.Cover));
         }
 
         [Test]

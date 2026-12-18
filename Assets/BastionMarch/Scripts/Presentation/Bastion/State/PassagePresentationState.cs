@@ -32,6 +32,10 @@ namespace BastionMarch.Presentation.Bastions.State
         public decimal? EndOffset { get; }
         public bool HasConfiguredOpening => StartOffset.HasValue;
 
+        // A missing cover is unknown/unconfigured combat protection.
+        public ArmorLayerPresentationState Cover { get; }
+        public bool HasConfiguredCover => Cover != null;
+
         public bool IsHorizontal =>
             Boundary.IsHorizontalPassage;
 
@@ -47,7 +51,8 @@ namespace BastionMarch.Presentation.Bastions.State
             ModulePassageTraversalMode traversalMode,
             ModulePassageState state,
             decimal? startOffset = null,
-            decimal? endOffset = null)
+            decimal? endOffset = null,
+            ArmorLayerPresentationState cover = null)
         {
             if (passageId == Guid.Empty)
             {
@@ -120,6 +125,12 @@ namespace BastionMarch.Presentation.Bastions.State
                 }
             }
 
+            if (cover != null && !startOffset.HasValue)
+                throw new ArgumentException("Configured cover requires opening offsets.", nameof(cover));
+            if (cover != null && cover.IsDestroyed != (state == ModulePassageState.Destroyed))
+                throw new ArgumentException("Cover destruction must agree with passage state.", nameof(cover));
+
+            Cover = cover;
             StartOffset = startOffset;
             EndOffset = endOffset;
 
