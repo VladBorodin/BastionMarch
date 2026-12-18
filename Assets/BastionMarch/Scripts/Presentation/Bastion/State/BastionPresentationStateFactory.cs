@@ -79,7 +79,27 @@ namespace BastionMarch.Presentation.Bastions.State
                     .OrderBy(attachment => attachment.Id).Select(CaptureExteriorAttachment),
                 exteriorSockets: CaptureExteriorSockets(bastion),
                 hullFaceProtection: hullFaces.Select(face => CaptureHullFaceProtection(bastion, face)),
-                partitionProtection: partitionBoundaries.Select(boundary => CapturePartitionProtection(bastion, boundary)));
+                partitionProtection: partitionBoundaries.Select(boundary => CapturePartitionProtection(bastion, boundary)),
+                shields: CaptureShields(bastion));
+        }
+
+        private static IEnumerable<ShieldPresentationState> CaptureShields(Bastion bastion)
+        {
+            var modules = bastion.Modules.Where(module => module.Shield != null)
+                .OrderBy(module => module.Position.Deck).ThenBy(module => module.Position.X)
+                .ThenBy(module => module.Id).ToArray();
+            if (modules.Length == 0)
+                return Array.Empty<ShieldPresentationState>();
+
+            // Use the domain geometry query with an identity cell-space pose:
+            // right-facing, one battle unit per grid cell, lower-left at (0,0).
+            // No real battle participant/side/position is being created in a roster.
+            // Query endpoints are therefore already bastion-local cell coordinates.
+            var cellSpace = BattleParticipant.FromBastion(bastion, bastion.Id,
+                new BattlePosition(bastion.Width / 2m, 0m),
+                new BattleGeometry(bastion.Width, bastion.DeckCount, BattleFacing.Right));
+            return modules.Select(module => new ShieldPresentationState(bastion.Id, module,
+                BattleShieldGeometryQuery.Capture(cellSpace, module.Id))).ToArray();
         }
 
         private static PartitionProtectionPresentationState CapturePartitionProtection(Bastion bastion,
@@ -182,7 +202,8 @@ namespace BastionMarch.Presentation.Bastions.State
                 occupyingBrigadeCount:
                     module.OccupyingBrigadeIds.Count,
                 workingBrigadeCount:
-                    module.WorkingBrigadeIds.Count);
+                    module.WorkingBrigadeIds.Count,
+                hasShield: module.Shield != null);
         }
 
         public static PassagePresentationState

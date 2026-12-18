@@ -44,6 +44,9 @@ namespace BastionMarch.Presentation.Bastions.State
 
         public int WorkingBrigadeCount { get; }
 
+        /// <summary>Installed shield feature, not evidence of a configured or active field.</summary>
+        public bool HasShield { get; }
+
         public ModulePresentationState(
             Guid moduleId,
             string definitionId,
@@ -60,7 +63,8 @@ namespace BastionMarch.Presentation.Bastions.State
             ModulePowerMode effectivePowerMode,
             PowerPriority powerPriority,
             int occupyingBrigadeCount,
-            int workingBrigadeCount)
+            int workingBrigadeCount,
+            bool hasShield = false)
         {
             if (moduleId == Guid.Empty)
             {
@@ -148,6 +152,7 @@ namespace BastionMarch.Presentation.Bastions.State
 
             WorkingBrigadeCount =
                 workingBrigadeCount;
+            HasShield = hasShield;
         }
     }
 }

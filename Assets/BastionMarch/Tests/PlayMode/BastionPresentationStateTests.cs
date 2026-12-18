@@ -9,6 +9,7 @@ using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Modules.Catalog;
 using BastionMarch.Simulation.Modules.Features;
 using BastionMarch.Simulation.Power;
+using BastionMarch.Simulation.Turns;
 using NUnit.Framework;
 
 namespace BastionMarch.Presentation.PlayModeTests
@@ -23,6 +24,235 @@ namespace BastionMarch.Presentation.PlayModeTests
         {
             _catalog =
                 InitialModuleDefinitions.CreateCatalog();
+        }
+
+        private ModuleInstance InstallTestShield(Bastion bastion, GridPosition origin,
+            bool supportsGlobal, GridPosition? emitterOffset, string key = "test.presentation.shield")
+        {
+            var sample = _catalog.GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            var definition = new ModuleDefinition(key, key + ".name", sample.Category, sample.Type,
+                new GridSize(1, 1), 1, 1, 10, 5, 2, 0, 1, 0, new CrewRequirement(0, 0, 0),
+                new IModuleFeatureDefinition[]
+                {
+                    new ShieldModuleFeatureDefinition(new ShieldFieldDefinition(100L, 40L, 1L, 3L, 1L),
+                        supportsGlobal, emitterOffset, 2, 10L)
+                });
+            var installed = bastion.TryInstallModule(definition, origin);
+            Assert.That(installed.IsSuccess, Is.True);
+            return installed.Module;
+        }
+
+        [Test]
+        public void CapturesUnconfiguredInstalledShieldsAndDistinguishesMissingProjection()
+        {
+            var bastion = new Bastion("shield-installation", 4, 4);
+            var empty = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(empty.HasShieldSnapshot, Is.True);
+            Assert.That(empty.Shields, Is.Empty);
+
+            var global = InstallTestShield(bastion, new GridPosition(3, 0), true, null, "global.shield");
+            var local = InstallTestShield(bastion, new GridPosition(1, 2), false, new GridPosition(0, 0), "local.shield");
+            var ordinary = bastion.TryInstallModule(_catalog.GetRequired(ModuleDefinitionIds.SmallMachineRoom),
+                new GridPosition(0, 0)).Module;
+            var live = local.Shield;
+
+            var state = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(state.HasShieldSnapshot, Is.True);
+            Assert.That(state.ShieldCount, Is.EqualTo(2));
+            CollectionAssert.AreEqual(new[] { global.Id, local.Id }, state.Shields.Select(shield => shield.ModuleId));
+            Assert.That(state.TryGetModule(local.Id, out var module), Is.True);
+            Assert.That(module.HasShield, Is.True);
+            Assert.That(state.TryGetModule(ordinary.Id, out var plain), Is.True);
+            Assert.That(plain.HasShield, Is.False);
+            Assert.That(state.TryGetShield(ordinary.Id, out _), Is.False);
+            Assert.That(state.TryGetShield(local.Id, out var captured), Is.True);
+            Assert.That(captured.BastionId, Is.EqualTo(bastion.Id));
+            Assert.That(captured.LocalEmitterCell, Is.EqualTo(new GridPosition(1, 2)));
+            Assert.That(captured.SupportsLocal, Is.True);
+            Assert.That(captured.SupportsGlobal, Is.False);
+            Assert.That(captured.Stage, Is.EqualTo(ShieldSetupStage.Unconfigured));
+            Assert.That(captured.Mode, Is.EqualTo(ShieldCoverageMode.Unconfigured));
+            Assert.That(captured.Direction, Is.Null);
+            Assert.That(captured.MaximumCharge, Is.EqualTo(100L));
+            Assert.That(captured.CurrentCharge, Is.Zero);
+            Assert.That(captured.ActivationCharge, Is.EqualTo(10L));
+            Assert.That(captured.IsDepleted, Is.True);
+            Assert.That(captured.IsFieldActiveIfPowered, Is.False);
+            Assert.That(captured.IsFieldActive, Is.False);
+            Assert.That(captured.GeometryStatus, Is.EqualTo(BattleShieldGeometryStatus.Unconfigured));
+            Assert.That(captured.Boundaries, Is.Empty);
+            Assert.That(local.Shield, Is.SameAs(live));
+            Assert.That(state.TryGetShield(global.Id, out var globalState), Is.True);
+            Assert.That(globalState.SupportsGlobal, Is.True);
+            Assert.That(globalState.SupportsLocal, Is.False);
+            Assert.That(globalState.LocalEmitterCell, Is.Null);
+
+            var legacy = new BastionPresentationState(state.BastionId, state.Name, state.Width, state.DeckCount,
+                state.Modules, state.Passages, state.Brigades);
+            Assert.That(legacy.HasShieldSnapshot, Is.False);
+            Assert.That(legacy.Shields, Is.Empty);
+            Assert.That(legacy.TryGetModule(local.Id, out var knownModule), Is.True);
+            Assert.That(knownModule.HasShield, Is.True);
+
+            Assert.That(bastion.TryRemoveModule(local.Id, out _), Is.True);
+            var after = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(after.ShieldCount, Is.EqualTo(1));
+            Assert.That(after.TryGetShield(local.Id, out _), Is.False);
+            Assert.That(state.ShieldCount, Is.EqualTo(2));
+        }
+
+        [TestCase(GridDirection.Up)]
+        [TestCase(GridDirection.Left)]
+        public void CapturesDomainLocalAndGlobalEdgesWithoutInventingActiveFields(GridDirection direction)
+        {
+            var bastion = new Bastion("shield-geometry", 4, 4);
+            var local = InstallTestShield(bastion, new GridPosition(1, 2), false, new GridPosition(0, 0), "local.shield");
+            var global = InstallTestShield(bastion, new GridPosition(3, 0), true, null, "global.shield");
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog());
+            Assert.That(session.TryRequestShieldConfiguration(local.Id, ShieldCoverageMode.Local, direction), Is.True);
+            Assert.That(session.TryRequestShieldConfiguration(global.Id, ShieldCoverageMode.Global, null), Is.True);
+            var original = local.Shield;
+            var state = BastionPresentationStateFactory.Capture(bastion);
+
+            Assert.That(state.TryGetShield(local.Id, out var localState), Is.True);
+            Assert.That(localState.GeometryStatus, Is.EqualTo(BattleShieldGeometryStatus.Captured));
+            Assert.That(localState.Stage, Is.EqualTo(ShieldSetupStage.SettingUp));
+            Assert.That(localState.SetupPhasesRemaining, Is.EqualTo(2));
+            Assert.That(localState.SetupActionPhases, Is.EqualTo(2));
+            Assert.That(localState.Mode, Is.EqualTo(ShieldCoverageMode.Local));
+            Assert.That(localState.Direction, Is.EqualTo(direction));
+            Assert.That(localState.IsFieldActive, Is.False);
+            Assert.That(localState.Boundaries.Count, Is.EqualTo(1));
+            if (direction == GridDirection.Up)
+                AssertShieldBoundary(localState.Boundaries.Single(), 0m, 4.5m, 3m, 4.5m);
+            else
+                AssertShieldBoundary(localState.Boundaries.Single(), -0.5m, 1m, -0.5m, 4m);
+
+            Assert.That(state.TryGetShield(global.Id, out var globalState), Is.True);
+            Assert.That(globalState.GeometryStatus, Is.EqualTo(BattleShieldGeometryStatus.Captured));
+            Assert.That(globalState.Direction, Is.Null);
+            Assert.That(globalState.Mode, Is.EqualTo(ShieldCoverageMode.Global));
+            Assert.That(globalState.CurrentCharge, Is.Zero);
+            Assert.That(globalState.Boundaries.Count, Is.EqualTo(4));
+            AssertShieldBoundary(globalState.Boundaries[0], -0.5m, -0.5m, 4.5m, -0.5m);
+            AssertShieldBoundary(globalState.Boundaries[1], 4.5m, -0.5m, 4.5m, 4.5m);
+            AssertShieldBoundary(globalState.Boundaries[2], 4.5m, 4.5m, -0.5m, 4.5m);
+            AssertShieldBoundary(globalState.Boundaries[3], -0.5m, 4.5m, -0.5m, -0.5m);
+            Assert.That(local.Shield, Is.SameAs(original));
+            Assert.Throws<NotSupportedException>(() =>
+                ((IList<ShieldBoundaryPresentationState>)globalState.Boundaries)[0] = default);
+
+            // Compare against a non-identity, mirrored battle pose: the captured
+            // cell endpoints map back to the exact authoritative battle edges.
+            var participant = BattleParticipant.FromBastion(bastion, Guid.NewGuid(), new BattlePosition(100m, 20m),
+                new BattleGeometry(40m, 24m, BattleFacing.Left));
+            var transform = new BattleBastionGeometryTransform(participant);
+            foreach (var shield in state.Shields)
+            {
+                var domain = BattleShieldGeometryQuery.Capture(participant, shield.ModuleId);
+                Assert.That(shield.Boundaries.Count, Is.EqualTo(domain.Boundaries.Count));
+                for (int i = 0; i < shield.Boundaries.Count; i++)
+                {
+                    var edge = shield.Boundaries[i];
+                    Assert.That(transform.ToBattlePoint(edge.StartX, edge.StartDeck), Is.EqualTo(domain.Boundaries[i].Start));
+                    Assert.That(transform.ToBattlePoint(edge.EndX, edge.EndDeck), Is.EqualTo(domain.Boundaries[i].End));
+                }
+            }
+        }
+
+        [Test]
+        public void ShieldSnapshotCopiesSetupChargeAndReconfigurationWithoutClaimingPhasePower()
+        {
+            var bastion = new Bastion("shield-progress", 4, 4);
+            var module = InstallTestShield(bastion, new GridPosition(1, 2), true, new GridPosition(0, 0));
+            var sample = _catalog.GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            var generatorDefinition = new ModuleDefinition("shield.test.generator", "shield.test.generator.name",
+                sample.Category, sample.Type, new GridSize(1, 1), 1, 1, 10, 5, 2, 0, 0, 0,
+                new CrewRequirement(0, 0, 0), new IModuleFeatureDefinition[]
+                { new PowerGenerationFeatureDefinition(101, 0) });
+            var generator = bastion.TryInstallModule(generatorDefinition, new GridPosition(0, 0));
+            Assert.That(generator.IsSuccess, Is.True);
+            generator.Module.SetPowerMode(ModulePowerMode.Active);
+            module.SetPowerMode(ModulePowerMode.Active);
+
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog(), 4);
+            Assert.That(session.TryRequestShieldConfiguration(module.Id, ShieldCoverageMode.Local, GridDirection.Up), Is.True);
+            ShieldPresentationState Capture() => BastionPresentationStateFactory.Capture(bastion).Shields.Single();
+            var settingUp = Capture();
+            Assert.That(settingUp.SetupPhasesRemaining, Is.EqualTo(2));
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            session.ResolveCurrentPhase();
+            Assert.That(Capture().SetupPhasesRemaining, Is.EqualTo(1));
+            session.ResolveCurrentPhase();
+            var charging = Capture();
+            Assert.That(charging.Stage, Is.EqualTo(ShieldSetupStage.Charging));
+            Assert.That(charging.CurrentCharge, Is.Zero);
+            Assert.That(charging.IsFieldActive, Is.False);
+
+            session.ResolveCurrentPhase();
+            var ready = Capture();
+            Assert.That(ready.Stage, Is.EqualTo(ShieldSetupStage.Ready));
+            Assert.That(ready.CurrentCharge, Is.EqualTo(40L));
+            Assert.That(ready.IsFieldActiveIfPowered, Is.True);
+            Assert.That(ready.IsFieldActive, Is.Null);
+            session.ResolveCurrentPhase();
+            var charged = Capture();
+            Assert.That(charged.CurrentCharge, Is.EqualTo(80L));
+            Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+            Assert.That(session.TryRequestShieldConfiguration(module.Id, ShieldCoverageMode.Global, null), Is.True);
+            var reconfigured = Capture();
+            Assert.That(reconfigured.CurrentCharge, Is.EqualTo(55L));
+            Assert.That(reconfigured.Stage, Is.EqualTo(ShieldSetupStage.SettingUp));
+            Assert.That(reconfigured.IsFieldActiveIfPowered, Is.False);
+            Assert.That(reconfigured.IsFieldActive, Is.False);
+            Assert.That(reconfigured.Boundaries.Count, Is.EqualTo(4));
+
+            Assert.That(settingUp.SetupPhasesRemaining, Is.EqualTo(2));
+            Assert.That(charging.CurrentCharge, Is.Zero);
+            Assert.That(ready.CurrentCharge, Is.EqualTo(40L));
+            Assert.That(charged.Mode, Is.EqualTo(ShieldCoverageMode.Local));
+            Assert.That(charged.CurrentCharge, Is.EqualTo(80L));
+            Assert.That(charged.Boundaries.Count, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void CompleteShieldProjectionRejectsMissingForeignDuplicateAndNullRows()
+        {
+            var bastion = new Bastion("shield-validation", 4, 4);
+            var module = InstallTestShield(bastion, new GridPosition(1, 2), true, new GridPosition(0, 0));
+            var source = BastionPresentationStateFactory.Capture(bastion);
+            var row = source.Shields.Single();
+            BastionPresentationState Snapshot(IEnumerable<ShieldPresentationState> shields,
+                IEnumerable<ModulePresentationState> modules = null) =>
+                new BastionPresentationState(source.BastionId, source.Name, source.Width, source.DeckCount,
+                    modules ?? source.Modules, source.Passages, source.Brigades, shields: shields);
+
+            var supplied = new[] { row };
+            var complete = Snapshot(supplied);
+            supplied[0] = null;
+            Assert.That(complete.HasShieldSnapshot, Is.True);
+            Assert.That(complete.TryGetShield(module.Id, out var copy), Is.True);
+            Assert.That(copy, Is.SameAs(row));
+            Assert.Throws<NotSupportedException>(() => ((IList<ShieldPresentationState>)complete.Shields)[0] = null);
+
+            var foreignBastion = new Bastion("foreign", 4, 4);
+            InstallTestShield(foreignBastion, new GridPosition(1, 2), true, new GridPosition(0, 0));
+            var foreign = BastionPresentationStateFactory.Capture(foreignBastion).Shields.Single();
+            Assert.Throws<ArgumentException>(() => Snapshot(Array.Empty<ShieldPresentationState>()));
+            Assert.Throws<ArgumentException>(() => Snapshot(new[] { row, row }));
+            Assert.Throws<ArgumentException>(() => Snapshot(new ShieldPresentationState[] { null }));
+            Assert.Throws<ArgumentException>(() => Snapshot(new[] { foreign }));
+            Assert.Throws<ArgumentException>(() => Snapshot(new[] { row }, Array.Empty<ModulePresentationState>()));
+            Assert.That(Snapshot(null).HasShieldSnapshot, Is.False);
+        }
+
+        private static void AssertShieldBoundary(ShieldBoundaryPresentationState boundary,
+            decimal startX, decimal startDeck, decimal endX, decimal endDeck)
+        {
+            Assert.That(boundary.StartX, Is.EqualTo(startX));
+            Assert.That(boundary.StartDeck, Is.EqualTo(startDeck));
+            Assert.That(boundary.EndX, Is.EqualTo(endX));
+            Assert.That(boundary.EndDeck, Is.EqualTo(endDeck));
         }
 
         [Test]

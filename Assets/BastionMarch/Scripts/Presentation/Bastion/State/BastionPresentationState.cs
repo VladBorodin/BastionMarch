@@ -82,6 +82,14 @@ namespace BastionMarch.Presentation.Bastions.State
         public bool HasPartitionProtectionSnapshot { get; }
         public IReadOnlyList<PartitionProtectionPresentationState> PartitionProtection { get; }
 
+        /// <summary>
+        /// Full per-module shield projection when supplied. An omitted projection
+        /// is distinct from a bastion with no installed shield modules.
+        /// </summary>
+        public bool HasShieldSnapshot { get; }
+        public IReadOnlyList<ShieldPresentationState> Shields { get; }
+        public int ShieldCount => Shields.Count;
+
         public int ModuleCount =>
             Modules.Count;
 
@@ -148,7 +156,8 @@ namespace BastionMarch.Presentation.Bastions.State
             IEnumerable<ExteriorAttachmentPresentationState> exteriorAttachments = null,
             IEnumerable<ExteriorSocketPresentationState> exteriorSockets = null,
             IEnumerable<HullFaceProtectionPresentationState> hullFaceProtection = null,
-            IEnumerable<PartitionProtectionPresentationState> partitionProtection = null)
+            IEnumerable<PartitionProtectionPresentationState> partitionProtection = null,
+            IEnumerable<ShieldPresentationState> shields = null)
         {
             if (bastionId == Guid.Empty)
             {
@@ -388,6 +397,22 @@ namespace BastionMarch.Presentation.Bastions.State
                 ValidatePartitionProtection(bastionId, uniquePartitions, passageArray, partitionProtectionArray);
             PartitionProtection = Array.AsReadOnly(partitionProtectionArray);
 
+            HasShieldSnapshot = shields != null;
+            var shieldArray = shields == null ? Array.Empty<ShieldPresentationState>() : shields.ToArray();
+            ValidateNoNullItems(shieldArray, nameof(shields));
+            var installedShieldModules = new HashSet<Guid>(moduleArray.Where(module => module.HasShield)
+                .Select(module => module.ModuleId));
+            var capturedShieldModules = new HashSet<Guid>();
+            foreach (var shield in shieldArray)
+            {
+                if (shield.BastionId != bastionId || !installedShieldModules.Contains(shield.ModuleId) ||
+                    !capturedShieldModules.Add(shield.ModuleId))
+                    throw new ArgumentException("Shield references a foreign, duplicate or non-shield module.", nameof(shields));
+            }
+            if (HasShieldSnapshot && !capturedShieldModules.SetEquals(installedShieldModules))
+                throw new ArgumentException("Shield projection must cover exactly the installed shield modules.", nameof(shields));
+            Shields = Array.AsReadOnly(shieldArray);
+
             BastionId = bastionId;
             Name = name;
             Width = width;
@@ -455,6 +480,12 @@ namespace BastionMarch.Presentation.Bastions.State
                 case GridDirection.Up: return deck == module.Size.Height - 1;
                 default: return false;
             }
+        }
+
+        public bool TryGetShield(Guid moduleId, out ShieldPresentationState shield)
+        {
+            shield = Shields.FirstOrDefault(item => item.ModuleId == moduleId);
+            return shield != null;
         }
 
         public bool TryGetPartitionProtection(GridBoundarySegment boundary, out PartitionProtectionPresentationState protection)
