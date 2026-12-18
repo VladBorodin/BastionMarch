@@ -20,6 +20,7 @@ using BastionMarch.Simulation.Turns.Orders;
 using BastionMarch.Simulation.Turns.Planning;
 using BastionMarch.Simulation.Turns.Resolution;
 using Object = UnityEngine.Object;
+using ProtectionChannel = BastionMarch.Presentation.Bastions.BastionHullProtectionView.Channel;
 
 namespace BastionMarch.Presentation.PlayModeTests
 {
@@ -27,6 +28,195 @@ namespace BastionMarch.Presentation.PlayModeTests
     public sealed class BastionPrototypeSceneTests
     {
         private const string PrototypeSceneName = "BastionPrototype";
+
+        [UnityTest]
+        public IEnumerator PrototypeHullProtectionRendersIndependentLayersAndCoverStatesAcrossRefresh()
+        {
+            var presenter = Object.FindAnyObjectByType<BastionPresenter>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var layout = view.GetComponent<BastionGridLayout>();
+            var protection = view.GetComponentInChildren<BastionHullProtectionView>();
+            var outline = view.GetComponentInChildren<BastionHullOutlineView>();
+            Assert.That(protection, Is.Not.Null);
+            Assert.That(protection.RenderedSegmentCount, Is.GreaterThan(0));
+            Assert.That(protection.GetComponentsInChildren<Collider>(), Is.Empty);
+            Assert.That(protection.GetComponentsInChildren<Collider2D>(), Is.Empty);
+
+            var before = presenter.CurrentState;
+            Assert.That(before.ExteriorOpeningCount, Is.EqualTo(5));
+            BastionHullFace Roof(int x) =>
+                new BastionHullFace(new GridPosition(x, before.DeckCount - 1), GridDirection.Up);
+            var intact = GetProtectionLine(protection, Roof(0), ProtectionChannel.BaseArmor, 0m, 1m, 0);
+            var damaged = GetProtectionLine(protection, Roof(1), ProtectionChannel.BaseArmor, 0m, 1m, 0);
+            Assert.That(intact.startColor, Is.Not.EqualTo(damaged.startColor));
+            GetProtectionLine(protection, Roof(1), ProtectionChannel.BaseArmor, 0m, 1m, 1);
+            GetProtectionLine(protection, Roof(3), ProtectionChannel.BaseArmor, 0m, 1m, 1);
+            var plate = GetProtectionLine(protection, Roof(3), ProtectionChannel.AdditionalArmor, 0m, 1m, 0);
+            Assert.That(protection.TryGetSegmentRenderer(Roof(3), ProtectionChannel.Breach, 0m, 1m, 0, out _), Is.False);
+            GetProtectionLine(protection, Roof(5), ProtectionChannel.Breach, 0m, 1m, 0);
+            GetProtectionLine(protection, Roof(6), ProtectionChannel.Breach, 0m, 1m, 0);
+            var seal = GetProtectionLine(protection, Roof(6), ProtectionChannel.EmergencySeal, 0m, 1m, 0);
+            GetProtectionLine(protection, Roof(7), ProtectionChannel.Breach, 0m, 1m, 0);
+            var failed = GetProtectionLine(protection, Roof(7), ProtectionChannel.EmergencySeal, 0m, 1m, 0);
+            Assert.That(seal.startColor, Is.Not.EqualTo(failed.startColor));
+            Assert.That(Vector3.Distance(seal.GetPosition(0), seal.GetPosition(1)),
+                Is.GreaterThan(Vector3.Distance(failed.GetPosition(0), failed.GetPosition(1))));
+
+            var scale = Mathf.Min(layout.CellWidth, layout.DeckHeight);
+            layout.GetBoundarySegmentLocal(BastionLocalBoundarySegment.FromFace(Roof(3)), out var a, out var b);
+            AssertExteriorPoint(plate, 0, layout, a + Vector3.up * scale * 0.22f);
+            AssertExteriorPoint(plate, 1, layout, b + Vector3.up * scale * 0.22f);
+            Assert.That(outline.RenderedFaceCount, Is.EqualTo(before.HullFaces.Count));
+            Assert.That(outline.TryGetFaceRenderer(Roof(0), out var reference), Is.True);
+            Assert.That(reference.widthMultiplier, Is.LessThan(intact.widthMultiplier));
+
+            var gate = before.ExteriorOpenings.Single(item => item.Type == BastionExteriorOpeningType.GarageGate);
+            Assert.That(gate.StartOffset, Is.Zero);
+            Assert.That(gate.ProtectionStatus, Is.EqualTo(BastionExteriorOpeningProtectionStatus.Closed));
+            Assert.That(protection.TryGetSegmentRenderer(gate.Face, ProtectionChannel.BaseArmor, 0m, 1m, 0, out _), Is.False);
+            GetProtectionLine(protection, gate.Face, ProtectionChannel.BaseArmor, gate.EndOffset, 1m, 0);
+            var closedBar = GetProtectionLine(protection, gate.Face, ProtectionChannel.OpeningCover,
+                gate.StartOffset, gate.EndOffset, 2, gate.OpeningId);
+            var coverDamageTick = GetProtectionLine(protection, gate.Face, ProtectionChannel.OpeningCover,
+                gate.StartOffset, gate.EndOffset, 3, gate.OpeningId);
+            layout.GetBoundarySegmentLocal(BastionLocalBoundarySegment.FromFace(gate.Face), out a, out b);
+            AssertExteriorPoint(closedBar, 0, layout, a + Vector3.left * scale * 0.09f);
+            AssertExteriorPoint(closedBar, 1, layout, Vector3.Lerp(a, b, (float)gate.EndOffset) + Vector3.left * scale * 0.09f);
+
+            var open = before.ExteriorOpenings.Single(item => item.ProtectionStatus == BastionExteriorOpeningProtectionStatus.Open);
+            var openTick = GetProtectionLine(protection, open.Face, ProtectionChannel.OpeningCover,
+                open.StartOffset, open.EndOffset, 2, open.OpeningId);
+            layout.GetBoundarySegmentLocal(BastionLocalBoundarySegment.FromFace(open.Face), out a, out b);
+            AssertExteriorPoint(openTick, 0, layout, (a + b) * 0.5f + Vector3.down * scale * 0.17f);
+            AssertExteriorPoint(openTick, 1, layout, (a + b) * 0.5f + Vector3.down * scale * 0.26f);
+            var uncovered = before.ExteriorOpenings.Single(item => item.ProtectionStatus == BastionExteriorOpeningProtectionStatus.Uncovered);
+            GetProtectionLine(protection, uncovered.Face, ProtectionChannel.OpeningCover,
+                uncovered.StartOffset, uncovered.EndOffset, 0, uncovered.OpeningId);
+            Assert.That(protection.TryGetSegmentRenderer(uncovered.Face, ProtectionChannel.OpeningCover,
+                uncovered.StartOffset, uncovered.EndOffset, 2, out _, uncovered.OpeningId), Is.False);
+            var destroyed = before.ExteriorOpenings.Single(item => item.ProtectionStatus == BastionExteriorOpeningProtectionStatus.Destroyed);
+            GetProtectionLine(protection, destroyed.Face, ProtectionChannel.OpeningCover,
+                destroyed.StartOffset, destroyed.EndOffset, 3, destroyed.OpeningId);
+            var unresolved = before.ExteriorOpenings.Single(item => !item.IsProtectionConfigured);
+            var unresolvedMark = GetProtectionLine(protection, unresolved.Face, ProtectionChannel.OpeningCover,
+                unresolved.StartOffset, unresolved.EndOffset, 2, unresolved.OpeningId);
+            Assert.That(unresolvedMark.startColor, Is.Not.EqualTo(openTick.startColor));
+
+            int count = protection.RenderedSegmentCount;
+            var material = intact.sharedMaterial;
+            presenter.RefreshPresentation();
+            Assert.That(protection.RenderedSegmentCount, Is.EqualTo(count));
+            Assert.That(GetProtectionLine(protection, Roof(0), ProtectionChannel.BaseArmor, 0m, 1m, 0), Is.SameAs(intact));
+            Assert.That(intact.sharedMaterial, Is.SameAs(material));
+
+            Assert.That(presenter.SourceBastion.TryApplyBaseArmorDamage(Roof(1), 60L, out _), Is.True);
+            Assert.That(presenter.SourceBastion.TrySetExteriorOpeningCoverOpen(gate.OpeningId, true), Is.True);
+            presenter.RefreshPresentation();
+            Assert.That(GetProtectionLine(protection, Roof(1), ProtectionChannel.BaseArmor, 0m, 1m, 0), Is.SameAs(damaged));
+            GetProtectionLine(protection, Roof(1), ProtectionChannel.Breach, 0m, 1m, 0);
+            Assert.That(GetProtectionLine(protection, gate.Face, ProtectionChannel.OpeningCover,
+                gate.StartOffset, gate.EndOffset, 2, gate.OpeningId), Is.SameAs(closedBar));
+            Assert.That(protection.TryGetSegmentRenderer(gate.Face, ProtectionChannel.OpeningCover,
+                gate.StartOffset, gate.EndOffset, 3, out _, gate.OpeningId), Is.False);
+            Assert.That(coverDamageTick.enabled, Is.False);
+            Assert.That(closedBar.startColor, Is.EqualTo(openTick.startColor));
+            Assert.That(gate.ProtectionStatus, Is.EqualTo(BastionExteriorOpeningProtectionStatus.Closed));
+            Assert.That(before.TryGetHullFaceProtection(Roof(1), out var previous), Is.True);
+            Assert.That(previous.IsBreached, Is.False);
+            CollectionAssert.AreEqual(before.HullFaces, presenter.CurrentState.HullFaces);
+            CollectionAssert.AreEqual(before.PartitionBoundaries, presenter.CurrentState.PartitionBoundaries);
+            yield return null;
+            Assert.That(coverDamageTick == null, Is.True);
+            Assert.That(protection.GetComponentsInChildren<LineRenderer>().Length, Is.EqualTo(protection.RenderedSegmentCount));
+        }
+
+        [UnityTest]
+        public IEnumerator HullProtectionSplitsIntervalsProjectsMirroredHullAndClearsUnknownData()
+        {
+            var root = new GameObject("HullProtectionFixture");
+            try
+            {
+                root.transform.position = new Vector3(7f, -3f, 0f);
+                root.transform.localScale = new Vector3(-1.25f, 1.5f, 1f);
+                root.transform.rotation = Quaternion.Euler(0f, 0f, 17f);
+                var layout = root.AddComponent<BastionGridLayout>();
+                var overlay = new GameObject("OffsetProtection");
+                overlay.transform.SetParent(root.transform, false);
+                overlay.transform.localPosition = new Vector3(0.7f, -0.5f, 0f);
+                var protection = overlay.AddComponent<BastionHullProtectionView>();
+
+                var bastion = new Bastion("intervals", 1, 1);
+                var cell = new GridPosition(0, 0);
+                var roof = new BastionHullFace(cell, GridDirection.Up);
+                var left = new BastionHullFace(cell, GridDirection.Left);
+                var right = new BastionHullFace(cell, GridDirection.Right);
+                var first = new BastionExteriorOpening(Guid.NewGuid(), roof, BastionExteriorOpeningType.Hatch, 0m, 0.3m);
+                var second = new BastionExteriorOpening(Guid.NewGuid(), roof, BastionExteriorOpeningType.Hatch, 0.5m, 1m);
+                var full = new BastionExteriorOpening(Guid.NewGuid(), left, BastionExteriorOpeningType.GarageGate, 0m, 1m);
+                Assert.That(bastion.TryInstallExteriorOpening(second), Is.True);
+                Assert.That(bastion.TryInstallExteriorOpening(first), Is.True);
+                Assert.That(bastion.TryInstallExteriorOpening(full), Is.True);
+                var armor = new ArmorLayerDefinition("base", 100L, 0L, 0L, 0);
+                Assert.That(bastion.TryConfigureBaseArmor(armor), Is.True);
+                var captured = BastionPresentationStateFactory.Capture(bastion);
+                protection.Render(captured, layout);
+                var segment = GetProtectionLine(protection, roof, ProtectionChannel.BaseArmor, 0.3m, 0.5m, 0);
+                Assert.That(protection.TryGetSegmentRenderer(roof, ProtectionChannel.BaseArmor, 0m, 1m, 0, out _), Is.False);
+                Assert.That(protection.TryGetSegmentRenderer(left, ProtectionChannel.BaseArmor, 0m, 1m, 0, out _), Is.False);
+                GetProtectionLine(protection, left, ProtectionChannel.OpeningCover, 0m, 1m, 0, full.Id);
+                AssertExteriorPoint(segment, 0, layout, new Vector3(0.9f, 2.18f, 0f));
+                AssertExteriorPoint(segment, 1, layout, new Vector3(1.5f, 2.18f, 0f));
+                var side = GetProtectionLine(protection, right, ProtectionChannel.BaseArmor, 0m, 1m, 0);
+                AssertExteriorPoint(side, 0, layout, new Vector3(3.18f, 0f, 0f));
+                AssertExteriorPoint(side, 1, layout, new Vector3(3.18f, 2f, 0f));
+                var material = side.sharedMaterial;
+
+                Assert.That(bastion.TryRemoveExteriorOpening(second.Id, out _), Is.True);
+                protection.Render(BastionPresentationStateFactory.Capture(bastion), layout);
+                Assert.That(segment.enabled, Is.False);
+                var extended = GetProtectionLine(protection, roof, ProtectionChannel.BaseArmor, 0.3m, 1m, 0);
+                AssertExteriorPoint(extended, 1, layout, new Vector3(3f, 2.18f, 0f));
+                Assert.That(GetProtectionLine(protection, right, ProtectionChannel.BaseArmor, 0m, 1m, 0), Is.SameAs(side));
+                yield return null;
+                Assert.That(segment == null, Is.True);
+
+                var missing = new Bastion("missing-base", 1, 1);
+                Assert.That(missing.TryInstallAdditionalArmorPlate(right, armor), Is.True);
+                protection.Render(BastionPresentationStateFactory.Capture(missing), layout);
+                Assert.That(protection.TryGetSegmentRenderer(right, ProtectionChannel.BaseArmor, 0m, 1m, 0, out _), Is.False);
+                Assert.That(protection.TryGetSegmentRenderer(right, ProtectionChannel.Breach, 0m, 1m, 0, out _), Is.False);
+                var additional = GetProtectionLine(protection, right, ProtectionChannel.AdditionalArmor, 0m, 1m, 0);
+                Assert.That(protection.RenderedSegmentCount, Is.EqualTo(1));
+                Assert.That(additional.sharedMaterial, Is.SameAs(material));
+
+                var topologyOnly = new BastionPresentationState(captured.BastionId, captured.Name, 1, 1,
+                    captured.Modules, captured.Passages, captured.Brigades, captured.HullFaces, captured.PartitionBoundaries);
+                protection.Render(topologyOnly, layout);
+                Assert.That(protection.RenderedSegmentCount, Is.Zero);
+                Assert.That(additional.enabled, Is.False);
+                yield return null;
+                Assert.That(protection.GetComponentsInChildren<LineRenderer>(), Is.Empty);
+                protection.Render(captured, layout);
+                Assert.That(GetProtectionLine(protection, roof, ProtectionChannel.BaseArmor, 0.3m, 0.5m, 0).sharedMaterial,
+                    Is.SameAs(material));
+                protection.Clear();
+                Assert.That(protection.RenderedSegmentCount, Is.Zero);
+                yield return null;
+                Assert.That(protection.GetComponentsInChildren<LineRenderer>(), Is.Empty);
+            }
+            finally
+            {
+                Object.Destroy(root);
+            }
+        }
+
+        private static LineRenderer GetProtectionLine(BastionHullProtectionView view, BastionHullFace face,
+            ProtectionChannel channel, decimal start, decimal end, int piece, Guid openingId = default)
+        {
+            Assert.That(view.TryGetSegmentRenderer(face, channel, start, end, piece, out var line, openingId), Is.True,
+                $"Missing {channel} {face.Cell} {face.Direction} [{start}, {end}] piece {piece}");
+            return line;
+        }
 
         [UnityTest]
         public IEnumerator PrototypeExteriorSocketMarkersUseFaceDirectionAndRefreshReservation()

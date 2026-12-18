@@ -54,6 +54,7 @@ namespace BastionMarch.Presentation.Bastions
         private BrigadeView _brigadeViewPrefab;
 
         private BastionHullOutlineView _hullOutline;
+        private BastionHullProtectionView _hullProtection;
         private BastionPartitionOutlineView _partitionOutline;
         private BastionExteriorAttachmentOutlineView _exteriorAttachmentOutline;
         private BastionExteriorSocketMarkerView _exteriorSocketMarkers;
@@ -157,6 +158,7 @@ namespace BastionMarch.Presentation.Bastions
             }
 
             RenderHullOutline(state);
+            RenderHullProtection(state);
             RenderPartitionOutline(state);
             RenderExteriorAttachmentOutline(state);
             RenderExteriorSocketMarkers(state);
@@ -208,6 +210,8 @@ namespace BastionMarch.Presentation.Bastions
             _gridView.ClearGrid();
             if (_hullOutline != null)
                 _hullOutline.Clear();
+            if (_hullProtection != null)
+                _hullProtection.Clear();
             if (_partitionOutline != null)
                 _partitionOutline.Clear();
             if (_exteriorAttachmentOutline != null)
@@ -231,6 +235,22 @@ namespace BastionMarch.Presentation.Bastions
                 _hullOutline = root.AddComponent<BastionHullOutlineView>();
             }
             _hullOutline.Render(state, _layout);
+        }
+
+        private void RenderHullProtection(BastionPresentationState state)
+        {
+            if (_hullProtection == null)
+            {
+                if (!state.HasHullProtectionSnapshot || !state.HullFaceProtection.Any(item =>
+                    item.BaseLayer != null || item.AdditionalLayer != null ||
+                    item.EmergencySeal != null || item.Openings.Count != 0))
+                    return;
+
+                var root = new GameObject("GeneratedHullProtection");
+                root.transform.SetParent(transform, false);
+                _hullProtection = root.AddComponent<BastionHullProtectionView>();
+            }
+            _hullProtection.Render(state, _layout);
         }
 
         private void RenderPartitionOutline(BastionPresentationState state)

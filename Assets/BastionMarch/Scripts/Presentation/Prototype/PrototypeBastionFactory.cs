@@ -96,12 +96,59 @@ namespace BastionMarch.Presentation.Prototype
 
             InstallPrototypeExteriorAttachments(bastion);
             InstallPrototypeSocketBinding(bastion, installedModules[0]);
+            ConfigurePrototypeHullProtection(bastion);
 
             InstallPrototypeBrigades(
                 bastion,
                 installedModules);
 
             return bastion;
+        }
+
+        private static void ConfigurePrototypeHullProtection(Bastion bastion)
+        {
+            // Fixed regression examples, not production armor or balance values.
+            var armor = new ArmorLayerDefinition("prototype-hull", 100L, 0L, 0L, 0);
+            var plate = new ArmorLayerDefinition("prototype-plate", 80L, 0L, 0L, 0);
+            var cover = new ArmorLayerDefinition("prototype-exterior-cover", 60L, 0L, 0L, 0);
+            BastionHullFace Roof(int x) =>
+                new BastionHullFace(new GridPosition(x, bastion.DeckCount - 1), GridDirection.Up);
+            BastionHullFace Bottom(int x) =>
+                new BastionHullFace(new GridPosition(x, 0), GridDirection.Down);
+
+            if (!bastion.TryConfigureBaseArmor(armor) ||
+                !bastion.TryApplyBaseArmorDamage(Roof(1), 40L, out _) ||
+                !bastion.TryInstallAdditionalArmorPlate(Roof(3), plate) ||
+                !bastion.TryApplyBaseArmorDamage(Roof(3), 100L, out _) ||
+                !bastion.TryApplyAdditionalArmorDamage(Roof(3), 20L, out _) ||
+                !bastion.TryApplyBaseArmorDamage(Roof(5), 100L, out _) ||
+                !bastion.TryApplyBaseArmorDamage(Roof(6), 100L, out _) ||
+                !bastion.TryInstallEmergencySeal(Roof(6), 40L, out _) ||
+                !bastion.TryApplyEmergencySealDamage(Roof(6), 10L, out _) ||
+                !bastion.TryApplyBaseArmorDamage(Roof(7), 100L, out _) ||
+                !bastion.TryInstallEmergencySeal(Roof(7), 40L, out _) ||
+                !bastion.TryApplyEmergencySealDamage(Roof(7), 40L, out _))
+                throw new InvalidOperationException("Prototype exterior armor could not be configured.");
+
+            // Keep the existing named socket examples independent of the
+            // unbound aperture fixtures; no new traversal or weapons.
+            for (int i = 0; i < 5; i++)
+            {
+                // A vertical gate begins at the floor; the remaining
+                // examples are horizontal hatches, not horizontal gates.
+                var face = i == 0 ? new BastionHullFace(new GridPosition(0, 0), GridDirection.Left) : Bottom(i + 1);
+                var type = i == 0 ? BastionExteriorOpeningType.GarageGate : BastionExteriorOpeningType.Hatch;
+                var opening = new BastionExteriorOpening(Guid.NewGuid(), face, type, i == 0 ? 0m : 0.15m, 0.85m);
+                if (!bastion.TryInstallExteriorOpening(opening))
+                    throw new InvalidOperationException("Prototype exterior opening could not be installed.");
+                if (i == 4) // Unresolved protection, not an open or uncovered aperture.
+                    continue;
+                if (!bastion.TryConfigureExteriorOpeningProtection(opening.Id, i == 2 ? null : cover, i == 1 || i == 2))
+                    throw new InvalidOperationException("Prototype exterior cover could not be configured.");
+                if ((i == 0 || i == 3) &&
+                    !bastion.TryApplyExteriorOpeningCoverDamage(opening.Id, i == 0 ? 20L : 60L, out _))
+                    throw new InvalidOperationException("Prototype exterior cover damage could not be applied.");
+            }
         }
 
         private static ModuleDefinition WithPrototypeSockets(ModuleDefinition source)
