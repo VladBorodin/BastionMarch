@@ -25,6 +25,202 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [Test]
+        public void CapturesArmorLayersBreachesAndEmergencySealsWithoutChangingHullTopology()
+        {
+            var bastion = new Bastion("armor-snapshot", 2, 1);
+            var layered = new BastionHullFace(new GridPosition(0, 0), GridDirection.Up);
+            var sealedFace = new BastionHullFace(new GridPosition(1, 0), GridDirection.Up);
+            var untouched = new BastionHullFace(new GridPosition(0, 0), GridDirection.Left);
+            var armor = new ArmorLayerDefinition("base", 100L, 30L, 20L, 5);
+            var plate = new ArmorLayerDefinition("plate", 50L, 20L, 10L, 2);
+
+            // Installing an additional plate without configuring base armor is
+            // allowed by Simulation and must not fabricate a base layer.
+            Assert.That(bastion.TryInstallAdditionalArmorPlate(layered, plate), Is.True);
+            var unconfigured = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(unconfigured.HasHullProtectionSnapshot, Is.True);
+            CollectionAssert.AreEqual(unconfigured.HullFaces, unconfigured.HullFaceProtection.Select(item => item.Face));
+            Assert.That(unconfigured.TryGetHullFaceProtection(layered, out var missingBase), Is.True);
+            Assert.That(missingBase.ArmorStatus, Is.EqualTo(BastionArmorBreachStatus.BaseLayerNotConfigured));
+            Assert.That(missingBase.BaseLayer, Is.Null);
+            Assert.That(missingBase.AdditionalLayer.DefinitionId, Is.EqualTo("plate"));
+            Assert.That(missingBase.AdditionalLayer.IsIntact, Is.True);
+            Assert.That(missingBase.EmergencySeal, Is.Null);
+            Assert.That(unconfigured.ExteriorOpeningCount, Is.Zero);
+
+            Assert.That(bastion.TryConfigureBaseArmor(armor), Is.True);
+            Assert.That(bastion.TryApplyBaseArmorDamage(layered, 100L, out _), Is.True);
+            Assert.That(bastion.TryApplyAdditionalArmorDamage(layered, 20L, out _), Is.True);
+            Assert.That(bastion.TryApplyBaseArmorDamage(sealedFace, 100L, out _), Is.True);
+            Assert.That(bastion.TryInstallEmergencySeal(sealedFace, 40L, out _), Is.True);
+            Assert.That(bastion.TryApplyEmergencySealDamage(sealedFace, 15L, out _), Is.True);
+
+            var captured = BastionPresentationStateFactory.Capture(bastion);
+            CollectionAssert.AreEqual(unconfigured.HullFaces, captured.HullFaces);
+            Assert.That(captured.TryGetHullFaceProtection(layered, out var damaged), Is.True);
+            Assert.That(damaged.BastionId, Is.EqualTo(bastion.Id));
+            Assert.That(damaged.ArmorStatus, Is.EqualTo(BastionArmorBreachStatus.Damaged));
+            Assert.That(damaged.BaseLayer.DefinitionId, Is.EqualTo("base"));
+            Assert.That(damaged.BaseLayer.MaximumIntegrity, Is.EqualTo(100L));
+            Assert.That(damaged.BaseLayer.IsDestroyed, Is.True);
+            Assert.That(damaged.AdditionalLayer.CurrentIntegrity, Is.EqualTo(30L));
+            Assert.That(damaged.IsBreached, Is.False);
+            Assert.That(captured.TryGetHullFaceProtection(sealedFace, out var repaired), Is.True);
+            Assert.That(repaired.IsBreached, Is.True);
+            Assert.That(repaired.IsEmergencySealed, Is.True);
+            Assert.That(repaired.EmergencySeal.MaximumIntegrity, Is.EqualTo(40L));
+            Assert.That(repaired.EmergencySeal.CurrentIntegrity, Is.EqualTo(25L));
+            Assert.That(captured.TryGetHullFaceProtection(untouched, out var intact), Is.True);
+            Assert.That(intact.ArmorStatus, Is.EqualTo(BastionArmorBreachStatus.Intact));
+            Assert.That(intact.BaseLayer.IsIntact, Is.True);
+            Assert.That(intact.AdditionalLayer, Is.Null);
+            Assert.That(intact.EmergencySeal, Is.Null);
+
+            Assert.That(bastion.TryApplyAdditionalArmorDamage(layered, 30L, out _), Is.True);
+            Assert.That(bastion.TryApplyEmergencySealDamage(sealedFace, 25L, out _), Is.True);
+            var after = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(after.TryGetHullFaceProtection(layered, out var breached), Is.True);
+            Assert.That(breached.IsBreached, Is.True);
+            Assert.That(breached.AdditionalLayer.IsDestroyed, Is.True);
+            Assert.That(breached.IsEmergencySealed, Is.False);
+            Assert.That(after.TryGetHullFaceProtection(sealedFace, out var failedRepair), Is.True);
+            Assert.That(failedRepair.IsBreached, Is.True);
+            Assert.That(failedRepair.IsEmergencySealed, Is.False);
+            Assert.That(failedRepair.EmergencySeal.IsDestroyed, Is.True);
+            Assert.That(damaged.AdditionalLayer.CurrentIntegrity, Is.EqualTo(30L));
+            Assert.That(repaired.EmergencySeal.CurrentIntegrity, Is.EqualTo(25L));
+            Assert.That(repaired.IsEmergencySealed, Is.True);
+            Assert.That(missingBase.BaseLayer, Is.Null);
+            CollectionAssert.AreEqual(captured.HullFaces, after.HullFaces);
+            CollectionAssert.AreEqual(captured.PartitionBoundaries, after.PartitionBoundaries);
+        }
+
+        [Test]
+        public void CapturesDeclaredExteriorIntervalsAndCoverStatesIndependentlyOfArmorBreach()
+        {
+            var bastion = new Bastion("opening-snapshot", 1, 1);
+            var cell = new GridPosition(0, 0);
+            var face = new BastionHullFace(cell, GridDirection.Up);
+            var source = _catalog.GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            var definition = new ModuleDefinition(source.Id, source.NameLocalizationKey, source.Category, source.Type,
+                source.Size, source.MassKg, source.Cost, source.MaxDurability, source.DamagedDurabilityThreshold,
+                source.CriticalDurabilityThreshold, source.IdlePowerConsumption, source.ActivePowerConsumption,
+                source.HeatGeneration, source.CrewRequirement, new IModuleFeatureDefinition[]
+                {
+                    new ExteriorSocketFeatureDefinition("hatch", ExteriorSocketFunction.InfantryHatch, cell, GridDirection.Up)
+                });
+            var installed = bastion.TryInstallModule(definition, cell);
+            Assert.That(installed.IsSuccess, Is.True);
+            var id = installed.Module.Id;
+            var binding = new BastionExteriorSocketBinding(id, "hatch", face);
+            var legacy = new BastionExteriorOpening(Guid.NewGuid(), face, BastionExteriorOpeningType.WeaponPort, 0m, 0.15m);
+            var uncovered = new BastionExteriorOpening(Guid.NewGuid(), face, BastionExteriorOpeningType.Hatch, 0.2m, 0.35m);
+            var closed = new BastionExteriorOpening(Guid.NewGuid(), face, BastionExteriorOpeningType.Hatch, 0.4m, 0.55m, binding);
+            var open = new BastionExteriorOpening(Guid.NewGuid(), face, BastionExteriorOpeningType.GarageGate, 0.6m, 0.75m);
+            var destroyed = new BastionExteriorOpening(Guid.NewGuid(), face, BastionExteriorOpeningType.Hatch, 0.8m, 1m);
+            var ordered = new[] { legacy, uncovered, closed, open, destroyed };
+            foreach (var opening in ordered.Reverse())
+                Assert.That(bastion.TryInstallExteriorOpening(opening), Is.True);
+
+            var armor = new ArmorLayerDefinition("base", 100L, 30L, 20L, 5);
+            var cover = new ArmorLayerDefinition("cover", 100L, 20L, 10L, 2);
+            Assert.That(bastion.TryConfigureBaseArmor(armor), Is.True);
+            Assert.That(bastion.TryConfigureExteriorOpeningProtection(uncovered.Id, null, true), Is.True);
+            foreach (var opening in new[] { closed, open, destroyed })
+                Assert.That(bastion.TryConfigureExteriorOpeningProtection(opening.Id, cover, false), Is.True);
+            Assert.That(bastion.TryApplyExteriorOpeningCoverDamage(closed.Id, 40L, out _), Is.True);
+            Assert.That(bastion.TryApplyExteriorOpeningCoverDamage(open.Id, 20L, out _), Is.True);
+            Assert.That(bastion.TrySetExteriorOpeningCoverOpen(open.Id, true), Is.True);
+            Assert.That(bastion.TryApplyExteriorOpeningCoverDamage(destroyed.Id, 100L, out _), Is.True);
+            Assert.That(bastion.TryApplyBaseArmorDamage(face, 100L, out _), Is.True);
+            Assert.That(bastion.TryInstallEmergencySeal(face, 30L, out _), Is.False);
+
+            var captured = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(captured.TryGetHullFaceProtection(face, out var stack), Is.True);
+            Assert.That(stack.IsBreached, Is.True);
+            Assert.That(stack.IsEmergencySealed, Is.False);
+            Assert.That(captured.ExteriorOpeningCount, Is.EqualTo(5));
+            CollectionAssert.AreEqual(ordered.Select(item => item.Id), stack.Openings.Select(item => item.OpeningId));
+            CollectionAssert.AreEqual(stack.Openings, captured.ExteriorOpenings);
+            foreach (var item in ordered)
+            {
+                Assert.That(captured.TryGetExteriorOpening(item.Id, out var projection), Is.True);
+                Assert.That(projection.Face, Is.EqualTo(face));
+                Assert.That(projection.Type, Is.EqualTo(item.Type));
+                Assert.That(projection.StartOffset, Is.EqualTo(item.StartOffset));
+                Assert.That(projection.EndOffset, Is.EqualTo(item.EndOffset));
+            }
+
+            var states = stack.Openings;
+            Assert.That(states[0].IsProtectionConfigured, Is.False);
+            Assert.That(states[0].ProtectionStatus, Is.Null);
+            Assert.That(states[0].Cover, Is.Null);
+            Assert.That(states[1].IsProtectionConfigured, Is.True);
+            Assert.That(states[1].ProtectionStatus, Is.EqualTo(BastionExteriorOpeningProtectionStatus.Uncovered));
+            Assert.That(states[1].Cover, Is.Null);
+            Assert.That(states[2].ProtectionStatus, Is.EqualTo(BastionExteriorOpeningProtectionStatus.Closed));
+            Assert.That(states[2].Cover.DefinitionId, Is.EqualTo("cover"));
+            Assert.That(states[2].Cover.CurrentIntegrity, Is.EqualTo(60L));
+            Assert.That(states[2].HasSocketBinding, Is.True);
+            Assert.That(states[2].SocketModuleId, Is.EqualTo(id));
+            Assert.That(states[2].SocketKey, Is.EqualTo("hatch"));
+            Assert.That(captured.TryGetExteriorSocket(id, "hatch", out var socket), Is.True);
+            Assert.That(socket.IsReserved, Is.True);
+            Assert.That(states[3].ProtectionStatus, Is.EqualTo(BastionExteriorOpeningProtectionStatus.Open));
+            Assert.That(states[3].Cover.CurrentIntegrity, Is.EqualTo(80L));
+            Assert.That(states[4].ProtectionStatus, Is.EqualTo(BastionExteriorOpeningProtectionStatus.Destroyed));
+            Assert.That(states[4].Cover.IsDestroyed, Is.True);
+            Assert.Throws<NotSupportedException>(() => ((IList<ExteriorOpeningPresentationState>)states).Clear());
+            Assert.Throws<NotSupportedException>(() => ((IList<ExteriorOpeningPresentationState>)captured.ExteriorOpenings).Clear());
+
+            Assert.That(bastion.TrySetExteriorOpeningCoverOpen(closed.Id, true), Is.True);
+            Assert.That(bastion.TryRemoveExteriorOpening(uncovered.Id, out _), Is.True);
+            var after = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(after.ExteriorOpeningCount, Is.EqualTo(4));
+            Assert.That(after.TryGetExteriorOpening(uncovered.Id, out _), Is.False);
+            Assert.That(after.TryGetExteriorOpening(closed.Id, out var moved), Is.True);
+            Assert.That(moved.ProtectionStatus, Is.EqualTo(BastionExteriorOpeningProtectionStatus.Open));
+            Assert.That(moved.Cover.CurrentIntegrity, Is.EqualTo(60L));
+            Assert.That(states[2].ProtectionStatus, Is.EqualTo(BastionExteriorOpeningProtectionStatus.Closed));
+            Assert.That(captured.ExteriorOpeningCount, Is.EqualTo(5));
+            CollectionAssert.AreEqual(captured.HullFaces, after.HullFaces);
+        }
+
+        [Test]
+        public void HullProtectionSnapshotIsCompleteReadOnlyAndRejectsForeignFaces()
+        {
+            var mask = new BastionHullMask(2, 2, new[]
+            {
+                new GridPosition(0, 0), new GridPosition(1, 0), new GridPosition(0, 1)
+            });
+            var bastion = new Bastion("masked", 2, 2, hullMask: mask);
+            var source = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(source.HasHullProtectionSnapshot, Is.True);
+            CollectionAssert.AreEqual(mask.EnumerateExteriorFaces(), source.HullFaceProtection.Select(item => item.Face));
+            Assert.That(source.HullFaceProtection.All(item => item.ArmorStatus == BastionArmorBreachStatus.BaseLayerNotConfigured), Is.True);
+
+            BastionPresentationState Build(IEnumerable<HullFaceProtectionPresentationState> items) =>
+                new BastionPresentationState(source.BastionId, source.Name, source.Width, source.DeckCount, source.Modules,
+                    source.Passages, source.Brigades, source.HullFaces, source.PartitionBoundaries,
+                    source.ExteriorAttachments, source.ExteriorSockets, items);
+
+            var topologyOnly = Build(null);
+            Assert.That(topologyOnly.HasHullProtectionSnapshot, Is.False);
+            Assert.That(topologyOnly.HullFaceProtection, Is.Empty);
+            Assert.That(topologyOnly.TryGetHullFaceProtection(source.HullFaces[0], out _), Is.False);
+            var input = source.HullFaceProtection.ToList();
+            var copy = Build(input);
+            input.Clear();
+            Assert.That(copy.HullFaceProtection.Count, Is.EqualTo(source.HullFaces.Count));
+            Assert.Throws<NotSupportedException>(() => ((IList<HullFaceProtectionPresentationState>)copy.HullFaceProtection).Clear());
+            Assert.Throws<ArgumentException>(() => Build(source.HullFaceProtection.Skip(1)));
+            Assert.Throws<ArgumentException>(() => Build(source.HullFaceProtection.Concat(new[] { source.HullFaceProtection[0] })));
+            Assert.Throws<ArgumentException>(() => Build(new HullFaceProtectionPresentationState[] { null }));
+            var foreign = BastionPresentationStateFactory.Capture(new Bastion("foreign", 2, 2, hullMask: mask));
+            Assert.Throws<ArgumentException>(() => Build(foreign.HullFaceProtection));
+        }
+
+        [Test]
         public void CapturesOnlyExteriorNamedSocketsAndActualReservations()
         {
             var bastion = new Bastion("sockets", 2, 2);

@@ -66,6 +66,15 @@ namespace BastionMarch.Presentation.Bastions.State
 
         public int ExteriorSocketCount => ExteriorSockets.Count;
 
+        /// <summary>
+        /// Complete per-face protection projection when supplied. A topology-only
+        /// snapshot must not be interpreted as intact or unarmored hull.
+        /// </summary>
+        public bool HasHullProtectionSnapshot { get; }
+        public IReadOnlyList<HullFaceProtectionPresentationState> HullFaceProtection { get; }
+        public IReadOnlyList<ExteriorOpeningPresentationState> ExteriorOpenings { get; }
+        public int ExteriorOpeningCount => ExteriorOpenings.Count;
+
         public int ModuleCount =>
             Modules.Count;
 
@@ -130,7 +139,8 @@ namespace BastionMarch.Presentation.Bastions.State
             IEnumerable<BastionHullFace> hullFaces = null,
             IEnumerable<GridBoundarySegment> partitionBoundaries = null,
             IEnumerable<ExteriorAttachmentPresentationState> exteriorAttachments = null,
-            IEnumerable<ExteriorSocketPresentationState> exteriorSockets = null)
+            IEnumerable<ExteriorSocketPresentationState> exteriorSockets = null,
+            IEnumerable<HullFaceProtectionPresentationState> hullFaceProtection = null)
         {
             if (bastionId == Guid.Empty)
             {
@@ -330,6 +340,39 @@ namespace BastionMarch.Presentation.Bastions.State
 
             ExteriorSockets = new ReadOnlyCollection<ExteriorSocketPresentationState>(socketArray);
 
+            HasHullProtectionSnapshot = hullFaceProtection != null;
+            var protectionArray = hullFaceProtection == null
+                ? Array.Empty<HullFaceProtectionPresentationState>() : hullFaceProtection.ToArray();
+            ValidateNoNullItems(protectionArray, nameof(hullFaceProtection));
+            var protectedFaces = new HashSet<BastionHullFace>();
+            foreach (var faceProtection in protectionArray)
+            {
+                if (faceProtection.BastionId != bastionId || !uniqueHullFaces.Contains(faceProtection.Face) ||
+                    !protectedFaces.Add(faceProtection.Face))
+                    throw new ArgumentException("Hull protection references a foreign or duplicate face.",
+                        nameof(hullFaceProtection));
+            }
+            if (HasHullProtectionSnapshot && !protectedFaces.SetEquals(uniqueHullFaces))
+                throw new ArgumentException("Hull protection must cover exactly the snapshot hull faces.",
+                    nameof(hullFaceProtection));
+
+            var openingArray = protectionArray.SelectMany(item => item.Openings).ToArray();
+            ValidateUniqueIds(openingArray.Select(opening => opening.OpeningId),
+                "Exterior openings contain duplicate ids.", nameof(hullFaceProtection));
+            foreach (var opening in openingArray.Where(item => item.HasSocketBinding))
+            {
+                if (!moduleIds.Contains(opening.SocketModuleId.Value))
+                    throw new ArgumentException("Exterior opening socket references a module outside the snapshot.",
+                        nameof(hullFaceProtection));
+                if (exteriorSockets != null &&
+                    (!socketsByKey.TryGetValue((opening.SocketModuleId.Value, opening.SocketKey), out var socket) ||
+                     socket.Face != opening.Face || !socket.IsReserved))
+                    throw new ArgumentException("Exterior opening does not match a reserved socket.",
+                        nameof(hullFaceProtection));
+            }
+            HullFaceProtection = Array.AsReadOnly(protectionArray);
+            ExteriorOpenings = Array.AsReadOnly(openingArray);
+
             BastionId = bastionId;
             Name = name;
             Width = width;
@@ -367,6 +410,18 @@ namespace BastionMarch.Presentation.Bastions.State
                 case GridDirection.Up: return deck == module.Size.Height - 1;
                 default: return false;
             }
+        }
+
+        public bool TryGetHullFaceProtection(BastionHullFace face, out HullFaceProtectionPresentationState protection)
+        {
+            protection = HullFaceProtection.FirstOrDefault(item => item.Face == face);
+            return protection != null;
+        }
+
+        public bool TryGetExteriorOpening(Guid openingId, out ExteriorOpeningPresentationState opening)
+        {
+            opening = ExteriorOpenings.FirstOrDefault(item => item.OpeningId == openingId);
+            return opening != null;
         }
 
         public bool TryGetExteriorSocket(Guid moduleId, string socketKey, out ExteriorSocketPresentationState socket)

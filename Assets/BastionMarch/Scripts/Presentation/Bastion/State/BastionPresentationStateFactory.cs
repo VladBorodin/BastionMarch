@@ -61,6 +61,8 @@ namespace BastionMarch.Presentation.Bastions.State
                                 bastion,
                                 brigade));
 
+            var hullFaces = bastion.HullMask.EnumerateExteriorFaces().ToArray();
+
             return new BastionPresentationState(
                 bastionId: bastion.Id,
                 name: bastion.Name,
@@ -69,11 +71,28 @@ namespace BastionMarch.Presentation.Bastions.State
                 modules: moduleStates,
                 passages: passageStates,
                 brigades: brigadeStates,
-                hullFaces: bastion.HullMask.EnumerateExteriorFaces(),
+                hullFaces: hullFaces,
                 partitionBoundaries: BastionPartitionTopology.Capture(bastion),
                 exteriorAttachments: bastion.ExteriorAttachments
                     .OrderBy(attachment => attachment.Id).Select(CaptureExteriorAttachment),
-                exteriorSockets: CaptureExteriorSockets(bastion));
+                exteriorSockets: CaptureExteriorSockets(bastion),
+                hullFaceProtection: hullFaces.Select(face => CaptureHullFaceProtection(bastion, face)));
+        }
+
+        private static HullFaceProtectionPresentationState CaptureHullFaceProtection(Bastion bastion,
+            BastionHullFace face)
+        {
+            // Armor-stack semantics remain owned by Simulation. The intervals
+            // and covers of declared openings are a separate geometry channel.
+            var armor = BastionArmorBreachQuery.AssessExterior(bastion, face);
+            var openings = armor.HasOpening
+                ? bastion.GetExteriorOpenings(face).Select(opening =>
+                {
+                    bastion.TryGetExteriorOpeningProtection(opening.Id, out var protection);
+                    return new ExteriorOpeningPresentationState(opening, protection);
+                })
+                : Enumerable.Empty<ExteriorOpeningPresentationState>();
+            return new HullFaceProtectionPresentationState(armor, openings);
         }
 
         private static IEnumerable<ExteriorSocketPresentationState> CaptureExteriorSockets(Bastion bastion)
