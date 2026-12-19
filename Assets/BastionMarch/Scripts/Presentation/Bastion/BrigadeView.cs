@@ -14,8 +14,6 @@ namespace BastionMarch.Presentation.Bastions
     [RequireComponent(typeof(SpriteRenderer))]
     public sealed class BrigadeView : MonoBehaviour
     {
-        private const float MinimumVisualSize = 0.05f;
-
         [Header("References")]
 
         [SerializeField]
@@ -31,13 +29,11 @@ namespace BastionMarch.Presentation.Bastions
         [Min(1)]
         private int _maximumColumns = 4;
 
+        [Tooltip("Representative height as a fraction of one deck, independent of module or slot size.")]
+        [UnityEngine.Serialization.FormerlySerializedAs("_markerScaleFraction")]
         [SerializeField]
         [Range(0.1f, 1f)]
-        private float _markerScaleFraction = 0.55f;
-
-        [SerializeField]
-        [Min(MinimumVisualSize)]
-        private float _minimumMarkerSize = 0.25f;
+        private float _heightFractionOfDeck = 0.55f;
 
         [SerializeField]
         private int _sortingOrder = 30;
@@ -46,7 +42,7 @@ namespace BastionMarch.Presentation.Bastions
 
         [SerializeField]
         [Min(0.01f)]
-        private float _movementAnimationDuration = 0.65f;
+        private float _movementAnimationDuration = 1.5f;
 
         [Header("Prototype colors")]
 
@@ -145,10 +141,9 @@ namespace BastionMarch.Presentation.Bastions
             ResolveReferences();
 
             _maximumColumns = 4;
-            _markerScaleFraction = 0.55f;
-            _minimumMarkerSize = 0.25f;
+            _heightFractionOfDeck = 0.55f;
             _sortingOrder = 30;
-            _movementAnimationDuration = 0.65f;
+            _movementAnimationDuration = 1.5f;
         }
 
         private void Awake()
@@ -284,25 +279,17 @@ namespace BastionMarch.Presentation.Bastions
             transform.localRotation =
                 Quaternion.identity;
 
-            Vector2 slotSize =
-                _layout.GetModuleSlotSizeLocal(
-                    _moduleState.Size,
-                    SlotCount,
-                    _maximumColumns);
-
-            // Do not let the minimum marker size spill into adjacent slots
-            // when many brigades share a small compartment.
-            float available = Mathf.Min(slotSize.x, slotSize.y);
-            float markerSize = Mathf.Min(available,
-                Mathf.Max(_minimumMarkerSize, available * _markerScaleFraction));
-
-            transform.localScale =
-                new Vector3(
-                    markerSize,
-                    markerSize,
-                    1f);
-
+            // Slot allocation controls position only. The representative has
+            // the same height in a single cell, a multicell module or a crowded slot.
             ApplyRepresentative();
+            float spriteHeight = _bodyRenderer.sprite.bounds.size.y;
+            if (spriteHeight <= 0f)
+                throw new InvalidOperationException("Brigade representative requires nonempty sprite bounds.");
+
+            float height = _layout.DeckHeight * Mathf.Clamp(_heightFractionOfDeck, 0.1f, 1f);
+            float scale = height / spriteHeight;
+            transform.localScale = new Vector3(scale, scale, 1f);
+
             _bodyRenderer.color =
                 GetCurrentColor();
 
@@ -443,16 +430,11 @@ namespace BastionMarch.Presentation.Bastions
                     1,
                     _maximumColumns);
 
-            _markerScaleFraction =
+            _heightFractionOfDeck =
                 Mathf.Clamp(
-                    _markerScaleFraction,
+                    _heightFractionOfDeck,
                     0.1f,
                     1f);
-
-            _minimumMarkerSize =
-                Mathf.Max(
-                    MinimumVisualSize,
-                    _minimumMarkerSize);
 
             _movementAnimationDuration = Mathf.Max(0.01f, _movementAnimationDuration);
             ResolveReferences();

@@ -106,9 +106,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: BastionMarch.Presentation::BastionMarch.Presentation.Bastions.BrigadeView
   _bodyRenderer: {fileID: 2289529865724719887}
   _maximumColumns: 4
-  _markerScaleFraction: 0.55
-  _minimumMarkerSize: 0.25
+  _heightFractionOfDeck: 0.55
   _sortingOrder: 30
+  _movementAnimationDuration: 1.5
   _idleColor: {r: 0.72, g: 0.75, b: 0.8, a: 1}
   _workingColor: {r: 0.25, g: 0.85, b: 0.35, a: 1}
   _noPersonnelColor: {r: 0.85, g: 0.22, b: 0.18, a: 1}

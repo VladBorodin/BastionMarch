@@ -731,6 +731,22 @@ MonoBehaviour:
     m_Key: enum.OrderPhaseAssessmentFailureReason.MoveDomainRejected
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482124
+    m_Key: planning.example_move
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482125
+    m_Key: planning.example_move_ready
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482126
+    m_Key: planning.example_move_unavailable
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482127
+    m_Key: planning.fit_camera
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

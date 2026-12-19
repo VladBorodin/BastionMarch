@@ -3,6 +3,10 @@ namespace BastionMarch.Presentation.Localization
     public static class UiTextKeys
     {
         public const string Instructions = "planning.instructions";
+        public const string SelectExampleMove = "planning.example_move";
+        public const string ExampleMoveReady = "planning.example_move_ready";
+        public const string ExampleMoveUnavailable = "planning.example_move_unavailable";
+        public const string FitCamera = "planning.fit_camera";
         public const string BrigadeSelected = "planning.brigade_selected";
         public const string MoveAdded = "planning.move_added";
         public const string MoveRejected = "planning.move_rejected";

@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using BastionMarch.Presentation.Bastions;
 using BastionMarch.Presentation.Bastions.State;
+using BastionMarch.Presentation.CameraControl;
 using BastionMarch.Presentation.Localization;
 using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Turns;
@@ -163,6 +164,41 @@ namespace BastionMarch.Presentation.Prototype
             return true;
         }
 
+        /// <summary>
+        /// Select a reachable example using the same planning path as manual input.
+        /// This only selects the brigade, phase and target; no order is submitted.
+        /// </summary>
+        public bool TrySelectExampleMove()
+        {
+            if (_session == null || _session.Cycle.Stage != TurnStage.Planning ||
+                _session.Draft.OrderCount != 0)
+                return false;
+
+            if (!_routeController.ShowLongestReachableBrigadeRoute(brigade =>
+                    brigade.CurrentPersonnel > 0 && !brigade.IsDisbanded && !brigade.IsWorking &&
+                    _session.Cycle.ActiveBrigades.Any(p => p.BrigadeId == brigade.BrigadeId)))
+            {
+                SetStatus(UiTextKeys.ExampleMoveUnavailable);
+                return false;
+            }
+
+            // Select the first adjacent step, not the entire longest route.
+            // Capture IDs before selection triggers a new route preview.
+            Guid brigadeId = _routeController.CurrentBrigadeId.Value;
+            Guid targetId = _routeController.CurrentRoute.Steps[0].ToModuleId;
+            var view = _presenter.GetComponent<BastionView>();
+            if (!view.TryGetModuleView(targetId, out var target) ||
+                !SelectBrigade(brigadeId) || !SelectActionPhase(1))
+            {
+                SetStatus(UiTextKeys.ExampleMoveUnavailable);
+                return false;
+            }
+
+            _moduleSelection.Select(target);
+            SetStatus(UiTextKeys.ExampleMoveReady);
+            return true;
+        }
+
         public RoutePlanningResult TryPlanSelectedMove()
         {
             if (_session == null ||
@@ -278,6 +314,14 @@ namespace BastionMarch.Presentation.Prototype
             return result;
         }
 
+        // Shared with camera framing so the right-side planning panel does not
+        // cover the fitted bastion. Keep narrow Game windows usable.
+        internal static float PanelWidth(float screenWidth) =>
+            Mathf.Min(340f, Mathf.Max(0f, screenWidth * 0.4f - 10f));
+
+        internal static float ReservedRightFraction(float screenWidth) =>
+            Mathf.Min(0.4f, (PanelWidth(screenWidth) + 10f) / Mathf.Max(1f, screenWidth));
+
         private void OnGUI()
         {
             if (_session == null || !BastionTexts.IsReady)
@@ -285,12 +329,13 @@ namespace BastionMarch.Presentation.Prototype
                 return;
             }
 
-            float x = Mathf.Max(10f, Screen.width - 350f);
+            float panelWidth = PanelWidth(Screen.width);
+            float x = Mathf.Max(0f, Screen.width - panelWidth - 10f);
             float panelHeight = Mathf.Clamp(
                 Screen.height - 20f, 200f, 610f);
 
             GUILayout.BeginArea(
-                new Rect(x, 10f, 340f, panelHeight),
+                new Rect(x, 10f, panelWidth, panelHeight),
                 GUI.skin.box);
 
             _scrollPosition = GUILayout.BeginScrollView(_scrollPosition);
@@ -314,6 +359,9 @@ namespace BastionMarch.Presentation.Prototype
             GUILayout.Label(BastionTexts.Ui(
                 UiTextKeys.TurnHeader,
                 _session.Cycle.TurnNumber));
+
+            if (GUILayout.Button(BastionTexts.Ui(UiTextKeys.FitCamera)))
+                FindAnyObjectByType<PrototypeCameraController>()?.FitBastionToScreen();
             
             if (_session.Cycle.Stage != TurnStage.Planning)
             {
@@ -358,6 +406,10 @@ namespace BastionMarch.Presentation.Prototype
             }
 
             GUILayout.Label(BastionTexts.Ui(UiTextKeys.PlanningTitle));
+            if (_session.Draft.OrderCount == 0 &&
+                GUILayout.Button(BastionTexts.Ui(UiTextKeys.SelectExampleMove)))
+                TrySelectExampleMove();
+
             GUILayout.Space(8);
             GUILayout.Label(BastionTexts.Ui(UiTextKeys.BrigadeLabel));
 

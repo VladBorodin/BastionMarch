@@ -67,7 +67,14 @@ namespace BastionMarch.Presentation.PlayModeTests
                     "Ремонтный отсек", 2, 1),
                     Is.EqualTo("Цель: Ремонтный отсек (X: 2, палуба: 1)"));
 
+                Assert.That(BastionTexts.Ui(UiTextKeys.SelectExampleMove),
+                    Is.EqualTo("Выбрать пример перемещения"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.FitCamera), Is.EqualTo("Весь бастион (F)"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.DebugSelectModule), Is.EqualTo("Выберите модуль"));
+
                 Assert.That(BastionTexts.TrySetLanguage("en"), Is.True);
+                Assert.That(BastionTexts.Ui(UiTextKeys.SelectExampleMove), Is.EqualTo("Select example move"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.FitCamera), Is.EqualTo("Fit bastion (F)"));
                 Assert.That(BastionTexts.ModuleName(
                     ModuleLocalizationKeys.StandardRepairBayName),
                     Is.EqualTo("Repair bay"));

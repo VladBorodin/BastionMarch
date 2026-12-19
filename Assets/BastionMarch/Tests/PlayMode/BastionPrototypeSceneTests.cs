@@ -3,6 +3,7 @@ using System.Collections;
 using System.Linq;
 using BastionMarch.Presentation.Bastions;
 using BastionMarch.Presentation.Bastions.State;
+using BastionMarch.Presentation.CameraControl;
 using BastionMarch.Presentation.Localization;
 using BastionMarch.Presentation.Prototype;
 using BastionMarch.Presentation.Visuals;
@@ -2288,13 +2289,24 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Assert.That(brigade.transform.localScale.x, Is.EqualTo(brigade.transform.localScale.y));
             }
 
-            // A crowded visual slot must not be enlarged beyond its bounds.
-            // Use an artificial slot count here; no Simulation brigade is added.
-            var sample = brigades[0];
+            // All module sizes and slot counts use one deck-relative height.
             var layout = view.GetComponent<BastionGridLayout>();
+            foreach (var brigade in brigades)
+            {
+                float height = brigade.GetComponent<SpriteRenderer>().sprite.bounds.size.y *
+                    brigade.transform.localScale.y;
+                Assert.That(height, Is.EqualTo(layout.DeckHeight * 0.55f).Within(0.001f));
+            }
+
+            // Even an artificially crowded slot must not shrink a person.
+            // Overlap is preferable to a physically changing sprite scale;
+            // crowd presentation is a separate task, not a capacity check.
+            var sample = brigades[0];
+            Vector3 scaleBefore = sample.transform.localScale;
+            Vector3 slotBefore = sample.SlotCenterLocal;
             sample.ApplyState(sample.State, sample.ModuleState, 0, 128);
-            var slot = layout.GetModuleSlotSizeLocal(sample.ModuleState.Size, 128, 4);
-            Assert.That(sample.transform.localScale.x, Is.LessThanOrEqualTo(Mathf.Min(slot.x, slot.y)));
+            Assert.That(sample.transform.localScale, Is.EqualTo(scaleBefore));
+            Assert.That(sample.SlotCenterLocal, Is.Not.EqualTo(slotBefore));
 
             var states = presenter.CurrentState.Brigades.ToArray();
             presenter.RefreshPresentation();
@@ -2585,6 +2597,78 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(session.ConfirmedPlan, Is.Null);
 
             yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator ExampleMoveUsesPlanningAndAnimatesAcrossRealFrames()
+        {
+            var bootstrap = Object.FindAnyObjectByType<BastionPrototypeBootstrap>();
+            var planning = Object.FindAnyObjectByType<PrototypeMovePlanningController>();
+            var selection = Object.FindAnyObjectByType<ModuleSelectionController>();
+            var routes = Object.FindAnyObjectByType<PrototypeRouteController>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+
+            Assert.That(planning.TrySelectExampleMove(), Is.True);
+            Assert.That(bootstrap.TurnSession.Draft.OrderCount, Is.Zero);
+            Assert.That(planning.SelectedActionPhase, Is.EqualTo(1));
+            Assert.That(routes.CurrentRoute.StepCount, Is.EqualTo(1));
+            Guid brigadeId = planning.SelectedBrigadeId.Value;
+            Guid targetId = selection.SelectedState.ModuleId;
+            Assert.That(view.TryGetBrigadeView(brigadeId, out var mover), Is.True);
+            Vector3 origin = mover.SlotCenterLocal;
+            Vector3 scale = mover.transform.localScale;
+            Assert.That(mover.IsAnimatingMovement, Is.False);
+            Assert.That(planning.TryPlanSelectedMove().IsSuccess, Is.True);
+            Assert.That(planning.TrySelectExampleMove(), Is.False);
+            Assert.That(bootstrap.TurnSession.Draft.OrderCount, Is.EqualTo(1));
+            Assert.That(planning.ConfirmCurrentPlan().IsSuccess, Is.True);
+            Assert.That(mover.IsAnimatingMovement, Is.False);
+
+            Assert.That(planning.ResolveActivePhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(mover.State.CurrentModuleId, Is.EqualTo(targetId));
+            Assert.That(mover.IsAnimatingMovement, Is.True);
+            Assert.That(mover.transform.localPosition, Is.EqualTo(origin));
+            Assert.That(mover.transform.localScale, Is.EqualTo(scale));
+            Vector3 destination = mover.SlotCenterLocal;
+
+            // Unlike the deterministic interpolation test, let Update advance
+            // this movement over actual rendered frames without manually ticking it.
+            bool observedIntermediate = false;
+            float deadline = Time.realtimeSinceStartup + mover.MovementAnimationDuration + 8f;
+            while (mover.IsAnimatingMovement && Time.realtimeSinceStartup < deadline)
+            {
+                yield return null;
+                Vector3 position = mover.transform.localPosition;
+                if (Vector3.Distance(position, origin) > 0.001f &&
+                    Vector3.Distance(position, destination) > 0.001f)
+                    observedIntermediate = true;
+                Assert.That(mover.transform.localScale, Is.EqualTo(scale));
+            }
+
+            Assert.That(observedIntermediate, Is.True, "Movement must be visible over real frames.");
+            Assert.That(mover.IsAnimatingMovement, Is.False);
+            Assert.That(mover.transform.localPosition, Is.EqualTo(destination));
+            Assert.That(bootstrap.Bastion.TryGetBrigadeLocation(brigadeId, out var module), Is.True);
+            Assert.That(module.Id, Is.EqualTo(targetId));
+        }
+
+        [UnityTest]
+        public IEnumerator CameraFitCentersBastionLeftOfPlanningPanel()
+        {
+            var controller = Object.FindAnyObjectByType<PrototypeCameraController>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var layout = view.GetComponent<BastionGridLayout>();
+            var camera = UnityEngine.Camera.main;
+            var center = layout.transform.TransformPoint(new Vector3(
+                layout.LocalOrigin.x + view.State.Width * layout.CellWidth * 0.5f,
+                layout.LocalOrigin.y + view.State.DeckCount * layout.DeckHeight * 0.5f, 0f));
+
+            controller.FitBastionToScreen();
+            float expectedX = (1f - controller.ReservedRightFraction) * 0.5f;
+            Assert.That(camera.WorldToViewportPoint(center).x, Is.EqualTo(expectedX).Within(0.001f));
+            yield return null;
+            // LateUpdate's clamp must preserve the same asymmetric framing.
+            Assert.That(camera.WorldToViewportPoint(center).x, Is.EqualTo(expectedX).Within(0.001f));
         }
 
         [UnityTest]

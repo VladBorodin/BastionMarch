@@ -1,5 +1,6 @@
 using System;
 using BastionMarch.Presentation.Bastions;
+using BastionMarch.Presentation.Prototype;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -72,6 +73,11 @@ namespace BastionMarch.Presentation.CameraControl
 
         private bool _initialFitCompleted;
 
+        // The camera still renders the full Game view; fit and pan bounds use
+        // only its unobstructed horizontal region left of the planning panel.
+        public float ReservedRightFraction =>
+            PrototypeMovePlanningController.ReservedRightFraction(_camera.pixelWidth);
+
         private void Reset()
         {
             ResolveReferences();
@@ -138,7 +144,7 @@ namespace BastionMarch.Presentation.CameraControl
 
             float requiredSizeByWidth =
                 worldWidth /
-                (2f * _camera.aspect);
+                (2f * _camera.aspect * (1f - ReservedRightFraction));
 
             _camera.orthographicSize =
                 Mathf.Clamp(
@@ -151,6 +157,7 @@ namespace BastionMarch.Presentation.CameraControl
             Vector2 center =
                 (minimum + maximum) * 0.5f;
 
+            center.x += _camera.orthographicSize * _camera.aspect * ReservedRightFraction;
             SetCameraPosition(center);
         }
 
@@ -364,12 +371,14 @@ namespace BastionMarch.Presentation.CameraControl
                 halfHeight *
                 _camera.aspect;
 
+            float rightOffset = halfWidth * ReservedRightFraction;
+            float visibleHalfWidth = halfWidth - rightOffset;
             float centerX =
                 ClampCenterCoordinate(
-                    _camera.transform.position.x,
+                    _camera.transform.position.x - rightOffset,
                     minimum.x,
                     maximum.x,
-                    halfWidth);
+                    visibleHalfWidth) + rightOffset;
 
             float centerY =
                 ClampCenterCoordinate(

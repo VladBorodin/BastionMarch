@@ -149,7 +149,10 @@ namespace BastionMarch.Presentation.Prototype
         /// длинный доступный маршрут среди всех
         /// развёрнутых бригад.
         /// </summary>
-        public bool ShowLongestReachableBrigadeRoute()
+        public bool ShowLongestReachableBrigadeRoute() =>
+            ShowLongestReachableBrigadeRoute(brigade => true);
+
+        internal bool ShowLongestReachableBrigadeRoute(Func<BrigadePresentationState, bool> includeBrigade)
         {
             ResolveReferences();
 
@@ -176,7 +179,7 @@ namespace BastionMarch.Presentation.Prototype
                 BrigadePresentationState brigade
                 in bastionState.Brigades
                     .Where(item =>
-                        item.IsDeployed)
+                        item.IsDeployed && includeBrigade(item))
                     .OrderBy(item =>
                         item.Number)
                     .ThenBy(item =>

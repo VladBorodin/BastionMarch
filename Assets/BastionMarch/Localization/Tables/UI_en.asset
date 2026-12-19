@@ -503,7 +503,7 @@ MonoBehaviour:
       m_Items:
       - rid: 3240661180882616346
   - m_Id: 26857513291784
-    m_Localized: Unknown compartment
+    m_Localized: Unknown module
     m_Metadata:
       m_Items: []
   - m_Id: 26857513291785
@@ -756,6 +756,22 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 8028773371482123
     m_Localized: Multiple reload orders assigned to the same weapon mount
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482124
+    m_Localized: "Select example move"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482125
+    m_Localized: "Example selected. Plan the route and confirm."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482126
+    m_Localized: "No reachable example for an idle brigade."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482127
+    m_Localized: "Fit bastion (F)"
     m_Metadata:
       m_Items: []
   references:

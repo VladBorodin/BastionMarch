@@ -142,6 +142,34 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [Test]
+        public void RepresentativeHeightIsIndependentOfModuleFootprintAndSlotCount()
+        {
+            var layout = CreateLayout();
+            var view = CreateBrigadeView();
+            var small = CreateModuleState(new GridPosition(0, 0), new GridSize(1, 1));
+            var state = CreateBrigadeState(small.ModuleId, isWorking: false);
+            view.Bind(state, small, layout, slotIndex: 0, slotCount: 1);
+
+            Vector3 scale = view.transform.localScale;
+            var sprite = view.GetComponent<SpriteRenderer>().sprite;
+            Assert.That(sprite.bounds.size.y * scale.y,
+                Is.EqualTo(layout.DeckHeight * 0.55f).Within(0.001f));
+
+            foreach (var size in new[] { new GridSize(2, 1), new GridSize(2, 2), new GridSize(1, 1) })
+            {
+                var module = CreateModuleState(new GridPosition(1, 1), size);
+                var snapshot = CreateBrigadeState(module.ModuleId, false, state.BrigadeId);
+                view.ApplyState(snapshot, module, slotIndex: 0, slotCount: 1);
+                Assert.That(view.transform.localScale, Is.EqualTo(scale));
+                view.ApplyState(snapshot, module, slotIndex: 7, slotCount: 32);
+                Assert.That(view.transform.localScale, Is.EqualTo(scale));
+                Assert.That(view.transform.localPosition, Is.EqualTo(
+                    layout.GetModuleSlotCenterLocal(module.Position, size, 7, 32, 4)));
+                Assert.That(view.IsAnimatingMovement, Is.False);
+            }
+        }
+
+        [Test]
         public void BrigadeViewUpdatesWorkStateWithoutRecreation()
         {
             BastionGridLayout layout =
