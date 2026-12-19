@@ -2098,9 +2098,9 @@ namespace BastionMarch.Presentation.PlayModeTests
                     (passageState.Type == ModulePassageType.Door || passageState.Type == ModulePassageType.Hatch);
                 int verticalParts = passageState.IsVertical ? passageState.Type switch
                 {
-                    ModulePassageType.Ladder => 7,
+                    ModulePassageType.Ladder => 8,
                     ModulePassageType.Stairway => 10,
-                    ModulePassageType.Elevator => 4,
+                    ModulePassageType.Elevator => 20,
                     _ => 0
                 } : 0;
                 if (verticalParts > 0)
@@ -2677,6 +2677,13 @@ namespace BastionMarch.Presentation.PlayModeTests
             presenter.Initialize(bastion);
             Assert.That(view.TryGetBrigadeView(brigade.Id, out var mover), Is.True);
             Assert.That(view.TryGetPassageView(installed.Passage.Id, out var elevator), Is.True);
+            Assert.That(bastion.PassageCount, Is.EqualTo(1));
+            Assert.That(view.PassageViews.Count, Is.EqualTo(1));
+            var elevatorBody = elevator.GetComponent<SpriteRenderer>();
+            var background = elevator.GetComponentsInChildren<SpriteRenderer>(true)
+                .Where(part => part.enabled && part.sortingOrder < elevatorBody.sortingOrder).ToArray();
+            Assert.That(background, Has.Length.EqualTo(16));
+            Assert.That(background.All(part => part.sortingOrder < mover.GetComponent<SpriteRenderer>().sortingOrder), Is.True);
             Assert.That(elevator.transform.Find("ElevatorPlaybackPlatform"), Is.Null);
 
             Assert.That(session.TryPlanRoute(brigade.Id, upper.Module.Id, 1).IsSuccess, Is.True);
@@ -2688,6 +2695,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(mover.IsAnimatingMovement, Is.True);
             var platform = elevator.transform.Find("ElevatorPlaybackPlatform").GetComponent<SpriteRenderer>();
             Assert.That(platform.enabled, Is.True);
+            Assert.That(background.All(part => part.enabled && part.sortingOrder < platform.sortingOrder), Is.True);
             mover.AdvanceVisualMovement(mover.MovementAnimationDuration * 0.5f);
             Assert.That(platform.bounds.size.x,
                 Is.EqualTo(layout.CellWidth * Mathf.Abs(layout.transform.lossyScale.x)).Within(0.001f));
@@ -2701,6 +2709,8 @@ namespace BastionMarch.Presentation.PlayModeTests
 
             presenter.RefreshPresentation();
             Assert.That(platform.enabled, Is.False);
+            Assert.That(background.All(part => part.enabled), Is.True);
+            Assert.That(bastion.PassageCount, Is.EqualTo(1));
             Assert.That(mover.CurrentFeetLocal.y, Is.EqualTo(layout.DeckHeight).Within(0.001f));
             yield return null;
         }

@@ -366,9 +366,9 @@ namespace BastionMarch.Presentation.PlayModeTests
             }
         }
 
-        [TestCase(ModulePassageType.Ladder, 0.20f, 7)]
+        [TestCase(ModulePassageType.Ladder, 0.20f, 8)]
         [TestCase(ModulePassageType.Stairway, 0.65f, 10)]
-        [TestCase(ModulePassageType.Elevator, 1f, 4)]
+        [TestCase(ModulePassageType.Elevator, 1f, 20)]
         public void VerticalTransitionGlyphConnectsFloorsAndReusesParts(ModulePassageType type,
             float widthFraction, int partCount)
         {
@@ -408,11 +408,35 @@ namespace BastionMarch.Presentation.PlayModeTests
                 {
                     Assert.That(part.sprite, Is.SameAs(body.sprite));
                     Assert.That(part.sharedMaterial, Is.SameAs(body.sharedMaterial));
-                    Assert.That(part.sortingOrder, Is.EqualTo(body.sortingOrder + 1));
+                }
+
+                void AssertRecess(int start, float centerX, float grooveWidth)
+                {
+                    var groove = parts[start];
+                    Assert.That(groove.sortingOrder, Is.EqualTo(body.sortingOrder - 2));
+                    Assert.That(layout.transform.InverseTransformPoint(groove.bounds.center).x,
+                        Is.EqualTo(centerX).Within(0.001f));
+                    Assert.That(groove.bounds.size.x,
+                        Is.EqualTo(grooveWidth * 1.5f).Within(0.001f));
+                    Assert.That(groove.bounds.size.y, Is.EqualTo(expectedHeight).Within(0.001f));
+                    for (int i = start + 1; i < start + 8; i++)
+                    {
+                        var railOrRung = parts[i];
+                        Assert.That(railOrRung.sortingOrder, Is.EqualTo(body.sortingOrder - 1));
+                        Assert.That(railOrRung.bounds.min.x, Is.GreaterThanOrEqualTo(groove.bounds.min.x - 0.001f));
+                        Assert.That(railOrRung.bounds.max.x, Is.LessThanOrEqualTo(groove.bounds.max.x + 0.001f));
+                        Assert.That(railOrRung.bounds.min.y, Is.GreaterThanOrEqualTo(groove.bounds.min.y - 0.001f));
+                        Assert.That(railOrRung.bounds.max.y, Is.LessThanOrEqualTo(groove.bounds.max.y + 0.001f));
+                    }
+                    Assert.That(parts[start + 1].bounds.size.y, Is.EqualTo(expectedHeight).Within(0.001f));
+                    Assert.That(parts[start + 2].bounds.size.y, Is.EqualTo(expectedHeight).Within(0.001f));
+                    foreach (var rung in parts.Skip(start + 3).Take(5))
+                        Assert.That(rung.bounds.size.x, Is.EqualTo(grooveWidth * 0.80f * 1.5f).Within(0.001f));
                 }
 
                 if (type == ModulePassageType.Stairway)
                 {
+                    Assert.That(parts.All(part => part.sortingOrder == body.sortingOrder + 1), Is.True);
                     // Treads advance in canonical +X and +Y even when the
                     // bastion transform is mirrored.
                     var treads = parts.Where((part, index) => index % 2 == 1)
@@ -424,19 +448,29 @@ namespace BastionMarch.Presentation.PlayModeTests
                         Assert.That(treads[i].y, Is.GreaterThan(treads[i - 1].y));
                     }
                 }
+                else if (type == ModulePassageType.Ladder)
+                {
+                    AssertRecess(0, 7.5f, layout.CellWidth * 0.20f);
+                }
                 else
                 {
-                    // Two full-height rails, followed by either five rungs
-                    // or two shaft limits; no elevator car is invented.
+                    // Four foreground shaft limits plus two recessed
+                    // background ladders. The middle remains unobstructed.
+                    Assert.That(parts.Take(4).All(part => part.sortingOrder == body.sortingOrder + 1), Is.True);
                     Assert.That(parts[0].bounds.size.y, Is.EqualTo(expectedHeight).Within(0.001f));
                     Assert.That(parts[1].bounds.size.y, Is.EqualTo(expectedHeight).Within(0.001f));
-                    foreach (var span in parts.Skip(2))
-                        Assert.That(span.bounds.size.x, Is.EqualTo(expectedWidth).Within(0.001f));
+                    Assert.That(parts[2].bounds.size.x, Is.EqualTo(expectedWidth).Within(0.001f));
+                    Assert.That(parts[3].bounds.size.x, Is.EqualTo(expectedWidth).Within(0.001f));
+                    AssertRecess(4, 7.5f - layout.CellWidth * 0.34f, layout.CellWidth * 0.18f);
+                    AssertRecess(12, 7.5f + layout.CellWidth * 0.34f, layout.CellWidth * 0.18f);
+                    Assert.That(parts.Skip(4).All(part => !part.bounds.Contains(center)), Is.True);
+                    Assert.That(view.transform.Find("ElevatorPlaybackPlatform"), Is.Null);
                 }
 
                 var reversed = new PassagePresentationState(open.PassageId, open.TargetModuleId, open.SourceModuleId,
                     boundary, type, ModulePassageTraversalMode.SourceToTargetOnly, ModulePassageState.Open);
                 var previousCenters = parts.Select(part => part.bounds.center).ToArray();
+                var previousColors = parts.Select(part => part.color).ToArray();
                 view.ApplyState(reversed);
                 CollectionAssert.AreEqual(parts, VisibleRenderers(view));
                 for (int i = 0; i < parts.Length; i++)
@@ -447,7 +481,24 @@ namespace BastionMarch.Presentation.PlayModeTests
                 view.ApplyState(blocked);
                 Assert.That(body.enabled, Is.True);
                 Assert.That(VisibleRenderers(view), Has.Length.EqualTo(partCount + 1));
-                Assert.That(parts.All(part => part.enabled && part.color == body.color), Is.True);
+                Assert.That(parts.All(part => part.enabled), Is.True);
+                if (type == ModulePassageType.Elevator)
+                {
+                    Assert.That(parts.Take(4).All(part => part.color == body.color), Is.True);
+                    // The design-only recesses do not claim independent
+                    // availability or inherit the elevator blockage.
+                    CollectionAssert.AreEqual(previousColors.Skip(4).ToArray(),
+                        parts.Skip(4).Select(part => part.color).ToArray());
+                }
+                else if (type == ModulePassageType.Ladder)
+                {
+                    Color expected = body.color;
+                    expected.a *= 0.80f;
+                    Assert.That(parts[0].color, Is.EqualTo(previousColors[0]));
+                    Assert.That(parts.Skip(1).All(part => part.color == expected), Is.True);
+                }
+                else
+                    Assert.That(parts.All(part => part.color == body.color), Is.True);
 
                 view.ApplyState(open);
                 view.Refresh();
@@ -465,6 +516,7 @@ namespace BastionMarch.Presentation.PlayModeTests
                     boundary, ModulePassageType.Hatch, open.TraversalMode, ModulePassageState.Open);
                 view.ApplyState(hatch);
                 Assert.That(VisibleRenderers(view), Has.Length.EqualTo(2));
+                Assert.That(VisibleRenderers(view).All(part => part.sortingOrder == body.sortingOrder + 1), Is.True);
                 Assert.That(parts.Skip(2).All(part => !part.enabled), Is.True);
                 view.ApplyState(open);
                 CollectionAssert.AreEqual(parts, VisibleRenderers(view));

@@ -120,11 +120,30 @@ namespace BastionMarch.Presentation.Bastions
             // unavailable-transition indication, not a new physical wall.
             _body.enabled = state.State != ModulePassageState.Open;
 
-            void AddRectangle(float x, float y, float w, float h)
+            void AddRectangle(float x, float y, float w, float h, Color? color = null, int orderOffset = 1)
             {
                 var centerFraction = new Vector2((x + shaftOffsetX) / markerSize.x, y / markerSize.y);
                 var sizeFraction = new Vector2(w / markerSize.x, h / markerSize.y);
-                SetRectangle(used++, centerFraction, sizeFraction, _body.color);
+                SetRectangle(used++, centerFraction, sizeFraction, color ?? _body.color, orderOffset);
+            }
+
+            // A recess is a shallow background glyph, not a collider or an
+            // additional ModulePassage. Rails and rungs sit above the groove,
+            // but below the foreground shaft outline and playback platform.
+            void AddRecessedLadder(float centerX, float grooveWidth, Color railColor)
+            {
+                float grooveStroke = Mathf.Min(grooveWidth * 0.12f, height * 0.035f);
+                float midY = bottom + height * 0.5f;
+                var grooveColor = new Color(0.10f, 0.13f, 0.17f, 0.76f);
+                AddRectangle(centerX, midY, grooveWidth, height, grooveColor, -2);
+                float railWidth = grooveWidth * 0.80f;
+                float railOffset = (railWidth - grooveStroke) * 0.5f;
+                AddRectangle(centerX - railOffset, midY, grooveStroke, height, railColor, -1);
+                AddRectangle(centerX + railOffset, midY, grooveStroke, height, railColor, -1);
+                const int rungCount = 5;
+                for (int i = 1; i <= rungCount; i++)
+                    AddRectangle(centerX, bottom + height * i / (rungCount + 1),
+                        railWidth, grooveStroke, railColor, -1);
             }
 
             if (state.Type == ModulePassageType.Stairway)
@@ -140,23 +159,30 @@ namespace BastionMarch.Presentation.Bastions
                     AddRectangle(left + (i + 0.5f) * run, bottom + (i + 1f) * rise - stroke * 0.5f, run, stroke);
                 }
             }
+            else if (state.Type == ModulePassageType.Ladder)
+            {
+                // A real legacy ladder retains its centerline and reflects the
+                // authoritative passage state, in a subdued background layer.
+                Color railColor = _body.color;
+                railColor.a *= 0.80f;
+                AddRecessedLadder(0f, width, railColor);
+            }
             else
             {
-                // Ladder rails or elevator shaft guides.
+                // Keep the full cell-width shaft guides and platform clear.
                 AddRectangle(left + stroke * 0.5f, bottom + height * 0.5f, stroke, height);
                 AddRectangle(-left - stroke * 0.5f, bottom + height * 0.5f, stroke, height);
-                if (state.Type == ModulePassageType.Ladder)
-                {
-                    const int rungCount = 5;
-                    for (int i = 1; i <= rungCount; i++)
-                        AddRectangle(0f, bottom + height * i / (rungCount + 1), width, stroke);
-                }
-                else
-                {
-                    // Only the shaft limits, not an invented car position.
-                    AddRectangle(0f, bottom + stroke * 0.5f, width, stroke);
-                    AddRectangle(0f, -stroke * 0.5f, width, stroke);
-                }
+                AddRectangle(0f, bottom + stroke * 0.5f, width, stroke);
+                AddRectangle(0f, -stroke * 0.5f, width, stroke);
+
+                // Design preview for a future cargo shaft with emergency
+                // ladders. Neutral color deliberately does NOT imply an open
+                // route or follow the elevator's availability state.
+                var previewColor = new Color(0.62f, 0.67f, 0.72f, 0.65f);
+                float grooveWidth = width * 0.18f;
+                float grooveOffset = width * 0.34f;
+                AddRecessedLadder(-grooveOffset, grooveWidth, previewColor);
+                AddRecessedLadder(grooveOffset, grooveWidth, previewColor);
             }
 
             return used;
@@ -190,17 +216,19 @@ namespace BastionMarch.Presentation.Bastions
                 _playbackCar.enabled = false;
         }
 
-        private void SetRectangle(int index, Vector2 centerFraction, Vector2 sizeFraction, Color color) =>
-            SetRectangle(GetOrCreatePart(index), centerFraction, sizeFraction, color);
+        private void SetRectangle(int index, Vector2 centerFraction, Vector2 sizeFraction, Color color,
+            int orderOffset = 1) =>
+            SetRectangle(GetOrCreatePart(index), centerFraction, sizeFraction, color, orderOffset);
 
-        private void SetRectangle(SpriteRenderer part, Vector2 centerFraction, Vector2 sizeFraction, Color color)
+        private void SetRectangle(SpriteRenderer part, Vector2 centerFraction, Vector2 sizeFraction, Color color,
+            int orderOffset = 1)
         {
             part.sprite = _body.sprite;
             part.sharedMaterial = _body.sharedMaterial;
             part.flipX = _body.flipX;
             part.flipY = _body.flipY;
             part.sortingLayerID = _body.sortingLayerID;
-            part.sortingOrder = _body.sortingOrder + 1;
+            part.sortingOrder = _body.sortingOrder + orderOffset;
             part.maskInteraction = _body.maskInteraction;
             part.color = color;
 
