@@ -16,6 +16,13 @@ namespace BastionMarch.Simulation.Modules
 
         public GridSize Size { get; }
 
+        /// <summary>
+        /// Brigade locations inside this module need an explicit deck. The
+        /// legacy module-only placement and connectivity APIs cannot safely
+        /// represent travel through a cargo shaft.
+        /// </summary>
+        public bool RequiresDeckAwareTraversal => Type == ModuleType.CargoShaft;
+
         /// <summary>Construction limit units; zero for non-shield modules.</summary>
         public int ShieldInstallationCost { get; }
 
@@ -73,6 +80,10 @@ namespace BastionMarch.Simulation.Modules
                 throw new ArgumentOutOfRangeException(nameof(size),
                     "Module footprint must contain a positive, representable number of cells.");
             }
+
+            if (type == ModuleType.CargoShaft && (size.Width != 1 || size.Height < 2))
+                throw new ArgumentOutOfRangeException(nameof(size),
+                    "A cargo shaft must occupy exactly one column and at least two continuous decks.");
 
             if (massKg < 0)
             {

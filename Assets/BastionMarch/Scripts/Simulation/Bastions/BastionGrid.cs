@@ -402,16 +402,16 @@ namespace BastionMarch.Simulation.Bastions
             ModulePassageType type,
             ModulePassageTraversalMode traversalMode)
         {
-            if (!_modulesById.ContainsKey(
-                    sourceModuleId))
+            if (!_modulesById.TryGetValue(
+                    sourceModuleId, out ModuleInstance sourceModule))
             {
                 return ModulePassagePlacementResult.Failure(
                     ModulePassagePlacementFailureReason
                         .SourceModuleNotFound);
             }
 
-            if (!_modulesById.ContainsKey(
-                    targetModuleId))
+            if (!_modulesById.TryGetValue(
+                    targetModuleId, out ModuleInstance targetModule))
             {
                 return ModulePassagePlacementResult.Failure(
                     ModulePassagePlacementFailureReason
@@ -461,6 +461,16 @@ namespace BastionMarch.Simulation.Bastions
                 return ModulePassagePlacementResult.Failure(
                     ModulePassagePlacementFailureReason
                         .BoundaryAlreadyHasPassage);
+            }
+
+            // A module-only edge would collapse multiple shaft landings
+            // into one graph node and allow a brigade to skip decks.
+            // Keep the new footprint isolated until deck-aware edges exist.
+            if (sourceModule.Definition.RequiresDeckAwareTraversal ||
+                targetModule.Definition.RequiresDeckAwareTraversal)
+            {
+                return ModulePassagePlacementResult.Failure(
+                    ModulePassagePlacementFailureReason.RequiresDeckAwareTraversal);
             }
 
             var passage =

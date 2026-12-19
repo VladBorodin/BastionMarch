@@ -22,9 +22,11 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         private BattleTurnCoordinator _battle;
 
         [SetUp]
-        public void SetUp()
+        public void SetUp() => CreateScenario(1);
+
+        private void CreateScenario(int decks)
         {
-            _bastion = new Bastion("Transfer test", 4, 1);
+            _bastion = new Bastion("Transfer test", 4, decks);
             var definition = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
             _source = _bastion.TryInstallModule(definition, new GridPosition(0, 0)).Module;
             _target = _bastion.TryInstallModule(definition, new GridPosition(1, 0)).Module;
@@ -292,6 +294,25 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             _source.ApplyDamage(_source.CurrentDurability);
             AssertTransferRejected(SendRequest(), BattleBrigadeTransferFailureReason.ModuleUnavailable);
             Assert.That(State().IsExternal, Is.False);
+        }
+
+        [Test]
+        public void CargoShaftReturnRequiresKnownLandingBeforeManagedCommit()
+        {
+            CreateScenario(2);
+            var definition = new ModuleDefinition("test.cargo-shaft", "test.cargo-shaft.name",
+                ModuleCategory.Logistics, ModuleType.CargoShaft, new GridSize(1, 2),
+                1, 1, 100, 60, 25, 0, 0, 0, new CrewRequirement(0, 0, 0), null);
+            var installed = _bastion.TryInstallModule(definition, new GridPosition(2, 0));
+            Assert.That(installed.IsSuccess, Is.True);
+            ConfirmAndSend();
+            var request = BattleBrigadeTransferRequest.Return(_owner.Id, _brigade.Id, _unit.Id, installed.Module.Id);
+            AssertTransferRejected(request, BattleBrigadeTransferFailureReason.ModuleUnavailable);
+            Assert.That(State().IsExternal, Is.True);
+            Assert.That(_battle.Space.TryGetParticipant(_unit.Id, out _), Is.True);
+            Assert.That(installed.Module.OccupyingBrigadeIds, Is.Empty);
+            Assert.That(_battle.IsFaulted, Is.False);
+            Assert.That(Resolve(ReturnRequest()).IsSuccess, Is.True);
         }
 
         [Test]

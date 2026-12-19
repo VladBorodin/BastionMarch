@@ -26,7 +26,8 @@ namespace BastionMarch.Simulation.Modules
         MedicalBay,
         Corridor,
         GeneratorRoom,
-        Stairwell
+        Stairwell,
+        CargoShaft
     }
 
     public enum ModuleTechnicalState

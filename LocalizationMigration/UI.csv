@@ -74,6 +74,7 @@ enum.ModuleType.MedicalBay,0,Medical bay,Медицинский отсек
 enum.ModuleType.Corridor,0,Corridor,Коридор
 enum.ModuleType.GeneratorRoom,0,Generator room,Генераторный отсек
 enum.ModuleType.Stairwell,0,Stairwell,Лестничный пролёт
+enum.ModuleType.CargoShaft,0,Cargo shaft,Грузовая шахта
 enum.ModuleTechnicalState.Operational,0,Operational,Исправен
 enum.ModuleTechnicalState.Damaged,0,Damaged,Повреждён
 enum.ModuleTechnicalState.Critical,0,Critical,Критическое состояние

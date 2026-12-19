@@ -333,7 +333,10 @@ namespace BastionMarch.Simulation.Combat
             if (!bastion.TryGetModule(request.ModuleId.Value, out ModuleInstance module))
                 return BattleBrigadeTransferFailureReason.ModuleNotFound;
 
-            if (module.TechnicalState == ModuleTechnicalState.Destroyed || module.ControlState != ModuleControlState.Friendly)
+            // Match Bastion's module-only transfer admission before
+            // committing any spatial roster or local phase changes.
+            if (module.Definition.RequiresDeckAwareTraversal ||
+                module.TechnicalState == ModuleTechnicalState.Destroyed || module.ControlState != ModuleControlState.Friendly)
                 return BattleBrigadeTransferFailureReason.ModuleUnavailable;
 
             return BattleBrigadeTransferFailureReason.None;

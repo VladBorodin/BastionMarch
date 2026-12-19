@@ -1260,23 +1260,22 @@ namespace BastionMarch.Presentation.PlayModeTests
         [UnityTest]
         public IEnumerator VerticalOneColumnFootprintHasNoInternalPartitionOrArmor()
         {
-            // Geometry-only precursor to a real cargo shaft: a single
-            // 1xN module, not a chain of legacy Elevator passages.
+            // The real cargo-shaft module is one 1xN footprint, not
+            // a chain of legacy Elevator passages.
             var root = new GameObject("VerticalFootprintTopologyFixture");
             try
             {
                 var layout = root.AddComponent<BastionGridLayout>();
                 var outline = root.AddComponent<BastionPartitionOutlineView>();
                 var protection = root.AddComponent<BastionPartitionProtectionView>();
-                var sample = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
                 var armor = new ArmorLayerDefinition("vertical-footprint-partition", 100L, 0L, 0L, 0);
 
                 foreach (int decks in new[] { 2, 3, 4 })
                 {
                     var bastion = new Bastion("vertical-footprint", 3, decks);
                     var definition = new ModuleDefinition("test.vertical-footprint", "test.vertical-footprint.name",
-                        sample.Category, sample.Type, new GridSize(1, decks), 1, 1, 10, 5, 2, 0, 0, 0,
-                        sample.CrewRequirement, Array.Empty<IModuleFeatureDefinition>());
+                        ModuleCategory.Logistics, ModuleType.CargoShaft, new GridSize(1, decks), 1, 1, 10, 5, 2, 0, 0, 0,
+                        new CrewRequirement(0, 0, 0), Array.Empty<IModuleFeatureDefinition>());
                     Assert.That(bastion.TryInstallModule(definition, new GridPosition(1, 0)).IsSuccess, Is.True);
                     Assert.That(bastion.TryConfigurePartitionArmor(armor), Is.True);
                     var state = BastionPresentationStateFactory.Capture(bastion);
@@ -1286,7 +1285,8 @@ namespace BastionMarch.Presentation.PlayModeTests
                     for (int deck = 0; deck < decks - 1; deck++)
                     {
                         var interior = new GridBoundarySegment(new GridPosition(1, deck), new GridPosition(1, deck + 1));
-                        Assert.That(state.PartitionBoundaries.Contains(interior), Is.False);                        Assert.That(state.PartitionProtection.Any(item => item.Boundary == interior), Is.False);
+                        Assert.That(state.PartitionBoundaries.Contains(interior), Is.False);
+                        Assert.That(state.PartitionProtection.Any(item => item.Boundary == interior), Is.False);
                         Assert.That(outline.TryGetBoundaryRenderer(interior, out _), Is.False);
                         Assert.That(protection.TryGetSegmentRenderer(interior, PartitionProtectionChannel.BaseArmor,
                             0m, 1m, 0, out _), Is.False);

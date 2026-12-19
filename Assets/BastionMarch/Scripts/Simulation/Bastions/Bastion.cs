@@ -686,6 +686,10 @@ namespace BastionMarch.Simulation.Bastions
                         .BrigadeAlreadyDeployed);
             }
 
+            // The caller supplies only a module id, not a shaft landing.
+            if (module.Definition.RequiresDeckAwareTraversal)
+                return BrigadeOperationalResult.Failure(BrigadeOperationalFailureReason.ModuleUnavailable);
+
             return _crewPlacement.PlaceBrigadeInModule(brigade, module);
         }
 
@@ -981,7 +985,8 @@ namespace BastionMarch.Simulation.Bastions
             if (!_grid.TryGetModule(targetModuleId, out ModuleInstance module))
                 return BrigadeOperationalResult.Failure(BrigadeOperationalFailureReason.ModuleNotFound);
 
-            if (module.TechnicalState == ModuleTechnicalState.Destroyed || module.ControlState != ModuleControlState.Friendly)
+            if (module.Definition.RequiresDeckAwareTraversal ||
+                module.TechnicalState == ModuleTechnicalState.Destroyed || module.ControlState != ModuleControlState.Friendly)
                 return BrigadeOperationalResult.Failure(BrigadeOperationalFailureReason.ModuleUnavailable);
 
             if (_crewPlacement.HasLocation(brigadeId))

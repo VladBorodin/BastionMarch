@@ -16,6 +16,8 @@ namespace BastionMarch.Simulation.Bastions
 
         PassageTypeIncompatibleWithBoundary,
 
-        BoundaryAlreadyHasPassage
+        BoundaryAlreadyHasPassage,
+
+        RequiresDeckAwareTraversal
     }
 }

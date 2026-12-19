@@ -333,6 +333,10 @@ MonoBehaviour:
     m_Localized: Stairwell
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482128
+    m_Localized: Cargo shaft
+    m_Metadata:
+      m_Items: []
   - m_Id: 2172826292230
     m_Localized: Operational
     m_Metadata:
