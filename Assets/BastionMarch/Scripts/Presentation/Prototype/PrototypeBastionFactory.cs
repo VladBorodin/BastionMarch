@@ -379,25 +379,12 @@ namespace BastionMarch.Presentation.Prototype
         {
             // Demo-only geometry; retain the proportions of the technical markers.
             // These values are not a production armor or passage-size catalog.
-            decimal start;
-            decimal end;
-            switch (passage.Type)
-            {
-                case ModulePassageType.Door:
-                    start = 0m;
-                    end = 0.55m;
-                    break;
-                case ModulePassageType.Hatch:
-                    start = 0.225m;
-                    end = 0.775m;
-                    break;
-                default:
-                    return;
-            }
+            if (passage.Type != ModulePassageType.Door)
+                return;
 
             var cover = new ArmorLayerDefinition("prototype-passage-cover", 100, 0, 0, 0);
-            if (!bastion.TryConfigurePassageProtection(passage.Id, start, end, cover))
-                throw new InvalidOperationException("Prototype door or hatch could not be configured.");
+            if (!bastion.TryConfigurePassageProtection(passage.Id, 0m, 0.55m, cover))
+                throw new InvalidOperationException("Prototype door could not be configured.");
         }
 
         private static ModulePassageType GetPrototypePassageType(
@@ -411,9 +398,11 @@ namespace BastionMarch.Presentation.Prototype
 
             switch (verticalPassageIndex % 4)
             {
+                // Ordinary interior traversal needs a real means of
+                // climbing, not a standalone hatch. Preserve the existing
+                // Stairway and Elevator fixture positions; Hatch remains
+                // supported in isolated compatibility tests.
                 case 0:
-                    return ModulePassageType.Hatch;
-
                 case 1:
                     return ModulePassageType.Ladder;
 

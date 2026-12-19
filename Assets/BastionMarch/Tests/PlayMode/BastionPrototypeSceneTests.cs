@@ -527,8 +527,9 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(reference.widthMultiplier, Is.LessThan(intact.widthMultiplier));
 
             var door = before.Passages.First(item => item.Type == ModulePassageType.Door);
-            var hatch = before.Passages.First(item => item.Type == ModulePassageType.Hatch);
-            foreach (var opening in new[] { door, hatch })
+            // The populated prototype no longer installs standalone internal
+            // hatches. Their protection remains covered by isolated fixtures.
+            foreach (var opening in before.Passages.Where(item => item.HasConfiguredOpening))
             {
                 Assert.That(protection.TryGetSegmentRenderer(opening.Boundary, PartitionProtectionChannel.BaseArmor,
                     0m, 1m, 0, out _), Is.False);
@@ -1152,10 +1153,12 @@ namespace BastionMarch.Presentation.PlayModeTests
             CollectionAssert.AreEqual(BastionPartitionTopology.Capture(presenter.SourceBastion), boundaries);
             Assert.That(outline.RenderedBoundaryCount, Is.EqualTo(boundaries.Count));
             var configured = presenter.CurrentState.Passages.Where(p => p.HasConfiguredOpening).ToArray();
-            Assert.That(configured.Any(p => p.Type == ModulePassageType.Door), Is.True);
-            Assert.That(configured.Any(p => p.Type == ModulePassageType.Hatch), Is.True);
+            Assert.That(configured, Is.Not.Empty);
+            Assert.That(configured.All(p => p.Type == ModulePassageType.Door), Is.True);
+            Assert.That(presenter.CurrentState.Passages.Any(p => p.Type == ModulePassageType.Hatch), Is.False);
+            Assert.That(presenter.CurrentState.ExteriorOpenings.Any(p => p.Type == BastionExteriorOpeningType.Hatch), Is.True);
             Assert.That(configured.Length, Is.EqualTo(presenter.CurrentState.Passages.Count(
-                p => p.Type == ModulePassageType.Door || p.Type == ModulePassageType.Hatch)));
+                p => p.Type == ModulePassageType.Door)));
             var layout = view.GetComponent<BastionGridLayout>();
             Assert.That(layout, Is.Not.Null);
             foreach (var opening in configured)
@@ -1169,7 +1172,7 @@ namespace BastionMarch.Presentation.PlayModeTests
                 if (opening.EndOffset.Value < 1m)
                     AssertPartitionInterval(outline, layout, opening.Boundary, opening.EndOffset.Value, 1m);
             }
-            int expectedSegmentCount = boundaries.Count + configured.Count(p => p.Type == ModulePassageType.Hatch);
+            int expectedSegmentCount = boundaries.Count;
             Assert.That(outline.RenderedSegmentCount, Is.EqualTo(expectedSegmentCount));
             Assert.That(outline.GetComponentsInChildren<Collider2D>(true), Is.Empty);
             Assert.That(outline.GetComponentsInChildren<Collider>(true), Is.Empty);
@@ -1255,6 +1258,66 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [UnityTest]
+        public IEnumerator VerticalOneColumnFootprintHasNoInternalPartitionOrArmor()
+        {
+            // Geometry-only precursor to a real cargo shaft: a single
+            // 1xN module, not a chain of legacy Elevator passages.
+            var root = new GameObject("VerticalFootprintTopologyFixture");
+            try
+            {
+                var layout = root.AddComponent<BastionGridLayout>();
+                var outline = root.AddComponent<BastionPartitionOutlineView>();
+                var protection = root.AddComponent<BastionPartitionProtectionView>();
+                var sample = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+                var armor = new ArmorLayerDefinition("vertical-footprint-partition", 100L, 0L, 0L, 0);
+
+                foreach (int decks in new[] { 2, 3, 4 })
+                {
+                    var bastion = new Bastion("vertical-footprint", 3, decks);
+                    var definition = new ModuleDefinition("test.vertical-footprint", "test.vertical-footprint.name",
+                        sample.Category, sample.Type, new GridSize(1, decks), 1, 1, 10, 5, 2, 0, 0, 0,
+                        sample.CrewRequirement, Array.Empty<IModuleFeatureDefinition>());
+                    Assert.That(bastion.TryInstallModule(definition, new GridPosition(1, 0)).IsSuccess, Is.True);
+                    Assert.That(bastion.TryConfigurePartitionArmor(armor), Is.True);
+                    var state = BastionPresentationStateFactory.Capture(bastion);
+                    outline.Render(state, layout);
+                    protection.Render(state, layout);
+
+                    for (int deck = 0; deck < decks - 1; deck++)
+                    {
+                        var interior = new GridBoundarySegment(new GridPosition(1, deck), new GridPosition(1, deck + 1));
+                        Assert.That(state.PartitionBoundaries.Contains(interior), Is.False);                        Assert.That(state.PartitionProtection.Any(item => item.Boundary == interior), Is.False);
+                        Assert.That(outline.TryGetBoundaryRenderer(interior, out _), Is.False);
+                        Assert.That(protection.TryGetSegmentRenderer(interior, PartitionProtectionChannel.BaseArmor,
+                            0m, 1m, 0, out _), Is.False);
+                    }
+
+                    // Walls beside the single vertical module and unrelated
+                    // horizontal floors remain represented and protected.
+                    for (int deck = 0; deck < decks; deck++)
+                    {
+                        var side = new GridBoundarySegment(new GridPosition(0, deck), new GridPosition(1, deck));
+                        Assert.That(state.PartitionBoundaries, Does.Contain(side));
+                        Assert.That(outline.TryGetBoundaryRenderer(side, out _), Is.True);
+                        Assert.That(protection.TryGetSegmentRenderer(side, PartitionProtectionChannel.BaseArmor,
+                            0m, 1m, 0, out _), Is.True);
+                    }
+                    var unrelatedFloor = new GridBoundarySegment(new GridPosition(2, 0), new GridPosition(2, 1));
+                    Assert.That(outline.TryGetBoundaryRenderer(unrelatedFloor, out _), Is.True);
+                    Assert.That(protection.TryGetSegmentRenderer(unrelatedFloor, PartitionProtectionChannel.BaseArmor,
+                        0m, 1m, 0, out _), Is.True);
+                    Assert.That(state.Passages, Is.Empty);
+                    yield return null;
+                }
+            }
+            finally
+            {
+                Object.Destroy(root);
+            }
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator PartitionOutlineSubtractsConfiguredIntervalsRegardlessOfPassageState()
         {
             var root = new GameObject("PartitionOpeningFixture");
@@ -1296,7 +1359,19 @@ namespace BastionMarch.Presentation.PlayModeTests
                 var cover = new ArmorLayerDefinition("test-cover", 100, 0, 0, 0);
                 Assert.That(bastion.TryConfigurePassageProtection(door.Passage.Id, 0m, 0.75m, cover), Is.True);
                 Assert.That(bastion.TryConfigurePassageProtection(hatch.Passage.Id, 0.2m, 0.6m, cover), Is.True);
+                Assert.That(bastion.TryConfigurePartitionArmor(cover), Is.True);
                 var configured = BastionPresentationStateFactory.Capture(bastion);
+
+                // Preserve the partial internal hatch armor regression even
+                // though normal prototype construction no longer uses Hatch.
+                var protection = root.AddComponent<BastionPartitionProtectionView>();
+                protection.Render(configured, layout);
+                Assert.That(protection.TryGetSegmentRenderer(floor, PartitionProtectionChannel.BaseArmor,
+                    0m, 1m, 0, out _), Is.False);
+                Assert.That(protection.TryGetSegmentRenderer(floor, PartitionProtectionChannel.BaseArmor,
+                    0.2m, 0.6m, 0, out _), Is.False);
+                GetPartitionProtectionLine(protection, floor, PartitionProtectionChannel.BaseArmor, 0m, 0.2m, 0);
+                GetPartitionProtectionLine(protection, floor, PartitionProtectionChannel.BaseArmor, 0.6m, 1m, 0);
                 CollectionAssert.AreEqual(before.PartitionBoundaries, configured.PartitionBoundaries);
                 outline.Render(configured, layout);
                 Assert.That(outline.RenderedBoundaryCount, Is.EqualTo(4));
