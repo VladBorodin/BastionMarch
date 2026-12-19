@@ -2588,6 +2588,77 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [UnityTest]
+        public IEnumerator ResolvedBrigadeMovementFollowsCommittedPassageAndKeepsAuthoritativeSlot()
+        {
+            var bootstrap = Object.FindAnyObjectByType<BastionPrototypeBootstrap>();
+            var planning = Object.FindAnyObjectByType<PrototypeMovePlanningController>();
+            var routes = Object.FindAnyObjectByType<PrototypeRouteController>();
+            var selection = Object.FindAnyObjectByType<ModuleSelectionController>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var presenter = Object.FindAnyObjectByType<BastionPresenter>();
+            var layout = view.GetComponent<BastionGridLayout>();
+            yield return null;
+
+            Assert.That(routes.CurrentRoute.IsSuccess, Is.True);
+            Assert.That(routes.CurrentRoute.StepCount, Is.GreaterThan(0));
+            Guid brigadeId = routes.CurrentBrigadeId.Value;
+            Guid targetId = routes.CurrentRoute.Steps[0].ToModuleId;
+            Assert.That(view.TryGetBrigadeView(brigadeId, out var mover), Is.True);
+            Assert.That(view.TryGetModuleView(targetId, out var target), Is.True);
+            Vector3 origin = mover.SlotCenterLocal;
+            Assert.That(mover.IsAnimatingMovement, Is.False);
+            Assert.That(planning.SelectBrigade(brigadeId), Is.True);
+            Assert.That(planning.SelectActionPhase(1), Is.True);
+            selection.Select(target);
+            Assert.That(planning.TryPlanSelectedMove().IsSuccess, Is.True);
+            Assert.That(mover.transform.localPosition, Is.EqualTo(origin));
+            Assert.That(planning.ConfirmCurrentPlan().IsSuccess, Is.True);
+            Assert.That(mover.IsAnimatingMovement, Is.False);
+            Assert.That(mover.transform.localPosition, Is.EqualTo(origin));
+
+            var plan = bootstrap.TurnSession.ConfirmedPlan;
+            var order = plan.Orders.OfType<MoveBrigadeOrder>().Single(o => o.BrigadeId == brigadeId);
+            Assert.That(presenter.CurrentState.TryGetPassage(order.PassageId, out var passage), Is.True);
+            Vector3 waypoint = layout.GetBoundaryCenterLocal(passage.Boundary);
+            if (passage.HasConfiguredOpening)
+            {
+                layout.GetBoundaryIntervalLocal(passage.Boundary, passage.StartOffset.Value,
+                    passage.EndOffset.Value, out Vector3 start, out Vector3 end);
+                waypoint = (start + end) * 0.5f;
+            }
+
+            var result = planning.ResolveActivePhase();
+            Assert.That(result.CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(view.TryGetBrigadeView(brigadeId, out var moved), Is.True);
+            Assert.That(moved, Is.SameAs(mover));
+            Assert.That(bootstrap.Bastion.TryGetBrigadeLocation(brigadeId, out var module), Is.True);
+            Assert.That(module.Id, Is.EqualTo(targetId));
+            Assert.That(moved.State.CurrentModuleId, Is.EqualTo(targetId));
+            Assert.That(moved.IsAnimatingMovement, Is.True);
+            Assert.That(moved.transform.localPosition, Is.EqualTo(origin));
+
+            Vector3 destination = moved.SlotCenterLocal;
+            float firstLength = Vector3.Distance(origin, waypoint);
+            float totalLength = firstLength + Vector3.Distance(waypoint, destination);
+            Assert.That(firstLength, Is.GreaterThan(0f));
+            Assert.That(totalLength, Is.GreaterThan(firstLength));
+            moved.AdvanceVisualMovement(moved.MovementAnimationDuration * firstLength / totalLength);
+            Assert.That(Vector3.Distance(moved.transform.localPosition, waypoint), Is.LessThan(0.001f));
+            Vector3 intermediate = moved.transform.localPosition;
+
+            presenter.RefreshPresentation();
+            presenter.PresentResolvedPhase(result, plan);
+            Assert.That(moved.IsAnimatingMovement, Is.True);
+            Assert.That(moved.transform.localPosition, Is.EqualTo(intermediate));
+            moved.AdvanceVisualMovement(moved.MovementAnimationDuration);
+            Assert.That(moved.IsAnimatingMovement, Is.False);
+            Assert.That(moved.transform.localPosition, Is.EqualTo(destination));
+            presenter.PresentResolvedPhase(result, plan);
+            Assert.That(moved.IsAnimatingMovement, Is.False);
+            Assert.That(moved.transform.localPosition, Is.EqualTo(destination));
+        }
+
+        [UnityTest]
         public IEnumerator PrototypeUiExecutesTurnAndStartsNextTurn()
         {
             BastionPrototypeBootstrap bootstrap =
@@ -2792,9 +2863,14 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(timeline.Journal, Is.Empty);
             Assert.That(bastion.TryGetPassage(route.RoutePlan.NextStep.PassageId, out var passage), Is.True);
             passage.SetState(ModulePassageState.Blocked);
+            Assert.That(bastionView.TryGetBrigadeView(mover.Id, out var moverView), Is.True);
+            Vector3 origin = moverView.SlotCenterLocal;
 
             var result = planning.ResolveActivePhase();
             Assert.That(result.RejectedOrderCount, Is.EqualTo(1));
+            Assert.That(moverView.IsAnimatingMovement, Is.False);
+            Assert.That(moverView.State.CurrentModuleId, Is.EqualTo(source.Id));
+            Assert.That(moverView.transform.localPosition, Is.EqualTo(origin));
             var work = result.ModuleWorkTicks.Single(t => t.BrigadeId == worker.Id);
             var phase = timeline.Journal.Single();
             yield return PresentationTestWait.Localization();
@@ -2866,6 +2942,9 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(bootstrap.Bastion.TryGetBrigadeLocation(brigadeId, out var midway),
                 Is.True);
             Assert.That(midway.Id, Is.EqualTo(preview.Steps[0].ToModuleId));
+            Assert.That(bastionView.TryGetBrigadeView(brigadeId, out var mover), Is.True);
+            Assert.That(mover.IsAnimatingMovement, Is.True);
+            Vector3 midwaySlot = mover.SlotCenterLocal;
 
             Assert.That(planning.StartNextTurn().IsSuccess, Is.True);
             Assert.That(timeline.State.Phases[0].Entries.Single().BrigadeId,
@@ -2876,6 +2955,12 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Is.True);
             Assert.That(destination.Id, Is.EqualTo(targetId));
             Assert.That(result.RoutePlan.IsCompleted, Is.True);
+            // The second move has already committed before the first animation elapsed.
+            Assert.That(mover.IsAnimatingMovement, Is.True);
+            Assert.That(mover.transform.localPosition, Is.EqualTo(midwaySlot));
+            mover.AdvanceVisualMovement(mover.MovementAnimationDuration);
+            Assert.That(mover.IsAnimatingMovement, Is.False);
+            Assert.That(mover.transform.localPosition, Is.EqualTo(mover.SlotCenterLocal));
 
             yield return null;
         }

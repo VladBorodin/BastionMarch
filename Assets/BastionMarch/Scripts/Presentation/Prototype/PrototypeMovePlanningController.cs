@@ -223,7 +223,7 @@ namespace BastionMarch.Presentation.Prototype
 
             // Simulation уже изменилась.
             // Создаём новый снимок для Presentation.
-            _presenter.RefreshPresentation();
+            _presenter.PresentResolvedPhase(result, _session.ConfirmedPlan);
 
             // Технический маршрут был построен из старого
             // положения бригады и теперь может быть неверным.

@@ -1,6 +1,11 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using BastionMarch.Presentation.Bastions.State;
 using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Turns.Orders;
+using BastionMarch.Simulation.Turns.Planning;
+using BastionMarch.Simulation.Turns.Resolution;
 using UnityEngine;
 
 namespace BastionMarch.Presentation.Bastions
@@ -59,7 +64,23 @@ namespace BastionMarch.Presentation.Bastions
         /// Создаёт новый снимок текущей Simulation
         /// и передаёт его во View.
         /// </summary>
-        public void RefreshPresentation()
+        public void RefreshPresentation() => Present(null, null);
+
+        // Only a committed move from the resolved phase may initiate a step animation.
+        public void PresentResolvedPhase(PhaseResolutionResult result, ConfirmedTurnPlan plan)
+        {
+            if (result == null)
+                throw new ArgumentNullException(nameof(result));
+            if (plan == null)
+                throw new ArgumentNullException(nameof(plan));
+            if (result.TurnNumber != plan.TurnNumber ||
+                result.ActionPhase < 1 || result.ActionPhase > plan.ActionPhaseCount)
+                throw new ArgumentException("Phase result does not belong to the supplied plan.", nameof(plan));
+
+            Present(result, plan);
+        }
+
+        private void Present(PhaseResolutionResult result, ConfirmedTurnPlan plan)
         {
             if (!IsInitialized)
             {
@@ -71,11 +92,52 @@ namespace BastionMarch.Presentation.Bastions
                 BastionPresentationStateFactory.Capture(
                     SourceBastion);
 
+            var movements = ProjectCompletedMovements(CurrentState, state, result, plan);
             CurrentState = state;
 
-            _view.Render(state);
+            _view.Render(state, movements);
 
             StatePresented?.Invoke(state);
+        }
+
+        private static IReadOnlyDictionary<Guid, PassagePresentationState> ProjectCompletedMovements(
+            BastionPresentationState before, BastionPresentationState after,
+            PhaseResolutionResult result, ConfirmedTurnPlan plan)
+        {
+            if (result == null || before == null || before.BastionId != after.BastionId)
+                return null;
+
+            var orders = plan.Orders.OfType<MoveBrigadeOrder>().ToDictionary(order => order.OrderId);
+            var movements = new Dictionary<Guid, PassagePresentationState>();
+            foreach (var entry in result.OrderEntries)
+            {
+                if (!entry.WasCommitted || entry.OutcomeKind != OrderExecutionOutcomeKind.Completed ||
+                    !orders.TryGetValue(entry.OrderId, out var move))
+                    continue;
+
+                // Both snapshots must corroborate the move and its unchanged geometry.
+                // Otherwise ordinary snapshot placement is safer than an invented trajectory.
+                if (!before.TryGetBrigade(move.BrigadeId, out var source) ||
+                    source.CurrentModuleId != move.SourceModuleId ||
+                    source.IsDisbanded || source.CurrentPersonnel <= 0 ||
+                    !after.TryGetBrigade(move.BrigadeId, out var target) ||
+                    target.CurrentModuleId != move.TargetModuleId ||
+                    target.IsDisbanded || target.CurrentPersonnel <= 0 ||
+                    !before.TryGetPassage(move.PassageId, out var previous) ||
+                    !after.TryGetPassage(move.PassageId, out var passage) ||
+                    !passage.ConnectsModule(move.SourceModuleId) ||
+                    !passage.ConnectsModule(move.TargetModuleId) ||
+                    !previous.ConnectsModule(move.SourceModuleId) ||
+                    !previous.ConnectsModule(move.TargetModuleId) ||
+                    !previous.Boundary.Equals(passage.Boundary) ||
+                    previous.StartOffset != passage.StartOffset ||
+                    previous.EndOffset != passage.EndOffset)
+                    continue;
+
+                movements[move.BrigadeId] = passage;
+            }
+
+            return movements;
         }
 
         public void Clear()

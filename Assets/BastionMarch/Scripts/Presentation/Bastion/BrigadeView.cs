@@ -42,6 +42,12 @@ namespace BastionMarch.Presentation.Bastions
         [SerializeField]
         private int _sortingOrder = 30;
 
+        [Header("Resolved movement")]
+
+        [SerializeField]
+        [Min(0.01f)]
+        private float _movementAnimationDuration = 0.65f;
+
         [Header("Prototype colors")]
 
         [SerializeField]
@@ -83,6 +89,18 @@ namespace BastionMarch.Presentation.Bastions
 
         private BastionGridLayout _layout;
         private Sprite _runtimeRepresentative;
+
+        private Vector3 _movementFrom;
+        private Vector3 _movementVia;
+        private float _movementFirstLength;
+        private float _movementLength;
+        private float _movementElapsed;
+
+        // Simulation's committed destination, not the interpolated visual.
+        public Vector3 SlotCenterLocal { get; private set; }
+        public bool IsAnimatingMovement { get; private set; }
+        public float MovementAnimationDuration =>
+            Mathf.Max(0.01f, _movementAnimationDuration);
 
         public Guid BrigadeId =>
             _state != null
@@ -130,6 +148,7 @@ namespace BastionMarch.Presentation.Bastions
             _markerScaleFraction = 0.55f;
             _minimumMarkerSize = 0.25f;
             _sortingOrder = 30;
+            _movementAnimationDuration = 0.65f;
         }
 
         private void Awake()
@@ -148,6 +167,7 @@ namespace BastionMarch.Presentation.Bastions
                 throw new ArgumentNullException(
                     nameof(layout));
 
+            IsAnimatingMovement = false;
             ApplyState(
                 state,
                 moduleState,
@@ -211,6 +231,9 @@ namespace BastionMarch.Presentation.Bastions
                     "to another brigade.");
             }
 
+            if (_moduleState != null && _moduleState.ModuleId != moduleState.ModuleId)
+                IsAnimatingMovement = false;
+
             _state = state;
             _moduleState = moduleState;
             SlotIndex = slotIndex;
@@ -241,13 +264,22 @@ namespace BastionMarch.Presentation.Bastions
 
             ResolveReferences();
 
-            transform.localPosition =
+            Vector3 destination =
                 _layout.GetModuleSlotCenterLocal(
                     _moduleState.Position,
                     _moduleState.Size,
                     SlotIndex,
                     SlotCount,
                     _maximumColumns);
+
+            // A repeated snapshot must not restart a resolved step.
+            // If slot allocation changes, snap to the new committed slot.
+            if (!IsAnimatingMovement || destination != SlotCenterLocal)
+            {
+                IsAnimatingMovement = false;
+                transform.localPosition = destination;
+            }
+            SlotCenterLocal = destination;
 
             transform.localRotation =
                 Quaternion.identity;
@@ -276,6 +308,76 @@ namespace BastionMarch.Presentation.Bastions
 
             _bodyRenderer.sortingOrder =
                 _sortingOrder;
+        }
+
+        internal void PlayResolvedMovement(Vector3 from, PassagePresentationState passage)
+        {
+            if (!isActiveAndEnabled)
+                return;
+
+            _movementFrom = from;
+            _movementVia = _layout.GetBoundaryCenterLocal(passage.Boundary);
+            if (passage.HasConfiguredOpening)
+            {
+                _layout.GetBoundaryIntervalLocal(passage.Boundary,
+                    passage.StartOffset.Value, passage.EndOffset.Value,
+                    out Vector3 start, out Vector3 end);
+                _movementVia = (start + end) * 0.5f;
+            }
+
+            _movementFirstLength = Vector3.Distance(_movementFrom, _movementVia);
+            _movementLength = _movementFirstLength + Vector3.Distance(_movementVia, SlotCenterLocal);
+            _movementElapsed = 0f;
+            if (_movementLength <= 0.0001f)
+            {
+                FinishVisualMovement();
+                return;
+            }
+
+            transform.localPosition = _movementFrom;
+            IsAnimatingMovement = true;
+        }
+
+        private void Update() => AdvanceVisualMovement(Time.unscaledDeltaTime);
+
+        // Independent of the simulation phase clock; also supports deterministic playback tests.
+        public void AdvanceVisualMovement(float deltaSeconds)
+        {
+            if (float.IsNaN(deltaSeconds) || float.IsInfinity(deltaSeconds) || deltaSeconds < 0f)
+                throw new ArgumentOutOfRangeException(nameof(deltaSeconds));
+
+            if (!IsAnimatingMovement)
+                return;
+
+            _movementElapsed += deltaSeconds;
+            if (_movementElapsed >= MovementAnimationDuration)
+            {
+                FinishVisualMovement();
+                return;
+            }
+
+            float distance = _movementLength * (_movementElapsed / MovementAnimationDuration);
+            float secondLength = _movementLength - _movementFirstLength;
+            if (_movementFirstLength > 0f && distance <= _movementFirstLength)
+                transform.localPosition = Vector3.Lerp(_movementFrom, _movementVia,
+                    distance / _movementFirstLength);
+            else
+                transform.localPosition = secondLength > 0f
+                    ? Vector3.Lerp(_movementVia, SlotCenterLocal,
+                        (distance - _movementFirstLength) / secondLength)
+                    : SlotCenterLocal;
+        }
+
+        private void FinishVisualMovement()
+        {
+            transform.localPosition = SlotCenterLocal;
+            IsAnimatingMovement = false;
+        }
+
+        private void OnDisable()
+        {
+            if (IsAnimatingMovement)
+                FinishVisualMovement();
         }
 
         private void ApplyRepresentative()
@@ -352,6 +454,7 @@ namespace BastionMarch.Presentation.Bastions
                     MinimumVisualSize,
                     _minimumMarkerSize);
 
+            _movementAnimationDuration = Mathf.Max(0.01f, _movementAnimationDuration);
             ResolveReferences();
         }
     }

@@ -131,8 +131,11 @@ namespace BastionMarch.Presentation.Bastions
             ResolveReferences();
         }
 
-        public void Render(
-            BastionPresentationState state)
+        public void Render(BastionPresentationState state) => Render(state, null);
+
+        internal void Render(
+            BastionPresentationState state,
+            IReadOnlyDictionary<Guid, PassagePresentationState> movements)
         {
             if (state == null)
             {
@@ -174,7 +177,7 @@ namespace BastionMarch.Presentation.Bastions
                 state.Passages);
 
             RenderBrigades(
-                state);
+                state, movements);
 
             StateRendered?.Invoke(State);
         }
@@ -392,7 +395,8 @@ namespace BastionMarch.Presentation.Bastions
         }
 
         private void RenderBrigades(
-            BastionPresentationState state)
+            BastionPresentationState state,
+            IReadOnlyDictionary<Guid, PassagePresentationState> movements)
         {
             BrigadePresentationState[] deployedBrigades =
                 state.Brigades
@@ -450,11 +454,24 @@ namespace BastionMarch.Presentation.Bastions
                             brigadeState.BrigadeId,
                             out BrigadeView existingView))
                     {
+                        // Start at the prior committed slot even if an earlier animation
+                        // has not finished yet. Never queue stale visual movement.
+                        Vector3 from = existingView.SlotCenterLocal;
+                        Guid previousModule = existingView.ModuleState.ModuleId;
                         existingView.ApplyState(
                             brigadeState,
                             moduleState,
                             slotIndex,
                             slotCount);
+
+                        if (movements != null &&
+                            previousModule != moduleState.ModuleId &&
+                            movements.TryGetValue(brigadeState.BrigadeId, out var passage) &&
+                            passage.ConnectsModule(previousModule) &&
+                            passage.ConnectsModule(moduleState.ModuleId))
+                        {
+                            existingView.PlayResolvedMovement(from, passage);
+                        }
 
                         continue;
                     }
