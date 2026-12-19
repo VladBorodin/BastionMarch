@@ -21,6 +21,10 @@ namespace BastionMarch.Presentation.Bastions
         [SerializeField]
         private SpriteRenderer _bodyRenderer;
 
+        [Tooltip("Optional centered representative sprite. A shared technical silhouette is used when unset.")]
+        [SerializeField]
+        private Sprite _representativeSprite;
+
         [Header("Layout")]
 
         [SerializeField]
@@ -78,6 +82,7 @@ namespace BastionMarch.Presentation.Bastions
             _moduleState;
 
         private BastionGridLayout _layout;
+        private Sprite _runtimeRepresentative;
 
         public Guid BrigadeId =>
             _state != null
@@ -253,13 +258,11 @@ namespace BastionMarch.Presentation.Bastions
                     SlotCount,
                     _maximumColumns);
 
-            float markerSize =
-                Mathf.Max(
-                    _minimumMarkerSize,
-                    Mathf.Min(
-                        slotSize.x,
-                        slotSize.y) *
-                    _markerScaleFraction);
+            // Do not let the minimum marker size spill into adjacent slots
+            // when many brigades share a small compartment.
+            float available = Mathf.Min(slotSize.x, slotSize.y);
+            float markerSize = Mathf.Min(available,
+                Mathf.Max(_minimumMarkerSize, available * _markerScaleFraction));
 
             transform.localScale =
                 new Vector3(
@@ -267,12 +270,37 @@ namespace BastionMarch.Presentation.Bastions
                     markerSize,
                     1f);
 
+            ApplyRepresentative();
             _bodyRenderer.color =
                 GetCurrentColor();
 
             _bodyRenderer.sortingOrder =
                 _sortingOrder;
         }
+
+        private void ApplyRepresentative()
+        {
+            if (_representativeSprite != null)
+            {
+                _bodyRenderer.sprite = _representativeSprite;
+                ReleaseRuntimeRepresentative();
+                return;
+            }
+
+            if (_runtimeRepresentative == null)
+                _runtimeRepresentative = BrigadeTechnicalSprite.Acquire();
+            _bodyRenderer.sprite = _runtimeRepresentative;
+        }
+
+        private void ReleaseRuntimeRepresentative()
+        {
+            if (ReferenceEquals(_runtimeRepresentative, null))
+                return;
+            BrigadeTechnicalSprite.Release(_runtimeRepresentative);
+            _runtimeRepresentative = null;
+        }
+
+        private void OnDestroy() => ReleaseRuntimeRepresentative();
 
         private Color GetCurrentColor()
         {

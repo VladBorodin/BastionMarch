@@ -2258,6 +2258,75 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [UnityTest]
+        public IEnumerator TechnicalBrigadeRepresentativesShareResourcesAndReleaseThemOnClear()
+        {
+            var presenter = Object.FindAnyObjectByType<BastionPresenter>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var brigades = view.BrigadeViews.ToArray();
+            Assert.That(brigades.Length, Is.GreaterThan(1));
+
+            var sprite = brigades[0].GetComponent<SpriteRenderer>().sprite;
+            Assert.That(sprite, Is.Not.Null);
+            Assert.That(sprite.name, Is.EqualTo("Runtime Brigade Representative"));
+            Assert.That(sprite.rect.size, Is.EqualTo(new Vector2(40f, 64f)));
+            Assert.That(sprite.pixelsPerUnit, Is.EqualTo(64f));
+            var texture = sprite.texture;
+            Assert.That(texture.filterMode, Is.EqualTo(FilterMode.Point));
+            Assert.That(texture.GetPixel(0, 0).a, Is.Zero);
+            Assert.That(texture.GetPixel(20, 53).a, Is.EqualTo(1f)); // helmet
+            Assert.That(texture.GetPixel(20, 10).a, Is.Zero);       // gap between legs
+
+            foreach (var brigade in brigades)
+            {
+                Assert.That(brigade.GetComponentsInChildren<SpriteRenderer>(true).Length, Is.EqualTo(1));
+                var renderer = brigade.GetComponent<SpriteRenderer>();
+                Assert.That(renderer.enabled, Is.True);
+                Assert.That(renderer.sprite, Is.SameAs(sprite));
+                Assert.That(renderer.sortingOrder, Is.EqualTo(30));
+                Assert.That(brigade.GetComponentsInChildren<Collider2D>(true), Is.Empty);
+                Assert.That(brigade.GetComponentsInChildren<Collider>(true), Is.Empty);
+                Assert.That(brigade.transform.localScale.x, Is.EqualTo(brigade.transform.localScale.y));
+            }
+
+            // A crowded visual slot must not be enlarged beyond its bounds.
+            // Use an artificial slot count here; no Simulation brigade is added.
+            var sample = brigades[0];
+            var layout = view.GetComponent<BastionGridLayout>();
+            sample.ApplyState(sample.State, sample.ModuleState, 0, 128);
+            var slot = layout.GetModuleSlotSizeLocal(sample.ModuleState.Size, 128, 4);
+            Assert.That(sample.transform.localScale.x, Is.LessThanOrEqualTo(Mathf.Min(slot.x, slot.y)));
+
+            var states = presenter.CurrentState.Brigades.ToArray();
+            presenter.RefreshPresentation();
+            CollectionAssert.AreEquivalent(brigades, view.BrigadeViews);
+            foreach (var brigade in view.BrigadeViews)
+            {
+                Assert.That(brigade.GetComponent<SpriteRenderer>().sprite, Is.SameAs(sprite));
+                var original = states.Single(item => item.BrigadeId == brigade.BrigadeId);
+                Assert.That(brigade.State.CurrentPersonnel, Is.EqualTo(original.CurrentPersonnel));
+                Assert.That(brigade.State.CurrentModuleId, Is.EqualTo(original.CurrentModuleId));
+            }
+
+            view.Clear();
+            Assert.That(view.BrigadeViews, Is.Empty);
+            // The component destruction and its shared runtime resource
+            // destruction may occur on successive frames.
+            yield return null;
+            yield return null;
+            Assert.That(sprite == null, Is.True);
+            Assert.That(texture == null, Is.True);
+
+            presenter.RefreshPresentation();
+            Assert.That(view.BrigadeViews.Count, Is.EqualTo(brigades.Length));
+            var rebuilt = view.BrigadeViews.First().GetComponent<SpriteRenderer>().sprite;
+            Assert.That(rebuilt, Is.Not.Null);
+            Assert.That(ReferenceEquals(sprite, rebuilt), Is.False);
+            foreach (var brigade in view.BrigadeViews)
+                Assert.That(brigade.GetComponent<SpriteRenderer>().sprite, Is.SameAs(rebuilt));
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator PrototypeSceneCreatesDeployedBrigadeViews()
         {
             BastionPresenter presenter =
@@ -2362,6 +2431,10 @@ namespace BastionMarch.Presentation.PlayModeTests
                 viewFoundBefore,
                 Is.True);
 
+            var renderer = beforeView.GetComponent<SpriteRenderer>();
+            var representative = renderer.sprite;
+            var workingColor = renderer.color;
+
             BrigadeOperationalResult stopResult =
                 bootstrap.Bastion
                     .TryStopBrigadeWork(
@@ -2402,6 +2475,9 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(
                 afterView.State.IsWorking,
                 Is.False);
+            Assert.That(afterView.GetComponent<SpriteRenderer>(), Is.SameAs(renderer));
+            Assert.That(renderer.sprite, Is.SameAs(representative));
+            Assert.That(renderer.color, Is.Not.EqualTo(workingColor));
 
             yield return null;
         }
