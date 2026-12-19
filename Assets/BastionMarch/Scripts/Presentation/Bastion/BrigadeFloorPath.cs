@@ -1,0 +1,138 @@
+using System;
+using System.Collections.Generic;
+using BastionMarch.Presentation.Bastions.State;
+using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Modules;
+using UnityEngine;
+
+namespace BastionMarch.Presentation.Bastions
+{
+    /// <summary>
+    /// Presentation-only foot path through a known, completed passage.
+    /// No internal floors or stairs are inferred from a multicell footprint.
+    /// </summary>
+    public static class BrigadeFloorPath
+    {
+        public const float StairWidthFraction = 0.65f;
+        public const int StairStepCount = 5;
+        private const float Epsilon = 0.0001f;
+
+        public static bool TryGetPassageCell(ModulePresentationState module,
+            PassagePresentationState passage, out GridPosition cell)
+        {
+            cell = default;
+            if (module == null || passage == null || !passage.ConnectsModule(module.ModuleId))
+                return false;
+
+            bool Contains(GridPosition position) =>
+                position.X >= module.Position.X &&
+                position.X < module.Position.X + module.Size.Width &&
+                position.Deck >= module.Position.Deck &&
+                position.Deck < module.Position.Deck + module.Size.Height;
+
+            bool a = Contains(passage.Boundary.CellA);
+            bool b = Contains(passage.Boundary.CellB);
+            if (a == b)
+                return false;
+
+            cell = a ? passage.Boundary.CellA : passage.Boundary.CellB;
+            return true;
+        }
+
+        public static bool TryBuild(BastionGridLayout layout,
+            ModulePresentationState source, ModulePresentationState target,
+            PassagePresentationState passage, Vector3 fromFeet, Vector3 toFeet,
+            out Vector3[] points)
+        {
+            points = Array.Empty<Vector3>();
+            if (layout == null || source == null || target == null || source.ModuleId == target.ModuleId ||
+                !TryGetPassageCell(source, passage, out var fromCell) ||
+                !TryGetPassageCell(target, passage, out var toCell) ||
+                fromCell.Equals(toCell))
+                return false;
+
+            float fromFloor = layout.GetCellBottomLeftLocal(fromCell).y;
+            float toFloor = layout.GetCellBottomLeftLocal(toCell).y;
+            // In a tall module the departure level can differ from the last
+            // confirmed visual arrival level. Without an internal path, snap
+            // rather than invent a diagonal climb or an intermediate floor.
+            if (Mathf.Abs(fromFeet.y - fromFloor) > Epsilon ||
+                Mathf.Abs(toFeet.y - toFloor) > Epsilon)
+                return false;
+
+            Vector3 opening = layout.GetBoundaryCenterLocal(passage.Boundary);
+            float minOpeningX = float.NegativeInfinity;
+            float maxOpeningX = float.PositiveInfinity;
+            if (passage.HasConfiguredOpening)
+            {
+                layout.GetBoundaryIntervalLocal(passage.Boundary, passage.StartOffset.Value,
+                    passage.EndOffset.Value, out Vector3 start, out Vector3 end);
+                opening = (start + end) * 0.5f;
+                minOpeningX = Mathf.Min(start.x, end.x);
+                maxOpeningX = Mathf.Max(start.x, end.x);
+            }
+
+            var path = new List<Vector3> { fromFeet };
+            void Add(Vector3 point)
+            {
+                if (Vector3.Distance(path[path.Count - 1], point) > Epsilon)
+                    path.Add(point);
+            }
+
+            if (passage.IsHorizontal)
+            {
+                // A raised aperture lacks a known step or platform.
+                if (passage.Type != ModulePassageType.Door ||
+                    passage.HasConfiguredOpening && passage.StartOffset.Value != 0m)
+                    return false;
+                Add(new Vector3(opening.x, fromFloor, 0f));
+            }
+            else if (passage.IsVertical)
+            {
+                if (passage.Type == ModulePassageType.Ladder ||
+                    passage.Type == ModulePassageType.Elevator)
+                {
+                    Add(new Vector3(opening.x, fromFloor, 0f));
+                    Add(new Vector3(opening.x, toFloor, 0f));
+                }
+                else if (passage.Type == ModulePassageType.Stairway)
+                {
+                    // Same canonical stepped silhouette as PassageMarkerParts.
+                    float width = layout.CellWidth * StairWidthFraction;
+                    float left = opening.x - width * 0.5f;
+                    float lower = Mathf.Min(fromFloor, toFloor);
+                    float upper = Mathf.Max(fromFloor, toFloor);
+                    if (left + width < minOpeningX - Epsilon ||
+                        left + width > maxOpeningX + Epsilon)
+                        return false;
+
+                    var stairs = new List<Vector3> { new Vector3(left, lower, 0f) };
+                    for (int i = 0; i < StairStepCount; i++)
+                    {
+                        float x = left + width * i / StairStepCount;
+                        float y = lower + (upper - lower) * (i + 1) / StairStepCount;
+                        stairs.Add(new Vector3(x, y, 0f));
+                        stairs.Add(new Vector3(left + width * (i + 1) / StairStepCount, y, 0f));
+                    }
+                    if (fromFloor > toFloor)
+                        stairs.Reverse();
+                    foreach (var point in stairs)
+                        Add(point);
+                }
+                else
+                {
+                    // A standalone legacy hatch does not specify a climb.
+                    return false;
+                }
+            }
+            else
+                return false;
+
+            Add(toFeet);
+            if (path.Count < 2)
+                return false;
+            points = path.ToArray();
+            return true;
+        }
+    }
+}

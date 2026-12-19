@@ -456,21 +456,22 @@ namespace BastionMarch.Presentation.Bastions
                     {
                         // Start at the prior committed slot even if an earlier animation
                         // has not finished yet. Never queue stale visual movement.
-                        Vector3 from = existingView.SlotCenterLocal;
-                        Guid previousModule = existingView.ModuleState.ModuleId;
-                        existingView.ApplyState(
-                            brigadeState,
-                            moduleState,
-                            slotIndex,
-                            slotCount);
-
+                        Vector3 fromFeet = existingView.FloorSlotLocal;
+                        var previousModule = existingView.ModuleState;
+                        PassagePresentationState arrival = null;
                         if (movements != null &&
-                            previousModule != moduleState.ModuleId &&
+                            previousModule.ModuleId != moduleState.ModuleId &&
                             movements.TryGetValue(brigadeState.BrigadeId, out var passage) &&
-                            passage.ConnectsModule(previousModule) &&
+                            passage.ConnectsModule(previousModule.ModuleId) &&
                             passage.ConnectsModule(moduleState.ModuleId))
+                            arrival = passage;
+
+                        existingView.ApplyState(brigadeState, moduleState, slotIndex, slotCount, arrival);
+
+                        if (arrival != null)
                         {
-                            existingView.PlayResolvedMovement(from, passage);
+                            _passageViewsById.TryGetValue(arrival.PassageId, out var passageView);
+                            existingView.PlayResolvedMovement(fromFeet, previousModule, arrival, passageView);
                         }
 
                         continue;

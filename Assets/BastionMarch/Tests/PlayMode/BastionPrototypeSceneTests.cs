@@ -2142,7 +2142,7 @@ namespace BastionMarch.Presentation.PlayModeTests
                     {
                         ModulePassageType.Ladder => 0.20f,
                         ModulePassageType.Stairway => 0.65f,
-                        ModulePassageType.Elevator => 0.35f,
+                        ModulePassageType.Elevator => 1f,
                         _ => throw new InvalidOperationException("Unexpected vertical glyph type.")
                     });
                 }
@@ -2295,7 +2295,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             {
                 float height = brigade.GetComponent<SpriteRenderer>().sprite.bounds.size.y *
                     brigade.transform.localScale.y;
-                Assert.That(height, Is.EqualTo(layout.DeckHeight * 0.55f).Within(0.001f));
+                Assert.That(height, Is.EqualTo(layout.DeckHeight * 0.385f).Within(0.001f));
             }
 
             // Even an artificially crowded slot must not shrink a person.
@@ -2653,6 +2653,59 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [UnityTest]
+        public IEnumerator CommittedLegacyElevatorStepMovesFullCellPlatformWithBrigade()
+        {
+            var presenter = Object.FindAnyObjectByType<BastionPresenter>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var layout = view.GetComponent<BastionGridLayout>();
+            var bastion = new Bastion("lift-playback", 2, 2);
+            var definition = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            var lower = bastion.TryInstallModule(definition, new GridPosition(0, 0));
+            var upper = bastion.TryInstallModule(definition, new GridPosition(0, 1));
+            Assert.That(lower.IsSuccess && upper.IsSuccess, Is.True);
+            var installed = bastion.TryInstallPassage(lower.Module.Id, upper.Module.Id,
+                new GridBoundarySegment(new GridPosition(0, 0), new GridPosition(0, 1)),
+                ModulePassageType.Elevator, ModulePassageTraversalMode.Bidirectional);
+            Assert.That(installed.IsSuccess, Is.True);
+            installed.Passage.SetState(ModulePassageState.Open);
+
+            var brigade = new Brigade(number: 1, type: BrigadeType.Recruit,
+                currentPersonnel: 3, maximumPersonnel: 3, experience: 20, morale: 80, fatigue: 0);
+            Assert.That(bastion.TryAddBrigade(brigade), Is.True);
+            Assert.That(bastion.TryDeployBrigadeToModule(brigade.Id, lower.Module.Id).IsSuccess, Is.True);
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog());
+            presenter.Initialize(bastion);
+            Assert.That(view.TryGetBrigadeView(brigade.Id, out var mover), Is.True);
+            Assert.That(view.TryGetPassageView(installed.Passage.Id, out var elevator), Is.True);
+            Assert.That(elevator.transform.Find("ElevatorPlaybackPlatform"), Is.Null);
+
+            Assert.That(session.TryPlanRoute(brigade.Id, upper.Module.Id, 1).IsSuccess, Is.True);
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(elevator.transform.Find("ElevatorPlaybackPlatform"), Is.Null);
+            var phase = session.ResolveCurrentPhase();
+            Assert.That(phase.CommittedOrderCount, Is.EqualTo(1));
+            presenter.PresentResolvedPhase(phase, session.ConfirmedPlan);
+            Assert.That(mover.IsAnimatingMovement, Is.True);
+            var platform = elevator.transform.Find("ElevatorPlaybackPlatform").GetComponent<SpriteRenderer>();
+            Assert.That(platform.enabled, Is.True);
+            mover.AdvanceVisualMovement(mover.MovementAnimationDuration * 0.5f);
+            Assert.That(platform.bounds.size.x,
+                Is.EqualTo(layout.CellWidth * Mathf.Abs(layout.transform.lossyScale.x)).Within(0.001f));
+            Vector3 feet = layout.transform.TransformPoint(mover.CurrentFeetLocal);
+            Assert.That(platform.bounds.max.y, Is.EqualTo(feet.y).Within(0.001f));
+            Assert.That(mover.CurrentFeetLocal.y, Is.EqualTo(layout.DeckHeight * 0.5f).Within(0.001f));
+            mover.AdvanceVisualMovement(mover.MovementAnimationDuration);
+            Assert.That(platform.enabled, Is.False);
+            Assert.That(mover.VisualDeck, Is.EqualTo(1));
+            Assert.That(mover.transform.localPosition, Is.EqualTo(mover.SlotCenterLocal));
+
+            presenter.RefreshPresentation();
+            Assert.That(platform.enabled, Is.False);
+            Assert.That(mover.CurrentFeetLocal.y, Is.EqualTo(layout.DeckHeight).Within(0.001f));
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator CameraFitCentersBastionLeftOfPlanningPanel()
         {
             var controller = Object.FindAnyObjectByType<PrototypeCameraController>();
@@ -2667,7 +2720,13 @@ namespace BastionMarch.Presentation.PlayModeTests
             float expectedX = (1f - controller.ReservedRightFraction) * 0.5f;
             Assert.That(camera.WorldToViewportPoint(center).x, Is.EqualTo(expectedX).Within(0.001f));
             yield return null;
-            // LateUpdate's clamp must preserve the same asymmetric framing.
+            Assert.That(camera.WorldToViewportPoint(center).x, Is.EqualTo(expectedX).Within(0.001f));
+            // Free inspection must not immediately clamp a manually panned camera.
+            camera.transform.position += new Vector3(40f, 20f, 0f);
+            Vector3 inspectedPosition = camera.transform.position;
+            yield return null;
+            Assert.That(camera.transform.position, Is.EqualTo(inspectedPosition));
+            controller.FitBastionToScreen();
             Assert.That(camera.WorldToViewportPoint(center).x, Is.EqualTo(expectedX).Within(0.001f));
         }
 
@@ -2683,13 +2742,15 @@ namespace BastionMarch.Presentation.PlayModeTests
             var layout = view.GetComponent<BastionGridLayout>();
             yield return null;
 
+            Assert.That(planning.TrySelectExampleMove(), Is.True);
             Assert.That(routes.CurrentRoute.IsSuccess, Is.True);
-            Assert.That(routes.CurrentRoute.StepCount, Is.GreaterThan(0));
+            Assert.That(routes.CurrentRoute.StepCount, Is.EqualTo(1));
             Guid brigadeId = routes.CurrentBrigadeId.Value;
             Guid targetId = routes.CurrentRoute.Steps[0].ToModuleId;
             Assert.That(view.TryGetBrigadeView(brigadeId, out var mover), Is.True);
             Assert.That(view.TryGetModuleView(targetId, out var target), Is.True);
             Vector3 origin = mover.SlotCenterLocal;
+            Vector3 originFeet = mover.FloorSlotLocal;
             Assert.That(mover.IsAnimatingMovement, Is.False);
             Assert.That(planning.SelectBrigade(brigadeId), Is.True);
             Assert.That(planning.SelectActionPhase(1), Is.True);
@@ -2703,13 +2764,9 @@ namespace BastionMarch.Presentation.PlayModeTests
             var plan = bootstrap.TurnSession.ConfirmedPlan;
             var order = plan.Orders.OfType<MoveBrigadeOrder>().Single(o => o.BrigadeId == brigadeId);
             Assert.That(presenter.CurrentState.TryGetPassage(order.PassageId, out var passage), Is.True);
+            Assert.That(passage.Type, Is.EqualTo(ModulePassageType.Door));
             Vector3 waypoint = layout.GetBoundaryCenterLocal(passage.Boundary);
-            if (passage.HasConfiguredOpening)
-            {
-                layout.GetBoundaryIntervalLocal(passage.Boundary, passage.StartOffset.Value,
-                    passage.EndOffset.Value, out Vector3 start, out Vector3 end);
-                waypoint = (start + end) * 0.5f;
-            }
+            waypoint.y = originFeet.y;
 
             var result = planning.ResolveActivePhase();
             Assert.That(result.CommittedOrderCount, Is.EqualTo(1));
@@ -2722,12 +2779,14 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(moved.transform.localPosition, Is.EqualTo(origin));
 
             Vector3 destination = moved.SlotCenterLocal;
-            float firstLength = Vector3.Distance(origin, waypoint);
-            float totalLength = firstLength + Vector3.Distance(waypoint, destination);
+            float firstLength = Vector3.Distance(originFeet, waypoint);
+            float totalLength = firstLength + Vector3.Distance(waypoint, moved.FloorSlotLocal);
             Assert.That(firstLength, Is.GreaterThan(0f));
             Assert.That(totalLength, Is.GreaterThan(firstLength));
+            CollectionAssert.AreEqual(new[] { originFeet, waypoint, moved.FloorSlotLocal },
+                moved.MovementFootPath);
             moved.AdvanceVisualMovement(moved.MovementAnimationDuration * firstLength / totalLength);
-            Assert.That(Vector3.Distance(moved.transform.localPosition, waypoint), Is.LessThan(0.001f));
+            Assert.That(Vector3.Distance(moved.CurrentFeetLocal, waypoint), Is.LessThan(0.001f));
             Vector3 intermediate = moved.transform.localPosition;
 
             presenter.RefreshPresentation();
@@ -3022,13 +3081,23 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Assert.That(planning.ResolveActivePhase().CommittedOrderCount, Is.Zero);
             }
 
+            Assert.That(bastionView.TryGetBrigadeView(brigadeId, out var mover), Is.True);
+            var layout = bastionView.GetComponent<BastionGridLayout>();
+            var presenter = Object.FindAnyObjectByType<BastionPresenter>();
+            var source = mover.ModuleState;
+            Vector3 sourceFeet = mover.FloorSlotLocal;
+
             Assert.That(planning.ResolveActivePhase().CommittedOrderCount, Is.EqualTo(1));
             Assert.That(bootstrap.Bastion.TryGetBrigadeLocation(brigadeId, out var midway),
                 Is.True);
             Assert.That(midway.Id, Is.EqualTo(preview.Steps[0].ToModuleId));
-            Assert.That(bastionView.TryGetBrigadeView(brigadeId, out var mover), Is.True);
-            Assert.That(mover.IsAnimatingMovement, Is.True);
+            Assert.That(presenter.CurrentState.TryGetPassage(preview.Steps[0].PassageId, out var firstPassage), Is.True);
+            bool firstCanAnimate = BrigadeFloorPath.TryBuild(layout, source, mover.ModuleState,
+                firstPassage, sourceFeet, mover.FloorSlotLocal, out _);
+            Assert.That(mover.IsAnimatingMovement, Is.EqualTo(firstCanAnimate));
             Vector3 midwaySlot = mover.SlotCenterLocal;
+            Vector3 midwayFeet = mover.FloorSlotLocal;
+            var midwayModule = mover.ModuleState;
 
             Assert.That(planning.StartNextTurn().IsSuccess, Is.True);
             Assert.That(timeline.State.Phases[0].Entries.Single().BrigadeId,
@@ -3039,9 +3108,13 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Is.True);
             Assert.That(destination.Id, Is.EqualTo(targetId));
             Assert.That(result.RoutePlan.IsCompleted, Is.True);
-            // The second move has already committed before the first animation elapsed.
-            Assert.That(mover.IsAnimatingMovement, Is.True);
-            Assert.That(mover.transform.localPosition, Is.EqualTo(midwaySlot));
+            // The second move has committed before any first animation elapsed.
+            Assert.That(presenter.CurrentState.TryGetPassage(preview.Steps[1].PassageId, out var secondPassage), Is.True);
+            bool secondCanAnimate = BrigadeFloorPath.TryBuild(layout, midwayModule, mover.ModuleState,
+                secondPassage, midwayFeet, mover.FloorSlotLocal, out _);
+            Assert.That(mover.IsAnimatingMovement, Is.EqualTo(secondCanAnimate));
+            if (secondCanAnimate)
+                Assert.That(mover.transform.localPosition, Is.EqualTo(midwaySlot));
             mover.AdvanceVisualMovement(mover.MovementAnimationDuration);
             Assert.That(mover.IsAnimatingMovement, Is.False);
             Assert.That(mover.transform.localPosition, Is.EqualTo(mover.SlotCenterLocal));

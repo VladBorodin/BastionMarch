@@ -105,8 +105,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: BastionMarch.Presentation::BastionMarch.Presentation.Bastions.BrigadeView
   _bodyRenderer: {fileID: 2289529865724719887}
-  _maximumColumns: 4
-  _heightFractionOfDeck: 0.55
+  _heightFractionOfDeck: 0.385
   _sortingOrder: 30
   _movementAnimationDuration: 1.5
   _idleColor: {r: 0.72, g: 0.75, b: 0.8, a: 1}

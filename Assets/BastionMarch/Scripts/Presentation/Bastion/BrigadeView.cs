@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using BastionMarch.Presentation.Bastions.State;
 using UnityEngine;
 
@@ -25,15 +26,11 @@ namespace BastionMarch.Presentation.Bastions
 
         [Header("Layout")]
 
-        [SerializeField]
-        [Min(1)]
-        private int _maximumColumns = 4;
-
         [Tooltip("Representative height as a fraction of one deck, independent of module or slot size.")]
         [UnityEngine.Serialization.FormerlySerializedAs("_markerScaleFraction")]
         [SerializeField]
         [Range(0.1f, 1f)]
-        private float _heightFractionOfDeck = 0.55f;
+        private float _heightFractionOfDeck = 0.385f;
 
         [SerializeField]
         private int _sortingOrder = 30;
@@ -86,11 +83,18 @@ namespace BastionMarch.Presentation.Bastions
         private BastionGridLayout _layout;
         private Sprite _runtimeRepresentative;
 
-        private Vector3 _movementFrom;
-        private Vector3 _movementVia;
-        private float _movementFirstLength;
+        private Vector3[] _movementFeet = Array.Empty<Vector3>();
         private float _movementLength;
         private float _movementElapsed;
+        private float _footToPivot;
+        private PassageView _elevatorPlayback;
+
+        // Presentation chooses a deck only from the footprint / last proven
+        // access cell. This is not a new domain-level brigade coordinate.
+        public int VisualDeck { get; private set; }
+        public Vector3 FloorSlotLocal { get; private set; }
+        public Vector3 CurrentFeetLocal => transform.localPosition - Vector3.up * _footToPivot;
+        public IReadOnlyList<Vector3> MovementFootPath => Array.AsReadOnly(_movementFeet);
 
         // Simulation's committed destination, not the interpolated visual.
         public Vector3 SlotCenterLocal { get; private set; }
@@ -140,8 +144,7 @@ namespace BastionMarch.Presentation.Bastions
         {
             ResolveReferences();
 
-            _maximumColumns = 4;
-            _heightFractionOfDeck = 0.55f;
+            _heightFractionOfDeck = 0.385f;
             _sortingOrder = 30;
             _movementAnimationDuration = 1.5f;
         }
@@ -162,7 +165,8 @@ namespace BastionMarch.Presentation.Bastions
                 throw new ArgumentNullException(
                     nameof(layout));
 
-            IsAnimatingMovement = false;
+            FinishVisualMovement();
+            VisualDeck = moduleState != null ? moduleState.Position.Deck : 0;
             ApplyState(
                 state,
                 moduleState,
@@ -177,11 +181,12 @@ namespace BastionMarch.Presentation.Bastions
         /// между модулями, но не может представлять
         /// другую бригаду.
         /// </summary>
-        public void ApplyState(
-            BrigadePresentationState state,
-            ModulePresentationState moduleState,
-            int slotIndex,
-            int slotCount)
+        public void ApplyState(BrigadePresentationState state, ModulePresentationState moduleState,
+            int slotIndex, int slotCount) =>
+            ApplyState(state, moduleState, slotIndex, slotCount, null);
+
+        internal void ApplyState(BrigadePresentationState state, ModulePresentationState moduleState,
+            int slotIndex, int slotCount, PassagePresentationState arrival)
         {
             if (state == null)
             {
@@ -226,8 +231,19 @@ namespace BastionMarch.Presentation.Bastions
                     "to another brigade.");
             }
 
-            if (_moduleState != null && _moduleState.ModuleId != moduleState.ModuleId)
-                IsAnimatingMovement = false;
+            if (_moduleState == null || _moduleState.ModuleId != moduleState.ModuleId)
+            {
+                FinishVisualMovement();
+                VisualDeck = BrigadeFloorPath.TryGetPassageCell(moduleState, arrival, out var accessCell)
+                    ? accessCell.Deck
+                    : moduleState.Position.Deck;
+            }
+            else if (VisualDeck < moduleState.Position.Deck ||
+                VisualDeck >= moduleState.Position.Deck + moduleState.Size.Height)
+            {
+                FinishVisualMovement();
+                VisualDeck = moduleState.Position.Deck;
+            }
 
             _state = state;
             _moduleState = moduleState;
@@ -259,36 +275,31 @@ namespace BastionMarch.Presentation.Bastions
 
             ResolveReferences();
 
-            Vector3 destination =
-                _layout.GetModuleSlotCenterLocal(
-                    _moduleState.Position,
-                    _moduleState.Size,
-                    SlotIndex,
-                    SlotCount,
-                    _maximumColumns);
+            transform.localRotation = Quaternion.identity;
 
-            // A repeated snapshot must not restart a resolved step.
-            // If slot allocation changes, snap to the new committed slot.
-            if (!IsAnimatingMovement || destination != SlotCenterLocal)
-            {
-                IsAnimatingMovement = false;
-                transform.localPosition = destination;
-            }
-            SlotCenterLocal = destination;
-
-            transform.localRotation =
-                Quaternion.identity;
-
-            // Slot allocation controls position only. The representative has
-            // the same height in a single cell, a multicell module or a crowded slot.
+            // Normalize to a single deck; sprite pivot is offset from the floor
+            // by the sprite's real lower bound, even for an imported pivot.
             ApplyRepresentative();
-            float spriteHeight = _bodyRenderer.sprite.bounds.size.y;
-            if (spriteHeight <= 0f)
+            Bounds bounds = _bodyRenderer.sprite.bounds;
+            if (bounds.size.y <= 0f)
                 throw new InvalidOperationException("Brigade representative requires nonempty sprite bounds.");
 
             float height = _layout.DeckHeight * Mathf.Clamp(_heightFractionOfDeck, 0.1f, 1f);
-            float scale = height / spriteHeight;
+            float scale = height / bounds.size.y;
             transform.localScale = new Vector3(scale, scale, 1f);
+            _footToPivot = -bounds.min.y * scale;
+            FloorSlotLocal = _layout.GetBrigadeFloorSlotLocal(_moduleState.Position,
+                _moduleState.Size, VisualDeck, SlotIndex, SlotCount);
+            Vector3 destination = FloorSlotLocal + Vector3.up * _footToPivot;
+
+            // A repeated snapshot keeps the current animation. A changed
+            // floor slot or footprint cancels it rather than retargeting it.
+            if (!IsAnimatingMovement || destination != SlotCenterLocal)
+            {
+                FinishVisualMovement();
+                transform.localPosition = destination;
+            }
+            SlotCenterLocal = destination;
 
             _bodyRenderer.color =
                 GetCurrentColor();
@@ -297,32 +308,30 @@ namespace BastionMarch.Presentation.Bastions
                 _sortingOrder;
         }
 
-        internal void PlayResolvedMovement(Vector3 from, PassagePresentationState passage)
+        internal void PlayResolvedMovement(Vector3 fromFeet, ModulePresentationState sourceModule,
+            PassagePresentationState passage, PassageView passageView)
         {
-            if (!isActiveAndEnabled)
+            if (!isActiveAndEnabled ||
+                !BrigadeFloorPath.TryBuild(_layout, sourceModule, _moduleState, passage,
+                    fromFeet, FloorSlotLocal, out var path))
                 return;
 
-            _movementFrom = from;
-            _movementVia = _layout.GetBoundaryCenterLocal(passage.Boundary);
-            if (passage.HasConfiguredOpening)
+            if (passage.Type == BastionMarch.Simulation.Bastions.ModulePassageType.Elevator)
             {
-                _layout.GetBoundaryIntervalLocal(passage.Boundary,
-                    passage.StartOffset.Value, passage.EndOffset.Value,
-                    out Vector3 start, out Vector3 end);
-                _movementVia = (start + end) * 0.5f;
+                // Legacy one-boundary lift: one visual car per passage. A
+                // simultaneous or conflicting playback cannot invent another car.
+                if (passageView == null || !passageView.TryBeginElevatorPlayback(BrigadeId))
+                    return;
+                _elevatorPlayback = passageView;
             }
 
-            _movementFirstLength = Vector3.Distance(_movementFrom, _movementVia);
-            _movementLength = _movementFirstLength + Vector3.Distance(_movementVia, SlotCenterLocal);
+            _movementFeet = path;
+            _movementLength = 0f;
+            for (int i = 1; i < path.Length; i++)
+                _movementLength += Vector3.Distance(path[i - 1], path[i]);
             _movementElapsed = 0f;
-            if (_movementLength <= 0.0001f)
-            {
-                FinishVisualMovement();
-                return;
-            }
-
-            transform.localPosition = _movementFrom;
             IsAnimatingMovement = true;
+            SetVisualFeet(path[0]);
         }
 
         private void Update() => AdvanceVisualMovement(Time.unscaledDeltaTime);
@@ -344,21 +353,33 @@ namespace BastionMarch.Presentation.Bastions
             }
 
             float distance = _movementLength * (_movementElapsed / MovementAnimationDuration);
-            float secondLength = _movementLength - _movementFirstLength;
-            if (_movementFirstLength > 0f && distance <= _movementFirstLength)
-                transform.localPosition = Vector3.Lerp(_movementFrom, _movementVia,
-                    distance / _movementFirstLength);
-            else
-                transform.localPosition = secondLength > 0f
-                    ? Vector3.Lerp(_movementVia, SlotCenterLocal,
-                        (distance - _movementFirstLength) / secondLength)
-                    : SlotCenterLocal;
+            for (int i = 1; i < _movementFeet.Length; i++)
+            {
+                float length = Vector3.Distance(_movementFeet[i - 1], _movementFeet[i]);
+                if (distance <= length || i == _movementFeet.Length - 1)
+                {
+                    SetVisualFeet(Vector3.Lerp(_movementFeet[i - 1], _movementFeet[i], distance / length));
+                    return;
+                }
+                distance -= length;
+            }
+        }
+
+        private void SetVisualFeet(Vector3 feet)
+        {
+            transform.localPosition = feet + Vector3.up * _footToPivot;
+            if (_elevatorPlayback != null)
+                _elevatorPlayback.UpdateElevatorPlayback(BrigadeId, feet.y);
         }
 
         private void FinishVisualMovement()
         {
+            if (_elevatorPlayback != null)
+                _elevatorPlayback.EndElevatorPlayback(BrigadeId);
+            _elevatorPlayback = null;
             transform.localPosition = SlotCenterLocal;
             IsAnimatingMovement = false;
+            _movementFeet = Array.Empty<Vector3>();
         }
 
         private void OnDisable()
@@ -425,11 +446,6 @@ namespace BastionMarch.Presentation.Bastions
 
         private void OnValidate()
         {
-            _maximumColumns =
-                Mathf.Max(
-                    1,
-                    _maximumColumns);
-
             _heightFractionOfDeck =
                 Mathf.Clamp(
                     _heightFractionOfDeck,

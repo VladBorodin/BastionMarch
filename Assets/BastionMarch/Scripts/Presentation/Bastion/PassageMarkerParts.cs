@@ -14,6 +14,7 @@ namespace BastionMarch.Presentation.Bastions
     {
         private readonly SpriteRenderer _body;
         private readonly List<SpriteRenderer> _parts = new();
+        private SpriteRenderer _playbackCar;
 
         public PassageMarkerParts(SpriteRenderer body)
         {
@@ -90,10 +91,10 @@ namespace BastionMarch.Presentation.Bastions
                     widthFraction = 0.20f;
                     break;
                 case ModulePassageType.Stairway:
-                    widthFraction = 0.65f;
+                    widthFraction = BrigadeFloorPath.StairWidthFraction;
                     break;
                 case ModulePassageType.Elevator:
-                    widthFraction = 0.35f;
+                    widthFraction = 1f;
                     break;
                 default:
                     return 0;
@@ -104,6 +105,15 @@ namespace BastionMarch.Presentation.Bastions
             float stroke = Mathf.Min(width * 0.12f, height * 0.045f);
             float left = -width * 0.5f;
             float bottom = -height;
+            // Keep a full-width legacy shaft inside the actual lower cell even
+            // if its configured opening is offset from the cell center.
+            float shaftOffsetX = 0f;
+            if (state.Type == ModulePassageType.Elevator && state.HasConfiguredOpening)
+            {
+                layout.GetBoundaryIntervalLocal(state.Boundary, state.StartOffset.Value,
+                    state.EndOffset.Value, out Vector3 start, out Vector3 end);
+                shaftOffsetX = layout.GetBoundaryCenterLocal(state.Boundary).x - (start.x + end.x) * 0.5f;
+            }
             int used = 0;
 
             // In a non-open state retain the colored boundary marker as an
@@ -112,7 +122,7 @@ namespace BastionMarch.Presentation.Bastions
 
             void AddRectangle(float x, float y, float w, float h)
             {
-                var centerFraction = new Vector2(x / markerSize.x, y / markerSize.y);
+                var centerFraction = new Vector2((x + shaftOffsetX) / markerSize.x, y / markerSize.y);
                 var sizeFraction = new Vector2(w / markerSize.x, h / markerSize.y);
                 SetRectangle(used++, centerFraction, sizeFraction, _body.color);
             }
@@ -121,7 +131,7 @@ namespace BastionMarch.Presentation.Bastions
             {
                 // Canonical technical silhouette rising towards +X. It is
                 // not a traversal direction, physical stair count or collision shape.
-                const int stepCount = 5;
+                const int stepCount = BrigadeFloorPath.StairStepCount;
                 float run = width / stepCount;
                 float rise = height / stepCount;
                 for (int i = 0; i < stepCount; i++)
@@ -161,9 +171,30 @@ namespace BastionMarch.Presentation.Bastions
             SetRectangle(index, centerFraction, sizeFraction, color);
         }
 
-        private void SetRectangle(int index, Vector2 centerFraction, Vector2 sizeFraction, Color color)
+        public void ShowElevatorPlaybackCar(Vector2 centerFraction, Vector2 sizeFraction)
         {
-            SpriteRenderer part = GetOrCreatePart(index);
+            if (_playbackCar == null)
+            {
+                var child = new GameObject("ElevatorPlaybackPlatform");
+                child.transform.SetParent(_body.transform, false);
+                _playbackCar = child.AddComponent<SpriteRenderer>();
+            }
+            SetRectangle(_playbackCar, centerFraction, sizeFraction,
+                new Color(0.82f, 0.69f, 1f, 1f));
+            _playbackCar.sortingOrder = _body.sortingOrder + 2;
+        }
+
+        public void HideElevatorPlaybackCar()
+        {
+            if (_playbackCar != null)
+                _playbackCar.enabled = false;
+        }
+
+        private void SetRectangle(int index, Vector2 centerFraction, Vector2 sizeFraction, Color color) =>
+            SetRectangle(GetOrCreatePart(index), centerFraction, sizeFraction, color);
+
+        private void SetRectangle(SpriteRenderer part, Vector2 centerFraction, Vector2 sizeFraction, Color color)
+        {
             part.sprite = _body.sprite;
             part.sharedMaterial = _body.sharedMaterial;
             part.flipX = _body.flipX;

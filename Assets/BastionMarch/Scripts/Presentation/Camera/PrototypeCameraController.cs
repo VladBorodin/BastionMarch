@@ -71,6 +71,10 @@ namespace BastionMarch.Presentation.CameraControl
         [SerializeField]
         private bool _fitBastionOnStart = true;
 
+        [Tooltip("Optional restriction for a future controlled camera. Leave off for free prototype inspection.")]
+        [SerializeField]
+        private bool _limitPanToBastion = false;
+
         private bool _initialFitCompleted;
 
         // The camera still renders the full Game view; fit and pan bounds use
@@ -89,6 +93,7 @@ namespace BastionMarch.Presentation.CameraControl
             _maximumOrthographicSize = 20f;
             _boundsPadding = 1f;
             _fitBastionOnStart = true;
+            _limitPanToBastion = false;
         }
 
         private void Awake()
@@ -117,7 +122,8 @@ namespace BastionMarch.Presentation.CameraControl
             HandleMouseZoom();
             HandleFitShortcut();
 
-            ClampCameraToBastion();
+            if (_limitPanToBastion)
+                ClampCameraToBastion();
         }
 
         public void FitBastionToScreen()

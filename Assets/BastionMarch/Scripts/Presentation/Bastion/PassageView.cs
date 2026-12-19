@@ -87,6 +87,7 @@ namespace BastionMarch.Presentation.Bastions
         private PassagePresentationState _state;
         private BastionGridLayout _layout;
         private PassageMarkerParts _markerParts;
+        private Guid? _elevatorPlaybackOwner;
 
         public Guid PassageId =>
             _state != null
@@ -183,6 +184,49 @@ namespace BastionMarch.Presentation.Bastions
 
             _markerParts ??= new PassageMarkerParts(_bodyRenderer);
             _markerParts.Render(_state, _layout, markerSize);
+        }
+
+        // Cosmetic playback for a single proven legacy elevator transition.
+        // This is not a Simulation car, destination, or reservation.
+        internal bool TryBeginElevatorPlayback(Guid brigadeId)
+        {
+            if (!IsBound || !isActiveAndEnabled || _markerParts == null ||
+                _bodyRenderer.sprite == null || !_state.IsVertical ||
+                _state.Type != ModulePassageType.Elevator || brigadeId == Guid.Empty ||
+                _elevatorPlaybackOwner.HasValue)
+                return false;
+            _elevatorPlaybackOwner = brigadeId;
+            return true;
+        }
+
+        internal void UpdateElevatorPlayback(Guid brigadeId, float floorY)
+        {
+            if (_elevatorPlaybackOwner != brigadeId)
+                return;
+            GetMarkerGeometry(out Vector3 markerCenter, out Vector2 markerSize);
+            Vector3 shaftTop = _layout.GetBoundaryCenterLocal(_state.Boundary);
+            float thickness = _layout.DeckHeight * 0.045f;
+            float platformY = Mathf.Clamp(floorY - thickness * 0.5f,
+                shaftTop.y - _layout.DeckHeight + thickness * 0.5f,
+                shaftTop.y - thickness * 0.5f);
+            _markerParts.ShowElevatorPlaybackCar(
+                new Vector2((shaftTop.x - markerCenter.x) / markerSize.x,
+                    (platformY - markerCenter.y) / markerSize.y),
+                new Vector2(_layout.CellWidth / markerSize.x, thickness / markerSize.y));
+        }
+
+        internal void EndElevatorPlayback(Guid brigadeId)
+        {
+            if (_elevatorPlaybackOwner != brigadeId)
+                return;
+            _elevatorPlaybackOwner = null;
+            _markerParts?.HideElevatorPlaybackCar();
+        }
+
+        private void OnDisable()
+        {
+            _elevatorPlaybackOwner = null;
+            _markerParts?.HideElevatorPlaybackCar();
         }
 
         private void ApplyMarkerGeometry(Vector3 center, Vector2 markerSize)

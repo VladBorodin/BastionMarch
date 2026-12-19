@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using BastionMarch.Presentation.Bastions;
 using BastionMarch.Presentation.Bastions.State;
 using BastionMarch.Simulation.Crew;
+using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Power;
 using NUnit.Framework;
@@ -108,13 +109,8 @@ namespace BastionMarch.Presentation.PlayModeTests
                 slotIndex: 1,
                 slotCount: 3);
 
-            Vector3 expectedPosition =
-                layout.GetModuleSlotCenterLocal(
-                    moduleState.Position,
-                    moduleState.Size,
-                    slotIndex: 1,
-                    slotCount: 3,
-                    maxColumns: 4);
+            Vector3 expectedFeet = layout.GetBrigadeFloorSlotLocal(
+                moduleState.Position, moduleState.Size, moduleState.Position.Deck, 1, 3);
 
             Assert.That(
                 brigadeView.State,
@@ -126,10 +122,9 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Is.SameAs(
                     moduleState));
 
-            Assert.That(
-                brigadeView.transform.localPosition,
-                Is.EqualTo(
-                    expectedPosition));
+            Assert.That(Vector3.Distance(brigadeView.CurrentFeetLocal, expectedFeet), Is.LessThan(0.001f));
+            Assert.That(brigadeView.GetComponent<SpriteRenderer>().bounds.min.y,
+                Is.EqualTo(expectedFeet.y).Within(0.001f));
 
             Assert.That(
                 brigadeView.TechnicalLabel,
@@ -153,7 +148,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             Vector3 scale = view.transform.localScale;
             var sprite = view.GetComponent<SpriteRenderer>().sprite;
             Assert.That(sprite.bounds.size.y * scale.y,
-                Is.EqualTo(layout.DeckHeight * 0.55f).Within(0.001f));
+                Is.EqualTo(layout.DeckHeight * 0.385f).Within(0.001f));
 
             foreach (var size in new[] { new GridSize(2, 1), new GridSize(2, 2), new GridSize(1, 1) })
             {
@@ -163,10 +158,82 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Assert.That(view.transform.localScale, Is.EqualTo(scale));
                 view.ApplyState(snapshot, module, slotIndex: 7, slotCount: 32);
                 Assert.That(view.transform.localScale, Is.EqualTo(scale));
-                Assert.That(view.transform.localPosition, Is.EqualTo(
-                    layout.GetModuleSlotCenterLocal(module.Position, size, 7, 32, 4)));
+                Assert.That(Vector3.Distance(view.CurrentFeetLocal,
+                    layout.GetBrigadeFloorSlotLocal(module.Position, size, module.Position.Deck, 7, 32)),
+                    Is.LessThan(0.001f));
                 Assert.That(view.IsAnimatingMovement, Is.False);
             }
+        }
+
+        [Test]
+        public void DoorPathFollowsFloorAndRejectsUnknownInternalClimb()
+        {
+            var layout = CreateLayout();
+            var source = CreateModuleState(new GridPosition(0, 0), new GridSize(2, 2));
+            var target = CreateModuleState(new GridPosition(2, 1), new GridSize(1, 1));
+            var door = new PassagePresentationState(Guid.NewGuid(), source.ModuleId, target.ModuleId,
+                new GridBoundarySegment(new GridPosition(1, 1), new GridPosition(2, 1)),
+                ModulePassageType.Door, ModulePassageTraversalMode.Bidirectional,
+                ModulePassageState.Open, 0m, 0.55m);
+            Assert.That(BrigadeFloorPath.TryGetPassageCell(source, door, out var access), Is.True);
+            Assert.That(access.Deck, Is.EqualTo(1));
+            Vector3 origin = layout.GetBrigadeFloorSlotLocal(source.Position, source.Size, 1, 0, 1);
+            Vector3 destination = layout.GetBrigadeFloorSlotLocal(target.Position, target.Size, 1, 0, 1);
+
+            Assert.That(BrigadeFloorPath.TryBuild(layout, source, target, door, origin, destination,
+                out var points), Is.True);
+            CollectionAssert.AreEqual(new[] { origin, new Vector3(6f, 2f, 0f), destination }, points);
+            Assert.That(BrigadeFloorPath.TryBuild(layout, source, target, door,
+                origin - Vector3.up * layout.DeckHeight, destination, out _), Is.False);
+        }
+
+        [TestCase(ModulePassageType.Ladder)]
+        [TestCase(ModulePassageType.Elevator)]
+        [TestCase(ModulePassageType.Stairway)]
+        public void VerticalPathUsesKnownTransitionAndReversesExactly(ModulePassageType type)
+        {
+            var layout = CreateLayout();
+            var lower = CreateModuleState(new GridPosition(0, 0), new GridSize(2, 1));
+            var upper = CreateModuleState(new GridPosition(1, 1), new GridSize(1, 1));
+            var passage = new PassagePresentationState(Guid.NewGuid(), lower.ModuleId, upper.ModuleId,
+                new GridBoundarySegment(new GridPosition(1, 0), new GridPosition(1, 1)),
+                type, ModulePassageTraversalMode.Bidirectional, ModulePassageState.Open);
+            Vector3 origin = layout.GetBrigadeFloorSlotLocal(lower.Position, lower.Size, 0, 0, 1);
+            Vector3 destination = layout.GetBrigadeFloorSlotLocal(upper.Position, upper.Size, 1, 0, 1);
+            Assert.That(BrigadeFloorPath.TryBuild(layout, lower, upper, passage, origin, destination,
+                out var ascent), Is.True);
+            Assert.That(BrigadeFloorPath.TryBuild(layout, upper, lower, passage, destination, origin,
+                out var descent), Is.True);
+            Array.Reverse(descent);
+            CollectionAssert.AreEqual(ascent, descent);
+            Assert.That(ascent[0], Is.EqualTo(origin));
+            Assert.That(ascent[ascent.Length - 1], Is.EqualTo(destination));
+            for (int i = 1; i < ascent.Length; i++)
+            {
+                // All segments are horizontal or vertical, never diagonal
+                // through a wall, and are within the known deck levels.
+                Vector3 delta = ascent[i] - ascent[i - 1];
+                Assert.That(Mathf.Abs(delta.x) < 0.0001f || Mathf.Abs(delta.y) < 0.0001f, Is.True);
+            }
+            if (type != ModulePassageType.Stairway)
+            {
+                CollectionAssert.AreEqual(new[] { origin, new Vector3(4.5f, 0f, 0f),
+                    destination }, ascent);
+            }
+        }
+
+        [Test]
+        public void StandaloneHatchDoesNotInventFreeFloatingClimb()
+        {
+            var layout = CreateLayout();
+            var lower = CreateModuleState(new GridPosition(0, 0), new GridSize(1, 1));
+            var upper = CreateModuleState(new GridPosition(0, 1), new GridSize(1, 1));
+            var hatch = new PassagePresentationState(Guid.NewGuid(), lower.ModuleId, upper.ModuleId,
+                new GridBoundarySegment(new GridPosition(0, 0), new GridPosition(0, 1)),
+                ModulePassageType.Hatch, ModulePassageTraversalMode.Bidirectional,
+                ModulePassageState.Open, 0.225m, 0.775m);
+            Assert.That(BrigadeFloorPath.TryBuild(layout, lower, upper, hatch,
+                new Vector3(1.5f, 0f, 0f), new Vector3(1.5f, 2f, 0f), out _), Is.False);
         }
 
         [Test]

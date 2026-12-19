@@ -174,29 +174,51 @@ namespace BastionMarch.Presentation.Prototype
                 _session.Draft.OrderCount != 0)
                 return false;
 
-            if (!_routeController.ShowLongestReachableBrigadeRoute(brigade =>
-                    brigade.CurrentPersonnel > 0 && !brigade.IsDisbanded && !brigade.IsWorking &&
-                    _session.Cycle.ActiveBrigades.Any(p => p.BrigadeId == brigade.BrigadeId)))
-            {
-                SetStatus(UiTextKeys.ExampleMoveUnavailable);
-                return false;
-            }
-
-            // Select the first adjacent step, not the entire longest route.
-            // Capture IDs before selection triggers a new route preview.
-            Guid brigadeId = _routeController.CurrentBrigadeId.Value;
-            Guid targetId = _routeController.CurrentRoute.Steps[0].ToModuleId;
             var view = _presenter.GetComponent<BastionView>();
-            if (!view.TryGetModuleView(targetId, out var target) ||
-                !SelectBrigade(brigadeId) || !SelectActionPhase(1))
+            var layout = view.GetComponent<BastionGridLayout>();
+            var snapshot = _presenter.CurrentState;
+            // Prefer a supported floor-level door; never choose an example
+            // that would require inventing an interior climb or hatch ladder.
+            foreach (var passage in snapshot.Passages
+                .OrderBy(item => item.IsHorizontal ? 0 : 1)
+                .ThenBy(item => item.Boundary.CellA.Deck)
+                .ThenBy(item => item.Boundary.CellA.X)
+                .ThenBy(item => item.PassageId))
             {
-                SetStatus(UiTextKeys.ExampleMoveUnavailable);
-                return false;
+                foreach (var brigade in snapshot.Brigades.Where(item =>
+                    item.IsDeployed && item.CurrentPersonnel > 0 && !item.IsDisbanded && !item.IsWorking &&
+                    _session.Cycle.ActiveBrigades.Any(p => p.BrigadeId == item.BrigadeId))
+                    .OrderBy(item => item.Number).ThenBy(item => item.BrigadeId))
+                {
+                    if (!view.TryGetBrigadeView(brigade.BrigadeId, out var mover) ||
+                        !passage.ConnectsModule(mover.ModuleState.ModuleId))
+                        continue;
+                    Guid targetId = passage.SourceModuleId == mover.ModuleState.ModuleId
+                        ? passage.TargetModuleId : passage.SourceModuleId;
+                    if (!view.TryGetModuleView(targetId, out var target) ||
+                        !BrigadeFloorPath.TryGetPassageCell(target.State, passage, out var accessCell))
+                        continue;
+                    Vector3 feet = layout.GetBrigadeFloorSlotLocal(target.State.Position,
+                        target.State.Size, accessCell.Deck, 0, 1);
+                    if (!BrigadeFloorPath.TryBuild(layout, mover.ModuleState, target.State, passage,
+                        mover.FloorSlotLocal, feet, out _))
+                        continue;
+
+                    var route = RoutePresentationStateFactory.CaptureSearchResult(mover.ModuleState.ModuleId,
+                        targetId, _session.Bastion.FindModuleRoute(mover.ModuleState.ModuleId, targetId));
+                    if (!route.IsSuccess || route.StepCount != 1 || route.Steps[0].PassageId != passage.PassageId)
+                        continue;
+
+                    if (!SelectBrigade(brigade.BrigadeId) || !SelectActionPhase(1))
+                        continue;
+                    _moduleSelection.Select(target);
+                    SetStatus(UiTextKeys.ExampleMoveReady);
+                    return true;
+                }
             }
 
-            _moduleSelection.Select(target);
-            SetStatus(UiTextKeys.ExampleMoveReady);
-            return true;
+            SetStatus(UiTextKeys.ExampleMoveUnavailable);
+            return false;
         }
 
         public RoutePlanningResult TryPlanSelectedMove()

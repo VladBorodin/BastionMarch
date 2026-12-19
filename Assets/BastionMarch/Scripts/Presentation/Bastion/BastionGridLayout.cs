@@ -198,6 +198,25 @@ namespace BastionMarch.Presentation.Bastions
                     0f);
         }
 
+        /// <summary>
+        /// One horizontal row of presentation-only feet positions on an explicit
+        /// deck inside a module footprint. Slot density never changes body size.
+        /// </summary>
+        public Vector3 GetBrigadeFloorSlotLocal(GridPosition modulePosition, GridSize size,
+            int deck, int slotIndex, int slotCount)
+        {
+            if (slotCount <= 0)
+                throw new ArgumentOutOfRangeException(nameof(slotCount));
+            if (slotIndex < 0 || slotIndex >= slotCount)
+                throw new ArgumentOutOfRangeException(nameof(slotIndex));
+            if (deck < modulePosition.Deck || deck >= modulePosition.Deck + size.Height)
+                throw new ArgumentOutOfRangeException(nameof(deck));
+
+            Vector3 floor = GetCellBottomLeftLocal(new GridPosition(modulePosition.X, deck));
+            floor.x += (slotIndex + 0.5f) * size.Width * _cellWidth / slotCount;
+            return floor;
+        }
+
         private static void ValidateSlotGridArguments(
             int slotCount,
             int maxColumns)
