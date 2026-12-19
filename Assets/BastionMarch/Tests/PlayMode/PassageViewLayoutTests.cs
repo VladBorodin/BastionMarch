@@ -368,7 +368,7 @@ namespace BastionMarch.Presentation.PlayModeTests
 
         [TestCase(ModulePassageType.Ladder, 0.20f, 7)]
         [TestCase(ModulePassageType.Stairway, 0.65f, 10)]
-        [TestCase(ModulePassageType.Elevator, 0.35f, 4)]
+        [TestCase(ModulePassageType.Elevator, 1f, 4)]
         public void VerticalTransitionGlyphConnectsFloorsAndReusesParts(ModulePassageType type,
             float widthFraction, int partCount)
         {
