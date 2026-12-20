@@ -90,6 +90,8 @@ namespace BastionMarch.Presentation.Bastions
             ShowCargoShaftCutaway = showCutaway;
             foreach (var view in _moduleViewsById.Values)
                 view.SetCargoShaftCutaway(showCutaway);
+            foreach (var view in _brigadeViewsById.Values)
+                view.SetCargoShaftCutaway(showCutaway);
         }
 
         public IReadOnlyCollection<ModuleView> ModuleViews =>
@@ -565,6 +567,7 @@ namespace BastionMarch.Presentation.Bastions
                     _brigadeViewPrefab,
                     _brigadeContainer);
 
+            brigadeView.SetCargoShaftCutaway(ShowCargoShaftCutaway);
             brigadeView.Bind(
                 brigadeState,
                 moduleState,

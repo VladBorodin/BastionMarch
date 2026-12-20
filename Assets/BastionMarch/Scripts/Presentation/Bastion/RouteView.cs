@@ -215,9 +215,9 @@ namespace BastionMarch.Presentation.Bastions
                         "BastionPresentationState.");
                 }
 
-                Vector3 boundaryWorld =
-                    _layout.GetBoundaryCenterWorld(
-                        step.Boundary);
+                Vector3 boundaryWorld = step.CorridorSection != null
+                    ? _layout.GetCellCenterWorld(step.CorridorSection.ShaftCell)
+                    : _layout.GetBoundaryCenterWorld(step.Boundary);
 
                 points.Add(
                     transform.InverseTransformPoint(

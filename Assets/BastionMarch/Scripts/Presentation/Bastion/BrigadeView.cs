@@ -88,6 +88,17 @@ namespace BastionMarch.Presentation.Bastions
         private float _movementElapsed;
         private float _footToPivot;
         private PassageView _elevatorPlayback;
+        private bool _showCargoShaftCutaway = true;
+        private bool _crossingCargoCorridor;
+        private float _corridorMinX;
+        private float _corridorMaxX;
+
+        internal void SetCargoShaftCutaway(bool showCutaway)
+        {
+            _showCargoShaftCutaway = showCutaway;
+            if (IsBound)
+                ApplyMovementColor();
+        }
 
         // Presentation chooses a deck only from the footprint / last proven
         // access cell. This is not a new domain-level brigade coordinate.
@@ -301,8 +312,7 @@ namespace BastionMarch.Presentation.Bastions
             }
             SlotCenterLocal = destination;
 
-            _bodyRenderer.color =
-                GetCurrentColor();
+            ApplyMovementColor();
 
             _bodyRenderer.sortingOrder =
                 _sortingOrder;
@@ -323,6 +333,13 @@ namespace BastionMarch.Presentation.Bastions
                 if (passageView == null || !passageView.TryBeginElevatorPlayback(BrigadeId))
                     return;
                 _elevatorPlayback = passageView;
+            }
+
+            _crossingCargoCorridor = passage.CorridorSection != null;
+            if (_crossingCargoCorridor)
+            {
+                _corridorMinX = _layout.GetBoundaryCenterLocal(passage.CorridorSection.LeftBoundary.Value).x;
+                _corridorMaxX = _layout.GetBoundaryCenterLocal(passage.CorridorSection.RightBoundary.Value).x;
             }
 
             _movementFeet = path;
@@ -368,6 +385,7 @@ namespace BastionMarch.Presentation.Bastions
         private void SetVisualFeet(Vector3 feet)
         {
             transform.localPosition = feet + Vector3.up * _footToPivot;
+            ApplyMovementColor();
             if (_elevatorPlayback != null)
                 _elevatorPlayback.UpdateElevatorPlayback(BrigadeId, feet.y);
         }
@@ -377,7 +395,10 @@ namespace BastionMarch.Presentation.Bastions
             if (_elevatorPlayback != null)
                 _elevatorPlayback.EndElevatorPlayback(BrigadeId);
             _elevatorPlayback = null;
+            _crossingCargoCorridor = false;
             transform.localPosition = SlotCenterLocal;
+            if (IsBound)
+                ApplyMovementColor();
             IsAnimatingMovement = false;
             _movementFeet = Array.Empty<Vector3>();
         }
@@ -411,6 +432,18 @@ namespace BastionMarch.Presentation.Bastions
         }
 
         private void OnDestroy() => ReleaseRuntimeRepresentative();
+
+        private void ApplyMovementColor()
+        {
+            if (_bodyRenderer == null || _state == null)
+                return;
+            Color color = GetCurrentColor();
+            float x = transform.localPosition.x;
+            if (_crossingCargoCorridor && _showCargoShaftCutaway &&
+                x > _corridorMinX && x < _corridorMaxX)
+                color.a *= 0.4f;
+            _bodyRenderer.color = color;
+        }
 
         private Color GetCurrentColor()
         {

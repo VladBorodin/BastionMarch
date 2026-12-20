@@ -93,6 +93,9 @@ namespace BastionMarch.Simulation.Bastions
         public IReadOnlyCollection<ModulePassage> Passages =>
             _grid.Passages;
 
+        public IReadOnlyCollection<ModulePassage> CargoShaftCorridorPassages =>
+            _grid.CargoShaftCorridorPassages;
+
         public int Width => _grid.Width;
 
         public int DeckCount => _grid.DeckCount;

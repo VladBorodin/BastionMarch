@@ -26,6 +26,10 @@ namespace BastionMarch.Simulation.Bastions
         public Guid? RightModuleId { get; }
         public bool HasOrdinaryModuleEndpoints { get; }
 
+        // The current crew placement stores a module ID, not an arbitrary
+        // deck within a tall room. A single-deck room is an unambiguous endpoint.
+        public bool SupportsModuleOnlyBypass { get; }
+
         public GridBoundarySegment? LeftBoundary => LeftIsHullCell
             ? new GridBoundarySegment(LeftCell, ShaftCell) : (GridBoundarySegment?)null;
         public GridBoundarySegment? RightBoundary => RightIsHullCell
@@ -43,6 +47,9 @@ namespace BastionMarch.Simulation.Bastions
             HasOrdinaryModuleEndpoints = leftIsHullCell && rightIsHullCell &&
                 left != null && right != null && left.Id != right.Id &&
                 !left.Definition.RequiresDeckAwareTraversal && !right.Definition.RequiresDeckAwareTraversal;
+            SupportsModuleOnlyBypass = HasOrdinaryModuleEndpoints &&
+                left.Definition.Size.Height == 1 && right.Definition.Size.Height == 1 &&
+                left.Position.Deck == Deck && right.Position.Deck == Deck;
         }
 
         /// <summary>
@@ -78,8 +85,19 @@ namespace BastionMarch.Simulation.Bastions
             if (bastion == null)
                 throw new ArgumentNullException(nameof(bastion));
 
+            return Capture(bastion.Modules, bastion.IsHullCell,
+                cell => bastion.TryGetModuleAt(cell, out var module) ? module : null);
+        }
+
+        internal static IReadOnlyList<CargoShaftDeckSection> Capture(BastionGrid grid) =>
+            Capture(grid.Modules, grid.IsHullCell,
+                cell => grid.TryGetModuleAt(cell, out var module) ? module : null);
+
+        private static IReadOnlyList<CargoShaftDeckSection> Capture(IEnumerable<ModuleInstance> modules,
+            Func<GridPosition, bool> isHullCell, Func<GridPosition, ModuleInstance> moduleAt)
+        {
             var sections = new List<CargoShaftDeckSection>();
-            foreach (var shaft in bastion.Modules
+            foreach (var shaft in modules
                 .Where(module => module.Definition.Type == ModuleType.CargoShaft)
                 .OrderBy(module => module.Position.X)
                 .ThenBy(module => module.Position.Deck))
@@ -89,14 +107,10 @@ namespace BastionMarch.Simulation.Bastions
                     var cell = new GridPosition(shaft.Position.X, shaft.Position.Deck + offset);
                     var leftCell = new GridPosition(cell.X - 1, cell.Deck);
                     var rightCell = new GridPosition(cell.X + 1, cell.Deck);
-                    bool leftIsHull = bastion.IsHullCell(leftCell);
-                    bool rightIsHull = bastion.IsHullCell(rightCell);
-                    ModuleInstance left = null;
-                    ModuleInstance right = null;
-                    if (leftIsHull)
-                        bastion.TryGetModuleAt(leftCell, out left);
-                    if (rightIsHull)
-                        bastion.TryGetModuleAt(rightCell, out right);
+                    bool leftIsHull = isHullCell(leftCell);
+                    bool rightIsHull = isHullCell(rightCell);
+                    ModuleInstance left = leftIsHull ? moduleAt(leftCell) : null;
+                    ModuleInstance right = rightIsHull ? moduleAt(rightCell) : null;
 
                     sections.Add(new CargoShaftDeckSection(shaft.Id, cell,
                         leftIsHull, rightIsHull, left, right));

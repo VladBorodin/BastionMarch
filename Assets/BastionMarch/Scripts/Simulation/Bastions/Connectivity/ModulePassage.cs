@@ -18,6 +18,11 @@ namespace BastionMarch.Simulation.Bastions
 
         public ModulePassageType Type { get; }
 
+        // Logical transit adapter for the existing route/order IDs.
+        // Never indexed as a physical passage at either boundary.
+        public CargoShaftDeckSection CorridorSection { get; }
+        public bool IsCargoShaftCorridor => CorridorSection != null;
+
         public ModulePassageTraversalMode TraversalMode
         {
             get;
@@ -73,7 +78,8 @@ namespace BastionMarch.Simulation.Bastions
             Guid targetModuleId,
             GridBoundarySegment boundary,
             ModulePassageType type,
-            ModulePassageTraversalMode traversalMode)
+            ModulePassageTraversalMode traversalMode,
+            CargoShaftDeckSection corridorSection = null)
         {
             if (sourceModuleId == Guid.Empty)
             {
@@ -98,7 +104,17 @@ namespace BastionMarch.Simulation.Bastions
 
             ValidatePassageType(type);
             ValidateTraversalMode(traversalMode);
+            if ((type == ModulePassageType.CargoShaftCorridor) != (corridorSection != null))
+                throw new ArgumentException("Cargo corridor type requires a structural section.", nameof(corridorSection));
+            if (corridorSection != null &&
+                (!corridorSection.SupportsModuleOnlyBypass ||
+                 corridorSection.LeftModuleId != sourceModuleId ||
+                 corridorSection.RightModuleId != targetModuleId ||
+                 !Nullable.Equals(corridorSection.LeftBoundary, (GridBoundarySegment?)boundary) ||
+                 traversalMode != ModulePassageTraversalMode.Bidirectional))
+                throw new ArgumentException("Invalid cargo corridor endpoints.", nameof(corridorSection));
 
+            CorridorSection = corridorSection;
             Id = Guid.NewGuid();
 
             SourceModuleId =

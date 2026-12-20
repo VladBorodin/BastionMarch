@@ -17,6 +17,7 @@ namespace BastionMarch.Presentation.Bastions.State
         public ModulePassageType PassageType { get; }
 
         public GridBoundarySegment Boundary { get; }
+        public CargoShaftDeckSection CorridorSection { get; }
 
         public bool IsHorizontal =>
             Boundary.IsHorizontalPassage;
@@ -29,7 +30,8 @@ namespace BastionMarch.Presentation.Bastions.State
             Guid fromModuleId,
             Guid toModuleId,
             ModulePassageType passageType,
-            GridBoundarySegment boundary)
+            GridBoundarySegment boundary,
+            CargoShaftDeckSection corridorSection = null)
         {
             if (passageId == Guid.Empty)
             {
@@ -67,6 +69,15 @@ namespace BastionMarch.Presentation.Bastions.State
                 throw new ArgumentOutOfRangeException(
                     nameof(passageType));
             }
+
+            if ((passageType == ModulePassageType.CargoShaftCorridor) != (corridorSection != null) ||
+                corridorSection != null &&
+                (!corridorSection.SupportsModuleOnlyBypass ||
+                 !Nullable.Equals(corridorSection.LeftBoundary, (GridBoundarySegment?)boundary) ||
+                 !((fromModuleId == corridorSection.LeftModuleId && toModuleId == corridorSection.RightModuleId) ||
+                   (fromModuleId == corridorSection.RightModuleId && toModuleId == corridorSection.LeftModuleId))))
+                throw new ArgumentException("Invalid logical cargo corridor route step.", nameof(corridorSection));
+            CorridorSection = corridorSection;
 
             PassageId = passageId;
             FromModuleId = fromModuleId;

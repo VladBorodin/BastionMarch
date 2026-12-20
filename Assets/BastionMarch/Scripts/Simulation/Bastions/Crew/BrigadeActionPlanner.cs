@@ -130,7 +130,10 @@ namespace BastionMarch.Simulation.Bastions.Crew
                 return Reject(BrigadeMoveFailureReason.SameModule);
             }
 
-            if (!grid.TryGetModuleAdjacency(sourceModuleId, targetModuleId, out _))
+            if (!grid.TryGetModuleAdjacency(sourceModuleId, targetModuleId, out _) &&
+                !(grid.TryGetPassage(passageId, out var corridor) &&
+                    corridor.IsCargoShaftCorridor &&
+                    corridor.ConnectsModule(sourceModuleId) && corridor.ConnectsModule(targetModuleId)))
             {
                 return Reject(BrigadeMoveFailureReason.ModulesNotAdjacent);
             }

@@ -1156,7 +1156,10 @@ namespace BastionMarch.Presentation.PlayModeTests
                 item.SourceModuleId == shaft.ModuleId || item.TargetModuleId == shaft.ModuleId), Is.False);
             var rear = state.Modules.First(item => item.Position.X < shaft.Position.X);
             var forward = state.Modules.First(item => item.Position.X > shaft.Position.X);
-            Assert.That(presenter.SourceBastion.FindModuleRoute(rear.ModuleId, forward.ModuleId).IsSuccess, Is.False);
+            var route = presenter.SourceBastion.FindModuleRoute(rear.ModuleId, forward.ModuleId);
+            Assert.That(route.IsSuccess, Is.True);
+            Assert.That(route.Route.Steps.Any(step => step.PassageType == ModulePassageType.CargoShaftCorridor), Is.True);
+            Assert.That(state.CargoShaftCorridors.Count, Is.EqualTo(2));
 
             var outline = view.GetComponentInChildren<BastionPartitionOutlineView>();
             var protection = view.GetComponentInChildren<BastionPartitionProtectionView>();
@@ -1285,6 +1288,63 @@ namespace BastionMarch.Presentation.PlayModeTests
             CollectionAssert.AreEquivalent(facade, module.GetComponentsInChildren<SpriteRenderer>(true)
                 .Where(item => item.name.StartsWith("CargoShaft_Facade_", StringComparison.Ordinal)).ToArray());
             view.SetCargoShaftCutaway(true);
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator CargoShaftCorridorExecutesThroughPlanningAndWalksAcrossOneDeck()
+        {
+            var bootstrap = Object.FindAnyObjectByType<BastionPrototypeBootstrap>();
+            var presenter = Object.FindAnyObjectByType<BastionPresenter>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var planning = Object.FindAnyObjectByType<PrototypeMovePlanningController>();
+            var selection = Object.FindAnyObjectByType<ModuleSelectionController>();
+            var routes = Object.FindAnyObjectByType<PrototypeRouteController>();
+            var layout = view.GetComponent<BastionGridLayout>();
+            var snapshot = presenter.CurrentState;
+            var corridor = snapshot.CargoShaftCorridors.Single(item => item.CorridorSection.Deck == 0);
+            var brigade = snapshot.Brigades.First(item =>
+                item.CurrentModuleId == corridor.TargetModuleId && !item.IsWorking);
+            Assert.That(view.TryGetBrigadeView(brigade.BrigadeId, out var mover), Is.True);
+            Assert.That(view.TryGetModuleView(corridor.SourceModuleId, out var target), Is.True);
+            Assert.That(view.TryGetPassageView(corridor.PassageId, out _), Is.False);
+
+            Vector3 from = mover.FloorSlotLocal;
+            Assert.That(planning.SelectBrigade(brigade.BrigadeId), Is.True);
+            Assert.That(planning.SelectActionPhase(1), Is.True);
+            selection.Select(target);
+            Assert.That(routes.CurrentRoute.IsSuccess, Is.True);
+            Assert.That(routes.CurrentRoute.StepCount, Is.EqualTo(1));
+            Assert.That(routes.CurrentRoute.Steps.Single().PassageId, Is.EqualTo(corridor.PassageId));
+            Assert.That(planning.TryPlanSelectedMove().IsSuccess, Is.True);
+            Assert.That(planning.ConfirmCurrentPlan().IsSuccess, Is.True);
+            Assert.That(planning.ResolveActivePhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(bootstrap.Bastion.TryGetBrigadeLocation(brigade.BrigadeId, out var location), Is.True);
+            Assert.That(location.Id, Is.EqualTo(target.ModuleId));
+            Assert.That(mover.IsAnimatingMovement, Is.True);
+            Assert.That(mover.CurrentFeetLocal, Is.EqualTo(from));
+            Assert.That(mover.MovementFootPath.Count, Is.GreaterThanOrEqualTo(4));
+            foreach (var point in mover.MovementFootPath)
+                Assert.That(point.y, Is.EqualTo(from.y).Within(0.001f));
+
+            var shaft = corridor.CorridorSection;
+            float middleX = layout.GetCellCenterLocal(shaft.ShaftCell).x;
+            float fraction = Mathf.Abs(middleX - from.x) / Mathf.Abs(mover.FloorSlotLocal.x - from.x);
+            mover.AdvanceVisualMovement(mover.MovementAnimationDuration * fraction);
+            Assert.That(mover.CurrentFeetLocal.x, Is.EqualTo(middleX).Within(0.001f));
+            var sprite = mover.GetComponent<SpriteRenderer>();
+            Assert.That(sprite.color.a, Is.EqualTo(0.4f).Within(0.001f));
+            view.SetCargoShaftCutaway(false);
+            Assert.That(sprite.color.a, Is.EqualTo(1f).Within(0.001f));
+            view.SetCargoShaftCutaway(true);
+            Assert.That(sprite.color.a, Is.EqualTo(0.4f).Within(0.001f));
+            mover.AdvanceVisualMovement(mover.MovementAnimationDuration);
+            Assert.That(mover.IsAnimatingMovement, Is.False);
+            Assert.That(mover.CurrentFeetLocal, Is.EqualTo(mover.FloorSlotLocal));
+            Assert.That(sprite.color.a, Is.EqualTo(1f).Within(0.001f));
+            Assert.That(presenter.CurrentState.Modules.Single(item =>
+                item.ModuleId == shaft.ShaftModuleId).OccupyingBrigadeCount, Is.Zero);
+            Assert.That(presenter.CurrentState.PassageCount, Is.EqualTo(snapshot.PassageCount));
             yield return null;
         }
 

@@ -33,6 +33,9 @@ namespace BastionMarch.Presentation.Bastions.State
             get;
         }
 
+        // Logical transit paths are not physical passages or rendered apertures.
+        public IReadOnlyList<PassagePresentationState> CargoShaftCorridors { get; }
+
         public IReadOnlyList<BrigadePresentationState>
             Brigades
         {
@@ -157,7 +160,8 @@ namespace BastionMarch.Presentation.Bastions.State
             IEnumerable<ExteriorSocketPresentationState> exteriorSockets = null,
             IEnumerable<HullFaceProtectionPresentationState> hullFaceProtection = null,
             IEnumerable<PartitionProtectionPresentationState> partitionProtection = null,
-            IEnumerable<ShieldPresentationState> shields = null)
+            IEnumerable<ShieldPresentationState> shields = null,
+            IEnumerable<PassagePresentationState> cargoShaftCorridors = null)
         {
             if (bastionId == Guid.Empty)
             {
@@ -209,6 +213,9 @@ namespace BastionMarch.Presentation.Bastions.State
             PassagePresentationState[] passageArray =
                 passages.ToArray();
 
+            var corridorArray = cargoShaftCorridors == null
+                ? Array.Empty<PassagePresentationState>() : cargoShaftCorridors.ToArray();
+
             BrigadePresentationState[] brigadeArray =
                 brigades.ToArray();
 
@@ -219,6 +226,12 @@ namespace BastionMarch.Presentation.Bastions.State
             ValidateNoNullItems(
                 passageArray,
                 nameof(passages));
+
+            ValidateNoNullItems(corridorArray, nameof(cargoShaftCorridors));
+            if (passageArray.Any(item => item.IsCargoShaftCorridor) ||
+                corridorArray.Any(item => !item.IsCargoShaftCorridor))
+                throw new ArgumentException("Logical cargo corridors must be separate from physical passages.",
+                    nameof(cargoShaftCorridors));
 
             ValidateNoNullItems(
                 brigadeArray,
@@ -232,7 +245,7 @@ namespace BastionMarch.Presentation.Bastions.State
                 nameof(modules));
 
             ValidateUniqueIds(
-                passageArray.Select(
+                passageArray.Concat(corridorArray).Select(
                     passage =>
                         passage.PassageId),
                 "Passage collection contains duplicate ids.",
@@ -252,7 +265,7 @@ namespace BastionMarch.Presentation.Bastions.State
                             module.ModuleId));
 
             bool passageReferencesMissingModule =
-                passageArray.Any(
+                passageArray.Concat(corridorArray).Any(
                     passage =>
                         !moduleIds.Contains(
                             passage.SourceModuleId) ||
@@ -266,6 +279,9 @@ namespace BastionMarch.Presentation.Bastions.State
                     "outside the snapshot.",
                     nameof(passages));
             }
+
+            if (corridorArray.Any(item => !moduleIds.Contains(item.CorridorSection.ShaftModuleId)))
+                throw new ArgumentException("Cargo corridor references a missing shaft.", nameof(cargoShaftCorridors));
 
             bool brigadeReferencesMissingModule =
                 brigadeArray.Any(
@@ -428,6 +444,8 @@ namespace BastionMarch.Presentation.Bastions.State
                     PassagePresentationState>(
                         passageArray);
 
+            CargoShaftCorridors = Array.AsReadOnly(corridorArray);
+
             Brigades =
                 new ReadOnlyCollection<
                     BrigadePresentationState>(
@@ -537,7 +555,7 @@ namespace BastionMarch.Presentation.Bastions.State
             out PassagePresentationState passage)
         {
             passage =
-                Passages.FirstOrDefault(
+                Passages.Concat(CargoShaftCorridors).FirstOrDefault(
                     item =>
                         item.PassageId ==
                         passageId);

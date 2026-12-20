@@ -162,13 +162,76 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
                     new GridPosition(2, deck + 1), out var invalid), Is.False);
                 Assert.That(invalid, Is.Empty);
 
-                // Structural corridor data is not a fabricated legacy passage.
-                Assert.That(bastion.FindModuleRoute(section.LeftModuleId.Value, section.RightModuleId.Value).IsSuccess,
-                    Is.False);
+                // The logical path is usable without a physical aperture or
+                // a stop in the cargo module.
+                Assert.That(section.SupportsModuleOnlyBypass, Is.True);
+                var route = bastion.FindModuleRoute(section.LeftModuleId.Value, section.RightModuleId.Value);
+                Assert.That(route.IsSuccess, Is.True);
+                Assert.That(route.Route.StepCount, Is.EqualTo(1));
+                var step = route.Route.Steps.Single();
+                Assert.That(step.PassageType, Is.EqualTo(ModulePassageType.CargoShaftCorridor));
+                Assert.That(step.CorridorSection.ShaftCell, Is.EqualTo(section.ShaftCell));
+                Assert.That(bastion.TryGetPassageAtBoundary(section.LeftBoundary.Value, out _), Is.False);
+                Assert.That(bastion.TryGetPassageAtBoundary(section.RightBoundary.Value, out _), Is.False);
             }
 
             Assert.That(bastion.PassageCount, Is.Zero);
+            Assert.That(bastion.CargoShaftCorridorPassages.Count, Is.EqualTo(height));
             Assert.That(shaft.OccupyingBrigadeIds, Is.Empty);
+        }
+
+        [Test]
+        public void CorridorMovesBrigadeAcrossOneDeckWithoutOccupyingShaftAndCanBeBlocked()
+        {
+            var bastion = new Bastion("corridor movement", 3, 3);
+            var shaft = bastion.TryInstallModule(CreateShaft(1, 3), new GridPosition(1, 0)).Module;
+            var left = bastion.TryInstallModule(SmallRoom(), new GridPosition(0, 0)).Module;
+            var right = bastion.TryInstallModule(SmallRoom(), new GridPosition(2, 0)).Module;
+            var upper = bastion.TryInstallModule(SmallRoom(), new GridPosition(2, 2)).Module;
+            var corridor = bastion.CargoShaftCorridorPassages.Single();
+            var brigade = new Brigade(1, BrigadeType.Recruit, 3, 3, experience: 20, morale: 80, fatigue: 0);
+            Assert.That(bastion.TryAddBrigade(brigade), Is.True);
+            Assert.That(bastion.TryDeployBrigadeToModule(brigade.Id, left.Id).IsSuccess, Is.True);
+            Assert.That(bastion.FindModuleRoute(left.Id, upper.Id).IsSuccess, Is.False);
+            Assert.That(bastion.TryConfigurePassageProtection(corridor.Id, 0m, 1m,
+                new ArmorLayerDefinition("corridor-cover", 100, 0, 0, 0)), Is.False);
+
+            corridor.SetState(ModulePassageState.Blocked);
+            Assert.That(bastion.TryMoveBrigade(brigade.Id, left.Id, right.Id, corridor.Id).IsSuccess, Is.False);
+            Assert.That(bastion.FindModuleRoute(left.Id, right.Id).FailureReason,
+                Is.EqualTo(ModuleRouteFailureReason.TraversalBlocked));
+            Assert.That(bastion.TryGetBrigadeLocation(brigade.Id, out var same), Is.True);
+            Assert.That(same.Id, Is.EqualTo(left.Id));
+
+            corridor.SetState(ModulePassageState.Open);
+            shaft.ApplyDamage(shaft.Definition.MaxDurability);
+            Assert.That(bastion.TryMoveBrigade(brigade.Id, left.Id, right.Id, corridor.Id).IsSuccess, Is.True);
+            Assert.That(bastion.TryGetBrigadeLocation(brigade.Id, out var arrived), Is.True);
+            Assert.That(arrived.Id, Is.EqualTo(right.Id));
+            Assert.That(left.OccupyingBrigadeIds, Is.Empty);
+            Assert.That(right.OccupyingBrigadeIds.Contains(brigade.Id), Is.True);
+            Assert.That(shaft.OccupyingBrigadeIds, Is.Empty);
+            Assert.That(bastion.TryMoveBrigade(brigade.Id, right.Id, left.Id, corridor.Id).IsSuccess, Is.True);
+
+            Assert.That(bastion.TryRemoveModule(shaft.Id, out _), Is.True);
+            Assert.That(bastion.CargoShaftCorridorPassages, Is.Empty);
+            Assert.That(bastion.TryGetPassage(corridor.Id, out _), Is.False);
+            Assert.That(bastion.TryMoveBrigade(brigade.Id, left.Id, right.Id, corridor.Id).IsSuccess, Is.False);
+        }
+
+        [Test]
+        public void TallRoomDoesNotBecomeAnAmbiguousModuleOnlyCorridorEndpoint()
+        {
+            var bastion = new Bastion("tall endpoint", 4, 2);
+            var tall = bastion.TryInstallModule(InitialModuleDefinitions.CreateCatalog()
+                .GetRequired(ModuleDefinitionIds.LargeMachineRoom), new GridPosition(0, 0)).Module;
+            Assert.That(bastion.TryInstallModule(CreateShaft(1, 2), new GridPosition(2, 0)).IsSuccess, Is.True);
+            var right = bastion.TryInstallModule(SmallRoom(), new GridPosition(3, 0)).Module;
+            var sections = CargoShaftDeckTopology.Capture(bastion);
+            Assert.That(sections[0].HasOrdinaryModuleEndpoints, Is.True);
+            Assert.That(sections[0].SupportsModuleOnlyBypass, Is.False);
+            Assert.That(bastion.CargoShaftCorridorPassages, Is.Empty);
+            Assert.That(bastion.FindModuleRoute(tall.Id, right.Id).IsSuccess, Is.False);
         }
 
         [Test]

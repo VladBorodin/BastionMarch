@@ -21,6 +21,7 @@ namespace BastionMarch.Simulation.Bastions
         public ModulePassageState PassageState { get; }
 
         public GridBoundarySegment Boundary { get; }
+        public CargoShaftDeckSection CorridorSection { get; }
 
         internal ModuleTraversalEdge(
             ModulePassage passage,
@@ -55,6 +56,7 @@ namespace BastionMarch.Simulation.Bastions
             PassageType = passage.Type;
             PassageState = passage.State;
             Boundary = passage.Boundary;
+            CorridorSection = passage.CorridorSection;
         }
     }
 }

@@ -19,6 +19,9 @@ namespace BastionMarch.Presentation.Bastions.State
 
         public ModulePassageType Type { get; }
 
+        public CargoShaftDeckSection CorridorSection { get; }
+        public bool IsCargoShaftCorridor => CorridorSection != null;
+
         public ModulePassageTraversalMode TraversalMode
         {
             get;
@@ -52,7 +55,8 @@ namespace BastionMarch.Presentation.Bastions.State
             ModulePassageState state,
             decimal? startOffset = null,
             decimal? endOffset = null,
-            ArmorLayerPresentationState cover = null)
+            ArmorLayerPresentationState cover = null,
+            CargoShaftDeckSection corridorSection = null)
         {
             if (passageId == Guid.Empty)
             {
@@ -130,6 +134,17 @@ namespace BastionMarch.Presentation.Bastions.State
             if (cover != null && cover.IsDestroyed != (state == ModulePassageState.Destroyed))
                 throw new ArgumentException("Cover destruction must agree with passage state.", nameof(cover));
 
+            if ((type == ModulePassageType.CargoShaftCorridor) != (corridorSection != null) ||
+                corridorSection != null &&
+                (!corridorSection.SupportsModuleOnlyBypass ||
+                 corridorSection.LeftModuleId != sourceModuleId ||
+                 corridorSection.RightModuleId != targetModuleId ||
+                 !Nullable.Equals(corridorSection.LeftBoundary, (GridBoundarySegment?)boundary) ||
+                 traversalMode != ModulePassageTraversalMode.Bidirectional ||
+                 startOffset.HasValue || cover != null))
+                throw new ArgumentException("Invalid logical cargo corridor snapshot.", nameof(corridorSection));
+
+            CorridorSection = corridorSection;
             Cover = cover;
             StartOffset = startOffset;
             EndOffset = endOffset;

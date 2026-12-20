@@ -30,6 +30,16 @@ namespace BastionMarch.Presentation.Bastions
                 position.Deck >= module.Position.Deck &&
                 position.Deck < module.Position.Deck + module.Size.Height;
 
+            if (passage.CorridorSection != null)
+            {
+                var section = passage.CorridorSection;
+                GridPosition access = module.ModuleId == section.LeftModuleId ? section.LeftCell : section.RightCell;
+                if (!Contains(access))
+                    return false;
+                cell = access;
+                return true;
+            }
+
             bool a = Contains(passage.Boundary.CellA);
             bool b = Contains(passage.Boundary.CellB);
             if (a == b)
@@ -79,7 +89,18 @@ namespace BastionMarch.Presentation.Bastions
                     path.Add(point);
             }
 
-            if (passage.IsHorizontal)
+            if (passage.CorridorSection != null)
+            {
+                var section = passage.CorridorSection;
+                if (!section.TryGetHorizontalBypass(fromCell, toCell, out _))
+                    return false;
+                bool leftToRight = fromCell.Equals(section.LeftCell);
+                var entry = leftToRight ? section.LeftBoundary.Value : section.RightBoundary.Value;
+                var exit = leftToRight ? section.RightBoundary.Value : section.LeftBoundary.Value;
+                Add(new Vector3(layout.GetBoundaryCenterLocal(entry).x, fromFloor, 0f));
+                Add(new Vector3(layout.GetBoundaryCenterLocal(exit).x, fromFloor, 0f));
+            }
+            else if (passage.IsHorizontal)
             {
                 // A raised aperture lacks a known step or platform.
                 if (passage.Type != ModulePassageType.Door ||

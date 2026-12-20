@@ -503,7 +503,7 @@ namespace BastionMarch.Simulation.Turns
             ModulePassage selectedPassage = null;
 
             foreach (ModulePassage passage in
-                    Bastion.Passages.OrderBy(p => p.Id))
+                    Bastion.Passages.Concat(Bastion.CargoShaftCorridorPassages).OrderBy(p => p.Id))
             {
                 if (!passage.ConnectsModule(source.Id) ||
                     !passage.ConnectsModule(targetModuleId))

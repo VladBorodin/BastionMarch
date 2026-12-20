@@ -29,6 +29,12 @@ namespace BastionMarch.Simulation.Bastions
         /// <summary>
         /// Вертикальный механизированный переход.
         /// </summary>
-        Elevator
+        Elevator,
+
+        /// <summary>
+        /// Logical same-deck crossing around a cargo shaft, not an armor aperture.
+        /// Not installable through the ordinary shared-wall passage API.
+        /// </summary>
+        CargoShaftCorridor
     }
 }

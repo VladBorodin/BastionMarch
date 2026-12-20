@@ -243,8 +243,9 @@ namespace BastionMarch.Simulation.Bastions
                 passages.Add(passage);
             }
 
-            // Match TryGetPassagesForModule's physical order in both directions.
-            foreach (var passage in grid.Passages
+            // Include the routing-only cargo corridors in the structural
+            // connectivity check so blocked corridors produce real blockers.
+            foreach (var passage in grid.TraversalPassages
                 .OrderBy(item => item.Boundary.CellA.Deck)
                 .ThenBy(item => item.Boundary.CellA.X)
                 .ThenBy(item => item.Id))

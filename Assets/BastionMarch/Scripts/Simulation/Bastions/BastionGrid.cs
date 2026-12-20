@@ -26,6 +26,53 @@ namespace BastionMarch.Simulation.Bastions
         private readonly Dictionary<Guid, ModuleInstance>
             _modulesById = new();
 
+        // Separate routing-only links. Physical passage counts, boundary
+        // lookup, armor and opening ownership never include these links.
+        private readonly Dictionary<Guid, ModulePassage> _cargoCorridorsById = new();
+        private readonly Dictionary<GridPosition, ModulePassage> _cargoCorridorsByCell = new();
+
+        public IReadOnlyCollection<ModulePassage> CargoShaftCorridorPassages =>
+            _cargoCorridorsByCell.Values.OrderBy(item => item.CorridorSection.Deck)
+                .ThenBy(item => item.CorridorSection.ShaftCell.X).ToArray();
+
+        internal IEnumerable<ModulePassage> TraversalPassages =>
+            _passagesById.Values.Concat(_cargoCorridorsById.Values);
+
+        private void RefreshCargoShaftCorridors()
+        {
+            if (_cargoCorridorsByCell.Count == 0 &&
+                !_modulesById.Values.Any(module => module.Definition.RequiresDeckAwareTraversal))
+                return;
+
+            var sections = CargoShaftDeckTopology.Capture(this)
+                .Where(section => section.SupportsModuleOnlyBypass)
+                .ToDictionary(section => section.ShaftCell);
+            foreach (var cell in _cargoCorridorsByCell.Keys.ToArray())
+            {
+                var old = _cargoCorridorsByCell[cell];
+                if (sections.TryGetValue(cell, out var section) &&
+                    old.CorridorSection.ShaftModuleId == section.ShaftModuleId &&
+                    old.SourceModuleId == section.LeftModuleId &&
+                    old.TargetModuleId == section.RightModuleId)
+                    continue;
+
+                _cargoCorridorsByCell.Remove(cell);
+                _cargoCorridorsById.Remove(old.Id);
+            }
+
+            foreach (var section in sections.Values)
+            {
+                if (_cargoCorridorsByCell.ContainsKey(section.ShaftCell))
+                    continue;
+
+                var corridor = new ModulePassage(section.LeftModuleId.Value, section.RightModuleId.Value,
+                    section.LeftBoundary.Value, ModulePassageType.CargoShaftCorridor,
+                    ModulePassageTraversalMode.Bidirectional, section);
+                _cargoCorridorsByCell.Add(section.ShaftCell, corridor);
+                _cargoCorridorsById.Add(corridor.Id, corridor);
+            }
+        }
+
         public int PassageCount =>
             _passagesById.Count;
 
@@ -129,6 +176,7 @@ namespace BastionMarch.Simulation.Bastions
                 _modulesByCell.Add(cell, module);
             }
 
+            RefreshCargoShaftCorridors();
             return ModulePlacementResult.Success(module);
         }
 
@@ -289,6 +337,7 @@ namespace BastionMarch.Simulation.Bastions
             }
 
             _modulesById.Remove(moduleId);
+            RefreshCargoShaftCorridors();
 
             return true;
         }
@@ -497,9 +546,8 @@ namespace BastionMarch.Simulation.Bastions
             Guid passageId,
             out ModulePassage passage)
         {
-            return _passagesById.TryGetValue(
-                passageId,
-                out passage);
+            return _passagesById.TryGetValue(passageId, out passage) ||
+                _cargoCorridorsById.TryGetValue(passageId, out passage);
         }
 
         public bool TryGetPassageAtBoundary(
@@ -569,6 +617,9 @@ namespace BastionMarch.Simulation.Bastions
             {
                 case ModulePassageType.Door:
                     return boundary.IsHorizontalPassage;
+
+                case ModulePassageType.CargoShaftCorridor:
+                    return false; // Derived only from the shaft deck topology.
 
                 case ModulePassageType.Hatch:
                 case ModulePassageType.Ladder:
@@ -653,9 +704,7 @@ namespace BastionMarch.Simulation.Bastions
                     nameof(policy));
             }
 
-            if (!_passagesById.TryGetValue(
-                    passageId,
-                    out ModulePassage passage))
+            if (!TryGetPassage(passageId, out ModulePassage passage))
             {
                 return
                     ModulePassageTraversalAssessment.Failure(
@@ -756,8 +805,7 @@ namespace BastionMarch.Simulation.Bastions
                 new List<ModuleTraversalEdge>();
 
             IEnumerable<ModulePassage> orderedPassages =
-                _passagesById
-                    .Values
+                TraversalPassages
                     .OrderBy(passage =>
                         passage.Boundary.CellA.Deck)
                     .ThenBy(passage =>
