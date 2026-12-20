@@ -46,6 +46,10 @@ MonoBehaviour:
     m_Localized: Ventilation room
     m_Metadata:
       m_Items: []
+  - m_Id: 1246279372803
+    m_Localized: "Cargo shaft"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

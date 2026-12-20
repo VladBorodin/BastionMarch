@@ -43,6 +43,10 @@ MonoBehaviour:
     m_Key: module.ventilation.standard.name
     m_Metadata:
       m_Items: []
+  - m_Id: 1246279372803
+    m_Key: module.cargo_shaft.name
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

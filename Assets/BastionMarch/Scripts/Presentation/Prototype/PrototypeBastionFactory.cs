@@ -19,7 +19,7 @@ namespace BastionMarch.Presentation.Prototype
     /// </summary>
     public static class PrototypeBastionFactory
     {
-        private const int PrototypeWidth = 8;
+        private const int PrototypeWidth = 9;
         private const int PrototypeDeckCount = 3;
 
         public static Bastion Create()
@@ -63,6 +63,10 @@ namespace BastionMarch.Presentation.Prototype
                         ModuleDefinitionIds
                             .StandardAmmoStorage)));
 
+            // Reserve the new column before placing any remaining 1x1 modules.
+            // Keep the existing crew/power/passage regression fixtures in their cells.
+            InstallPrototypeCargoShaft(bastion);
+
             installedModules.Add(
                 InstallFirstAvailable(
                     bastion,
@@ -104,6 +108,18 @@ namespace BastionMarch.Presentation.Prototype
                 installedModules);
 
             return bastion;
+        }
+
+        private static void InstallPrototypeCargoShaft(Bastion bastion)
+        {
+            // Technical stand only: no production balance, staffing, or
+            // module-level passages until deck-aware traversal is implemented.
+            var definition = new ModuleDefinition("prototype.cargo-shaft",
+                ModuleLocalizationKeys.CargoShaftName, ModuleCategory.Logistics,
+                ModuleType.CargoShaft, new GridSize(1, bastion.DeckCount),
+                1, 1, 100, 60, 25, 0, 0, 0, new CrewRequirement(0, 0, 0), null);
+            if (!bastion.TryInstallModule(definition, new GridPosition(bastion.Width - 1, 0)).IsSuccess)
+                throw new InvalidOperationException("Prototype cargo shaft could not be installed.");
         }
 
         private static void ConfigurePrototypeHullProtection(Bastion bastion)
@@ -149,6 +165,17 @@ namespace BastionMarch.Presentation.Prototype
                 if ((i == 0 || i == 3) &&
                     !bastion.TryApplyExteriorOpeningCoverDamage(opening.Id, i == 0 ? 20L : 60L, out _))
                     throw new InvalidOperationException("Prototype exterior cover damage could not be applied.");
+            }
+
+            // The through-shaft has actual exterior apertures at its two ends.
+            // They are closed armored covers, not implicit traversal endpoints.
+            foreach (var face in new[] { Roof(bastion.Width - 1), Bottom(bastion.Width - 1) })
+            {
+                var hatch = new BastionExteriorOpening(Guid.NewGuid(), face,
+                    BastionExteriorOpeningType.Hatch, 0.05m, 0.95m);
+                if (!bastion.TryInstallExteriorOpening(hatch) ||
+                    !bastion.TryConfigureExteriorOpeningProtection(hatch.Id, cover, false))
+                    throw new InvalidOperationException("Prototype cargo shaft hatch could not be configured.");
             }
         }
 
@@ -398,19 +425,15 @@ namespace BastionMarch.Presentation.Prototype
 
             switch (verticalPassageIndex % 4)
             {
-                // Ordinary interior traversal needs a real means of
-                // climbing, not a standalone hatch. Preserve the existing
-                // Stairway and Elevator fixture positions; Hatch remains
-                // supported in isolated compatibility tests.
+                // Preserve the existing Stairway fixture positions, but
+                // neither legacy Elevator nor Hatch represents the new shaft.
                 case 0:
                 case 1:
+                case 3:
                     return ModulePassageType.Ladder;
 
                 case 2:
                     return ModulePassageType.Stairway;
-
-                case 3:
-                    return ModulePassageType.Elevator;
 
                 default:
                     throw new InvalidOperationException(

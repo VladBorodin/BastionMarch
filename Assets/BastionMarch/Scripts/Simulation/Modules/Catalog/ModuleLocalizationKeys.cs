@@ -20,6 +20,9 @@ namespace BastionMarch.Simulation.Modules.Catalog
         public const string StandardCrewQuartersName =
             "module.crew_quarters.standard.name";
 
+        public const string CargoShaftName =
+            "module.cargo_shaft.name";
+
         public const string StandardVentilationName =
             "module.ventilation.standard.name";
     }

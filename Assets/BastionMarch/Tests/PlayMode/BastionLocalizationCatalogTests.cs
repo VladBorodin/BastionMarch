@@ -59,6 +59,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             {
                 Assert.That(BastionTexts.TrySetLanguage("ru"), Is.True);
                 Assert.That(BastionTexts.EnumLabel(ModuleType.CargoShaft), Is.EqualTo("Грузовая шахта"));
+                Assert.That(BastionTexts.ModuleName(ModuleLocalizationKeys.CargoShaftName), Is.EqualTo("Грузовая шахта"));
                 Assert.That(BastionTexts.ModuleName(
                     ModuleLocalizationKeys.StandardRepairBayName),
                     Is.EqualTo("Ремонтный отсек"));
@@ -75,6 +76,7 @@ namespace BastionMarch.Presentation.PlayModeTests
 
                 Assert.That(BastionTexts.TrySetLanguage("en"), Is.True);
                 Assert.That(BastionTexts.EnumLabel(ModuleType.CargoShaft), Is.EqualTo("Cargo shaft"));
+                Assert.That(BastionTexts.ModuleName(ModuleLocalizationKeys.CargoShaftName), Is.EqualTo("Cargo shaft"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.SelectExampleMove), Is.EqualTo("Select example move"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.FitCamera), Is.EqualTo("Fit bastion (F)"));
                 Assert.That(BastionTexts.ModuleName(

@@ -78,6 +78,7 @@ namespace BastionMarch.Presentation.Bastions
         private ModulePresentationState _state;
         private BastionGridLayout _layout;
         private bool _isSelected;
+        private CargoShaftMarkerParts _cargoShaftParts;
 
         public event Action<ModuleView> Clicked;
 
@@ -198,10 +199,10 @@ namespace BastionMarch.Presentation.Bastions
                     visualHeight,
                     1f);
 
-            ApplyCurrentColor();
-
             _bodyRenderer.sortingOrder =
                 _sortingOrder;
+
+            ApplyCurrentColor();
 
             _hitCollider.offset =
                 Vector2.zero;
@@ -217,8 +218,9 @@ namespace BastionMarch.Presentation.Bastions
             if (!IsBound || layers == null || !layers.HasValidBindings)
                 return;
 
-            if (profile != null && !string.Equals(profile.DefinitionId,
-                    _state.DefinitionId, StringComparison.Ordinal))
+            if (_state.Type == ModuleType.CargoShaft ||
+                (profile != null && !string.Equals(profile.DefinitionId,
+                    _state.DefinitionId, StringComparison.Ordinal)))
                 profile = null;
 
             layers.TryShowProfile(profile);
@@ -266,6 +268,20 @@ namespace BastionMarch.Presentation.Bastions
                         Color.white,
                         0.35f)
                     : baseColor;
+
+            if (_state.Type == ModuleType.CargoShaft)
+            {
+                // Use the ordinary module body as the dark rear wall; preserve
+                // technical/selection feedback on the shaft and cabin.
+                Color tint = _bodyRenderer.color;
+                _bodyRenderer.color = Color.Lerp(tint, new Color(0.06f, 0.09f, 0.13f, 1f), 0.78f);
+                _cargoShaftParts ??= new CargoShaftMarkerParts(_bodyRenderer);
+                _cargoShaftParts.Render(_state.Size.Height, tint);
+            }
+            else
+            {
+                _cargoShaftParts?.Hide();
+            }
 
             // Keep the prototype state/selection feedback on every static visual layer.
             // Damage and effect containers have their own future presentation contract.

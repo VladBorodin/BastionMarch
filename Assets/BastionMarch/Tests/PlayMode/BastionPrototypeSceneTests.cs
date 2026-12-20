@@ -185,7 +185,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(overlay.GetComponentsInChildren<Collider2D>(), Is.Empty);
 
             var state = presenter.CurrentState;
-            Assert.That(state.ModuleCount, Is.EqualTo(7));
+            Assert.That(state.ModuleCount, Is.EqualTo(8));
             var global = state.Shields.Single(item => item.Mode == ShieldCoverageMode.Global);
             var local = state.Shields.Single(item => item.Mode == ShieldCoverageMode.Local);
             Assert.That(global.Boundaries.Count, Is.EqualTo(4));
@@ -708,7 +708,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(protection.GetComponentsInChildren<Collider2D>(), Is.Empty);
 
             var before = presenter.CurrentState;
-            Assert.That(before.ExteriorOpeningCount, Is.EqualTo(5));
+            Assert.That(before.ExteriorOpeningCount, Is.EqualTo(7));
             BastionHullFace Roof(int x) =>
                 new BastionHullFace(new GridPosition(x, before.DeckCount - 1), GridDirection.Up);
             var intact = GetProtectionLine(protection, Roof(0), ProtectionChannel.BaseArmor, 0m, 1m, 0);
@@ -1137,6 +1137,78 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(line.useWorldSpace, Is.False);
             Assert.That(Vector3.Distance(line.transform.TransformPoint(line.GetPosition(index)),
                 layout.transform.TransformPoint(expectedLocal)), Is.LessThan(0.001f));
+        }
+
+        [UnityTest]
+        public IEnumerator PrototypeCargoShaftIsOneContinuousModuleWithTwoRecessesAndOpaqueCabin()
+        {
+            var presenter = Object.FindAnyObjectByType<BastionPresenter>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var state = presenter.CurrentState;
+            var shaft = state.Modules.Single(item => item.Type == ModuleType.CargoShaft);
+            Assert.That(shaft.Position, Is.EqualTo(new GridPosition(state.Width - 1, 0)));
+            Assert.That(shaft.Size.Width, Is.EqualTo(1));
+            Assert.That(shaft.Size.Height, Is.EqualTo(state.DeckCount));
+            Assert.That(shaft.OccupyingBrigadeCount, Is.Zero);
+            Assert.That(state.Passages.Any(item => item.Type == ModulePassageType.Elevator ||
+                item.SourceModuleId == shaft.ModuleId || item.TargetModuleId == shaft.ModuleId), Is.False);
+
+            var outline = view.GetComponentInChildren<BastionPartitionOutlineView>();
+            var protection = view.GetComponentInChildren<BastionPartitionProtectionView>();
+            for (int deck = 0; deck < state.DeckCount - 1; deck++)
+            {
+                var boundary = new GridBoundarySegment(new GridPosition(shaft.Position.X, deck),
+                    new GridPosition(shaft.Position.X, deck + 1));
+                Assert.That(state.PartitionBoundaries, Does.Not.Contain(boundary));
+                Assert.That(state.PartitionProtection.Any(item => item.Boundary == boundary), Is.False);
+                Assert.That(outline.TryGetBoundaryRenderer(boundary, out _), Is.False);
+                Assert.That(protection.TryGetSegmentRenderer(boundary, PartitionProtectionChannel.BaseArmor,
+                    0m, 1m, 0, out _), Is.False);
+            }
+
+            var bottom = new BastionHullFace(shaft.Position, GridDirection.Down);
+            var roof = new BastionHullFace(new GridPosition(shaft.Position.X, state.DeckCount - 1), GridDirection.Up);
+            foreach (var face in new[] { bottom, roof })
+            {
+                var hatch = state.ExteriorOpenings.Single(item => item.Face.Equals(face));
+                Assert.That(hatch.Type, Is.EqualTo(BastionExteriorOpeningType.Hatch));
+                Assert.That(hatch.ProtectionStatus, Is.EqualTo(BastionExteriorOpeningProtectionStatus.Closed));
+            }
+
+            var module = view.ModuleViews.Single(item => item.ModuleId == shaft.ModuleId);
+            var body = module.GetComponent<SpriteRenderer>();
+            var parts = module.GetComponentsInChildren<SpriteRenderer>(true)
+                .Where(item => item != body).ToArray();
+            Assert.That(module.GetComponentsInChildren<Collider2D>(true), Has.Length.EqualTo(1));
+            Assert.That(parts.All(item => item.enabled), Is.True);
+            var cabin = parts.Single(item => item.name == "CargoShaft_Cabin");
+            Assert.That(cabin.color.a, Is.EqualTo(1f));
+            Assert.That(cabin.bounds.size.y, Is.LessThan(body.bounds.size.y / shaft.Size.Height));
+            Assert.That(cabin.bounds.min.y, Is.GreaterThanOrEqualTo(body.bounds.min.y - 0.001f));
+            Assert.That(cabin.bounds.center.y, Is.LessThan(body.bounds.center.y));
+            for (int side = 0; side < 2; side++)
+            {
+                string prefix = $"CargoShaft_Ladder{side}_";
+                var background = parts.Where(item => item.name.StartsWith(prefix, StringComparison.Ordinal)).ToArray();
+                Assert.That(background, Has.Length.EqualTo(3 + 6 * shaft.Size.Height));
+                var recess = background.Single(item => item.name == prefix + "Recess");
+                Assert.That(recess.bounds.size.y, Is.EqualTo(body.bounds.size.y).Within(0.001f));
+                Assert.That(recess.bounds.center.y, Is.EqualTo(body.bounds.center.y).Within(0.001f));
+                foreach (var rail in background.Where(item => item.name.EndsWith("Rail", StringComparison.Ordinal)))
+                    Assert.That(rail.bounds.size.y, Is.EqualTo(body.bounds.size.y).Within(0.001f));
+                Assert.That(background.All(item => item.sortingLayerID == cabin.sortingLayerID &&
+                    item.sortingOrder < cabin.sortingOrder), Is.True);
+                Assert.That(recess.bounds.min.x, Is.GreaterThan(cabin.bounds.min.x));
+                Assert.That(recess.bounds.max.x, Is.LessThan(cabin.bounds.max.x));
+                Assert.That(recess.bounds.Intersects(cabin.bounds), Is.True);
+            }
+
+            // Refresh does not duplicate the cabin or erase covered rungs.
+            presenter.RefreshPresentation();
+            CollectionAssert.AreEquivalent(parts, module.GetComponentsInChildren<SpriteRenderer>(true)
+                .Where(item => item != body).ToArray());
+            Assert.That(parts.All(item => item.enabled), Is.True);
+            yield return null;
         }
 
         [UnityTest]
@@ -2130,8 +2202,9 @@ namespace BastionMarch.Presentation.PlayModeTests
 
             var layout = bastionView.GetComponent<BastionGridLayout>();
             Assert.That(layout, Is.Not.Null);
-            foreach (var type in new[] { ModulePassageType.Ladder, ModulePassageType.Stairway, ModulePassageType.Elevator })
+            foreach (var type in new[] { ModulePassageType.Ladder, ModulePassageType.Stairway })
                 Assert.That(presenter.CurrentState.Passages.Any(p => p.Type == type), Is.True);
+            Assert.That(presenter.CurrentState.Passages.Any(p => p.Type == ModulePassageType.Elevator), Is.False);
 
             foreach (
                 PassageView passageView
