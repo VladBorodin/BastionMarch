@@ -21,6 +21,7 @@ namespace BastionMarch.Presentation.Prototype
     {
         private const int PrototypeWidth = 9;
         private const int PrototypeDeckCount = 3;
+        private const int PrototypeCargoShaftColumn = PrototypeWidth / 2;
 
         public static Bastion Create()
         {
@@ -49,6 +50,10 @@ namespace BastionMarch.Presentation.Prototype
                         ModuleDefinitionIds
                             .StandardGeneratorRoom)));
 
+            // Reserve the central column before placing the forward rooms.
+            // Keep the forward columns available for future heavy weapon installations.
+            InstallPrototypeCargoShaft(bastion);
+
             installedModules.Add(
                 InstallFirstAvailable(
                     bastion,
@@ -62,10 +67,6 @@ namespace BastionMarch.Presentation.Prototype
                     catalog.GetRequired(
                         ModuleDefinitionIds
                             .StandardAmmoStorage)));
-
-            // Reserve the new column before placing any remaining 1x1 modules.
-            // Keep the existing crew/power/passage regression fixtures in their cells.
-            InstallPrototypeCargoShaft(bastion);
 
             installedModules.Add(
                 InstallFirstAvailable(
@@ -118,7 +119,7 @@ namespace BastionMarch.Presentation.Prototype
                 ModuleLocalizationKeys.CargoShaftName, ModuleCategory.Logistics,
                 ModuleType.CargoShaft, new GridSize(1, bastion.DeckCount),
                 1, 1, 100, 60, 25, 0, 0, 0, new CrewRequirement(0, 0, 0), null);
-            if (!bastion.TryInstallModule(definition, new GridPosition(bastion.Width - 1, 0)).IsSuccess)
+            if (!bastion.TryInstallModule(definition, new GridPosition(PrototypeCargoShaftColumn, 0)).IsSuccess)
                 throw new InvalidOperationException("Prototype cargo shaft could not be installed.");
         }
 
@@ -138,13 +139,13 @@ namespace BastionMarch.Presentation.Prototype
                 !bastion.TryInstallAdditionalArmorPlate(Roof(3), plate) ||
                 !bastion.TryApplyBaseArmorDamage(Roof(3), 100L, out _) ||
                 !bastion.TryApplyAdditionalArmorDamage(Roof(3), 20L, out _) ||
-                !bastion.TryApplyBaseArmorDamage(Roof(5), 100L, out _) ||
                 !bastion.TryApplyBaseArmorDamage(Roof(6), 100L, out _) ||
-                !bastion.TryInstallEmergencySeal(Roof(6), 40L, out _) ||
-                !bastion.TryApplyEmergencySealDamage(Roof(6), 10L, out _) ||
                 !bastion.TryApplyBaseArmorDamage(Roof(7), 100L, out _) ||
                 !bastion.TryInstallEmergencySeal(Roof(7), 40L, out _) ||
-                !bastion.TryApplyEmergencySealDamage(Roof(7), 40L, out _))
+                !bastion.TryApplyEmergencySealDamage(Roof(7), 10L, out _) ||
+                !bastion.TryApplyBaseArmorDamage(Roof(8), 100L, out _) ||
+                !bastion.TryInstallEmergencySeal(Roof(8), 40L, out _) ||
+                !bastion.TryApplyEmergencySealDamage(Roof(8), 40L, out _))
                 throw new InvalidOperationException("Prototype exterior armor could not be configured.");
 
             // Keep the existing named socket examples independent of the
@@ -153,7 +154,12 @@ namespace BastionMarch.Presentation.Prototype
             {
                 // A vertical gate begins at the floor; the remaining
                 // examples are horizontal hatches, not horizontal gates.
-                var face = i == 0 ? new BastionHullFace(new GridPosition(0, 0), GridDirection.Left) : Bottom(i + 1);
+                int sampleColumn = i + 1;
+                if (sampleColumn >= PrototypeCargoShaftColumn)
+                    sampleColumn++;
+                var face = i == 0
+                    ? new BastionHullFace(new GridPosition(0, 0), GridDirection.Left)
+                    : Bottom(sampleColumn);
                 var type = i == 0 ? BastionExteriorOpeningType.GarageGate : BastionExteriorOpeningType.Hatch;
                 var opening = new BastionExteriorOpening(Guid.NewGuid(), face, type, i == 0 ? 0m : 0.15m, 0.85m);
                 if (!bastion.TryInstallExteriorOpening(opening))
@@ -169,7 +175,7 @@ namespace BastionMarch.Presentation.Prototype
 
             // The through-shaft has actual exterior apertures at its two ends.
             // They are closed armored covers, not implicit traversal endpoints.
-            foreach (var face in new[] { Roof(bastion.Width - 1), Bottom(bastion.Width - 1) })
+            foreach (var face in new[] { Roof(PrototypeCargoShaftColumn), Bottom(PrototypeCargoShaftColumn) })
             {
                 var hatch = new BastionExteriorOpening(Guid.NewGuid(), face,
                     BastionExteriorOpeningType.Hatch, 0.05m, 0.95m);
@@ -190,13 +196,13 @@ namespace BastionMarch.Presentation.Prototype
 
             if (!bastion.TryConfigurePartitionArmor(armor) ||
                 !bastion.TryApplyPartitionArmorDamage(UpperWall(1), 40L, out _) ||
-                !bastion.TryInstallPartitionReinforcement(UpperWall(3), reinforcement) ||
-                !bastion.TryApplyPartitionArmorDamage(UpperWall(3), 100L, out _) ||
-                !bastion.TryApplyPartitionReinforcementDamage(UpperWall(3), 20L, out _) ||
-                !bastion.TryApplyPartitionArmorDamage(UpperWall(5), 100L, out _))
+                !bastion.TryInstallPartitionReinforcement(UpperWall(5), reinforcement) ||
+                !bastion.TryApplyPartitionArmorDamage(UpperWall(5), 100L, out _) ||
+                !bastion.TryApplyPartitionReinforcementDamage(UpperWall(5), 20L, out _) ||
+                !bastion.TryApplyPartitionArmorDamage(UpperWall(6), 100L, out _))
                 throw new InvalidOperationException("Prototype partition armor could not be configured.");
 
-            foreach (int x in new[] { 0, 1, 3, 5 })
+            foreach (int x in new[] { 0, 1, 5, 6 })
             {
                 if (!bastion.TryConfigurePartitionIsolation(UpperWall(x), BattleInteriorIsolationState.Isolated))
                     throw new InvalidOperationException("Prototype partition isolation could not be configured.");
@@ -263,11 +269,15 @@ namespace BastionMarch.Presentation.Prototype
                 new[] { new BastionAttachmentLocalBounds(2.42m, roof, 2.58m, roof + 0.8m) },
                 Array.Empty<BastionAttachmentLocalBounds>(),
                 new[] { new BastionAttachmentLocalBounds(2.32m, roof, 2.68m, roof + 0.12m) });
-            var body = new BastionAttachmentLocalBounds(4.05m, roof, 4.90m, roof + 0.55m);
-            var extension = new BastionAttachmentLocalBounds(4.90m, roof + 0.22m, 5.45m, roof + 0.36m);
-            var turret = new BastionExteriorAttachment(Guid.NewGuid(), new[] { RoofFace(4) },
+            // Keep the roof hatch free of the turret and its mounting zone.
+            int turretColumn = PrototypeCargoShaftColumn + 1;
+            var body = new BastionAttachmentLocalBounds(turretColumn + 0.05m, roof,
+                turretColumn + 0.90m, roof + 0.55m);
+            var extension = new BastionAttachmentLocalBounds(turretColumn + 0.90m, roof + 0.22m,
+                turretColumn + 1.45m, roof + 0.36m);
+            var turret = new BastionExteriorAttachment(Guid.NewGuid(), new[] { RoofFace(turretColumn) },
                 new[] { body, extension }, new[] { body },
-                new[] { new BastionAttachmentLocalBounds(4m, roof, 5m, roof + 0.1m) });
+                new[] { new BastionAttachmentLocalBounds(turretColumn, roof, turretColumn + 1m, roof + 0.1m) });
 
             foreach (var attachment in new[] { mountOnly, antenna, turret })
             {

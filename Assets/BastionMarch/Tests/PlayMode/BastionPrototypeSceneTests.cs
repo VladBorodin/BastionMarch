@@ -504,15 +504,15 @@ namespace BastionMarch.Presentation.PlayModeTests
             var damaged = GetPartitionProtectionLine(protection, UpperWall(1), PartitionProtectionChannel.BaseArmor, 0m, 1m, 0);
             Assert.That(intact.startColor, Is.Not.EqualTo(damaged.startColor));
             GetPartitionProtectionLine(protection, UpperWall(1), PartitionProtectionChannel.BaseArmor, 0m, 1m, 1);
-            GetPartitionProtectionLine(protection, UpperWall(3), PartitionProtectionChannel.BaseArmor, 0m, 1m, 1);
-            var reinforcement = GetPartitionProtectionLine(protection, UpperWall(3), PartitionProtectionChannel.Reinforcement,
+            GetPartitionProtectionLine(protection, UpperWall(5), PartitionProtectionChannel.BaseArmor, 0m, 1m, 1);
+            var reinforcement = GetPartitionProtectionLine(protection, UpperWall(5), PartitionProtectionChannel.Reinforcement,
                 0m, 1m, 0);
-            Assert.That(protection.TryGetSegmentRenderer(UpperWall(3), PartitionProtectionChannel.Breach,
+            Assert.That(protection.TryGetSegmentRenderer(UpperWall(5), PartitionProtectionChannel.Breach,
                 0m, 1m, 0, out _), Is.False);
-            GetPartitionProtectionLine(protection, UpperWall(5), PartitionProtectionChannel.Breach, 0m, 1m, 0);
+            GetPartitionProtectionLine(protection, UpperWall(6), PartitionProtectionChannel.Breach, 0m, 1m, 0);
             var isolated = GetPartitionProtectionLine(protection, UpperWall(0), PartitionProtectionChannel.Isolation, 0m, 1m, 0);
             var uncertain = GetPartitionProtectionLine(protection, UpperWall(1), PartitionProtectionChannel.Isolation, 0m, 1m, 0);
-            var lost = GetPartitionProtectionLine(protection, UpperWall(5), PartitionProtectionChannel.Isolation, 0m, 1m, 0);
+            var lost = GetPartitionProtectionLine(protection, UpperWall(6), PartitionProtectionChannel.Isolation, 0m, 1m, 0);
             Assert.That(isolated.startColor, Is.Not.EqualTo(uncertain.startColor));
             Assert.That(lost.startColor, Is.Not.EqualTo(uncertain.startColor));
             Assert.That(lost.startColor, Is.Not.EqualTo(isolated.startColor));
@@ -520,7 +520,7 @@ namespace BastionMarch.Presentation.PlayModeTests
                 0m, 1m, 0, out _), Is.False);
 
             var scale = Mathf.Min(layout.CellWidth, layout.DeckHeight);
-            layout.GetBoundaryIntervalLocal(UpperWall(3), 0m, 1m, out var a, out var b);
+            layout.GetBoundaryIntervalLocal(UpperWall(5), 0m, 1m, out var a, out var b);
             AssertExteriorPoint(reinforcement, 0, layout, a - Vector3.right * scale * 0.12f);
             AssertExteriorPoint(reinforcement, 1, layout, b - Vector3.right * scale * 0.12f);
             Assert.That(outline.TryGetBoundaryRenderer(UpperWall(0), out var reference), Is.True);
@@ -718,11 +718,11 @@ namespace BastionMarch.Presentation.PlayModeTests
             GetProtectionLine(protection, Roof(3), ProtectionChannel.BaseArmor, 0m, 1m, 1);
             var plate = GetProtectionLine(protection, Roof(3), ProtectionChannel.AdditionalArmor, 0m, 1m, 0);
             Assert.That(protection.TryGetSegmentRenderer(Roof(3), ProtectionChannel.Breach, 0m, 1m, 0, out _), Is.False);
-            GetProtectionLine(protection, Roof(5), ProtectionChannel.Breach, 0m, 1m, 0);
             GetProtectionLine(protection, Roof(6), ProtectionChannel.Breach, 0m, 1m, 0);
-            var seal = GetProtectionLine(protection, Roof(6), ProtectionChannel.EmergencySeal, 0m, 1m, 0);
             GetProtectionLine(protection, Roof(7), ProtectionChannel.Breach, 0m, 1m, 0);
-            var failed = GetProtectionLine(protection, Roof(7), ProtectionChannel.EmergencySeal, 0m, 1m, 0);
+            var seal = GetProtectionLine(protection, Roof(7), ProtectionChannel.EmergencySeal, 0m, 1m, 0);
+            GetProtectionLine(protection, Roof(8), ProtectionChannel.Breach, 0m, 1m, 0);
+            var failed = GetProtectionLine(protection, Roof(8), ProtectionChannel.EmergencySeal, 0m, 1m, 0);
             Assert.That(seal.startColor, Is.Not.EqualTo(failed.startColor));
             Assert.That(Vector3.Distance(seal.GetPosition(0), seal.GetPosition(1)),
                 Is.GreaterThan(Vector3.Distance(failed.GetPosition(0), failed.GetPosition(1))));
@@ -1146,12 +1146,17 @@ namespace BastionMarch.Presentation.PlayModeTests
             var view = Object.FindAnyObjectByType<BastionView>();
             var state = presenter.CurrentState;
             var shaft = state.Modules.Single(item => item.Type == ModuleType.CargoShaft);
-            Assert.That(shaft.Position, Is.EqualTo(new GridPosition(state.Width - 1, 0)));
+            Assert.That(shaft.Position, Is.EqualTo(new GridPosition(state.Width / 2, 0)));
+            Assert.That(state.Modules.Any(item => item.Position.X < shaft.Position.X), Is.True);
+            Assert.That(state.Modules.Any(item => item.Position.X > shaft.Position.X), Is.True);
             Assert.That(shaft.Size.Width, Is.EqualTo(1));
             Assert.That(shaft.Size.Height, Is.EqualTo(state.DeckCount));
             Assert.That(shaft.OccupyingBrigadeCount, Is.Zero);
             Assert.That(state.Passages.Any(item => item.Type == ModulePassageType.Elevator ||
                 item.SourceModuleId == shaft.ModuleId || item.TargetModuleId == shaft.ModuleId), Is.False);
+            var rear = state.Modules.First(item => item.Position.X < shaft.Position.X);
+            var forward = state.Modules.First(item => item.Position.X > shaft.Position.X);
+            Assert.That(presenter.SourceBastion.FindModuleRoute(rear.ModuleId, forward.ModuleId).IsSuccess, Is.False);
 
             var outline = view.GetComponentInChildren<BastionPartitionOutlineView>();
             var protection = view.GetComponentInChildren<BastionPartitionProtectionView>();
@@ -1159,7 +1164,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             {
                 var boundary = new GridBoundarySegment(new GridPosition(shaft.Position.X, deck),
                     new GridPosition(shaft.Position.X, deck + 1));
-                Assert.That(state.PartitionBoundaries, Does.Not.Contain(boundary));
+                Assert.That(state.PartitionBoundaries.Contains(boundary), Is.False);
                 Assert.That(state.PartitionProtection.Any(item => item.Boundary == boundary), Is.False);
                 Assert.That(outline.TryGetBoundaryRenderer(boundary, out _), Is.False);
                 Assert.That(protection.TryGetSegmentRenderer(boundary, PartitionProtectionChannel.BaseArmor,
@@ -1168,6 +1173,10 @@ namespace BastionMarch.Presentation.PlayModeTests
 
             var bottom = new BastionHullFace(shaft.Position, GridDirection.Down);
             var roof = new BastionHullFace(new GridPosition(shaft.Position.X, state.DeckCount - 1), GridDirection.Up);
+            Assert.That(state.ExteriorAttachments.Any(item => item.MountingFaces.Contains(roof)), Is.False);
+            var turret = state.ExteriorAttachments.Single(item => item.ContactBounds.Count == 2);
+            Assert.That(turret.MountingFaces.Contains(new BastionHullFace(
+                new GridPosition(shaft.Position.X + 1, state.DeckCount - 1), GridDirection.Up)), Is.True);
             foreach (var face in new[] { bottom, roof })
             {
                 var hatch = state.ExteriorOpenings.Single(item => item.Face.Equals(face));
