@@ -17,11 +17,17 @@ namespace BastionMarch.Presentation.Bastions
             _body = body;
         }
 
-        public void Render(int decks, Color tint)
+        public void Render(int decks, float deckHeight, Color tint, bool showCutaway)
         {
             Hide();
             if (decks < 2 || _body.sprite == null)
                 return;
+
+            if (!showCutaway)
+            {
+                RenderCorridorFacade(decks, deckHeight, tint);
+                return;
+            }
 
             // Both recesses/rails run the complete module height, including
             // the part behind the cabin. No repeated per-deck shaft sprites.
@@ -56,6 +62,52 @@ namespace BastionMarch.Presentation.Bastions
                 0.96f, trimHeight, trim, 4);
             Rectangle("CargoShaft_CabinHeader", 0f, cabinBottom + cabinHeight - trimHeight * 0.5f,
                 0.96f, trimHeight, trim, 4);
+        }
+
+        private void RenderCorridorFacade(int decks, float deckHeight, Color tint)
+        {
+            // Door markers are on the front corridor wall, not apertures in
+            // the armor topology. They do not create colliders or passages.
+            var bounds = _body.sprite.bounds;
+            float bodyHeight = Mathf.Abs(_body.transform.localScale.y) * bounds.size.y;
+            if (bodyHeight <= 0f)
+                return;
+
+            float deckFraction = deckHeight / bodyHeight;
+            float spriteCenterY = (_body.flipY ? -bounds.center.y : bounds.center.y) / bounds.size.y;
+            var frame = new Color(0.04f, 0.065f, 0.085f, 1f);
+            var door = Color.Lerp(tint, new Color(0.34f, 0.41f, 0.47f, 1f), 0.65f);
+            var fireDoor = Color.Lerp(door, new Color(0.50f, 0.37f, 0.24f, 1f), 0.45f);
+            var trim = Color.Lerp(door, Color.white, 0.3f);
+            for (int i = 0; i < decks; i++)
+            {
+                string prefix = $"CargoShaft_Facade_Deck{i}_";
+                // Use the real deck level, allowing for the module inset
+                // only at the two ends of the continuous body.
+                float floor = Mathf.Clamp((i - decks * 0.5f) * deckFraction - spriteCenterY, -0.5f, 0.5f);
+                float bottom = floor + 0.025f * deckFraction;
+                float height = Mathf.Min(0.80f * deckFraction, 0.5f - bottom);
+                if (height <= 0f)
+                    continue;
+
+                Rectangle(prefix + "Floor", 0f, floor + 0.012f * deckFraction,
+                    1f, 0.024f * deckFraction, trim, 2);
+                DrawDoor(prefix + "LiftDoor", 0f, bottom, 0.46f, height, door, frame);
+                Rectangle(prefix + "LiftSeam", 0f, bottom + height * 0.5f,
+                    0.009f, height * 0.94f, frame, 4);
+                DrawDoor(prefix + "LeftFireDoor", -0.365f, bottom, 0.19f, height * 0.92f, fireDoor, frame);
+                DrawDoor(prefix + "RightFireDoor", 0.365f, bottom, 0.19f, height * 0.92f, fireDoor, frame);
+                Rectangle(prefix + "LeftHandle", -0.31f, bottom + height * 0.42f, 0.025f,
+                    height * 0.045f, trim, 4);
+                Rectangle(prefix + "RightHandle", 0.31f, bottom + height * 0.42f, 0.025f,
+                    height * 0.045f, trim, 4);
+            }
+        }
+
+        private void DrawDoor(string name, float x, float bottom, float width, float height, Color color, Color frame)
+        {
+            Rectangle(name + "Frame", x, bottom + height * 0.5f, width, height, frame, 2);
+            Rectangle(name, x, bottom + height * 0.5f, width * 0.91f, height * 0.94f, color, 3);
         }
 
         public void Hide()

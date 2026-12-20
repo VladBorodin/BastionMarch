@@ -1221,6 +1221,74 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [UnityTest]
+        public IEnumerator CargoShaftCorridorFacadeTogglesWithoutChangingModuleOrWorld()
+        {
+            var presenter = Object.FindAnyObjectByType<BastionPresenter>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var snapshot = presenter.CurrentState;
+            var shaft = snapshot.Modules.Single(item => item.Type == ModuleType.CargoShaft);
+            var module = view.ModuleViews.Single(item => item.ModuleId == shaft.ModuleId);
+            var layout = view.GetComponent<BastionGridLayout>();
+            var body = module.GetComponent<SpriteRenderer>();
+            var collider = module.GetComponent<BoxCollider2D>();
+            var cutaway = module.GetComponentsInChildren<SpriteRenderer>(true)
+                .Where(item => item != body).ToArray();
+
+            Assert.That(view.ShowCargoShaftCutaway, Is.True);
+            Assert.That(cutaway.All(item => item.enabled), Is.True);
+            var sections = CargoShaftDeckTopology.Capture(presenter.SourceBastion);
+            Assert.That(sections.Count, Is.EqualTo(shaft.Size.Height));
+            Assert.That(sections.Count(item => item.HasOrdinaryModuleEndpoints), Is.EqualTo(2));
+            foreach (var section in sections.Take(2))
+                Assert.That(section.TryGetHorizontalBypass(section.LeftCell, section.RightCell, out _), Is.True);
+
+            view.SetCargoShaftCutaway(false);
+            Assert.That(view.ShowCargoShaftCutaway, Is.False);
+            Assert.That(presenter.CurrentState, Is.SameAs(snapshot));
+            Assert.That(module.State, Is.SameAs(shaft));
+            Assert.That(cutaway.All(item => !item.enabled), Is.True);
+            Assert.That(body.enabled, Is.True);
+            Assert.That(module.GetComponentsInChildren<Collider2D>(true), Has.Length.EqualTo(1));
+            Assert.That(collider.enabled, Is.True);
+
+            var facade = module.GetComponentsInChildren<SpriteRenderer>(true)
+                .Where(item => item.name.StartsWith("CargoShaft_Facade_", StringComparison.Ordinal)).ToArray();
+            Assert.That(facade, Is.Not.Empty);
+            Assert.That(facade.All(item => item.enabled), Is.True);
+            for (int i = 0; i < shaft.Size.Height; i++)
+            {
+                string prefix = $"CargoShaft_Facade_Deck{i}_";
+                var floor = layout.GetCellBottomLeftLocal(new GridPosition(shaft.Position.X, shaft.Position.Deck + i)).y;
+                foreach (string doorName in new[] { "LeftFireDoor", "LiftDoor", "RightFireDoor" })
+                {
+                    var door = facade.Single(item => item.name == prefix + doorName);
+                    float y = layout.transform.InverseTransformPoint(door.bounds.center).y;
+                    Assert.That(y, Is.GreaterThan(floor));
+                    Assert.That(y, Is.LessThan(floor + layout.DeckHeight));
+                }
+            }
+
+            // Mode and pooled renderers survive a fresh snapshot; topology,
+            // crew locations, selection identity and exterior hatches are unchanged.
+            presenter.RefreshPresentation();
+            Assert.That(view.ShowCargoShaftCutaway, Is.False);
+            Assert.That(view.ModuleViews.Single(item => item.ModuleId == shaft.ModuleId), Is.SameAs(module));
+            Assert.That(facade.All(item => item.enabled), Is.True);
+            CollectionAssert.AreEquivalent(snapshot.PartitionBoundaries, presenter.CurrentState.PartitionBoundaries);
+            Assert.That(presenter.CurrentState.PassageCount, Is.EqualTo(snapshot.PassageCount));
+            Assert.That(presenter.CurrentState.ExteriorOpeningCount, Is.EqualTo(snapshot.ExteriorOpeningCount));
+
+            view.SetCargoShaftCutaway(true);
+            Assert.That(cutaway.All(item => item.enabled), Is.True);
+            Assert.That(facade.All(item => !item.enabled), Is.True);
+            view.SetCargoShaftCutaway(false);
+            CollectionAssert.AreEquivalent(facade, module.GetComponentsInChildren<SpriteRenderer>(true)
+                .Where(item => item.name.StartsWith("CargoShaft_Facade_", StringComparison.Ordinal)).ToArray());
+            view.SetCargoShaftCutaway(true);
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator PrototypePartitionOutlineRendersSnapshotWithoutInterferingWithHullOrPassages()
         {
             var presenter = Object.FindAnyObjectByType<BastionPresenter>();

@@ -123,6 +123,102 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
             Assert.That(bastion.TryReturnBrigadeFromOutside(brigade.Id, external, room.Id).IsSuccess, Is.True);
         }
 
+        [TestCase(2)]
+        [TestCase(3)]
+        [TestCase(4)]
+        public void CapturesIndependentHorizontalCorridorOnEveryShaftDeck(int height)
+        {
+            var bastion = new Bastion("cargo shaft corridor", 3, 5);
+            var shaft = bastion.TryInstallModule(CreateShaft(1, height), new GridPosition(1, 1)).Module;
+            for (int deck = 1; deck <= height; deck++)
+            {
+                Assert.That(bastion.TryInstallModule(SmallRoom(), new GridPosition(0, deck)).IsSuccess, Is.True);
+                Assert.That(bastion.TryInstallModule(SmallRoom(), new GridPosition(2, deck)).IsSuccess, Is.True);
+            }
+
+            var sections = CargoShaftDeckTopology.Capture(bastion);
+            Assert.That(sections.Count, Is.EqualTo(height));
+            var partitions = BastionPartitionTopology.Capture(bastion);
+            foreach (var section in sections)
+            {
+                int deck = section.Deck;
+                Assert.That(deck, Is.InRange(1, height));
+                Assert.That(section.ShaftModuleId, Is.EqualTo(shaft.Id));
+                Assert.That(section.ShaftCell, Is.EqualTo(new GridPosition(1, deck)));
+                Assert.That(section.LeftIsHullCell && section.RightIsHullCell, Is.True);
+                Assert.That(section.LeftModuleId, Is.Not.Null);
+                Assert.That(section.RightModuleId, Is.Not.Null);
+                Assert.That(section.HasOrdinaryModuleEndpoints, Is.True);
+                Assert.That(partitions.Contains(section.LeftBoundary.Value), Is.True);
+                Assert.That(partitions.Contains(section.RightBoundary.Value), Is.True);
+
+                Assert.That(section.TryGetHorizontalBypass(section.LeftCell, section.RightCell,
+                    out var forward), Is.True);
+                CollectionAssert.AreEqual(new[] { section.LeftCell, section.ShaftCell, section.RightCell }, forward);
+                Assert.That(section.TryGetHorizontalBypass(section.RightCell, section.LeftCell,
+                    out var reverse), Is.True);
+                CollectionAssert.AreEqual(forward.Reverse().ToArray(), reverse);
+                Assert.That(section.TryGetHorizontalBypass(section.LeftCell,
+                    new GridPosition(2, deck + 1), out var invalid), Is.False);
+                Assert.That(invalid, Is.Empty);
+
+                // Structural corridor data is not a fabricated legacy passage.
+                Assert.That(bastion.FindModuleRoute(section.LeftModuleId.Value, section.RightModuleId.Value).IsSuccess,
+                    Is.False);
+            }
+
+            Assert.That(bastion.PassageCount, Is.Zero);
+            Assert.That(shaft.OccupyingBrigadeIds, Is.Empty);
+        }
+
+        [Test]
+        public void CorridorTopologySurvivesShaftDamageButReflectsNeighborRemoval()
+        {
+            var bastion = new Bastion("corridor changes", 3, 2);
+            var shaft = bastion.TryInstallModule(CreateShaft(1, 2), new GridPosition(1, 0)).Module;
+            var left = bastion.TryInstallModule(SmallRoom(), new GridPosition(0, 0)).Module;
+            var right = bastion.TryInstallModule(SmallRoom(), new GridPosition(2, 0)).Module;
+            var before = CargoShaftDeckTopology.Capture(bastion);
+            Assert.That(before[0].HasOrdinaryModuleEndpoints, Is.True);
+            Assert.That(before[1].HasOrdinaryModuleEndpoints, Is.False);
+            Assert.That(before[1].LeftIsHullCell && before[1].RightIsHullCell, Is.True);
+
+            shaft.ApplyDamage(shaft.Definition.MaxDurability);
+            var damaged = CargoShaftDeckTopology.Capture(bastion);
+            Assert.That(damaged[0].HasOrdinaryModuleEndpoints, Is.True);
+            Assert.That(damaged[0].LeftModuleId, Is.EqualTo(left.Id));
+            Assert.That(damaged[0].RightModuleId, Is.EqualTo(right.Id));
+            Assert.That(bastion.TryRemoveModule(right.Id, out _), Is.True);
+            var after = CargoShaftDeckTopology.Capture(bastion);
+            Assert.That(after[0].RightIsHullCell, Is.True);
+            Assert.That(after[0].RightModuleId, Is.Null);
+            Assert.That(after[0].TryGetHorizontalBypass(after[0].LeftCell, after[0].RightCell, out _), Is.False);
+            Assert.That(before[0].RightModuleId, Is.EqualTo(right.Id));
+        }
+
+        [Test]
+        public void CorridorDoesNotInferAnEndpointOutsideHullOrInsideAnotherShaft()
+        {
+            var mask = new BastionHullMask(3, 2, new[]
+            {
+                new GridPosition(0, 0), new GridPosition(1, 0), new GridPosition(2, 0),
+                new GridPosition(1, 1), new GridPosition(2, 1)
+            });
+            var bastion = new Bastion("corridor hull mask", 3, 2, mask);
+            var shaft = bastion.TryInstallModule(CreateShaft(1, 2), new GridPosition(1, 0)).Module;
+            var adjacentShaft = bastion.TryInstallModule(CreateShaft(1, 2), new GridPosition(2, 0)).Module;
+            Assert.That(bastion.TryInstallModule(SmallRoom(), new GridPosition(0, 0)).IsSuccess, Is.True);
+            var sections = CargoShaftDeckTopology.Capture(bastion)
+                .Where(item => item.ShaftModuleId == shaft.Id).ToArray();
+            Assert.That(sections[0].RightModuleId, Is.EqualTo(adjacentShaft.Id));
+            Assert.That(sections[0].HasOrdinaryModuleEndpoints, Is.False);
+            Assert.That(sections[1].LeftIsHullCell, Is.False);
+            Assert.That(sections[1].LeftModuleId, Is.Null);
+            Assert.That(sections[1].LeftBoundary, Is.Null);
+            foreach (var section in sections)
+                Assert.That(section.TryGetHorizontalBypass(section.LeftCell, section.RightCell, out _), Is.False);
+        }
+
         private static ModuleDefinition CreateShaft(int width, int height) =>
             new ModuleDefinition("test.cargo-shaft", "test.cargo-shaft.name",
                 ModuleCategory.Logistics, ModuleType.CargoShaft, new GridSize(width, height),

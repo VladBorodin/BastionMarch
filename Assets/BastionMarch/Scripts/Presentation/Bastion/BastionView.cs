@@ -79,6 +79,19 @@ namespace BastionMarch.Presentation.Bastions
         public bool IsBound =>
             State != null;
 
+        /// <summary>Presentation only; the shaft footprint and hit targets remain bound.</summary>
+        public bool ShowCargoShaftCutaway { get; private set; } = true;
+
+        public void SetCargoShaftCutaway(bool showCutaway)
+        {
+            if (ShowCargoShaftCutaway == showCutaway)
+                return;
+
+            ShowCargoShaftCutaway = showCutaway;
+            foreach (var view in _moduleViewsById.Values)
+                view.SetCargoShaftCutaway(showCutaway);
+        }
+
         public IReadOnlyCollection<ModuleView> ModuleViews =>
             _moduleViewsById
                 .Values
@@ -510,6 +523,7 @@ namespace BastionMarch.Presentation.Bastions
                     prefab,
                     _moduleContainer);
 
+            moduleView.SetCargoShaftCutaway(ShowCargoShaftCutaway);
             moduleView.Bind(
                 state,
                 _layout);

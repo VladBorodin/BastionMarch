@@ -120,7 +120,7 @@ namespace BastionMarch.Presentation.CameraControl
             HandleKeyboardInput();
             HandleMouseDrag();
             HandleMouseZoom();
-            HandleFitShortcut();
+            HandleViewShortcuts();
 
             if (_limitPanToBastion)
                 ClampCameraToBastion();
@@ -347,7 +347,7 @@ namespace BastionMarch.Presentation.CameraControl
                 correction;
         }
 
-        private void HandleFitShortcut()
+        private void HandleViewShortcuts()
         {
             Keyboard keyboard =
                 Keyboard.current;
@@ -357,6 +357,9 @@ namespace BastionMarch.Presentation.CameraControl
             {
                 FitBastionToScreen();
             }
+
+            if (keyboard != null && keyboard.vKey.wasPressedThisFrame)
+                _bastionView.SetCargoShaftCutaway(!_bastionView.ShowCargoShaftCutaway);
         }
 
         private void ClampCameraToBastion()

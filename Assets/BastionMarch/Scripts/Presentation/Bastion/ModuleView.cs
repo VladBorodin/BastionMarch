@@ -79,6 +79,7 @@ namespace BastionMarch.Presentation.Bastions
         private BastionGridLayout _layout;
         private bool _isSelected;
         private CargoShaftMarkerParts _cargoShaftParts;
+        private bool _showCargoShaftCutaway = true;
 
         public event Action<ModuleView> Clicked;
 
@@ -227,6 +228,16 @@ namespace BastionMarch.Presentation.Bastions
             ApplyCurrentColor();
         }
 
+        internal void SetCargoShaftCutaway(bool showCutaway)
+        {
+            if (_showCargoShaftCutaway == showCutaway)
+                return;
+
+            _showCargoShaftCutaway = showCutaway;
+            if (IsBound && _state.Type == ModuleType.CargoShaft)
+                ApplyCurrentColor();
+        }
+
         public void SetSelected(
             bool isSelected)
         {
@@ -274,9 +285,11 @@ namespace BastionMarch.Presentation.Bastions
                 // Use the ordinary module body as the dark rear wall; preserve
                 // technical/selection feedback on the shaft and cabin.
                 Color tint = _bodyRenderer.color;
-                _bodyRenderer.color = Color.Lerp(tint, new Color(0.06f, 0.09f, 0.13f, 1f), 0.78f);
+                _bodyRenderer.color = _showCargoShaftCutaway
+                    ? Color.Lerp(tint, new Color(0.06f, 0.09f, 0.13f, 1f), 0.78f)
+                    : Color.Lerp(tint, new Color(0.18f, 0.23f, 0.28f, 1f), 0.50f);
                 _cargoShaftParts ??= new CargoShaftMarkerParts(_bodyRenderer);
-                _cargoShaftParts.Render(_state.Size.Height, tint);
+                _cargoShaftParts.Render(_state.Size.Height, _layout.DeckHeight, tint, _showCargoShaftCutaway);
             }
             else
             {
