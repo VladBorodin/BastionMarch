@@ -467,6 +467,10 @@ MonoBehaviour:
     m_Key: enum.ModuleType.CargoShaft
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482129
+    m_Key: enum.ModuleType.TrackedChassis
+    m_Metadata:
+      m_Items: []
   - m_Id: 2172826292230
     m_Key: enum.ModuleTechnicalState.Operational
     m_Metadata:

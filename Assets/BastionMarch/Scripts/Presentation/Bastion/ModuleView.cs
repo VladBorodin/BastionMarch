@@ -79,6 +79,7 @@ namespace BastionMarch.Presentation.Bastions
         private BastionGridLayout _layout;
         private bool _isSelected;
         private CargoShaftMarkerParts _cargoShaftParts;
+        private TrackedChassisMarkerParts _trackedChassisParts;
         private bool _showCargoShaftCutaway = true;
 
         public event Action<ModuleView> Clicked;
@@ -219,7 +220,7 @@ namespace BastionMarch.Presentation.Bastions
             if (!IsBound || layers == null || !layers.HasValidBindings)
                 return;
 
-            if (_state.Type == ModuleType.CargoShaft ||
+            if (_state.Type == ModuleType.CargoShaft || _state.Type == ModuleType.TrackedChassis ||
                 (profile != null && !string.Equals(profile.DefinitionId,
                     _state.DefinitionId, StringComparison.Ordinal)))
                 profile = null;
@@ -294,6 +295,18 @@ namespace BastionMarch.Presentation.Bastions
             else
             {
                 _cargoShaftParts?.Hide();
+            }
+
+            if (_state.Type == ModuleType.TrackedChassis)
+            {
+                Color tint = _bodyRenderer.color;
+                _bodyRenderer.color = Color.Lerp(tint, new Color(0.11f, 0.14f, 0.17f, 1f), 0.62f);
+                _trackedChassisParts ??= new TrackedChassisMarkerParts(_bodyRenderer);
+                _trackedChassisParts.Render(_state.Size.Width, tint);
+            }
+            else
+            {
+                _trackedChassisParts?.Hide();
             }
 
             // Keep the prototype state/selection feedback on every static visual layer.

@@ -6,5 +6,6 @@
   "module.ammo_storage.standard.name": "Склад боеприпасов",
   "module.crew_quarters.standard.name": "Стандартный жилой отсек",
   "module.ventilation.standard.name": "Стандартный вентиляционный отсек",
-  "module.cargo_shaft.name": "Грузовая шахта"
+  "module.cargo_shaft.name": "Грузовая шахта",
+  "module.tracked_chassis.name": "Гусеничная ходовая"
 }

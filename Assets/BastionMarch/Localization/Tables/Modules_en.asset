@@ -50,6 +50,10 @@ MonoBehaviour:
     m_Localized: "Cargo shaft"
     m_Metadata:
       m_Items: []
+  - m_Id: 1246279372804
+    m_Localized: "Tracked chassis"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

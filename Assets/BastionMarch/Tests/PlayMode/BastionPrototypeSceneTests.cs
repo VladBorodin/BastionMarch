@@ -185,7 +185,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(overlay.GetComponentsInChildren<Collider2D>(), Is.Empty);
 
             var state = presenter.CurrentState;
-            Assert.That(state.ModuleCount, Is.EqualTo(8));
+            Assert.That(state.ModuleCount, Is.EqualTo(10));
             var global = state.Shields.Single(item => item.Mode == ShieldCoverageMode.Global);
             var local = state.Shields.Single(item => item.Mode == ShieldCoverageMode.Local);
             Assert.That(global.Boundaries.Count, Is.EqualTo(4));
@@ -752,8 +752,8 @@ namespace BastionMarch.Presentation.PlayModeTests
             var openTick = GetProtectionLine(protection, open.Face, ProtectionChannel.OpeningCover,
                 open.StartOffset, open.EndOffset, 2, open.OpeningId);
             layout.GetBoundarySegmentLocal(BastionLocalBoundarySegment.FromFace(open.Face), out a, out b);
-            AssertExteriorPoint(openTick, 0, layout, (a + b) * 0.5f + Vector3.down * scale * 0.17f);
-            AssertExteriorPoint(openTick, 1, layout, (a + b) * 0.5f + Vector3.down * scale * 0.26f);
+            AssertExteriorPoint(openTick, 0, layout, (a + b) * 0.5f + Vector3.right * scale * 0.17f);
+            AssertExteriorPoint(openTick, 1, layout, (a + b) * 0.5f + Vector3.right * scale * 0.26f);
             var uncovered = before.ExteriorOpenings.Single(item => item.ProtectionStatus == BastionExteriorOpeningProtectionStatus.Uncovered);
             GetProtectionLine(protection, uncovered.Face, ProtectionChannel.OpeningCover,
                 uncovered.StartOffset, uncovered.EndOffset, 0, uncovered.OpeningId);
@@ -920,7 +920,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             AssertExteriorPoint(portStem, 1, layout, centerB + Vector3.left * length);
             layout.GetBoundarySegmentLocal(BastionLocalBoundarySegment.FromFace(hatch.Face), out a, out b);
             AssertExteriorPoint(hatchStem, 0, layout, (a + b) * 0.5f);
-            AssertExteriorPoint(hatchStem, 1, layout, (a + b) * 0.5f + Vector3.down * length);
+            AssertExteriorPoint(hatchStem, 1, layout, (a + b) * 0.5f + Vector3.left * length);
             Assert.That(markers.TryGetReservationRenderer(mount.ModuleId, mount.SocketKey, mount.Face, out var bar), Is.True);
             Assert.That(markers.TryGetReservationRenderer(port.ModuleId, port.SocketKey, port.Face, out _), Is.False);
             var material = stem.sharedMaterial;
@@ -1140,6 +1140,77 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [UnityTest]
+        public IEnumerator PrototypeHasTwoIndependentTrackedChassisAndFourDecks()
+        {
+            var presenter = Object.FindAnyObjectByType<BastionPresenter>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var state = presenter.CurrentState;
+            var bastion = presenter.SourceBastion;
+            Assert.That(state.DeckCount, Is.EqualTo(4));
+            var shaft = state.Modules.Single(item => item.Type == ModuleType.CargoShaft);
+            var tracks = state.Modules.Where(item => item.Type == ModuleType.TrackedChassis)
+                .OrderBy(item => item.Position.X).ToArray();
+            Assert.That(tracks, Has.Length.EqualTo(2));
+            Assert.That(tracks[0].Position, Is.EqualTo(new GridPosition(0, 0)));
+            Assert.That(tracks[1].Position, Is.EqualTo(new GridPosition(shaft.Position.X + 1, 0)));
+            Assert.That(tracks.All(item => item.Size.Width == 4 && item.Size.Height == 1), Is.True);
+            Assert.That(state.Modules.Where(item => item.Type != ModuleType.TrackedChassis &&
+                item.Type != ModuleType.CargoShaft).All(item => item.Position.Deck >= 1), Is.True);
+            for (int x = 0; x < state.Width; x++)
+            {
+                Assert.That(bastion.TryGetModuleAt(new GridPosition(x, 0), out var occupant), Is.True);
+                Assert.That(occupant.Id, Is.EqualTo(x == shaft.Position.X ? shaft.ModuleId :
+                    tracks[x < shaft.Position.X ? 0 : 1].ModuleId));
+            }
+
+            var underside = state.ExteriorOpenings.Where(item => item.Face.Direction == GridDirection.Down).ToArray();
+            Assert.That(underside, Has.Length.EqualTo(1));
+            Assert.That(underside[0].Face.Cell, Is.EqualTo(shaft.Position));
+            var gearViews = tracks.Select(track => view.ModuleViews.Single(item => item.ModuleId == track.ModuleId)).ToArray();
+            foreach (var track in tracks)
+            {
+                var ladder = state.Passages.Single(passage => passage.ConnectsModule(track.ModuleId));
+                Assert.That(ladder.Type, Is.EqualTo(ModulePassageType.Ladder));
+                Assert.That(ladder.Boundary.CellA.Deck, Is.EqualTo(0));
+                var otherModule = ladder.SourceModuleId == track.ModuleId ? ladder.TargetModuleId : ladder.SourceModuleId;
+                Assert.That(bastion.FindModuleRoute(track.ModuleId, otherModule).IsSuccess, Is.True);
+            }
+            Assert.That(bastion.FindModuleRoute(tracks[0].ModuleId, tracks[1].ModuleId).Route.Steps.Single().PassageType,
+                Is.EqualTo(ModulePassageType.CargoShaftCorridor));
+
+            foreach (var gearView in gearViews)
+            {
+                var body = gearView.GetComponent<SpriteRenderer>();
+                var parts = gearView.GetComponentsInChildren<SpriteRenderer>()
+                    .Where(item => item.name.StartsWith("TrackedChassis_", StringComparison.Ordinal)).ToArray();
+                Assert.That(parts, Is.Not.Empty);
+                Assert.That(parts.Count(item => item.name.EndsWith("_Hub", StringComparison.Ordinal)), Is.EqualTo(8));
+                Assert.That(parts.All(part => part.bounds.min.x >= body.bounds.min.x - 0.001f &&
+                    part.bounds.max.x <= body.bounds.max.x + 0.001f &&
+                    part.bounds.min.y >= body.bounds.min.y - 0.001f &&
+                    part.bounds.max.y <= body.bounds.max.y + 0.001f), Is.True);
+                Assert.That(gearView.GetComponentsInChildren<Collider2D>(), Has.Length.EqualTo(1));
+            }
+
+            // Damage only one actual module; keep the other track intact and
+            // refresh the existing geometry without duplicate child objects.
+            var changedView = gearViews[0];
+            var unchangedView = gearViews[1];
+            var changedParts = changedView.GetComponentsInChildren<SpriteRenderer>();
+            Color beforeColor = changedView.GetComponent<SpriteRenderer>().color;
+            Color otherColor = unchangedView.GetComponent<SpriteRenderer>().color;
+            Assert.That(bastion.TryGetModule(tracks[0].ModuleId, out var damaged), Is.True);
+            damaged.ApplyDamage(damaged.Definition.MaxDurability);
+            presenter.RefreshPresentation();
+            Assert.That(changedView.State.TechnicalState, Is.EqualTo(ModuleTechnicalState.Destroyed));
+            Assert.That(unchangedView.State.CurrentDurability, Is.EqualTo(tracks[1].CurrentDurability));
+            Assert.That(changedView.GetComponent<SpriteRenderer>().color, Is.Not.EqualTo(beforeColor));
+            Assert.That(unchangedView.GetComponent<SpriteRenderer>().color, Is.EqualTo(otherColor));
+            CollectionAssert.AreEquivalent(changedParts, changedView.GetComponentsInChildren<SpriteRenderer>());
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator PrototypeCargoShaftIsOneContinuousModuleWithTwoRecessesAndOpaqueCabin()
         {
             var presenter = Object.FindAnyObjectByType<BastionPresenter>();
@@ -1154,12 +1225,12 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(shaft.OccupyingBrigadeCount, Is.Zero);
             Assert.That(state.Passages.Any(item => item.Type == ModulePassageType.Elevator ||
                 item.SourceModuleId == shaft.ModuleId || item.TargetModuleId == shaft.ModuleId), Is.False);
-            var rear = state.Modules.First(item => item.Position.X < shaft.Position.X);
-            var forward = state.Modules.First(item => item.Position.X > shaft.Position.X);
+            var rear = state.Modules.Single(item => item.DefinitionId == ModuleDefinitionIds.LargeMachineRoom);
+            var forward = state.Modules.Single(item => item.DefinitionId == ModuleDefinitionIds.StandardRepairBay);
             var route = presenter.SourceBastion.FindModuleRoute(rear.ModuleId, forward.ModuleId);
             Assert.That(route.IsSuccess, Is.True);
             Assert.That(route.Route.Steps.Any(step => step.PassageType == ModulePassageType.CargoShaftCorridor), Is.True);
-            Assert.That(state.CargoShaftCorridors.Count, Is.EqualTo(2));
+            Assert.That(state.CargoShaftCorridors.Count, Is.EqualTo(3));
 
             var outline = view.GetComponentInChildren<BastionPartitionOutlineView>();
             var protection = view.GetComponentInChildren<BastionPartitionProtectionView>();
@@ -1241,8 +1312,8 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(cutaway.All(item => item.enabled), Is.True);
             var sections = CargoShaftDeckTopology.Capture(presenter.SourceBastion);
             Assert.That(sections.Count, Is.EqualTo(shaft.Size.Height));
-            Assert.That(sections.Count(item => item.HasOrdinaryModuleEndpoints), Is.EqualTo(2));
-            foreach (var section in sections.Take(2))
+            Assert.That(sections.Count(item => item.HasOrdinaryModuleEndpoints), Is.EqualTo(3));
+            foreach (var section in sections.Where(item => item.HasOrdinaryModuleEndpoints))
                 Assert.That(section.TryGetHorizontalBypass(section.LeftCell, section.RightCell, out _), Is.True);
 
             view.SetCargoShaftCutaway(false);
@@ -1302,7 +1373,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             var routes = Object.FindAnyObjectByType<PrototypeRouteController>();
             var layout = view.GetComponent<BastionGridLayout>();
             var snapshot = presenter.CurrentState;
-            var corridor = snapshot.CargoShaftCorridors.Single(item => item.CorridorSection.Deck == 0);
+            var corridor = snapshot.CargoShaftCorridors.Single(item => item.CorridorSection.Deck == 1);
             var brigade = snapshot.Brigades.First(item =>
                 item.CurrentModuleId == corridor.TargetModuleId && !item.IsWorking);
             Assert.That(view.TryGetBrigadeView(brigade.BrigadeId, out var mover), Is.True);

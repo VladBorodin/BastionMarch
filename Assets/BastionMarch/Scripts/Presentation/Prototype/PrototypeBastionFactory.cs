@@ -20,7 +20,9 @@ namespace BastionMarch.Presentation.Prototype
     public static class PrototypeBastionFactory
     {
         private const int PrototypeWidth = 9;
-        private const int PrototypeDeckCount = 3;
+        private const int PrototypeDeckCount = 4;
+        private const int PrototypeChassisDeck = 0;
+        private const int PrototypeFirstCrewDeck = 1;
         private const int PrototypeCargoShaftColumn = PrototypeWidth / 2;
 
         public static Bastion Create()
@@ -88,6 +90,10 @@ namespace BastionMarch.Presentation.Prototype
                     WithPrototypeShield(catalog.GetRequired(ModuleDefinitionIds.SmallMachineRoom),
                         false, new GridPosition(0, 0))));
 
+            // All existing crew rooms retain their relative positions one deck
+            // above the new running gear. The central lift reaches the ground.
+            var chassis = InstallPrototypeTrackedChassis(bastion);
+
             PreparePowerState(
                 bastion,
                 installedModules);
@@ -99,6 +105,7 @@ namespace BastionMarch.Presentation.Prototype
                 bastion,
                 installedModules);
 
+            InstallPrototypeChassisAccess(bastion, chassis);
             InstallPrototypeExteriorAttachments(bastion);
             InstallPrototypeSocketBinding(bastion, installedModules[0]);
             ConfigurePrototypeHullProtection(bastion);
@@ -121,6 +128,46 @@ namespace BastionMarch.Presentation.Prototype
                 1, 1, 100, 60, 25, 0, 0, 0, new CrewRequirement(0, 0, 0), null);
             if (!bastion.TryInstallModule(definition, new GridPosition(PrototypeCargoShaftColumn, 0)).IsSuccess)
                 throw new InvalidOperationException("Prototype cargo shaft could not be installed.");
+        }
+
+        private static ModuleInstance[] InstallPrototypeTrackedChassis(Bastion bastion)
+        {
+            // Two independent damageable technical compartments, not motors or
+            // production mobility balance. Leave the existing shaft cell open.
+            int width = PrototypeCargoShaftColumn;
+            var definition = new ModuleDefinition("prototype.tracked-chassis",
+                ModuleLocalizationKeys.TrackedChassisName, ModuleCategory.Mobility,
+                ModuleType.TrackedChassis, new GridSize(width, 1),
+                1, 1, 100, 60, 25, 0, 0, 0, new CrewRequirement(0, 0, 0), null);
+            var result = new List<ModuleInstance>();
+            foreach (int x in new[] { 0, PrototypeCargoShaftColumn + 1 })
+            {
+                var installed = bastion.TryInstallModule(definition, new GridPosition(x, PrototypeChassisDeck));
+                if (!installed.IsSuccess)
+                    throw new InvalidOperationException("Prototype tracked chassis could not be installed.");
+                result.Add(installed.Module);
+            }
+            return result.ToArray();
+        }
+
+        private static void InstallPrototypeChassisAccess(Bastion bastion, IReadOnlyList<ModuleInstance> chassis)
+        {
+            // A service ladder on each side connects the running gear to the
+            // crew deck. Preserve the existing upper-deck passage fixtures.
+            for (int i = 0; i < chassis.Count; i++)
+            {
+                int x = PrototypeCargoShaftColumn + (i == 0 ? -1 : 1);
+                var lower = new GridPosition(x, PrototypeChassisDeck);
+                var upper = new GridPosition(x, PrototypeFirstCrewDeck);
+                if (!bastion.TryGetModuleAt(upper, out var crewRoom))
+                    throw new InvalidOperationException("Prototype chassis requires a service access room.");
+                var result = bastion.TryInstallPassage(chassis[i].Id, crewRoom.Id,
+                    new GridBoundarySegment(lower, upper), ModulePassageType.Ladder,
+                    ModulePassageTraversalMode.Bidirectional);
+                if (!result.IsSuccess)
+                    throw new InvalidOperationException("Prototype chassis access ladder could not be installed.");
+                result.Passage.SetState(ModulePassageState.Open);
+            }
         }
 
         private static void ConfigurePrototypeHullProtection(Bastion bastion)
@@ -152,16 +199,19 @@ namespace BastionMarch.Presentation.Prototype
             // unbound aperture fixtures; no new traversal or weapons.
             for (int i = 0; i < 5; i++)
             {
-                // A vertical gate begins at the floor; the remaining
-                // examples are horizontal hatches, not horizontal gates.
-                int sampleColumn = i + 1;
-                if (sampleColumn >= PrototypeCargoShaftColumn)
-                    sampleColumn++;
+                // A vertical gate begins at the floor; hatches here are
+                // side-wall protection fixtures, not a path to the ground.
+                // Keep the new underside clear except for the shaft landing.
+                // Two small independent regression openings share the upper
+                // right face without overlapping one another.
                 var face = i == 0
-                    ? new BastionHullFace(new GridPosition(0, 0), GridDirection.Left)
-                    : Bottom(sampleColumn);
+                    ? new BastionHullFace(new GridPosition(0, bastion.DeckCount - 1), GridDirection.Left)
+                    : new BastionHullFace(new GridPosition(bastion.Width - 1,
+                        Math.Min(i, bastion.DeckCount - 1)), GridDirection.Right);
                 var type = i == 0 ? BastionExteriorOpeningType.GarageGate : BastionExteriorOpeningType.Hatch;
-                var opening = new BastionExteriorOpening(Guid.NewGuid(), face, type, i == 0 ? 0m : 0.15m, 0.85m);
+                decimal start = i == 0 ? 0m : i == 4 ? 0.55m : 0.15m;
+                decimal end = i == 3 ? 0.45m : 0.85m;
+                var opening = new BastionExteriorOpening(Guid.NewGuid(), face, type, start, end);
                 if (!bastion.TryInstallExteriorOpening(opening))
                     throw new InvalidOperationException("Prototype exterior opening could not be installed.");
                 if (i == 4) // Unresolved protection, not an open or uncovered aperture.
@@ -234,7 +284,7 @@ namespace BastionMarch.Presentation.Prototype
                 new ExteriorSocketFeatureDefinition("prototype.port", ExteriorSocketFunction.WeaponPort,
                     new GridPosition(0, 1), GridDirection.Left),
                 new ExteriorSocketFeatureDefinition("prototype.hatch", ExteriorSocketFunction.InfantryHatch,
-                    new GridPosition(0, 0), GridDirection.Down),
+                    new GridPosition(0, 0), GridDirection.Left),
                 new ExteriorSocketFeatureDefinition("prototype.internal", ExteriorSocketFunction.WeaponMount,
                     new GridPosition(1, 0), GridDirection.Right)
             };
@@ -290,7 +340,7 @@ namespace BastionMarch.Presentation.Prototype
             Bastion bastion,
             ModuleDefinition definition)
         {
-            for (int deck = 0;
+            for (int deck = PrototypeFirstCrewDeck;
                  deck < bastion.DeckCount;
                  deck++)
             {
@@ -557,7 +607,8 @@ namespace BastionMarch.Presentation.Prototype
                 bastion.Passages
                     .Where(passage =>
                         passage.State ==
-                        ModulePassageState.Open)
+                        ModulePassageState.Open &&
+                        passage.Boundary.CellA.Deck >= PrototypeFirstCrewDeck)
                     .OrderBy(passage =>
                         passage.Boundary.CellA.Deck)
                     .ThenBy(passage =>
