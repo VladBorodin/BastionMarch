@@ -3100,6 +3100,69 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [UnityTest]
+        public IEnumerator BrigadeScreenSelectionAndGroupPlanningUseExistingPhaseCommands()
+        {
+            var bootstrap = Object.FindAnyObjectByType<BastionPrototypeBootstrap>();
+            var planning = Object.FindAnyObjectByType<PrototypeMovePlanningController>();
+            var input = Object.FindAnyObjectByType<PrototypeBrigadeSelectionInput>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var routes = Object.FindAnyObjectByType<PrototypeRouteController>();
+            var selection = Object.FindAnyObjectByType<ModuleSelectionController>();
+            var camera = UnityEngine.Camera.main;
+            Object.FindAnyObjectByType<PrototypeCameraController>().FitBastionToScreen();
+            var representatives = view.BrigadeViews.OrderBy(item => item.State.Number).ToArray();
+            Assert.That(representatives.Length, Is.GreaterThanOrEqualTo(2));
+            Assert.That(input, Is.Not.Null);
+
+            var mover = representatives.Single(item => item.State.Number == 2);
+            var moverRect = PrototypeBrigadeSelectionInput.GetScreenRect(camera, mover);
+            Assert.That(moverRect.HasValue, Is.True);
+            Assert.That(input.TrySelectAtScreenPoint(camera, moverRect.Value.center), Is.True);
+            CollectionAssert.AreEqual(new[] { mover.BrigadeId }, planning.SelectedBrigadeIds);
+            Assert.That(bootstrap.TurnSession.Draft.OrderCount, Is.Zero);
+
+            var rects = representatives.Select(item =>
+                PrototypeBrigadeSelectionInput.GetScreenRect(camera, item).Value).ToArray();
+            var frame = Rect.MinMaxRect(rects.Min(rect => rect.xMin) - 1f, rects.Min(rect => rect.yMin) - 1f,
+                rects.Max(rect => rect.xMax) + 1f, rects.Max(rect => rect.yMax) + 1f);
+            Assert.That(input.SelectInScreenRect(camera, frame), Is.True);
+            CollectionAssert.AreEqual(representatives.Select(item => item.BrigadeId).ToArray(),
+                planning.SelectedBrigadeIds);
+            Assert.That(routes.CurrentRoute, Is.Null, "Group selection must not show a single brigade's route.");
+            Assert.That(bootstrap.TurnSession.Draft.OrderCount, Is.Zero);
+            Assert.That(planning.SelectBrigades(new[] { Guid.NewGuid() }), Is.False);
+            Assert.That(planning.SelectedBrigadeIds.Count, Is.EqualTo(representatives.Length));
+
+            // The same manual route as existing prototype fixtures, with a second
+            // independently evaluated brigade. The mover is submitted first.
+            var other = representatives.First(item => item.BrigadeId != mover.BrigadeId);
+            Assert.That(planning.SelectBrigades(new[] { mover.BrigadeId, other.BrigadeId, mover.BrigadeId }), Is.True);
+            Assert.That(planning.SelectedBrigadeIds.Count, Is.EqualTo(2));
+            Guid sourceId = mover.ModuleState.ModuleId;
+            var neighbor = bootstrap.Bastion.Passages.First(p => p.State == ModulePassageState.Open &&
+                p.ConnectsModule(sourceId)).GetOtherModuleId(sourceId);
+            Assert.That(view.TryGetModuleView(neighbor, out var target), Is.True);
+            selection.Select(target);
+            Assert.That(planning.SelectActionPhase(1), Is.True);
+            var before = bootstrap.TurnSession.Draft.OrderCount;
+            var results = planning.TryPlanSelectedMoves();
+            Assert.That(results.Count, Is.EqualTo(2));
+            Assert.That(results[0].BrigadeId, Is.EqualTo(mover.BrigadeId));
+            Assert.That(results[1].BrigadeId, Is.EqualTo(other.BrigadeId));
+            Assert.That(results[0].Result.IsSuccess, Is.True);
+            Assert.That(bootstrap.TurnSession.Draft.OrderCount, Is.GreaterThan(before));
+            Assert.That(planning.GroupMoveResults.Count, Is.EqualTo(2));
+            Assert.That(bootstrap.Bastion.TryGetBrigadeLocation(mover.BrigadeId, out var location), Is.True);
+            Assert.That(location.Id, Is.EqualTo(sourceId), "Planning must not move any brigade immediately.");
+
+            Assert.That(input.SelectInScreenRect(camera, new Rect(-1000f, -1000f, 1f, 1f)), Is.True);
+            Assert.That(planning.SelectedBrigadeIds, Is.Empty);
+            Assert.That(planning.SelectedBrigadeId, Is.Null);
+            Assert.That(planning.GroupMoveResults, Is.Empty);
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator CameraFitCentersBastionLeftOfPlanningPanel()
         {
             var controller = Object.FindAnyObjectByType<PrototypeCameraController>();

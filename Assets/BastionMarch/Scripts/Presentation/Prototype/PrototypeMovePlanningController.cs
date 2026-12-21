@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using BastionMarch.Presentation.Bastions;
 using BastionMarch.Presentation.Bastions.State;
@@ -28,7 +29,13 @@ namespace BastionMarch.Presentation.Prototype
         private object[] _statusArguments = Array.Empty<object>();
         private MovePlanningFailureReason? _statusFailure;
 
-        public Guid? SelectedBrigadeId { get; private set; }
+        private readonly List<Guid> _selectedBrigadeIds = new();
+        private readonly List<(Guid BrigadeId, RoutePlanningResult Result)> _groupMoveResults = new();
+
+        public bool IsPlanning => _session != null && _session.Cycle.Stage == TurnStage.Planning;
+        public IReadOnlyList<Guid> SelectedBrigadeIds => _selectedBrigadeIds.AsReadOnly();
+        public Guid? SelectedBrigadeId => _selectedBrigadeIds.Count == 0 ? (Guid?)null : _selectedBrigadeIds[0];
+        public IReadOnlyList<(Guid BrigadeId, RoutePlanningResult Result)> GroupMoveResults => _groupMoveResults.AsReadOnly();
         public int SelectedActionPhase { get; private set; } = 1;
 
         // Resolve the message at display time so switching languages also
@@ -73,6 +80,14 @@ namespace BastionMarch.Presentation.Prototype
 
             _moduleSelection.SelectionChanged += HandleSelectedModuleChanged;
 
+            _selectedBrigadeIds.Clear();
+            _groupMoveResults.Clear();
+
+            var input = GetComponent<PrototypeBrigadeSelectionInput>();
+            if (input == null)
+                input = gameObject.AddComponent<PrototypeBrigadeSelectionInput>();
+            input.Initialize(this, presenter.GetComponent<BastionView>());
+
             _turnPlanView.Clear();
             RefreshPlanView();
         }
@@ -80,6 +95,7 @@ namespace BastionMarch.Presentation.Prototype
         private void HandleSelectedModuleChanged(
             ModulePresentationState selectedModule)
         {
+            _groupMoveResults.Clear();
             RefreshRoutePreview();
         }
 
@@ -93,7 +109,7 @@ namespace BastionMarch.Presentation.Prototype
 
             if (_session == null ||
                 _session.Cycle.Stage != TurnStage.Planning ||
-                !SelectedBrigadeId.HasValue ||
+                _selectedBrigadeIds.Count != 1 ||
                 _moduleSelection.SelectedState == null)
             {
                 _routeController.ClearRoute();
@@ -130,22 +146,26 @@ namespace BastionMarch.Presentation.Prototype
                     _presenter.CurrentState));
         }
 
-        public bool SelectBrigade(Guid brigadeId)
+        public bool SelectBrigade(Guid brigadeId) => SelectBrigades(new[] { brigadeId });
+
+        public bool CanSelectBrigade(Guid brigadeId) => IsPlanning &&
+            _session.Cycle.ActiveBrigades.Any(participant => participant.BrigadeId == brigadeId);
+
+        public bool SelectBrigades(IEnumerable<Guid> brigadeIds)
         {
-            if (_session == null ||
-                _session.Cycle.Stage != TurnStage.Planning)
-            {
+            if (brigadeIds == null)
+                throw new ArgumentNullException(nameof(brigadeIds));
+            if (!IsPlanning)
                 return false;
-            }
 
-            if (!_session.Cycle.ActiveBrigades.Any(p =>
-                    p.BrigadeId == brigadeId))
-            {
+            var distinct = brigadeIds.Distinct().ToArray();
+            if (distinct.Any(id => !CanSelectBrigade(id)))
                 return false;
-            }
 
-            SelectedBrigadeId = brigadeId;
-            SetStatus(UiTextKeys.BrigadeSelected);
+            _selectedBrigadeIds.Clear();
+            _selectedBrigadeIds.AddRange(distinct);
+            _groupMoveResults.Clear();
+            SetStatus(distinct.Length == 0 ? UiTextKeys.SelectBrigade : UiTextKeys.BrigadeSelected);
             RefreshRoutePreview();
             return true;
         }
@@ -161,6 +181,7 @@ namespace BastionMarch.Presentation.Prototype
             }
 
             SelectedActionPhase = actionPhase;
+            _groupMoveResults.Clear();
             return true;
         }
 
@@ -225,11 +246,11 @@ namespace BastionMarch.Presentation.Prototype
         {
             if (_session == null ||
                 _moduleSelection == null ||
-                !SelectedBrigadeId.HasValue ||
+                _selectedBrigadeIds.Count != 1 ||
                 _moduleSelection.SelectedState == null)
             {
                 throw new InvalidOperationException(
-                    "Select a brigade and a target module first.");
+                    "Select exactly one brigade and a target module first.");
             }
 
             RoutePlanningResult result = _session.TryPlanRoute(
@@ -250,6 +271,32 @@ namespace BastionMarch.Presentation.Prototype
             }
 
             return result;
+        }
+
+        public IReadOnlyList<(Guid BrigadeId, RoutePlanningResult Result)> TryPlanSelectedMoves()
+        {
+            if (!IsPlanning || _selectedBrigadeIds.Count == 0 || _moduleSelection.SelectedState == null)
+                throw new InvalidOperationException("Select brigades and a target module during planning.");
+
+            _groupMoveResults.Clear();
+            Guid targetId = _moduleSelection.SelectedState.ModuleId;
+            foreach (Guid brigadeId in _selectedBrigadeIds)
+                _groupMoveResults.Add((brigadeId, _session.TryPlanRoute(
+                    brigadeId, targetId, SelectedActionPhase)));
+
+            // Each brigade has an authoritative, independent planning result.
+            // A rejected order must not suppress another brigade's valid order.
+            var failed = _groupMoveResults.FirstOrDefault(entry => !entry.Result.IsSuccess);
+            if (_groupMoveResults.Any(entry => !entry.Result.IsSuccess))
+            {
+                _statusKey = UiTextKeys.MoveRejected;
+                _statusArguments = Array.Empty<object>();
+                _statusFailure = failed.Result.FailureReason;
+            }
+            else
+                SetStatus(UiTextKeys.MoveAdded, SelectedActionPhase);
+            RefreshPlanView();
+            return _groupMoveResults.ToArray();
         }
 
         public TurnPlanningConfirmationResult ConfirmCurrentPlan()
@@ -320,7 +367,8 @@ namespace BastionMarch.Presentation.Prototype
                 return result;
             }
 
-            SelectedBrigadeId = null;
+            _selectedBrigadeIds.Clear();
+            _groupMoveResults.Clear();
             SelectedActionPhase = 1;
             _scrollPosition = Vector2.zero;
 
@@ -445,7 +493,7 @@ namespace BastionMarch.Presentation.Prototype
                     continue;
                 }
 
-                string marker = SelectedBrigadeId == brigade.Id
+                string marker = _selectedBrigadeIds.Contains(brigade.Id)
                     ? "> "
                     : string.Empty;
 
@@ -499,8 +547,10 @@ namespace BastionMarch.Presentation.Prototype
                     SetStatus(UiTextKeys.SelectBrigade);
                 else if (target == null)
                     SetStatus(UiTextKeys.SelectTarget);
-                else
+                else if (_selectedBrigadeIds.Count == 1)
                     TryPlanSelectedMove();
+                else
+                    TryPlanSelectedMoves();
             }
 
             GUILayout.Space(8);
@@ -514,6 +564,17 @@ namespace BastionMarch.Presentation.Prototype
                 UiTextKeys.OrderCount,
                 _session.Draft.OrderCount));
             GUILayout.Label(LastStatus);
+            foreach (var entry in _groupMoveResults)
+            {
+                if (!_session.Bastion.TryGetBrigade(entry.BrigadeId, out var brigade))
+                    continue;
+                string nickname = string.IsNullOrWhiteSpace(brigade.Nickname)
+                    ? BastionTexts.EnumLabel(brigade.Type) : brigade.Nickname;
+                string outcome = entry.Result.IsSuccess
+                    ? BastionTexts.Ui(UiTextKeys.MoveAdded, SelectedActionPhase)
+                    : BastionTexts.Ui(UiTextKeys.MoveRejected, BastionTexts.EnumLabel(entry.Result.FailureReason));
+                GUILayout.Label(BastionTexts.Ui(UiTextKeys.BrigadeButton, brigade.Number, nickname) + ": " + outcome);
+            }
             GUILayout.Space(12);
             _turnPlanView?.DrawTimeline();
 
