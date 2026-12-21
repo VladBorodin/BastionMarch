@@ -365,7 +365,7 @@ namespace BastionMarch.Presentation.Bastions.State
                 foreach (var attachment in attachmentArray.Where(item => item.HasSocketBinding))
                 {
                     if (!socketsByKey.TryGetValue((attachment.SocketModuleId.Value, attachment.SocketKey), out var socket) ||
-                        socket.Face != attachment.SocketFace.Value || socket.Function != ExteriorSocketFunction.WeaponMount ||
+                        socket.Face != attachment.SocketFace.Value || socket.Function != attachment.RequiredSocketFunction ||
                         !socket.IsReserved)
                         throw new ArgumentException("Attachment binding does not match a reserved socket.", nameof(exteriorSockets));
                 }

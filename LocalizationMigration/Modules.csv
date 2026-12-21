@@ -7,4 +7,4 @@ module.ammo_storage.standard.name,0,Ammunition storage,Склад боеприп
 module.crew_quarters.standard.name,0,Crew quarters,Жилой отсек
 module.ventilation.standard.name,0,Ventilation room,Вентиляционный отсек
 module.cargo_shaft.name,0,Cargo shaft,Грузовая шахта
-module.tracked_chassis.name,0,Tracked chassis,Гусеничная ходовая
+module.tracked_drive.name,0,Tracked drive motor,Двигатель гусеничной ходовой

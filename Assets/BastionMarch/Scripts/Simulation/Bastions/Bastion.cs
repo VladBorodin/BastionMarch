@@ -273,6 +273,12 @@ namespace BastionMarch.Simulation.Bastions
         {
             if (attachment == null)
                 throw new ArgumentNullException(nameof(attachment));
+            if (attachment.Kind == BastionExteriorAttachmentKind.TrackedRunningGear &&
+                (!TryGetModule(attachment.SocketBinding.ModuleId, out var drive) ||
+                 drive.Definition.Type != ModuleType.MachineRoom ||
+                 drive.Definition.Size.Width != 1 || drive.Definition.Size.Height != 1 ||
+                 !drive.Definition.GetFeatures<PropulsionFeatureDefinition>().Any()))
+                return false;
             return _exteriorLayout.TryInstallExteriorAttachment(attachment, HullMask.IsExteriorFace, IsExteriorSocketCompatible);
         }
 

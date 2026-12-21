@@ -51,7 +51,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 1246279372804
-    m_Localized: "Tracked chassis"
+    m_Localized: "Tracked drive motor"
     m_Metadata:
       m_Items: []
   references:

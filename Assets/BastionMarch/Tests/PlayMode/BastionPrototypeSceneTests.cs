@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using BastionMarch.Presentation.Bastions;
 using BastionMarch.Presentation.Bastions.State;
@@ -892,10 +893,10 @@ namespace BastionMarch.Presentation.PlayModeTests
             var markers = view.GetComponentInChildren<BastionExteriorSocketMarkerView>();
             Assert.That(markers, Is.Not.Null);
             var state = presenter.CurrentState;
-            Assert.That(state.ExteriorSocketCount, Is.EqualTo(3));
-            Assert.That(markers.RenderedSocketCount, Is.EqualTo(3));
-            Assert.That(markers.RenderedReservedSocketCount, Is.EqualTo(1));
-            Assert.That(markers.GetComponentsInChildren<LineRenderer>().Length, Is.EqualTo(10));
+            Assert.That(state.ExteriorSocketCount, Is.EqualTo(5));
+            Assert.That(markers.RenderedSocketCount, Is.EqualTo(5));
+            Assert.That(markers.RenderedReservedSocketCount, Is.EqualTo(3));
+            Assert.That(markers.GetComponentsInChildren<LineRenderer>().Length, Is.EqualTo(18));
             Assert.That(markers.GetComponentsInChildren<Collider>(), Is.Empty);
             Assert.That(markers.GetComponentsInChildren<Collider2D>(), Is.Empty);
 
@@ -930,11 +931,11 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(same, Is.SameAs(stem));
             Assert.That(same.sharedMaterial, Is.SameAs(material));
 
-            var bound = state.ExteriorAttachments.Single(item => item.HasSocketBinding);
+            var bound = state.ExteriorAttachments.Single(item => item.SocketKey == "prototype.mount");
             Assert.That(presenter.SourceBastion.TryRemoveExteriorAttachment(bound.AttachmentId, out _), Is.True);
             presenter.RefreshPresentation();
-            Assert.That(markers.RenderedSocketCount, Is.EqualTo(3));
-            Assert.That(markers.RenderedReservedSocketCount, Is.Zero);
+            Assert.That(markers.RenderedSocketCount, Is.EqualTo(5));
+            Assert.That(markers.RenderedReservedSocketCount, Is.EqualTo(2));
             Assert.That(markers.TryGetReservationRenderer(mount.ModuleId, mount.SocketKey, mount.Face, out _), Is.False);
             Assert.That(bar.enabled, Is.False);
             Assert.That(markers.TryGetStemRenderer(mount.ModuleId, mount.SocketKey, mount.Face, out same), Is.True);
@@ -944,7 +945,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(released.IsReserved, Is.False);
             yield return null;
             Assert.That(bar == null, Is.True);
-            Assert.That(markers.GetComponentsInChildren<LineRenderer>().Length, Is.EqualTo(9));
+            Assert.That(markers.GetComponentsInChildren<LineRenderer>().Length, Is.EqualTo(17));
 
             view.Clear();
             Assert.That(markers.RenderedSocketCount, Is.Zero);
@@ -952,8 +953,8 @@ namespace BastionMarch.Presentation.PlayModeTests
             yield return null;
             Assert.That(markers.GetComponentsInChildren<LineRenderer>(), Is.Empty);
             presenter.RefreshPresentation();
-            Assert.That(markers.RenderedSocketCount, Is.EqualTo(3));
-            Assert.That(markers.RenderedReservedSocketCount, Is.Zero);
+            Assert.That(markers.RenderedSocketCount, Is.EqualTo(5));
+            Assert.That(markers.RenderedReservedSocketCount, Is.EqualTo(2));
         }
 
         [UnityTest]
@@ -965,12 +966,12 @@ namespace BastionMarch.Presentation.PlayModeTests
             var outline = view.GetComponentInChildren<BastionExteriorAttachmentOutlineView>();
             Assert.That(outline, Is.Not.Null);
             var before = presenter.CurrentState;
-            Assert.That(before.ExteriorAttachmentCount, Is.EqualTo(4));
-            Assert.That(outline.RenderedMountingFaceCount, Is.EqualTo(4));
-            Assert.That(outline.RenderedContactRegionCount, Is.EqualTo(3));
+            Assert.That(before.ExteriorAttachmentCount, Is.EqualTo(6));
+            Assert.That(outline.RenderedMountingFaceCount, Is.EqualTo(12));
+            Assert.That(outline.RenderedContactRegionCount, Is.EqualTo(5));
             Assert.That(outline.RenderedObstructionRegionCount, Is.EqualTo(1));
-            Assert.That(outline.RenderedMountingZoneCount, Is.EqualTo(2));
-            Assert.That(outline.GetComponentsInChildren<LineRenderer>().Length, Is.EqualTo(10));
+            Assert.That(outline.RenderedMountingZoneCount, Is.EqualTo(4));
+            Assert.That(outline.GetComponentsInChildren<LineRenderer>().Length, Is.EqualTo(40));
             Assert.That(outline.GetComponentsInChildren<Collider2D>(), Is.Empty);
             Assert.That(outline.GetComponentsInChildren<Collider>(), Is.Empty);
 
@@ -997,7 +998,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             var mountOnly = before.ExteriorAttachments.Single(a => a.ContactBounds.Count == 0 && !a.HasSocketBinding);
             Assert.That(mountOnly.FireObstructionBounds, Is.Empty);
             Assert.That(mountOnly.MountingZones, Is.Empty);
-            var antenna = before.ExteriorAttachments.Single(a => a.ContactBounds.Count == 1);
+            var antenna = before.ExteriorAttachments.Single(a => a.Kind == BastionExteriorAttachmentKind.General && a.ContactBounds.Count == 1);
             Assert.That(antenna.FireObstructionBounds, Is.Empty);
             var turret = before.ExteriorAttachments.Single(a => a.ContactBounds.Count == 2);
             var contactKind = BastionExteriorAttachmentOutlineView.RegionKind.Contact;
@@ -1021,10 +1022,10 @@ namespace BastionMarch.Presentation.PlayModeTests
 
             Assert.That(presenter.SourceBastion.TryRemoveExteriorAttachment(turret.AttachmentId, out _), Is.True);
             presenter.RefreshPresentation();
-            Assert.That(outline.RenderedMountingFaceCount, Is.EqualTo(3));
-            Assert.That(outline.RenderedContactRegionCount, Is.EqualTo(1));
+            Assert.That(outline.RenderedMountingFaceCount, Is.EqualTo(11));
+            Assert.That(outline.RenderedContactRegionCount, Is.EqualTo(3));
             Assert.That(outline.RenderedObstructionRegionCount, Is.Zero);
-            Assert.That(outline.RenderedMountingZoneCount, Is.EqualTo(1));
+            Assert.That(outline.RenderedMountingZoneCount, Is.EqualTo(3));
             Assert.That(outline.TryGetRegionRenderer(turret.AttachmentId, contactKind, 0,
                 turret.ContactBounds[0], out _), Is.False);
             Assert.That(removed.enabled, Is.False);
@@ -1035,11 +1036,11 @@ namespace BastionMarch.Presentation.PlayModeTests
             CollectionAssert.AreEqual(before.PartitionBoundaries, after.PartitionBoundaries);
             Assert.That(view.ModuleViews.Count, Is.EqualTo(before.Modules.Count));
             Assert.That(view.PassageViews.Count, Is.EqualTo(before.Passages.Count));
-            Assert.That(before.ExteriorAttachmentCount, Is.EqualTo(4));
+            Assert.That(before.ExteriorAttachmentCount, Is.EqualTo(6));
             yield return null;
             Assert.That(removed == null, Is.True);
             Assert.That(obstruction == null, Is.True);
-            Assert.That(outline.GetComponentsInChildren<LineRenderer>().Length, Is.EqualTo(5));
+            Assert.That(outline.GetComponentsInChildren<LineRenderer>().Length, Is.EqualTo(35));
         }
 
         [UnityTest]
@@ -1140,73 +1141,100 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [UnityTest]
-        public IEnumerator PrototypeHasTwoIndependentTrackedChassisAndFourDecks()
+        public IEnumerator PrototypeHasTwoExteriorTracksAndFourActualInteriorDecks()
         {
             var presenter = Object.FindAnyObjectByType<BastionPresenter>();
             var view = Object.FindAnyObjectByType<BastionView>();
+            var layout = view.GetComponent<BastionGridLayout>();
+            var outline = view.GetComponentInChildren<BastionExteriorAttachmentOutlineView>();
             var state = presenter.CurrentState;
             var bastion = presenter.SourceBastion;
             Assert.That(state.DeckCount, Is.EqualTo(4));
             var shaft = state.Modules.Single(item => item.Type == ModuleType.CargoShaft);
-            var tracks = state.Modules.Where(item => item.Type == ModuleType.TrackedChassis)
-                .OrderBy(item => item.Position.X).ToArray();
+            var tracks = state.ExteriorAttachments.Where(item => item.Kind == BastionExteriorAttachmentKind.TrackedRunningGear)
+                .OrderBy(item => item.ContactBounds[0].MinX).ToArray();
             Assert.That(tracks, Has.Length.EqualTo(2));
-            Assert.That(tracks[0].Position, Is.EqualTo(new GridPosition(0, 0)));
-            Assert.That(tracks[1].Position, Is.EqualTo(new GridPosition(shaft.Position.X + 1, 0)));
-            Assert.That(tracks.All(item => item.Size.Width == 4 && item.Size.Height == 1), Is.True);
-            Assert.That(state.Modules.Where(item => item.Type != ModuleType.TrackedChassis &&
-                item.Type != ModuleType.CargoShaft).All(item => item.Position.Deck >= 1), Is.True);
+            var drives = tracks.Select(track => state.Modules.Single(item => item.ModuleId == track.SocketModuleId.Value)).ToArray();
+            Assert.That(drives[0].Position, Is.EqualTo(new GridPosition(shaft.Position.X - 1, 0)));
+            Assert.That(drives[1].Position, Is.EqualTo(new GridPosition(shaft.Position.X + 1, 0)));
+            Assert.That(drives.All(item => item.Type == ModuleType.MachineRoom &&
+                item.Size.Width == 1 && item.Size.Height == 1), Is.True);
+
+            // There are only the two actual drive rooms and the central shaft
+            // on deck zero. All six remaining interior cells are available.
             for (int x = 0; x < state.Width; x++)
             {
-                Assert.That(bastion.TryGetModuleAt(new GridPosition(x, 0), out var occupant), Is.True);
-                Assert.That(occupant.Id, Is.EqualTo(x == shaft.Position.X ? shaft.ModuleId :
-                    tracks[x < shaft.Position.X ? 0 : 1].ModuleId));
+                var cell = new GridPosition(x, 0);
+                Assert.That(bastion.IsHullCell(cell), Is.True);
+                bool occupied = bastion.TryGetModuleAt(cell, out var module);
+                Assert.That(occupied, Is.EqualTo(x == shaft.Position.X ||
+                    x == drives[0].Position.X || x == drives[1].Position.X));
+                if (occupied)
+                    Assert.That(module.Id, Is.EqualTo(x == shaft.Position.X ? shaft.ModuleId :
+                        drives[x < shaft.Position.X ? 0 : 1].ModuleId));
+                Assert.That(bastion.IsHullCell(new GridPosition(x, -1)), Is.False);
             }
 
             var underside = state.ExteriorOpenings.Where(item => item.Face.Direction == GridDirection.Down).ToArray();
             Assert.That(underside, Has.Length.EqualTo(1));
             Assert.That(underside[0].Face.Cell, Is.EqualTo(shaft.Position));
-            var gearViews = tracks.Select(track => view.ModuleViews.Single(item => item.ModuleId == track.ModuleId)).ToArray();
+            Assert.That(outline.RenderedRunningGearLineCount, Is.EqualTo(18));
+            var belts = new List<LineRenderer>();
             foreach (var track in tracks)
             {
-                var ladder = state.Passages.Single(passage => passage.ConnectsModule(track.ModuleId));
+                Assert.That(track.MountingFaces, Has.Count.EqualTo(4));
+                Assert.That(track.MountingFaces.All(face => face.Direction == GridDirection.Down &&
+                    face.Cell.Deck == 0 && face.Cell.X != shaft.Position.X), Is.True);
+                var bounds = track.ContactBounds.Single();
+                Assert.That(bounds.MaxDeck, Is.EqualTo(0m));
+                Assert.That(bounds.MinDeck, Is.LessThan(0m));
+                Assert.That(state.TryGetExteriorSocket(track.SocketModuleId.Value, track.SocketKey, out var socket), Is.True);
+                Assert.That(socket.Function, Is.EqualTo(ExteriorSocketFunction.RunningGearMount));
+                Assert.That(socket.IsReserved, Is.True);
+                Assert.That(bastion.TryGetModule(track.SocketModuleId.Value, out var motor), Is.True);
+                Assert.That(motor.Definition.GetFeatures<PropulsionFeatureDefinition>().Any(), Is.True);
+                var ladder = state.Passages.Single(passage => passage.ConnectsModule(track.SocketModuleId.Value));
                 Assert.That(ladder.Type, Is.EqualTo(ModulePassageType.Ladder));
-                Assert.That(ladder.Boundary.CellA.Deck, Is.EqualTo(0));
-                var otherModule = ladder.SourceModuleId == track.ModuleId ? ladder.TargetModuleId : ladder.SourceModuleId;
-                Assert.That(bastion.FindModuleRoute(track.ModuleId, otherModule).IsSuccess, Is.True);
-            }
-            Assert.That(bastion.FindModuleRoute(tracks[0].ModuleId, tracks[1].ModuleId).Route.Steps.Single().PassageType,
-                Is.EqualTo(ModulePassageType.CargoShaftCorridor));
+                var otherModule = ladder.SourceModuleId == motor.Id ? ladder.TargetModuleId : ladder.SourceModuleId;
+                Assert.That(bastion.FindModuleRoute(motor.Id, otherModule).IsSuccess, Is.True);
 
-            foreach (var gearView in gearViews)
-            {
-                var body = gearView.GetComponent<SpriteRenderer>();
-                var parts = gearView.GetComponentsInChildren<SpriteRenderer>()
-                    .Where(item => item.name.StartsWith("TrackedChassis_", StringComparison.Ordinal)).ToArray();
-                Assert.That(parts, Is.Not.Empty);
-                Assert.That(parts.Count(item => item.name.EndsWith("_Hub", StringComparison.Ordinal)), Is.EqualTo(8));
-                Assert.That(parts.All(part => part.bounds.min.x >= body.bounds.min.x - 0.001f &&
-                    part.bounds.max.x <= body.bounds.max.x + 0.001f &&
-                    part.bounds.min.y >= body.bounds.min.y - 0.001f &&
-                    part.bounds.max.y <= body.bounds.max.y + 0.001f), Is.True);
-                Assert.That(gearView.GetComponentsInChildren<Collider2D>(), Has.Length.EqualTo(1));
+                for (int part = 0; part <= 8; part++)
+                {
+                    Assert.That(outline.TryGetRunningGearRenderer(track.AttachmentId, part, bounds, out var line), Is.True);
+                    Assert.That(line.loop, Is.True);
+                    var path = ShieldPath(line, layout);
+                    Assert.That(path.All(point => point.y < layout.LocalOrigin.y), Is.True);
+                    Assert.That(path.All(point => point.x >= layout.GetBoundaryPointLocal(bounds.MinX, 0m).x - 0.001f &&
+                        point.x <= layout.GetBoundaryPointLocal(bounds.MaxX, 0m).x + 0.001f), Is.True);
+                    if (part == 0)
+                        belts.Add(line);
+                }
             }
 
-            // Damage only one actual module; keep the other track intact and
-            // refresh the existing geometry without duplicate child objects.
-            var changedView = gearViews[0];
-            var unchangedView = gearViews[1];
-            var changedParts = changedView.GetComponentsInChildren<SpriteRenderer>();
-            Color beforeColor = changedView.GetComponent<SpriteRenderer>().color;
-            Color otherColor = unchangedView.GetComponent<SpriteRenderer>().color;
-            Assert.That(bastion.TryGetModule(tracks[0].ModuleId, out var damaged), Is.True);
+            var route = bastion.FindModuleRoute(drives[0].ModuleId, drives[1].ModuleId);
+            Assert.That(route.IsSuccess, Is.True);
+            Assert.That(route.Route.Steps.Single().PassageType, Is.EqualTo(ModulePassageType.CargoShaftCorridor));
+
+            // Independently damage one motor; its exterior gear keeps its
+            // identity and geometry and receives only the diagnostic tint.
+            Color beforeColor = belts[0].startColor;
+            Color otherColor = belts[1].startColor;
+            Assert.That(bastion.TryGetModule(drives[0].ModuleId, out var damaged), Is.True);
             damaged.ApplyDamage(damaged.Definition.MaxDurability);
             presenter.RefreshPresentation();
-            Assert.That(changedView.State.TechnicalState, Is.EqualTo(ModuleTechnicalState.Destroyed));
-            Assert.That(unchangedView.State.CurrentDurability, Is.EqualTo(tracks[1].CurrentDurability));
-            Assert.That(changedView.GetComponent<SpriteRenderer>().color, Is.Not.EqualTo(beforeColor));
-            Assert.That(unchangedView.GetComponent<SpriteRenderer>().color, Is.EqualTo(otherColor));
-            CollectionAssert.AreEquivalent(changedParts, changedView.GetComponentsInChildren<SpriteRenderer>());
+            Assert.That(outline.TryGetRunningGearRenderer(tracks[0].AttachmentId, 0, tracks[0].ContactBounds[0], out var same), Is.True);
+            Assert.That(same, Is.SameAs(belts[0]));
+            Assert.That(same.startColor, Is.Not.EqualTo(beforeColor));
+            Assert.That(belts[1].startColor, Is.EqualTo(otherColor));
+            Assert.That(outline.RenderedRunningGearLineCount, Is.EqualTo(18));
+            Assert.That(presenter.CurrentState.ExteriorAttachments.Count(item =>
+                item.Kind == BastionExteriorAttachmentKind.TrackedRunningGear), Is.EqualTo(2));
+            // Removing one physical attachment removes only its gear lines.
+            Assert.That(bastion.TryRemoveExteriorAttachment(tracks[0].AttachmentId, out _), Is.True);
+            presenter.RefreshPresentation();
+            Assert.That(same.enabled, Is.False);
+            Assert.That(outline.RenderedRunningGearLineCount, Is.EqualTo(9));
+            Assert.That(belts[1].enabled, Is.True);
             yield return null;
         }
 
@@ -3085,6 +3113,21 @@ namespace BastionMarch.Presentation.PlayModeTests
             controller.FitBastionToScreen();
             float expectedX = (1f - controller.ReservedRightFraction) * 0.5f;
             Assert.That(camera.WorldToViewportPoint(center).x, Is.EqualTo(expectedX).Within(0.001f));
+            AssertCameraFitContainsHullAndTracks(camera, view, layout, controller.ReservedRightFraction);
+            // Reproduce a narrow editor window regardless of the actual test
+            // runner's resolution. Fit must grow beyond the manual zoom limit.
+            try
+            {
+                camera.aspect = 0.5f;
+                controller.FitBastionToScreen();
+                Assert.That(camera.WorldToViewportPoint(center).x, Is.EqualTo(expectedX).Within(0.001f));
+                AssertCameraFitContainsHullAndTracks(camera, view, layout, controller.ReservedRightFraction);
+            }
+            finally
+            {
+                camera.ResetAspect();
+                controller.FitBastionToScreen();
+            }
             yield return null;
             Assert.That(camera.WorldToViewportPoint(center).x, Is.EqualTo(expectedX).Within(0.001f));
             // Free inspection must not immediately clamp a manually panned camera.
@@ -3094,6 +3137,31 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(camera.transform.position, Is.EqualTo(inspectedPosition));
             controller.FitBastionToScreen();
             Assert.That(camera.WorldToViewportPoint(center).x, Is.EqualTo(expectedX).Within(0.001f));
+        }
+
+        private static void AssertCameraFitContainsHullAndTracks(UnityEngine.Camera camera,
+            BastionView view, BastionGridLayout layout, float reservedRightFraction)
+        {
+            void AssertRectangle(Vector3 min, Vector3 max)
+            {
+                foreach (var point in new[] { min, max, new Vector3(min.x, max.y, min.z),
+                    new Vector3(max.x, min.y, min.z) })
+                {
+                    var viewport = camera.WorldToViewportPoint(layout.transform.TransformPoint(point));
+                    Assert.That(viewport.x, Is.InRange(0f, 1f - reservedRightFraction));
+                    Assert.That(viewport.y, Is.InRange(0f, 1f));
+                }
+            }
+
+            var origin = new Vector3(layout.LocalOrigin.x, layout.LocalOrigin.y, 0f);
+            AssertRectangle(origin, origin + new Vector3(view.State.Width * layout.CellWidth,
+                view.State.DeckCount * layout.DeckHeight, 0f));
+            foreach (var track in view.State.ExteriorAttachments.Where(item =>
+                item.Kind == BastionExteriorAttachmentKind.TrackedRunningGear))
+            {
+                layout.GetAttachmentBoundsLocal(track.ContactBounds[0], out var min, out var max);
+                AssertRectangle(min, max);
+            }
         }
 
         [UnityTest]

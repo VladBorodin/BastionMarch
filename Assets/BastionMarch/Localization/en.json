@@ -7,5 +7,5 @@
   "module.crew_quarters.standard.name": "Standard crew quarters",
   "module.ventilation.standard.name": "Standard ventilation compartment",
   "module.cargo_shaft.name": "Cargo shaft",
-  "module.tracked_chassis.name": "Tracked chassis"
+  "module.tracked_drive.name": "Tracked drive motor"
 }

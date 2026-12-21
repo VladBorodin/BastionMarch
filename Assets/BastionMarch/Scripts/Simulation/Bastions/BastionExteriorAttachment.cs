@@ -1,9 +1,17 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using BastionMarch.Simulation.Modules;
+using BastionMarch.Simulation.Modules.Features;
 
 namespace BastionMarch.Simulation.Bastions
 {
+    public enum BastionExteriorAttachmentKind
+    {
+        General,
+        TrackedRunningGear
+    }
+
     /// <summary>
     /// Immutable identity and mounting faces of equipment outside the hull mask.
     /// Mounting does not imply contact geometry, obstruction or a hull cell.
@@ -12,6 +20,9 @@ namespace BastionMarch.Simulation.Bastions
     public sealed class BastionExteriorAttachment
     {
         public Guid Id { get; }
+        public BastionExteriorAttachmentKind Kind { get; }
+        public ExteriorSocketFunction RequiredSocketFunction => Kind == BastionExteriorAttachmentKind.TrackedRunningGear
+            ? ExteriorSocketFunction.RunningGearMount : ExteriorSocketFunction.WeaponMount;
         public IReadOnlyList<BastionHullFace> MountingFaces { get; }
         public BastionExteriorSocketBinding SocketBinding { get; }
 
@@ -45,7 +56,8 @@ namespace BastionMarch.Simulation.Bastions
             IEnumerable<BastionAttachmentLocalBounds> contactBounds,
             IEnumerable<BastionAttachmentLocalBounds> fireObstructionBounds,
             IEnumerable<BastionAttachmentLocalBounds> mountingZones,
-            BastionExteriorSocketBinding socketBinding)
+            BastionExteriorSocketBinding socketBinding,
+            BastionExteriorAttachmentKind kind = BastionExteriorAttachmentKind.General)
         {
             if (id == Guid.Empty)
                 throw new ArgumentException("Attachment id cannot be empty.", nameof(id));
@@ -65,12 +77,45 @@ namespace BastionMarch.Simulation.Bastions
             if (faces.Count == 0)
                 throw new ArgumentException("At least one mounting face is required.", nameof(mountingFaces));
 
+            if (!Enum.IsDefined(typeof(BastionExteriorAttachmentKind), kind))
+                throw new ArgumentOutOfRangeException(nameof(kind));
+
             Id = id;
+            Kind = kind;
             SocketBinding = socketBinding;
             MountingFaces = Array.AsReadOnly(faces.ToArray());
             ContactBounds = CopyBounds(contactBounds, nameof(contactBounds));
             FireObstructionBounds = CopyBounds(fireObstructionBounds, nameof(fireObstructionBounds));
             MountingZones = CopyBounds(mountingZones, nameof(mountingZones));
+            if (kind == BastionExteriorAttachmentKind.TrackedRunningGear)
+                ValidateTrackedRunningGearGeometry(MountingFaces, SocketBinding?.Face,
+                    ContactBounds, FireObstructionBounds, MountingZones);
+        }
+
+        // Shared by construction and the immutable Presentation snapshot.
+        // The hull/drive compatibility checks are performed by Bastion at install.
+        public static void ValidateTrackedRunningGearGeometry(IReadOnlyList<BastionHullFace> faces,
+            BastionHullFace? socketFace, IReadOnlyList<BastionAttachmentLocalBounds> contacts,
+            IReadOnlyList<BastionAttachmentLocalBounds> obstructions,
+            IReadOnlyList<BastionAttachmentLocalBounds> zones)
+        {
+            if (faces == null || faces.Count == 0 || contacts == null || obstructions == null || zones == null)
+                throw new ArgumentException("Tracked running gear requires mounting and geometry.");
+
+            int deck = faces[0].Cell.Deck;
+            int minX = faces.Min(face => face.Cell.X);
+            int maxX = faces.Max(face => face.Cell.X);
+            if (!socketFace.HasValue || !faces.Contains(socketFace.Value) ||
+                faces.Distinct().Count() != faces.Count ||
+                faces.Any(face => face.Direction != GridDirection.Down || face.Cell.Deck != deck) ||
+                maxX - (long)minX + 1 != faces.Count ||
+                contacts.Count != 1 ||
+                !zones.Any(zone => zone.Contains(contacts[0].MinX, contacts[0].MinDeck) &&
+                    zone.Contains(contacts[0].MaxX, contacts[0].MaxDeck)) ||
+                contacts.Concat(zones).Concat(obstructions).Any(bounds =>
+                    !bounds.IsValid || bounds.MinX < minX || bounds.MaxX > (decimal)maxX + 1m ||
+                    bounds.MaxDeck > deck))
+                throw new ArgumentException("Tracked running gear requires a drive socket and exterior under-hull geometry.");
         }
 
         private static IReadOnlyList<BastionAttachmentLocalBounds> CopyBounds(

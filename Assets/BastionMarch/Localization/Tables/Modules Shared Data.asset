@@ -48,7 +48,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 1246279372804
-    m_Key: module.tracked_chassis.name
+    m_Key: module.tracked_drive.name
     m_Metadata:
       m_Items: []
   m_Metadata:

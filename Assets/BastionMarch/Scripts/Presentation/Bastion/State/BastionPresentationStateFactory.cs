@@ -159,7 +159,7 @@ namespace BastionMarch.Presentation.Bastions.State
             return new ExteriorAttachmentPresentationState(
                 attachment.Id, attachment.MountingFaces, attachment.ContactBounds,
                 attachment.FireObstructionBounds, attachment.MountingZones,
-                binding?.ModuleId, binding?.SocketKey, binding?.Face);
+                binding?.ModuleId, binding?.SocketKey, binding?.Face, attachment.Kind);
         }
 
         public static ModulePresentationState CaptureModule(

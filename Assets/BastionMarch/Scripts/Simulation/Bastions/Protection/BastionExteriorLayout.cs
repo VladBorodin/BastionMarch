@@ -26,7 +26,14 @@ namespace BastionMarch.Simulation.Bastions.Protection
 
             if (attachment.SocketBinding != null &&
                 (!attachment.MountingFaces.Contains(attachment.SocketBinding.Face) ||
-                 !CanReserveExteriorSocket(attachment.SocketBinding, ExteriorSocketFunction.WeaponMount, isSocketCompatible)))
+                 !CanReserveExteriorSocket(attachment.SocketBinding, attachment.RequiredSocketFunction, isSocketCompatible)))
+                return false;
+
+            if (attachment.Kind == BastionExteriorAttachmentKind.TrackedRunningGear &&
+                (_exteriorOpenings.Values.Any(opening => attachment.MountingFaces.Contains(opening.Face)) ||
+                 _exteriorAttachments.Values.Any(existing => existing.Kind == BastionExteriorAttachmentKind.TrackedRunningGear &&
+                    (existing.SocketBinding.ModuleId == attachment.SocketBinding.ModuleId ||
+                     existing.MountingFaces.Any(face => attachment.MountingFaces.Contains(face))))))
                 return false;
 
             // Reservations are explicit and independent of contact or fire geometry.
@@ -113,7 +120,9 @@ namespace BastionMarch.Simulation.Bastions.Protection
             Func<BastionExteriorSocketBinding, ExteriorSocketFunction, bool> isSocketCompatible)
         {
             if (_exteriorOpenings.ContainsKey(opening.Id) || !canInstallOnFace(opening.Face) ||
-                _exteriorOpenings.Values.Any(existing => existing.Overlaps(opening)))
+                _exteriorOpenings.Values.Any(existing => existing.Overlaps(opening)) ||
+                _exteriorAttachments.Values.Any(existing => existing.Kind == BastionExteriorAttachmentKind.TrackedRunningGear &&
+                    existing.MountingFaces.Contains(opening.Face)))
                 return false;
 
             if (opening.SocketBinding != null &&

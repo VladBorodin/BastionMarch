@@ -139,32 +139,37 @@ namespace BastionMarch.Presentation.CameraControl
                 out Vector2 minimum,
                 out Vector2 maximum);
 
-            float worldWidth =
-                maximum.x - minimum.x;
-
-            float worldHeight =
-                maximum.y - minimum.y;
-
-            float requiredSizeByHeight =
-                worldHeight * 0.5f;
-
-            float requiredSizeByWidth =
-                worldWidth /
-                (2f * _camera.aspect * (1f - ReservedRightFraction));
-
-            _camera.orthographicSize =
-                Mathf.Clamp(
-                    Mathf.Max(
-                        requiredSizeByHeight,
-                        requiredSizeByWidth),
-                    _minimumOrthographicSize,
-                    _maximumOrthographicSize);
+            // Fit is an explicit request to see the entire bastion. A fixed
+            // manual zoom ceiling must not crop it in a narrow Game window.
+            _camera.orthographicSize = GetRequiredFitSize(minimum, maximum);
 
             Vector2 center =
                 (minimum + maximum) * 0.5f;
 
             center.x += _camera.orthographicSize * _camera.aspect * ReservedRightFraction;
             SetCameraPosition(center);
+        }
+
+        private float GetRequiredFitSize(Vector2 minimum, Vector2 maximum)
+        {
+            float requiredSizeByHeight = (maximum.y - minimum.y) * 0.5f;
+            float requiredSizeByWidth = (maximum.x - minimum.x) /
+                (2f * _camera.aspect * (1f - ReservedRightFraction));
+            return Mathf.Max(_minimumOrthographicSize,
+                Mathf.Max(requiredSizeByHeight, requiredSizeByWidth));
+        }
+
+        private float GetManualMaximumSize()
+        {
+            // Preserve the usual zoom-out limit, but let the player return
+            // to the full fit size when the window or hull requires it.
+            float maximumSize = Mathf.Max(_maximumOrthographicSize, _camera.orthographicSize);
+            if (_bastionView.IsBound)
+            {
+                GetBastionWorldBounds(out var minimum, out var maximum);
+                maximumSize = Mathf.Max(maximumSize, GetRequiredFitSize(minimum, maximum));
+            }
+            return maximumSize;
         }
 
         private void HandleKeyboardInput()
@@ -331,7 +336,7 @@ namespace BastionMarch.Presentation.CameraControl
                 Mathf.Clamp(
                     targetSize,
                     _minimumOrthographicSize,
-                    _maximumOrthographicSize);
+                    GetManualMaximumSize());
 
             Vector3 worldAfterZoom =
                 ScreenToWorldOnBastionPlane(
@@ -414,43 +419,48 @@ namespace BastionMarch.Presentation.CameraControl
                 _bastionView.State.DeckCount *
                 _layout.DeckHeight;
 
-            Vector3 bottomLeft =
-                _layout.transform.TransformPoint(
-                    new Vector3(
-                        _layout.LocalOrigin.x,
-                        _layout.LocalOrigin.y,
-                        0f));
+            // Fit the actual projected envelope, including exterior running
+            // gear and roof equipment, without extending the hull grid.
+            var min = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
+            var max = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
+            void Include(Vector3 point)
+            {
+                var world = _layout.transform.TransformPoint(point);
+                min = Vector2.Min(min, new Vector2(world.x, world.y));
+                max = Vector2.Max(max, new Vector2(world.x, world.y));
+            }
 
-            Vector3 topRight =
-                _layout.transform.TransformPoint(
-                    new Vector3(
-                        _layout.LocalOrigin.x +
-                            width,
-                        _layout.LocalOrigin.y +
-                            height,
-                        0f));
+            void IncludeRectangle(Vector3 low, Vector3 high)
+            {
+                Include(low);
+                Include(high);
+                Include(new Vector3(low.x, high.y, low.z));
+                Include(new Vector3(high.x, low.y, low.z));
+            }
 
-            minimum =
-                new Vector2(
-                    Mathf.Min(
-                        bottomLeft.x,
-                        topRight.x) -
-                    _boundsPadding,
-                    Mathf.Min(
-                        bottomLeft.y,
-                        topRight.y) -
-                    _boundsPadding);
+            IncludeRectangle(new Vector3(_layout.LocalOrigin.x, _layout.LocalOrigin.y, 0f),
+                new Vector3(_layout.LocalOrigin.x + width, _layout.LocalOrigin.y + height, 0f));
+            foreach (var attachment in _bastionView.State.ExteriorAttachments)
+            {
+                foreach (var bounds in attachment.ContactBounds)
+                {
+                    _layout.GetAttachmentBoundsLocal(bounds, out var low, out var high);
+                    IncludeRectangle(low, high);
+                }
+                foreach (var bounds in attachment.FireObstructionBounds)
+                {
+                    _layout.GetAttachmentBoundsLocal(bounds, out var low, out var high);
+                    IncludeRectangle(low, high);
+                }
+                foreach (var bounds in attachment.MountingZones)
+                {
+                    _layout.GetAttachmentBoundsLocal(bounds, out var low, out var high);
+                    IncludeRectangle(low, high);
+                }
+            }
 
-            maximum =
-                new Vector2(
-                    Mathf.Max(
-                        bottomLeft.x,
-                        topRight.x) +
-                    _boundsPadding,
-                    Mathf.Max(
-                        bottomLeft.y,
-                        topRight.y) +
-                    _boundsPadding);
+            minimum = min - Vector2.one * _boundsPadding;
+            maximum = max + Vector2.one * _boundsPadding;
         }
 
         private Vector3 ScreenToWorldOnBastionPlane(

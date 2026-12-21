@@ -21,7 +21,7 @@ namespace BastionMarch.Presentation.Prototype
     {
         private const int PrototypeWidth = 9;
         private const int PrototypeDeckCount = 4;
-        private const int PrototypeChassisDeck = 0;
+        private const int PrototypeDriveDeck = 0;
         private const int PrototypeFirstCrewDeck = 1;
         private const int PrototypeCargoShaftColumn = PrototypeWidth / 2;
 
@@ -90,9 +90,9 @@ namespace BastionMarch.Presentation.Prototype
                     WithPrototypeShield(catalog.GetRequired(ModuleDefinitionIds.SmallMachineRoom),
                         false, new GridPosition(0, 0))));
 
-            // All existing crew rooms retain their relative positions one deck
-            // above the new running gear. The central lift reaches the ground.
-            var chassis = InstallPrototypeTrackedChassis(bastion);
+            // Keep four actual hull decks. The two drives occupy one interior
+            // cell each; their running gear has independent exterior geometry.
+            var drives = InstallPrototypeRunningGear(bastion, catalog);
 
             PreparePowerState(
                 bastion,
@@ -105,7 +105,7 @@ namespace BastionMarch.Presentation.Prototype
                 bastion,
                 installedModules);
 
-            InstallPrototypeChassisAccess(bastion, chassis);
+            InstallPrototypeDriveAccess(bastion, drives);
             InstallPrototypeExteriorAttachments(bastion);
             InstallPrototypeSocketBinding(bastion, installedModules[0]);
             ConfigurePrototypeHullProtection(bastion);
@@ -130,42 +130,67 @@ namespace BastionMarch.Presentation.Prototype
                 throw new InvalidOperationException("Prototype cargo shaft could not be installed.");
         }
 
-        private static ModuleInstance[] InstallPrototypeTrackedChassis(Bastion bastion)
+        private static ModuleInstance[] InstallPrototypeRunningGear(Bastion bastion, ModuleDefinitionCatalog catalog)
         {
-            // Two independent damageable technical compartments, not motors or
-            // production mobility balance. Leave the existing shaft cell open.
-            int width = PrototypeCargoShaftColumn;
-            var definition = new ModuleDefinition("prototype.tracked-chassis",
-                ModuleLocalizationKeys.TrackedChassisName, ModuleCategory.Mobility,
-                ModuleType.TrackedChassis, new GridSize(width, 1),
-                1, 1, 100, 60, 25, 0, 0, 0, new CrewRequirement(0, 0, 0), null);
+            const string socketKey = "prototype.running-gear";
+            var source = catalog.GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            var definition = new ModuleDefinition("prototype.tracked-drive",
+                ModuleLocalizationKeys.TrackedDriveMotorName, source.Category, ModuleType.MachineRoom,
+                new GridSize(1, 1), source.MassKg, source.Cost, source.MaxDurability,
+                source.DamagedDurabilityThreshold, source.CriticalDurabilityThreshold,
+                source.IdlePowerConsumption, source.ActivePowerConsumption, source.HeatGeneration,
+                source.CrewRequirement, source.Features.Concat(new IModuleFeatureDefinition[]
+                {
+                    new ExteriorSocketFeatureDefinition(socketKey, ExteriorSocketFunction.RunningGearMount,
+                        new GridPosition(0, 0), GridDirection.Down)
+                }));
+
             var result = new List<ModuleInstance>();
-            foreach (int x in new[] { 0, PrototypeCargoShaftColumn + 1 })
+            for (int i = 0; i < 2; i++)
             {
-                var installed = bastion.TryInstallModule(definition, new GridPosition(x, PrototypeChassisDeck));
+                int motorX = PrototypeCargoShaftColumn + (i == 0 ? -1 : 1);
+                var motorPosition = new GridPosition(motorX, PrototypeDriveDeck);
+                var installed = bastion.TryInstallModule(definition, motorPosition);
                 if (!installed.IsSuccess)
-                    throw new InvalidOperationException("Prototype tracked chassis could not be installed.");
+                    throw new InvalidOperationException("Prototype tracked drive motor could not be installed.");
+                // The prototype is stationary. Do not change the existing
+                // powered equipment fixtures merely by adding the motors.
+                installed.Module.SetPowerMode(ModulePowerMode.Offline);
+
+                int startX = i == 0 ? 0 : PrototypeCargoShaftColumn + 1;
+                int endX = i == 0 ? PrototypeCargoShaftColumn : bastion.Width;
+                var mounts = Enumerable.Range(startX, endX - startX).Select(x =>
+                    new BastionHullFace(new GridPosition(x, PrototypeDriveDeck), GridDirection.Down));
+                // Continuous local exterior coordinates, not cells on an invented
+                // fifth deck. Keep the central shaft landing clear.
+                var body = new BastionAttachmentLocalBounds(startX + 0.06m, -0.78m,
+                    endX - 0.06m, 0m);
+                var attachment = new BastionExteriorAttachment(Guid.NewGuid(), mounts, new[] { body },
+                    Array.Empty<BastionAttachmentLocalBounds>(), new[] { body },
+                    new BastionExteriorSocketBinding(installed.Module.Id, socketKey,
+                        new BastionHullFace(motorPosition, GridDirection.Down)),
+                    BastionExteriorAttachmentKind.TrackedRunningGear);
+                if (!bastion.TryInstallExteriorAttachment(attachment))
+                    throw new InvalidOperationException("Prototype exterior tracked running gear could not be installed.");
                 result.Add(installed.Module);
             }
             return result.ToArray();
         }
 
-        private static void InstallPrototypeChassisAccess(Bastion bastion, IReadOnlyList<ModuleInstance> chassis)
+        private static void InstallPrototypeDriveAccess(Bastion bastion, IReadOnlyList<ModuleInstance> drives)
         {
-            // A service ladder on each side connects the running gear to the
-            // crew deck. Preserve the existing upper-deck passage fixtures.
-            for (int i = 0; i < chassis.Count; i++)
+            // Access to the internal motors, never to the external track belt.
+            foreach (var drive in drives)
             {
-                int x = PrototypeCargoShaftColumn + (i == 0 ? -1 : 1);
-                var lower = new GridPosition(x, PrototypeChassisDeck);
-                var upper = new GridPosition(x, PrototypeFirstCrewDeck);
+                var lower = drive.Position;
+                var upper = new GridPosition(lower.X, PrototypeFirstCrewDeck);
                 if (!bastion.TryGetModuleAt(upper, out var crewRoom))
-                    throw new InvalidOperationException("Prototype chassis requires a service access room.");
-                var result = bastion.TryInstallPassage(chassis[i].Id, crewRoom.Id,
+                    throw new InvalidOperationException("Prototype drive motor requires a service access room.");
+                var result = bastion.TryInstallPassage(drive.Id, crewRoom.Id,
                     new GridBoundarySegment(lower, upper), ModulePassageType.Ladder,
                     ModulePassageTraversalMode.Bidirectional);
                 if (!result.IsSuccess)
-                    throw new InvalidOperationException("Prototype chassis access ladder could not be installed.");
+                    throw new InvalidOperationException("Prototype drive access ladder could not be installed.");
                 result.Passage.SetState(ModulePassageState.Open);
             }
         }

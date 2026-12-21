@@ -2,17 +2,22 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Modules.Features;
 
 namespace BastionMarch.Presentation.Bastions.State
 {
     /// <summary>
     /// Frozen exterior attachment geometry in bastion-local cell units.
     /// Mounting, contact, obstruction and occupied areas are independent.
-    /// No visual type, weapon role or missing geometry is inferred.
+    /// Explicit attachment kind is captured; geometry and equipment state
+    /// are not inferred from mounting faces.
     /// </summary>
     public sealed class ExteriorAttachmentPresentationState
     {
         public Guid AttachmentId { get; }
+        public BastionExteriorAttachmentKind Kind { get; }
+        public ExteriorSocketFunction RequiredSocketFunction => Kind == BastionExteriorAttachmentKind.TrackedRunningGear
+            ? ExteriorSocketFunction.RunningGearMount : ExteriorSocketFunction.WeaponMount;
         public IReadOnlyList<BastionHullFace> MountingFaces { get; }
         public IReadOnlyList<BastionAttachmentLocalBounds> ContactBounds { get; }
         public IReadOnlyList<BastionAttachmentLocalBounds> FireObstructionBounds { get; }
@@ -27,7 +32,8 @@ namespace BastionMarch.Presentation.Bastions.State
             IEnumerable<BastionAttachmentLocalBounds> contactBounds,
             IEnumerable<BastionAttachmentLocalBounds> fireObstructionBounds,
             IEnumerable<BastionAttachmentLocalBounds> mountingZones,
-            Guid? socketModuleId = null, string socketKey = null, BastionHullFace? socketFace = null)
+            Guid? socketModuleId = null, string socketKey = null, BastionHullFace? socketFace = null,
+            BastionExteriorAttachmentKind kind = BastionExteriorAttachmentKind.General)
         {
             if (attachmentId == Guid.Empty)
                 throw new ArgumentException("Attachment id cannot be empty.", nameof(attachmentId));
@@ -46,7 +52,11 @@ namespace BastionMarch.Presentation.Bastions.State
                  string.IsNullOrWhiteSpace(socketKey) || !socketFace.HasValue || !faces.Contains(socketFace.Value)))
                 throw new ArgumentException("A socket binding must have a module, key and one of the mounting faces.");
 
+            if (!Enum.IsDefined(typeof(BastionExteriorAttachmentKind), kind))
+                throw new ArgumentOutOfRangeException(nameof(kind));
+
             AttachmentId = attachmentId;
+            Kind = kind;
             MountingFaces = Array.AsReadOnly(faces);
             ContactBounds = CopyBounds(contactBounds, nameof(contactBounds));
             FireObstructionBounds = CopyBounds(fireObstructionBounds, nameof(fireObstructionBounds));
@@ -54,6 +64,9 @@ namespace BastionMarch.Presentation.Bastions.State
             SocketModuleId = socketModuleId;
             SocketKey = socketKey;
             SocketFace = socketFace;
+            if (kind == BastionExteriorAttachmentKind.TrackedRunningGear)
+                BastionExteriorAttachment.ValidateTrackedRunningGearGeometry(MountingFaces, SocketFace,
+                    ContactBounds, FireObstructionBounds, MountingZones);
         }
 
         private static IReadOnlyList<BastionAttachmentLocalBounds> CopyBounds(

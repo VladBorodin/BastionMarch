@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Modules;
@@ -36,6 +37,68 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
         private static BastionExteriorOpening Opening(BastionHullFace face, BastionExteriorSocketBinding binding,
             BastionExteriorOpeningType type = BastionExteriorOpeningType.Hatch, decimal start = 0m, decimal end = 0.4m) =>
             new BastionExteriorOpening(Guid.NewGuid(), face, type, start, end, binding);
+
+        private static BastionExteriorAttachment Track(Guid motor, string socketKey, int socketX)
+        {
+            var faces = Enumerable.Range(0, 4).Select(x => Face(x, GridDirection.Down));
+            var bounds = new BastionAttachmentLocalBounds(0.06m, -0.78m, 3.94m, 0m);
+            return new BastionExteriorAttachment(Guid.NewGuid(), faces, new[] { bounds },
+                Array.Empty<BastionAttachmentLocalBounds>(), new[] { bounds },
+                new BastionExteriorSocketBinding(motor, socketKey, Face(socketX, GridDirection.Down)),
+                BastionExteriorAttachmentKind.TrackedRunningGear);
+        }
+
+        [Test]
+        public void TrackedRunningGearReservesOnlyExteriorSpanAndOneInternalDrive()
+        {
+            var bastion = new Bastion("track", 5, 1);
+            Guid drive = Install(bastion, 1, Socket("drive", ExteriorSocketFunction.RunningGearMount, GridDirection.Down),
+                new PropulsionFeatureDefinition(1200, 20, 2));
+            var track = Track(drive, "drive", 1);
+            var blocked = new BastionExteriorOpening(Guid.NewGuid(), Face(0, GridDirection.Down),
+                BastionExteriorOpeningType.Hatch, 0.1m, 0.9m);
+            var free = new BastionExteriorOpening(Guid.NewGuid(), Face(4, GridDirection.Down),
+                BastionExteriorOpeningType.Hatch, 0.1m, 0.9m);
+
+            Assert.That(bastion.TryInstallExteriorOpening(blocked), Is.True);
+            Assert.That(bastion.TryInstallExteriorAttachment(track), Is.False);
+            Assert.That(bastion.IsExteriorSocketReserved(drive, "drive"), Is.False);
+            Assert.That(bastion.TryRemoveExteriorOpening(blocked.Id, out _), Is.True);
+            Assert.That(bastion.TryInstallExteriorAttachment(track), Is.True);
+            Assert.That(bastion.IsExteriorSocketReserved(drive, "drive"), Is.True);
+            Assert.That(bastion.ModuleCount, Is.EqualTo(1));
+            Assert.That(bastion.TryGetModuleAt(new GridPosition(0, 0), out _), Is.False);
+            Assert.That(bastion.IsHullCell(new GridPosition(0, -1)), Is.False);
+            Assert.That(bastion.TryInstallExteriorOpening(blocked), Is.False);
+            Assert.That(bastion.TryInstallExteriorOpening(free), Is.True);
+            Assert.That(bastion.TryRemoveModule(drive, out _), Is.False);
+
+            Assert.That(bastion.TryRemoveExteriorAttachment(track.Id, out _), Is.True);
+            Assert.That(bastion.IsExteriorSocketReserved(drive, "drive"), Is.False);
+            Assert.That(bastion.TryInstallExteriorOpening(blocked), Is.True);
+            Assert.That(bastion.TryRemoveModule(drive, out _), Is.True);
+        }
+
+        [Test]
+        public void TrackedRunningGearRejectsWeaponSocketAndMotorlessRoom()
+        {
+            var bastion = new Bastion("invalid drive", 5, 1);
+            Guid wrongSocket = Install(bastion, 0,
+                Socket("weapon", ExteriorSocketFunction.WeaponMount, GridDirection.Down),
+                new PropulsionFeatureDefinition(1200, 20, 2));
+            Guid noMotor = Install(bastion, 1,
+                Socket("drive", ExteriorSocketFunction.RunningGearMount, GridDirection.Down));
+            Assert.That(bastion.TryInstallExteriorAttachment(Track(wrongSocket, "weapon", 0)), Is.False);
+            Assert.That(bastion.TryInstallExteriorAttachment(Track(noMotor, "drive", 1)), Is.False);
+            Assert.That(bastion.ExteriorAttachmentCount, Is.Zero);
+
+            var face = Face(1, GridDirection.Down);
+            var inside = new BastionAttachmentLocalBounds(1m, 0m, 2m, 1m);
+            Assert.Throws<ArgumentException>(() => new BastionExteriorAttachment(Guid.NewGuid(), new[] { face },
+                new[] { inside }, Array.Empty<BastionAttachmentLocalBounds>(), new[] { inside },
+                new BastionExteriorSocketBinding(noMotor, "drive", face),
+                BastionExteriorAttachmentKind.TrackedRunningGear));
+        }
 
         [Test]
         public void RejectedModuleRemovalPreservesRetainedBrigadeMembershipViews()

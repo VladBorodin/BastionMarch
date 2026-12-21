@@ -8,7 +8,8 @@ namespace BastionMarch.Simulation.Modules.Features
         WeaponMount,
         WeaponPort,
         InfantryHatch,
-        GarageGate
+        GarageGate,
+        RunningGearMount
     }
 
     /// <summary>Fixed launch origin in module-relative cell units, not battle units.
