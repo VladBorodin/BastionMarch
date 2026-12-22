@@ -5,6 +5,7 @@ using BastionMarch.Simulation.Combat;
 using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Modules.Catalog;
+using BastionMarch.Simulation.Power;
 using NUnit.Framework;
 
 namespace BastionMarch.Simulation.EditModeTests.Bastions
