@@ -111,8 +111,8 @@ namespace BastionMarch.Simulation.Bastions
 
         /// <summary>
         /// Explicit geometry for a potential single-deck transition between
-        /// unambiguous neighboring modules. Future route scheduling must
-        /// evaluate availability and reserve the phase; this does not move crew.
+        /// unambiguous neighboring modules. Route scheduling evaluates
+        /// availability and reserves the phase; this method does not move crew.
         /// </summary>
         public bool TryGetModuleEndpointPath(GridPosition from, GridPosition to,
             out IReadOnlyList<GridPosition> cells)
@@ -222,9 +222,13 @@ namespace BastionMarch.Simulation.Bastions
         /// regardless of cabin condition or neighboring room availability.
         /// </summary>
         public static IReadOnlyList<CargoShaftLadderSection> CaptureLadders(Bastion bastion)
+            => CaptureLadders(Capture(bastion));
+
+        internal static IReadOnlyList<CargoShaftLadderSection> CaptureLadders(
+            IReadOnlyList<CargoShaftDeckSection> decks)
         {
             var result = new List<CargoShaftLadderSection>();
-            foreach (var shaft in Capture(bastion).GroupBy(section => section.ShaftModuleId))
+            foreach (var shaft in decks.GroupBy(section => section.ShaftModuleId))
             {
                 var ordered = shaft.OrderBy(section => section.Deck).ToArray();
                 for (int i = 1; i < ordered.Length; i++)

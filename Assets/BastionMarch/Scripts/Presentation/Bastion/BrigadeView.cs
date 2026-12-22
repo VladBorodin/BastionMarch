@@ -335,8 +335,13 @@ namespace BastionMarch.Presentation.Bastions
                 _elevatorPlayback = passageView;
             }
 
-            _crossingCargoCorridor = passage.CorridorSection != null;
-            if (_crossingCargoCorridor)
+            _crossingCargoCorridor = passage.CorridorSection != null || passage.LadderSection != null;
+            if (passage.LadderSection != null)
+            {
+                _corridorMinX = _layout.GetCellBottomLeftLocal(passage.LadderSection.Lower.ShaftCell).x;
+                _corridorMaxX = _corridorMinX + _layout.CellWidth;
+            }
+            else if (passage.CorridorSection != null)
             {
                 _corridorMinX = _layout.GetBoundaryCenterLocal(passage.CorridorSection.LeftBoundary.Value).x;
                 _corridorMaxX = _layout.GetBoundaryCenterLocal(passage.CorridorSection.RightBoundary.Value).x;

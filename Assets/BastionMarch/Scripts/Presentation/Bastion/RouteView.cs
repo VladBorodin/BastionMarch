@@ -215,13 +215,28 @@ namespace BastionMarch.Presentation.Bastions
                         "BastionPresentationState.");
                 }
 
-                Vector3 boundaryWorld = step.CorridorSection != null
-                    ? _layout.GetCellCenterWorld(step.CorridorSection.ShaftCell)
-                    : _layout.GetBoundaryCenterWorld(step.Boundary);
+                if (step.LadderSection != null)
+                {
+                    var section = step.LadderSection;
+                    bool ascending = step.FromModuleId == section.Lower.AdjacentModuleId;
+                    var first = ascending ? section.Lower.ShaftCell : section.Upper.ShaftCell;
+                    var second = ascending ? section.Upper.ShaftCell : section.Lower.ShaftCell;
+                    float x = BrigadeFloorPath.GetCargoLadderX(_layout, section);
+                    foreach (var cell in new[] { first, second })
+                    {
+                        Vector3 local = _layout.GetCellCenterLocal(cell);
+                        local.x = x;
+                        points.Add(transform.InverseTransformPoint(_layout.transform.TransformPoint(local)));
+                    }
+                }
+                else
+                {
+                    Vector3 boundaryWorld = step.CorridorSection != null
+                        ? _layout.GetCellCenterWorld(step.CorridorSection.ShaftCell)
+                        : _layout.GetBoundaryCenterWorld(step.Boundary);
 
-                points.Add(
-                    transform.InverseTransformPoint(
-                        boundaryWorld));
+                    points.Add(transform.InverseTransformPoint(boundaryWorld));
+                }
 
                 points.Add(
                     GetModuleCenterInRouteSpace(

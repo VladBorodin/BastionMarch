@@ -91,7 +91,8 @@ namespace BastionMarch.Presentation.Bastions.State
                     step.PassageType,
                 boundary:
                     step.Boundary,
-                corridorSection: step.CorridorSection);
+                corridorSection: step.CorridorSection,
+                ladderSection: step.LadderSection);
         }
 
         public static RouteBlockerPresentationState

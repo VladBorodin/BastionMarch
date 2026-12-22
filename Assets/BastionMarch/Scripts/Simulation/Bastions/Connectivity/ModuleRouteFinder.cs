@@ -137,6 +137,7 @@ namespace BastionMarch.Simulation.Bastions
                         outgoing
                             .OrderBy(edge =>
                                 edge.ToModuleId)
+                            .ThenBy(edge => edge.LadderSection != null ? 1 : 0)
                             .ThenBy(edge =>
                                 edge.Boundary.CellA.Deck)
                             .ThenBy(edge =>
@@ -243,8 +244,8 @@ namespace BastionMarch.Simulation.Bastions
                 passages.Add(passage);
             }
 
-            // Include the routing-only cargo corridors in the structural
-            // connectivity check so blocked corridors produce real blockers.
+            // Include logical shaft links in structural connectivity so
+            // blocked corridors and ladders produce real blockers.
             foreach (var passage in grid.TraversalPassages
                 .OrderBy(item => item.Boundary.CellA.Deck)
                 .ThenBy(item => item.Boundary.CellA.X)

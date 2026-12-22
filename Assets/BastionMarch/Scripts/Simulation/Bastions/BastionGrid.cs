@@ -35,17 +35,26 @@ namespace BastionMarch.Simulation.Bastions
             _cargoCorridorsByCell.Values.OrderBy(item => item.CorridorSection.Deck)
                 .ThenBy(item => item.CorridorSection.ShaftCell.X).ToArray();
 
-        internal IEnumerable<ModulePassage> TraversalPassages =>
-            _passagesById.Values.Concat(_cargoCorridorsById.Values);
+        private readonly Dictionary<Guid, ModulePassage> _cargoLaddersById = new();
+        private readonly Dictionary<CargoShaftLandingAddress, ModulePassage> _cargoLaddersByLanding = new();
 
-        private void RefreshCargoShaftCorridors()
+        public IReadOnlyCollection<ModulePassage> CargoShaftLadderPassages =>
+            _cargoLaddersByLanding.Values.OrderBy(item => item.LadderSection.Lower.Address.Deck)
+                .ThenBy(item => item.LadderSection.Lower.ShaftCell.X)
+                .ThenBy(item => item.LadderSection.Side).ToArray();
+
+        internal IEnumerable<ModulePassage> TraversalPassages =>
+            _passagesById.Values.Concat(_cargoCorridorsById.Values).Concat(_cargoLaddersById.Values);
+
+        private void RefreshCargoShaftRoutes()
         {
-            if (_cargoCorridorsByCell.Count == 0 &&
+            if (_cargoCorridorsByCell.Count == 0 && _cargoLaddersByLanding.Count == 0 &&
                 !_modulesById.Values.Any(module => module.Definition.RequiresDeckAwareTraversal))
                 return;
 
-            var sections = CargoShaftDeckTopology.Capture(this)
-                .Where(section => section.SupportsModuleOnlyBypass)
+            var decks = CargoShaftDeckTopology.Capture(this);
+            RefreshCargoShaftLadders(decks);
+            var sections = decks.Where(section => section.SupportsModuleOnlyBypass)
                 .ToDictionary(section => section.ShaftCell);
             foreach (var cell in _cargoCorridorsByCell.Keys.ToArray())
             {
@@ -70,6 +79,40 @@ namespace BastionMarch.Simulation.Bastions
                     ModulePassageTraversalMode.Bidirectional, section);
                 _cargoCorridorsByCell.Add(section.ShaftCell, corridor);
                 _cargoCorridorsById.Add(corridor.Id, corridor);
+            }
+        }
+
+        private void RefreshCargoShaftLadders(IReadOnlyList<CargoShaftDeckSection> decks)
+        {
+            // Module-only crew positions cannot represent a landing in an
+            // empty cell or on a specific deck of a tall room.
+            var sections = CargoShaftDeckTopology.CaptureLadders(decks)
+                .Where(section => section.SupportsModuleOnlyTransition)
+                .ToDictionary(section => section.Lower.Address);
+
+            foreach (var address in _cargoLaddersByLanding.Keys.ToArray())
+            {
+                var old = _cargoLaddersByLanding[address];
+                if (sections.TryGetValue(address, out var section) &&
+                    old.SourceModuleId == section.Lower.AdjacentModuleId &&
+                    old.TargetModuleId == section.Upper.AdjacentModuleId)
+                    continue;
+
+                _cargoLaddersByLanding.Remove(address);
+                _cargoLaddersById.Remove(old.Id);
+            }
+
+            foreach (var section in sections.Values)
+            {
+                if (_cargoLaddersByLanding.ContainsKey(section.Lower.Address))
+                    continue;
+
+                var ladder = new ModulePassage(section.Lower.AdjacentModuleId.Value,
+                    section.Upper.AdjacentModuleId.Value, section.ClimbBoundary,
+                    ModulePassageType.Ladder, ModulePassageTraversalMode.Bidirectional,
+                    ladderSection: section);
+                _cargoLaddersByLanding.Add(section.Lower.Address, ladder);
+                _cargoLaddersById.Add(ladder.Id, ladder);
             }
         }
 
@@ -176,7 +219,7 @@ namespace BastionMarch.Simulation.Bastions
                 _modulesByCell.Add(cell, module);
             }
 
-            RefreshCargoShaftCorridors();
+            RefreshCargoShaftRoutes();
             return ModulePlacementResult.Success(module);
         }
 
@@ -337,7 +380,7 @@ namespace BastionMarch.Simulation.Bastions
             }
 
             _modulesById.Remove(moduleId);
-            RefreshCargoShaftCorridors();
+            RefreshCargoShaftRoutes();
 
             return true;
         }
@@ -547,7 +590,8 @@ namespace BastionMarch.Simulation.Bastions
             out ModulePassage passage)
         {
             return _passagesById.TryGetValue(passageId, out passage) ||
-                _cargoCorridorsById.TryGetValue(passageId, out passage);
+                _cargoCorridorsById.TryGetValue(passageId, out passage) ||
+                _cargoLaddersById.TryGetValue(passageId, out passage);
         }
 
         public bool TryGetPassageAtBoundary(

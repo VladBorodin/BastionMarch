@@ -17,6 +17,12 @@ namespace BastionMarch.Presentation.Bastions
         public const int StairStepCount = 5;
         private const float Epsilon = 0.0001f;
 
+        internal static float GetCargoLadderX(BastionGridLayout layout, CargoShaftLadderSection section)
+        {
+            float direction = section.Side == CargoShaftSide.Left ? -1f : 1f;
+            return layout.GetCellCenterLocal(section.Lower.ShaftCell).x + direction * 0.32f * layout.CellWidth;
+        }
+
         public static bool TryGetPassageCell(ModulePresentationState module,
             PassagePresentationState passage, out GridPosition cell)
         {
@@ -29,6 +35,17 @@ namespace BastionMarch.Presentation.Bastions
                 position.X < module.Position.X + module.Size.Width &&
                 position.Deck >= module.Position.Deck &&
                 position.Deck < module.Position.Deck + module.Size.Height;
+
+            if (passage.LadderSection != null)
+            {
+                var section = passage.LadderSection;
+                GridPosition access = module.ModuleId == section.Lower.AdjacentModuleId
+                    ? section.Lower.AdjacentCell : section.Upper.AdjacentCell;
+                if (!Contains(access))
+                    return false;
+                cell = access;
+                return true;
+            }
 
             if (passage.CorridorSection != null)
             {
@@ -89,7 +106,21 @@ namespace BastionMarch.Presentation.Bastions
                     path.Add(point);
             }
 
-            if (passage.CorridorSection != null)
+            if (passage.LadderSection != null)
+            {
+                var section = passage.LadderSection;
+                if (!section.TryGetModuleEndpointPath(fromCell, toCell, out _))
+                    return false;
+                bool ascending = fromCell.Equals(section.Lower.AdjacentCell);
+                var entry = ascending ? section.Lower : section.Upper;
+                var exit = ascending ? section.Upper : section.Lower;
+                float ladderX = GetCargoLadderX(layout, section);
+                Add(new Vector3(layout.GetBoundaryCenterLocal(entry.SideBoundary.Value).x, fromFloor, 0f));
+                Add(new Vector3(ladderX, fromFloor, 0f));
+                Add(new Vector3(ladderX, toFloor, 0f));
+                Add(new Vector3(layout.GetBoundaryCenterLocal(exit.SideBoundary.Value).x, toFloor, 0f));
+            }
+            else if (passage.CorridorSection != null)
             {
                 var section = passage.CorridorSection;
                 if (!section.TryGetHorizontalBypass(fromCell, toCell, out _))

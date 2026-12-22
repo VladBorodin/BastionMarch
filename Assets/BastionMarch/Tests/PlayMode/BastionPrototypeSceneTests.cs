@@ -1467,6 +1467,75 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [UnityTest]
+        public IEnumerator CargoShaftLadderExecutesOneAdjacentDeckPerPhaseWithoutCabin()
+        {
+            var presenter = Object.FindAnyObjectByType<BastionPresenter>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var layout = view.GetComponent<BastionGridLayout>();
+            var bastion = new Bastion("ladder playback", 3, 3);
+            var shaftDefinition = new ModuleDefinition("test.ladder-shaft", "test.ladder-shaft.name",
+                ModuleCategory.Logistics, ModuleType.CargoShaft, new GridSize(1, 3),
+                1, 1, 100, 60, 25, 0, 0, 0, new CrewRequirement(0, 0, 0), null);
+            var room = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            var shaft = bastion.TryInstallModule(shaftDefinition, new GridPosition(1, 0)).Module;
+            var lower = bastion.TryInstallModule(room, new GridPosition(0, 0)).Module;
+            var middle = bastion.TryInstallModule(room, new GridPosition(0, 1)).Module;
+            var upper = bastion.TryInstallModule(room, new GridPosition(0, 2)).Module;
+            var brigade = new Brigade(number: 1, type: BrigadeType.Recruit,
+                currentPersonnel: 3, maximumPersonnel: 3, experience: 20, morale: 80, fatigue: 0);
+            Assert.That(bastion.TryAddBrigade(brigade), Is.True);
+            Assert.That(bastion.TryDeployBrigadeToModule(brigade.Id, lower.Id).IsSuccess, Is.True);
+            shaft.SetPowerMode(ModulePowerMode.Offline);
+            shaft.ApplyDamage(shaft.Definition.MaxDurability);
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog());
+            presenter.Initialize(bastion);
+            Assert.That(view.TryGetBrigadeView(brigade.Id, out var mover), Is.True);
+            var snapshot = presenter.CurrentState;
+            Assert.That(snapshot.PassageCount, Is.Zero);
+            Assert.That(snapshot.CargoShaftLadders.Count, Is.EqualTo(2));
+            Assert.That(view.PassageViews, Is.Empty);
+            var route = bastion.FindModuleRoute(lower.Id, upper.Id);
+            Assert.That(route.IsSuccess, Is.True);
+            Assert.That(route.Route.StepCount, Is.EqualTo(2));
+            var preview = RoutePresentationStateFactory.CaptureSearchResult(lower.Id, upper.Id, route);
+            Assert.That(preview.Steps.All(step => step.LadderSection.Side == CargoShaftSide.Left), Is.True);
+
+            Assert.That(session.TryPlanRoute(brigade.Id, upper.Id, 1).IsSuccess, Is.True);
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            foreach (var destination in new[] { middle, upper })
+            {
+                Vector3 start = mover.FloorSlotLocal;
+                var phase = session.ResolveCurrentPhase();
+                Assert.That(phase.CommittedOrderCount, Is.EqualTo(1));
+                presenter.PresentResolvedPhase(phase, session.ConfirmedPlan);
+                Assert.That(bastion.TryGetBrigadeLocation(brigade.Id, out var location), Is.True);
+                Assert.That(location.Id, Is.EqualTo(destination.Id));
+                Assert.That(mover.IsAnimatingMovement, Is.True);
+                Assert.That(mover.CurrentFeetLocal, Is.EqualTo(start));
+                var path = mover.MovementFootPath;
+                float ladderX = layout.GetCellCenterLocal(new GridPosition(1, 0)).x - layout.CellWidth * 0.32f;
+                Assert.That(path.Count(point => Mathf.Abs(point.x - ladderX) < 0.001f), Is.EqualTo(2));
+                int climbs = 0;
+                for (int i = 1; i < path.Count; i++)
+                {
+                    if (Mathf.Abs(path[i].y - path[i - 1].y) <= 0.001f)
+                        continue;
+                    climbs++;
+                    Assert.That(path[i].x, Is.EqualTo(ladderX).Within(0.001f));
+                    Assert.That(path[i - 1].x, Is.EqualTo(ladderX).Within(0.001f));
+                    Assert.That(path[i].y - path[i - 1].y, Is.EqualTo(layout.DeckHeight).Within(0.001f));
+                }
+                Assert.That(climbs, Is.EqualTo(1));
+                mover.AdvanceVisualMovement(mover.MovementAnimationDuration);
+                Assert.That(mover.IsAnimatingMovement, Is.False);
+                Assert.That(mover.VisualDeck, Is.EqualTo(destination.Position.Deck));
+                Assert.That(shaft.OccupyingBrigadeIds, Is.Empty);
+            }
+            Assert.That(view.PassageViews, Is.Empty);
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator PrototypePartitionOutlineRendersSnapshotWithoutInterferingWithHullOrPassages()
         {
             var presenter = Object.FindAnyObjectByType<BastionPresenter>();
@@ -2956,9 +3025,8 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(
                 routeView.RenderedPointCount,
                 Is.EqualTo(
-                    routeController.CurrentRoute.StepCount *
-                    2 +
-                    1));
+                    routeController.CurrentRoute.StepCount * 2 + 1 +
+                    routeController.CurrentRoute.Steps.Count(step => step.LadderSection != null)));
 
             bool brigadeFound =
                 presenter.CurrentState.TryGetBrigade(
@@ -3696,7 +3764,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             RoutePlanningResult result = planning.TryPlanSelectedMove();
             Assert.That(result.IsSuccess, Is.True, result.FailureReason.ToString());
             Assert.That(routeView.State.ModuleIds, Is.EqualTo(preview.ModuleIds));
-            Assert.That(routeView.RenderedPointCount, Is.EqualTo(1 + 2 * preview.StepCount));
+            Assert.That(routeView.RenderedPointCount, Is.EqualTo(1 + 2 * preview.StepCount + preview.Steps.Count(step => step.LadderSection != null)));
             Assert.That(timeline.State.Phases.Last().Entries.Single().BrigadeId,
                 Is.EqualTo(brigadeId));
 
@@ -3898,7 +3966,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             // Центр исходного отсека +
             // центр перехода и отсека на каждом шаге.
             Assert.That(routeView.RenderedPointCount,
-                Is.EqualTo(1 + expectedSteps * 2));
+                Is.EqualTo(1 + expectedSteps * 2 + routes.CurrentRoute.Steps.Count(step => step.LadderSection != null)));
 
             // Предпросмотр не создаёт приказов.
             Assert.That(bootstrap.TurnSession.Draft.OrderCount,

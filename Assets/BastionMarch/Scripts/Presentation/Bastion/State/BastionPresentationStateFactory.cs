@@ -81,7 +81,8 @@ namespace BastionMarch.Presentation.Bastions.State
                 hullFaceProtection: hullFaces.Select(face => CaptureHullFaceProtection(bastion, face)),
                 partitionProtection: partitionBoundaries.Select(boundary => CapturePartitionProtection(bastion, boundary)),
                 shields: CaptureShields(bastion),
-                cargoShaftCorridors: bastion.CargoShaftCorridorPassages.Select(CapturePassage));
+                cargoShaftCorridors: bastion.CargoShaftCorridorPassages.Select(CapturePassage),
+                cargoShaftLadders: bastion.CargoShaftLadderPassages.Select(CapturePassage));
         }
 
         private static IEnumerable<ShieldPresentationState> CaptureShields(Bastion bastion)
@@ -234,7 +235,8 @@ namespace BastionMarch.Presentation.Bastions.State
                 startOffset: passage.StartOffset,
                 endOffset: passage.EndOffset,
                 cover: ArmorLayerPresentationState.Capture(passage.Cover),
-                corridorSection: passage.CorridorSection);
+                corridorSection: passage.CorridorSection,
+                ladderSection: passage.LadderSection);
         }
 
         public static BrigadePresentationState

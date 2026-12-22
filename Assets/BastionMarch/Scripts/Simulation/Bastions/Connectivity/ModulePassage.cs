@@ -21,7 +21,9 @@ namespace BastionMarch.Simulation.Bastions
         // Logical transit adapter for the existing route/order IDs.
         // Never indexed as a physical passage at either boundary.
         public CargoShaftDeckSection CorridorSection { get; }
+        public CargoShaftLadderSection LadderSection { get; }
         public bool IsCargoShaftCorridor => CorridorSection != null;
+        public bool IsCargoShaftLadder => LadderSection != null;
 
         public ModulePassageTraversalMode TraversalMode
         {
@@ -79,7 +81,8 @@ namespace BastionMarch.Simulation.Bastions
             GridBoundarySegment boundary,
             ModulePassageType type,
             ModulePassageTraversalMode traversalMode,
-            CargoShaftDeckSection corridorSection = null)
+            CargoShaftDeckSection corridorSection = null,
+            CargoShaftLadderSection ladderSection = null)
         {
             if (sourceModuleId == Guid.Empty)
             {
@@ -114,6 +117,16 @@ namespace BastionMarch.Simulation.Bastions
                  traversalMode != ModulePassageTraversalMode.Bidirectional))
                 throw new ArgumentException("Invalid cargo corridor endpoints.", nameof(corridorSection));
 
+            if (ladderSection != null &&
+                (type != ModulePassageType.Ladder || corridorSection != null ||
+                 !ladderSection.SupportsModuleOnlyTransition ||
+                 ladderSection.Lower.AdjacentModuleId != sourceModuleId ||
+                 ladderSection.Upper.AdjacentModuleId != targetModuleId ||
+                 !ladderSection.ClimbBoundary.Equals(boundary) ||
+                 traversalMode != ModulePassageTraversalMode.Bidirectional))
+                throw new ArgumentException("Invalid logical cargo ladder endpoints.", nameof(ladderSection));
+
+            LadderSection = ladderSection;
             CorridorSection = corridorSection;
             Id = Guid.NewGuid();
 

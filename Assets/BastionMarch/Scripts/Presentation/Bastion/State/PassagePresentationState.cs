@@ -20,7 +20,9 @@ namespace BastionMarch.Presentation.Bastions.State
         public ModulePassageType Type { get; }
 
         public CargoShaftDeckSection CorridorSection { get; }
+        public CargoShaftLadderSection LadderSection { get; }
         public bool IsCargoShaftCorridor => CorridorSection != null;
+        public bool IsCargoShaftLadder => LadderSection != null;
 
         public ModulePassageTraversalMode TraversalMode
         {
@@ -56,7 +58,8 @@ namespace BastionMarch.Presentation.Bastions.State
             decimal? startOffset = null,
             decimal? endOffset = null,
             ArmorLayerPresentationState cover = null,
-            CargoShaftDeckSection corridorSection = null)
+            CargoShaftDeckSection corridorSection = null,
+            CargoShaftLadderSection ladderSection = null)
         {
             if (passageId == Guid.Empty)
             {
@@ -144,6 +147,17 @@ namespace BastionMarch.Presentation.Bastions.State
                  startOffset.HasValue || cover != null))
                 throw new ArgumentException("Invalid logical cargo corridor snapshot.", nameof(corridorSection));
 
+            if (ladderSection != null &&
+                (type != ModulePassageType.Ladder || corridorSection != null ||
+                 !ladderSection.SupportsModuleOnlyTransition ||
+                 ladderSection.Lower.AdjacentModuleId != sourceModuleId ||
+                 ladderSection.Upper.AdjacentModuleId != targetModuleId ||
+                 !ladderSection.ClimbBoundary.Equals(boundary) ||
+                 traversalMode != ModulePassageTraversalMode.Bidirectional ||
+                 startOffset.HasValue || cover != null))
+                throw new ArgumentException("Invalid logical cargo ladder endpoints.", nameof(ladderSection));
+
+            LadderSection = ladderSection;
             CorridorSection = corridorSection;
             Cover = cover;
             StartOffset = startOffset;
