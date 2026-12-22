@@ -3163,6 +3163,115 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [UnityTest]
+        public IEnumerator RightClickMenuAndDoubleClickPlanGroupWithoutLeftClickTargets()
+        {
+            var bootstrap = Object.FindAnyObjectByType<BastionPrototypeBootstrap>();
+            var planning = Object.FindAnyObjectByType<PrototypeMovePlanningController>();
+            var input = Object.FindAnyObjectByType<PrototypeBrigadeSelectionInput>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var selection = Object.FindAnyObjectByType<ModuleSelectionController>();
+            var layout = view.GetComponent<BastionGridLayout>();
+            var camera = UnityEngine.Camera.main;
+            Object.FindAnyObjectByType<PrototypeCameraController>().FitBastionToScreen();
+
+            var mover = view.BrigadeViews.Single(item => item.State.Number == 2);
+            var other = view.BrigadeViews.First(item => item.BrigadeId != mover.BrigadeId);
+            Guid sourceId = mover.ModuleState.ModuleId;
+            Assert.That(view.TryGetModuleView(sourceId, out var source), Is.True);
+            var neighborId = bootstrap.Bastion.Passages.First(p => p.State == ModulePassageState.Open &&
+                p.ConnectsModule(sourceId)).GetOtherModuleId(sourceId);
+            Assert.That(view.TryGetModuleView(neighborId, out var target), Is.True);
+
+            Vector2 Point(ModuleView module) => camera.WorldToScreenPoint(
+                layout.GetModuleCenterWorld(module.State.Position, module.State.Size));
+            Vector2 targetPoint = Point(target);
+            Vector2 sourcePoint = Point(source);
+            int initialOrders = bootstrap.TurnSession.Draft.OrderCount;
+            selection.ClearSelection();
+            Assert.That(planning.SelectBrigades(Array.Empty<Guid>()), Is.True);
+
+            // Menu without selected brigades cannot submit an order.
+            Assert.That(input.TryHandleRightClick(camera, targetPoint, 1f), Is.True);
+            Assert.That(input.ContextTargetId, Is.EqualTo(target.ModuleId));
+            Assert.That(input.TryPlanContextMove(), Is.False);
+            Assert.That(bootstrap.TurnSession.Draft.OrderCount, Is.EqualTo(initialOrders));
+            selection.ClearSelection();
+
+            Assert.That(planning.SelectBrigades(new[] { mover.BrigadeId, other.BrigadeId }), Is.True);
+            source.OnPointerClick(new PointerEventData(EventSystem.current)
+                { button = PointerEventData.InputButton.Left });
+            Assert.That(selection.SelectedView, Is.SameAs(source), "Left click may inspect a module.");
+            Assert.That(selection.CommandTargetState, Is.Null, "Left click must not set a movement destination.");
+
+            Assert.That(input.TryHandleRightClick(camera, targetPoint, 10f), Is.True);
+            Assert.That(input.ContextTargetId, Is.EqualTo(target.ModuleId));
+            Assert.That(selection.CommandTargetState.ModuleId, Is.EqualTo(target.ModuleId));
+            Assert.That(bootstrap.TurnSession.Draft.OrderCount, Is.EqualTo(initialOrders));
+            source.OnPointerClick(new PointerEventData(EventSystem.current)
+                { button = PointerEventData.InputButton.Left });
+            Assert.That(selection.SelectedView, Is.SameAs(source));
+            Assert.That(selection.CommandTargetState.ModuleId, Is.EqualTo(target.ModuleId));
+
+            // A different module and a late second click each open a menu,
+            // rather than accidentally submitting a double click.
+            Assert.That(input.TryHandleRightClick(camera, sourcePoint, 10.1f), Is.True);
+            Assert.That(input.ContextTargetId, Is.EqualTo(sourceId));
+            Assert.That(input.TryHandleRightClick(camera, targetPoint, 10.2f), Is.True);
+            Assert.That(input.TryHandleRightClick(camera, targetPoint, 10.7f), Is.True);
+            Assert.That(input.ContextTargetId, Is.EqualTo(target.ModuleId));
+            Assert.That(bootstrap.TurnSession.Draft.OrderCount, Is.EqualTo(initialOrders));
+
+            Assert.That(input.TryHandleRightClick(camera, targetPoint, 10.85f), Is.True);
+            Assert.That(input.ContextTargetId, Is.Null);
+            Assert.That(planning.GroupMoveResults.Count, Is.EqualTo(2));
+            Assert.That(planning.GroupMoveResults[0].BrigadeId, Is.EqualTo(mover.BrigadeId));
+            Assert.That(planning.GroupMoveResults[0].Result.IsSuccess, Is.True);
+            Assert.That(planning.GroupMoveResults[1].BrigadeId, Is.EqualTo(other.BrigadeId));
+            Assert.That(bootstrap.TurnSession.Draft.OrderCount, Is.GreaterThan(initialOrders));
+            int plannedOrders = bootstrap.TurnSession.Draft.OrderCount;
+            Assert.That(bootstrap.Bastion.TryGetBrigadeLocation(mover.BrigadeId, out var location), Is.True);
+            Assert.That(location.Id, Is.EqualTo(sourceId), "Movement is resolved by the phase, not by input.");
+
+            // A third click starts a fresh menu, not a second order.
+            Assert.That(input.TryHandleRightClick(camera, targetPoint, 10.9f), Is.True);
+            Assert.That(input.ContextTargetId, Is.EqualTo(target.ModuleId));
+            Assert.That(bootstrap.TurnSession.Draft.OrderCount, Is.EqualTo(plannedOrders));
+            input.CloseContextMenu();
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator ContextMenuMoveUsesTheSameAuthoritativePlanningPath()
+        {
+            var bootstrap = Object.FindAnyObjectByType<BastionPrototypeBootstrap>();
+            var planning = Object.FindAnyObjectByType<PrototypeMovePlanningController>();
+            var input = Object.FindAnyObjectByType<PrototypeBrigadeSelectionInput>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var layout = view.GetComponent<BastionGridLayout>();
+            var camera = UnityEngine.Camera.main;
+            Object.FindAnyObjectByType<PrototypeCameraController>().FitBastionToScreen();
+
+            var mover = view.BrigadeViews.Single(item => item.State.Number == 2);
+            Guid sourceId = mover.ModuleState.ModuleId;
+            var neighborId = bootstrap.Bastion.Passages.First(p => p.State == ModulePassageState.Open &&
+                p.ConnectsModule(sourceId)).GetOtherModuleId(sourceId);
+            Assert.That(view.TryGetModuleView(neighborId, out var target), Is.True);
+            Vector2 targetPoint = camera.WorldToScreenPoint(layout.GetModuleCenterWorld(
+                target.State.Position, target.State.Size));
+
+            Assert.That(planning.SelectBrigade(mover.BrigadeId), Is.True);
+            int initialOrders = bootstrap.TurnSession.Draft.OrderCount;
+            Assert.That(input.TryHandleRightClick(camera, targetPoint, 1f), Is.True);
+            Assert.That(bootstrap.TurnSession.Draft.OrderCount, Is.EqualTo(initialOrders));
+            Assert.That(input.TryPlanContextMove(), Is.True);
+            Assert.That(input.ContextTargetId, Is.Null);
+            Assert.That(planning.GroupMoveResults.Single().Result.IsSuccess, Is.True);
+            Assert.That(bootstrap.TurnSession.Draft.OrderCount, Is.GreaterThan(initialOrders));
+            Assert.That(input.TryPlanContextMove(), Is.False, "A consumed menu cannot repeat an order.");
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator CameraFitCentersBastionLeftOfPlanningPanel()
         {
             var controller = Object.FindAnyObjectByType<PrototypeCameraController>();

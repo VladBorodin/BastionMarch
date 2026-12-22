@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using BastionMarch.Presentation.Bastions;
+using BastionMarch.Presentation.Localization;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -18,18 +19,29 @@ namespace BastionMarch.Presentation.Prototype
     {
         private const float DragThresholdPixels = 6f;
         private const float ClickPaddingPixels = 5f;
+        private const float DoubleRightClickSeconds = 0.35f;
+        private const float ContextMenuWidth = 250f;
+        private const float ContextMenuHeight = 100f;
         private readonly List<RaycastResult> _uiHits = new();
         private PrototypeMovePlanningController _planning;
         private BastionView _view;
         private bool _gestureActive;
         private Vector2 _pressPoint;
         private Vector2 _currentPoint;
+        private Guid? _contextTargetId;
+        private Guid[] _contextSelection = Array.Empty<Guid>();
+        private int _contextPhase;
+        private float _contextOpenedAt;
+        private Vector2 _contextAnchor;
+
+        public Guid? ContextTargetId => _contextTargetId;
 
         public void Initialize(PrototypeMovePlanningController planning, BastionView view)
         {
             _planning = planning ?? throw new ArgumentNullException(nameof(planning));
             _view = view ?? throw new ArgumentNullException(nameof(view));
             _gestureActive = false;
+            CloseContextMenu();
         }
 
         public bool TrySelectAtScreenPoint(UnityEngine.Camera camera, Vector2 point)
@@ -69,19 +81,114 @@ namespace BastionMarch.Presentation.Prototype
             view.State.CurrentPersonnel > 0 && !view.State.IsDisbanded &&
             _planning.CanSelectBrigade(view.BrigadeId));
 
+        // A right click resolves a real module footprint, including the whole
+        // cargo shaft, not a decorative collider or an exterior attachment.
+        public bool TryHandleRightClick(UnityEngine.Camera camera, Vector2 point, float unscaledTime)
+        {
+            if (_planning == null || !_planning.IsPlanning || camera == null ||
+                !WorldArea(camera).Contains(point))
+            {
+                CloseContextMenu();
+                return false;
+            }
+
+            var target = FindModuleAtScreenPoint(camera, point);
+            if (target == null)
+            {
+                CloseContextMenu();
+                return false;
+            }
+
+            float elapsed = unscaledTime - _contextOpenedAt;
+            if (_contextTargetId == target.ModuleId && ContextSelectionIsCurrent() &&
+                _contextSelection.Length > 0 && elapsed >= 0f && elapsed <= DoubleRightClickSeconds)
+                return TryPlanContextMove();
+
+            // Single click only opens the menu and previews a destination.
+            if (!_planning.SelectMoveTarget(target))
+            {
+                CloseContextMenu();
+                return false;
+            }
+
+            _contextTargetId = target.ModuleId;
+            _contextSelection = _planning.SelectedBrigadeIds.ToArray();
+            _contextPhase = _planning.SelectedActionPhase;
+            _contextOpenedAt = unscaledTime;
+            _contextAnchor = point;
+            return true;
+        }
+
+        public bool TryPlanContextMove()
+        {
+            if (!ContextSelectionIsCurrent() || _contextSelection.Length == 0 ||
+                !_view.TryGetModuleView(_contextTargetId.Value, out var target) ||
+                !_planning.SelectMoveTarget(target))
+            {
+                CloseContextMenu();
+                return false;
+            }
+
+            // Consume the click pair before submitting. A third click starts
+            // another menu, never silently repeats the previous move order.
+            CloseContextMenu();
+            _planning.TryPlanSelectedMoves();
+            return true;
+        }
+
+        private bool ContextSelectionIsCurrent() =>
+            _contextTargetId.HasValue && _planning != null && _planning.IsPlanning &&
+            _contextPhase == _planning.SelectedActionPhase &&
+            _contextSelection.SequenceEqual(_planning.SelectedBrigadeIds);
+
+        public void CloseContextMenu()
+        {
+            _contextTargetId = null;
+            _contextSelection = Array.Empty<Guid>();
+        }
+
+        private ModuleView FindModuleAtScreenPoint(UnityEngine.Camera camera, Vector2 point)
+        {
+            if (_view == null || !_view.IsBound)
+                return null;
+            var layout = _view.GetComponent<BastionGridLayout>();
+            if (layout == null)
+                return null;
+            var ray = camera.ScreenPointToRay(point);
+            var plane = new Plane(layout.transform.forward, layout.transform.position);
+            if (!plane.Raycast(ray, out float distance))
+                return null;
+
+            Vector3 local = layout.transform.InverseTransformPoint(ray.GetPoint(distance));
+            float x = (local.x - layout.LocalOrigin.x) / layout.CellWidth;
+            float deck = (local.y - layout.LocalOrigin.y) / layout.DeckHeight;
+            return _view.ModuleViews.FirstOrDefault(module => module != null &&
+                module.isActiveAndEnabled && module.IsBound &&
+                x >= module.State.Position.X && x < module.State.Position.X + module.State.Size.Width &&
+                deck >= module.State.Position.Deck && deck < module.State.Position.Deck + module.State.Size.Height);
+        }
+
         private void Update()
         {
             if (_planning == null || !_planning.IsPlanning || _view == null)
             {
                 _gestureActive = false;
+                CloseContextMenu();
                 return;
             }
+
+            if (_contextTargetId.HasValue && (!ContextSelectionIsCurrent() ||
+                    !_view.TryGetModuleView(_contextTargetId.Value, out _)))
+                CloseContextMenu();
 
             var keyboard = Keyboard.current;
             if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
             {
                 _gestureActive = false;
-                _planning.SelectBrigades(Array.Empty<Guid>());
+                if (_contextTargetId.HasValue)
+                    CloseContextMenu();
+                else
+                    _planning.SelectBrigades(Array.Empty<Guid>());
                 return;
             }
 
@@ -90,12 +197,32 @@ namespace BastionMarch.Presentation.Prototype
             if (mouse == null || camera == null)
             {
                 _gestureActive = false;
+                CloseContextMenu();
                 return;
             }
 
             Vector2 point = mouse.position.ReadValue();
+            if (mouse.rightButton.wasPressedThisFrame)
+            {
+                _gestureActive = false;
+                if (IsPointerBlocked(camera, point))
+                    CloseContextMenu();
+                else
+                    TryHandleRightClick(camera, point, Time.unscaledTime);
+                return;
+            }
+
             if (mouse.leftButton.wasPressedThisFrame)
             {
+                if (_contextTargetId.HasValue)
+                {
+                    if (ContextMenuRect(camera).Contains(new Vector2(point.x, Screen.height - point.y)))
+                    {
+                        _gestureActive = false;
+                        return;
+                    }
+                    CloseContextMenu();
+                }
                 _gestureActive = !IsPointerBlocked(camera, point);
                 _pressPoint = _currentPoint = point;
             }
@@ -109,14 +236,18 @@ namespace BastionMarch.Presentation.Prototype
                 if ((_currentPoint - _pressPoint).sqrMagnitude >= DragThresholdPixels * DragThresholdPixels)
                     SelectInScreenRect(camera, MakeRect(_pressPoint, _currentPoint));
                 else if (!IsPointerBlocked(camera, point))
-                    // Misses retain the selection: existing module clicks can choose a target.
+                    // Misses retain the brigade selection. Left clicks never command movement.
                     TrySelectAtScreenPoint(camera, point);
             }
             else if (!mouse.leftButton.isPressed)
                 _gestureActive = false;
         }
 
-        private void OnDisable() => _gestureActive = false;
+        private void OnDisable()
+        {
+            _gestureActive = false;
+            CloseContextMenu();
+        }
 
         private bool IsPointerBlocked(UnityEngine.Camera camera, Vector2 point)
         {
@@ -181,11 +312,19 @@ namespace BastionMarch.Presentation.Prototype
 
         private void OnGUI()
         {
-            if (_planning == null || !_planning.IsPlanning || _view == null ||
-                Event.current.type != EventType.Repaint || UnityEngine.Camera.main == null)
+            if (_planning == null || !_planning.IsPlanning || _view == null || UnityEngine.Camera.main == null)
                 return;
 
             UnityEngine.Camera camera = UnityEngine.Camera.main;
+            if (Event.current.type == EventType.Repaint)
+                DrawSelection(camera);
+            if (ContextSelectionIsCurrent() && BastionTexts.IsReady &&
+                _view.TryGetModuleView(_contextTargetId.Value, out var target))
+                DrawContextMenu(camera, target);
+        }
+
+        private void DrawSelection(UnityEngine.Camera camera)
+        {
             Rect area = GuiRect(WorldArea(camera));
             GUI.BeginGroup(area);
             Color previous = GUI.color;
@@ -214,6 +353,45 @@ namespace BastionMarch.Presentation.Prototype
                 GUI.color = previous;
                 GUI.EndGroup();
             }
+        }
+
+        private Rect ContextMenuRect(UnityEngine.Camera camera)
+        {
+            var area = GuiRect(WorldArea(camera));
+            float width = Mathf.Min(ContextMenuWidth, area.width);
+            float height = Mathf.Min(ContextMenuHeight, area.height);
+            return new Rect(
+                Mathf.Clamp(_contextAnchor.x + 8f, area.xMin, area.xMax - width),
+                Mathf.Clamp(Screen.height - _contextAnchor.y + 8f, area.yMin, area.yMax - height),
+                width, height);
+        }
+
+        private void DrawContextMenu(UnityEngine.Camera camera, ModuleView target)
+        {
+            Rect rect = ContextMenuRect(camera);
+            GUI.Box(rect, GUIContent.none);
+            var header = new GUIStyle(GUI.skin.label) { wordWrap = true };
+            GUI.Label(new Rect(rect.x + 6f, rect.y + 4f, rect.width - 12f, 35f),
+                BastionTexts.ModuleName(target.State.NameLocalizationKey), header);
+            GUI.Label(new Rect(rect.x + 6f, rect.y + 39f, rect.width - 12f, 22f),
+                _contextSelection.Length == 0
+                    ? BastionTexts.Ui(UiTextKeys.SelectBrigade)
+                    : BastionTexts.Ui(UiTextKeys.ActionPhaseLabel) + " " + _contextPhase);
+
+            bool enabled = GUI.enabled;
+            bool planMove;
+            try
+            {
+                GUI.enabled = enabled && _contextSelection.Length > 0;
+                planMove = GUI.Button(new Rect(rect.x + 6f, rect.y + 65f, rect.width - 12f, 29f),
+                    BastionTexts.Ui(UiTextKeys.PlanMove));
+            }
+            finally
+            {
+                GUI.enabled = enabled;
+            }
+            if (planMove)
+                TryPlanContextMove();
         }
 
         private static Rect OffsetToGroup(Rect rectangle, Rect group) =>

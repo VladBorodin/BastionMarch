@@ -28,6 +28,16 @@ namespace BastionMarch.Presentation.Bastions
                 ? SelectedView.State
                 : null;
 
+        // A left-click inspection is not a movement destination. Explicit
+        // command selection (including right-click) has its own identity.
+        private Guid? _commandTargetId;
+        public ModulePresentationState CommandTargetState =>
+            _commandTargetId.HasValue && _bastionView != null &&
+            _bastionView.TryGetModuleView(_commandTargetId.Value, out var target)
+                ? target.State : null;
+
+        public event Action<ModulePresentationState> CommandTargetChanged;
+
         public event Action<ModulePresentationState>
             SelectionChanged;
 
@@ -69,59 +79,53 @@ namespace BastionMarch.Presentation.Bastions
                 HandleStateRendered;
         }
 
-        public void Select(
-            ModuleView moduleView)
+        public void Select(ModuleView moduleView)
+        {
+            Inspect(moduleView);
+            if (_commandTargetId == moduleView.ModuleId)
+                return;
+            _commandTargetId = moduleView.ModuleId;
+            CommandTargetChanged?.Invoke(CommandTargetState);
+        }
+
+        private void Inspect(ModuleView moduleView)
         {
             if (moduleView == null)
-            {
-                throw new ArgumentNullException(
-                    nameof(moduleView));
-            }
-
+                throw new ArgumentNullException(nameof(moduleView));
             if (SelectedView == moduleView)
-            {
                 return;
-            }
 
             if (SelectedView != null)
-            {
-                SelectedView.SetSelected(
-                    false);
-            }
-
+                SelectedView.SetSelected(false);
             SelectedView = moduleView;
+            SelectedView.SetSelected(true);
+            SelectionChanged?.Invoke(SelectedState);
+        }
 
-            SelectedView.SetSelected(
-                true);
-
-            SelectionChanged?.Invoke(
-                SelectedState);
+        private void ClearInspection()
+        {
+            if (SelectedView == null)
+                return;
+            SelectedView.SetSelected(false);
+            SelectedView = null;
+            SelectionChanged?.Invoke(null);
         }
 
         public void ClearSelection()
         {
-            if (SelectedView == null)
-            {
+            ClearInspection();
+            if (!_commandTargetId.HasValue)
                 return;
-            }
-
-            SelectedView.SetSelected(
-                false);
-
-            SelectedView = null;
-
-            SelectionChanged?.Invoke(
-                null);
+            _commandTargetId = null;
+            CommandTargetChanged?.Invoke(null);
         }
 
-        private void HandleModuleClicked(
-            ModuleView moduleView)
+        private void HandleModuleClicked(ModuleView moduleView)
         {
-            Select(moduleView);
+            Inspect(moduleView);
         }
 
-        private void HandleStateRendered(
-            BastionPresentationState state)
+        private void HandleStateRendered(BastionPresentationState state)
         {
             if (state == null)
             {
@@ -129,37 +133,29 @@ namespace BastionMarch.Presentation.Bastions
                 return;
             }
 
-            if (SelectedView == null)
+            if (SelectedView != null)
             {
-                return;
+                if (!_bastionView.TryGetModuleView(SelectedView.ModuleId, out var currentView))
+                    ClearInspection();
+                else
+                {
+                    if (!ReferenceEquals(SelectedView, currentView))
+                    {
+                        SelectedView.SetSelected(false);
+                        SelectedView = currentView;
+                        SelectedView.SetSelected(true);
+                    }
+                    SelectionChanged?.Invoke(SelectedState);
+                }
             }
 
-            Guid selectedModuleId =
-                SelectedView.ModuleId;
-
-            if (!_bastionView.TryGetModuleView(
-                    selectedModuleId,
-                    out ModuleView currentView))
+            if (_commandTargetId.HasValue)
             {
-                ClearSelection();
-                return;
+                var target = CommandTargetState;
+                if (target == null)
+                    _commandTargetId = null;
+                CommandTargetChanged?.Invoke(target);
             }
-
-            if (!ReferenceEquals(
-                    SelectedView,
-                    currentView))
-            {
-                SelectedView.SetSelected(
-                    false);
-
-                SelectedView = currentView;
-
-                SelectedView.SetSelected(
-                    true);
-            }
-
-            SelectionChanged?.Invoke(
-                SelectedState);
         }
 
         private void ResolveBastionView()
