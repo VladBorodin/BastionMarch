@@ -1344,6 +1344,22 @@ namespace BastionMarch.Presentation.PlayModeTests
             foreach (var section in sections.Where(item => item.HasOrdinaryModuleEndpoints))
                 Assert.That(section.TryGetHorizontalBypass(section.LeftCell, section.RightCell, out _), Is.True);
 
+            // The four-deck prototype has eight addressed stops and six
+            // structural one-deck ladder sections, independent of the cabin.
+            var ladders = CargoShaftDeckTopology.CaptureLadders(presenter.SourceBastion);
+            Assert.That(ladders.Count, Is.EqualTo(2 * (shaft.Size.Height - 1)));
+            Assert.That(sections.SelectMany(section => new[] { section.LeftLanding.Address,
+                section.RightLanding.Address }).Distinct().Count(), Is.EqualTo(2 * shaft.Size.Height));
+            foreach (var side in new[] { CargoShaftSide.Left, CargoShaftSide.Right })
+            {
+                var bottom = new CargoShaftLandingAddress(shaft.ModuleId, shaft.Position.Deck, side);
+                var top = new CargoShaftLandingAddress(shaft.ModuleId,
+                    shaft.Position.Deck + shaft.Size.Height - 1, side);
+                Assert.That(CargoShaftDeckTopology.TryGetLadderPath(presenter.SourceBastion, bottom, top,
+                    out var stops), Is.True);
+                Assert.That(stops.Count, Is.EqualTo(shaft.Size.Height));
+            }
+
             view.SetCargoShaftCutaway(false);
             Assert.That(view.ShowCargoShaftCutaway, Is.False);
             Assert.That(presenter.CurrentState, Is.SameAs(snapshot));
@@ -1379,6 +1395,9 @@ namespace BastionMarch.Presentation.PlayModeTests
             CollectionAssert.AreEquivalent(snapshot.PartitionBoundaries, presenter.CurrentState.PartitionBoundaries);
             Assert.That(presenter.CurrentState.PassageCount, Is.EqualTo(snapshot.PassageCount));
             Assert.That(presenter.CurrentState.ExteriorOpeningCount, Is.EqualTo(snapshot.ExteriorOpeningCount));
+            CollectionAssert.AreEqual(ladders.Select(segment => (segment.Lower.Address, segment.Upper.Address)),
+                CargoShaftDeckTopology.CaptureLadders(presenter.SourceBastion)
+                    .Select(segment => (segment.Lower.Address, segment.Upper.Address)));
 
             view.SetCargoShaftCutaway(true);
             Assert.That(cutaway.All(item => item.enabled), Is.True);

@@ -282,6 +282,173 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
                 Assert.That(section.TryGetHorizontalBypass(section.LeftCell, section.RightCell, out _), Is.False);
         }
 
+        [TestCase(2)]
+        [TestCase(3)]
+        [TestCase(4)]
+        public void CapturesTwoAddressedLaddersFromFirstToLastShaftDeck(int height)
+        {
+            var bastion = new Bastion("addressed ladder stops", 3, 5);
+            var shaft = bastion.TryInstallModule(CreateShaft(1, height), new GridPosition(1, 1)).Module;
+            for (int deck = 1; deck <= height; deck++)
+            {
+                Assert.That(bastion.TryInstallModule(SmallRoom(), new GridPosition(0, deck)).IsSuccess, Is.True);
+                Assert.That(bastion.TryInstallModule(SmallRoom(), new GridPosition(2, deck)).IsSuccess, Is.True);
+            }
+
+            var decks = CargoShaftDeckTopology.Capture(bastion);
+            Assert.That(decks.Count, Is.EqualTo(height));
+            foreach (var deck in decks)
+            {
+                Assert.That(deck.LeftLanding.Address, Is.EqualTo(
+                    new CargoShaftLandingAddress(shaft.Id, deck.Deck, CargoShaftSide.Left)));
+                Assert.That(deck.RightLanding.Address, Is.EqualTo(
+                    new CargoShaftLandingAddress(shaft.Id, deck.Deck, CargoShaftSide.Right)));
+                Assert.That(deck.LeftLanding.Address, Is.Not.EqualTo(deck.RightLanding.Address));
+                Assert.That(deck.LeftLanding.ShaftCell, Is.EqualTo(deck.RightLanding.ShaftCell));
+                Assert.That(deck.LeftLanding.AdjacentModuleId, Is.EqualTo(deck.LeftModuleId));
+                Assert.That(deck.RightLanding.AdjacentModuleId, Is.EqualTo(deck.RightModuleId));
+                Assert.That(deck.LeftLanding.SideBoundary, Is.EqualTo(deck.LeftBoundary));
+                Assert.That(deck.RightLanding.SideBoundary, Is.EqualTo(deck.RightBoundary));
+            }
+            Assert.That(decks.SelectMany(deck => new[] { deck.LeftLanding.Address, deck.RightLanding.Address })
+                .Distinct().Count(), Is.EqualTo(2 * height));
+
+            var ladders = CargoShaftDeckTopology.CaptureLadders(bastion);
+            Assert.That(ladders.Count, Is.EqualTo(2 * (height - 1)));
+            var partitions = BastionPartitionTopology.Capture(bastion);
+            foreach (var ladder in ladders)
+            {
+                Assert.That(ladder.ShaftModuleId, Is.EqualTo(shaft.Id));
+                Assert.That(ladder.Lower.Address.Side, Is.EqualTo(ladder.Upper.Address.Side));
+                Assert.That(ladder.Upper.Address.Deck, Is.EqualTo(ladder.Lower.Address.Deck + 1));
+                Assert.That(ladder.ClimbBoundary.IsVerticalPassage, Is.True);
+                Assert.That(partitions.Contains(ladder.ClimbBoundary), Is.False);
+                Assert.That(bastion.TryGetPassageAtBoundary(ladder.ClimbBoundary, out _), Is.False);
+                Assert.That(ladder.SupportsModuleOnlyTransition, Is.True);
+
+                var from = ladder.Lower.AdjacentCell;
+                var to = ladder.Upper.AdjacentCell;
+                Assert.That(ladder.TryGetModuleEndpointPath(from, to, out var path), Is.True);
+                CollectionAssert.AreEqual(new[] { from, ladder.Lower.ShaftCell, ladder.Upper.ShaftCell, to }, path);
+                Assert.That(ladder.TryGetModuleEndpointPath(to, from, out var reverse), Is.True);
+                CollectionAssert.AreEqual(path.Reverse().ToArray(), reverse);
+                Assert.That(ladder.TryGetModuleEndpointPath(from, new GridPosition(to.X, to.Deck + 1),
+                    out var skipped), Is.False);
+                Assert.That(skipped, Is.Empty);
+
+                // Structural capture never registers a new traversable edge.
+                Assert.That(bastion.FindModuleRoute(ladder.Lower.AdjacentModuleId.Value,
+                    ladder.Upper.AdjacentModuleId.Value).IsSuccess, Is.False);
+            }
+
+            foreach (var side in new[] { CargoShaftSide.Left, CargoShaftSide.Right })
+            {
+                var bottom = new CargoShaftLandingAddress(shaft.Id, 1, side);
+                var top = new CargoShaftLandingAddress(shaft.Id, height, side);
+                Assert.That(ladders.Count(ladder => ladder.Side == side), Is.EqualTo(height - 1));
+                Assert.That(CargoShaftDeckTopology.TryGetLadderPath(bastion, bottom, top, out var stops), Is.True);
+                CollectionAssert.AreEqual(Enumerable.Range(1, height), stops.Select(stop => stop.Address.Deck));
+                Assert.That(stops.All(stop => stop.Address.Side == side), Is.True);
+                Assert.That(CargoShaftDeckTopology.TryGetLadderPath(bastion, top, bottom, out var down), Is.True);
+                CollectionAssert.AreEqual(stops.Select(stop => stop.Address).Reverse(),
+                    down.Select(stop => stop.Address));
+                Assert.That(CargoShaftDeckTopology.TryGetLadderPath(bastion, bottom, bottom, out var stationary),
+                    Is.True);
+                Assert.That(stationary.Count, Is.EqualTo(1));
+            }
+            Assert.That(CargoShaftDeckTopology.TryGetLadderPath(bastion, decks[0].LeftLanding.Address,
+                decks[height - 1].RightLanding.Address, out var cross), Is.False);
+            Assert.That(cross, Is.Empty);
+            var outside = new CargoShaftLandingAddress(shaft.Id, height + 1, CargoShaftSide.Left);
+            Assert.That(CargoShaftDeckTopology.TryGetLadderPath(bastion, decks[0].LeftLanding.Address,
+                outside, out var nonexistent), Is.False);
+            Assert.That(nonexistent, Is.Empty);
+            Assert.That(CargoShaftDeckTopology.TryGetLadderPath(bastion, default,
+                default, out var uninitialized), Is.False);
+            Assert.That(uninitialized, Is.Empty);
+            Assert.That(bastion.CargoShaftCorridorPassages.Count, Is.EqualTo(height));
+            Assert.That(bastion.PassageCount, Is.Zero);
+            Assert.That(shaft.OccupyingBrigadeIds, Is.Empty);
+        }
+
+        [Test]
+        public void LadderStopsRemainAcrossEmptyDeckAndCabinDamageWithoutInventingRoomAccess()
+        {
+            var bastion = new Bastion("independent ladder stops", 3, 3);
+            // Shaft against the left edge: the left ladder still exists inside
+            // the shaft, but it must not offer an exit beyond the hull.
+            var shaft = bastion.TryInstallModule(CreateShaft(1, 3), new GridPosition(0, 0)).Module;
+            var lower = bastion.TryInstallModule(SmallRoom(), new GridPosition(1, 0)).Module;
+            var upper = bastion.TryInstallModule(SmallRoom(), new GridPosition(1, 2)).Module;
+
+            var before = CargoShaftDeckTopology.CaptureLadders(bastion);
+            Assert.That(before.Count, Is.EqualTo(4));
+            Assert.That(before.All(segment => !segment.SupportsModuleOnlyTransition), Is.True);
+            Assert.That(before.Where(segment => segment.Side == CargoShaftSide.Left)
+                .All(segment => !segment.Lower.AdjacentIsHullCell &&
+                    !segment.Upper.AdjacentIsHullCell &&
+                    !segment.Lower.SideBoundary.HasValue && !segment.Upper.SideBoundary.HasValue), Is.True);
+
+            var start = new CargoShaftLandingAddress(shaft.Id, 0, CargoShaftSide.Right);
+            var end = new CargoShaftLandingAddress(shaft.Id, 2, CargoShaftSide.Right);
+            Assert.That(CargoShaftDeckTopology.TryGetLadderPath(bastion, start, end, out var stops), Is.True);
+            Assert.That(stops[0].AdjacentModuleId, Is.EqualTo(lower.Id));
+            Assert.That(stops[1].AdjacentIsHullCell, Is.True);
+            Assert.That(stops[1].AdjacentModuleId, Is.Null);
+            Assert.That(stops[1].SupportsModuleOnlyEndpoint, Is.False);
+            Assert.That(stops[2].AdjacentModuleId, Is.EqualTo(upper.Id));
+            Assert.That(bastion.FindModuleRoute(lower.Id, upper.Id).IsSuccess, Is.False);
+
+            shaft.SetPowerMode(ModulePowerMode.Offline);
+            shaft.ApplyDamage(shaft.Definition.MaxDurability);
+            Assert.That(CargoShaftDeckTopology.TryGetLadderPath(bastion, start, end, out var disabled), Is.True);
+            CollectionAssert.AreEqual(stops.Select(stop => stop.Address), disabled.Select(stop => stop.Address));
+            Assert.That(CargoShaftDeckTopology.CaptureLadders(bastion).Count, Is.EqualTo(4));
+
+            var middle = bastion.TryInstallModule(SmallRoom(), new GridPosition(1, 1)).Module;
+            var complete = CargoShaftDeckTopology.CaptureLadders(bastion);
+            Assert.That(complete.Where(segment => segment.Side == CargoShaftSide.Right)
+                .All(segment => segment.SupportsModuleOnlyTransition), Is.True);
+            Assert.That(complete.Where(segment => segment.Side == CargoShaftSide.Left)
+                .All(segment => !segment.SupportsModuleOnlyTransition), Is.True);
+            Assert.That(bastion.TryRemoveModule(middle.Id, out _), Is.True);
+            Assert.That(CargoShaftDeckTopology.CaptureLadders(bastion)
+                .All(segment => !segment.SupportsModuleOnlyTransition), Is.True);
+            // Earlier captures are immutable.
+            Assert.That(complete.Count(segment => segment.SupportsModuleOnlyTransition), Is.EqualTo(2));
+
+            Assert.That(bastion.TryRemoveModule(shaft.Id, out _), Is.True);
+            Assert.That(CargoShaftDeckTopology.CaptureLadders(bastion), Is.Empty);
+            Assert.That(CargoShaftDeckTopology.TryGetLadderPath(bastion, start, end, out var removed), Is.False);
+            Assert.That(removed, Is.Empty);
+        }
+
+        [Test]
+        public void LadderAddressesDoNotConflateTallRoomsOrAdjacentShafts()
+        {
+            var bastion = new Bastion("ambiguous ladder endpoints", 5, 2);
+            var tall = bastion.TryInstallModule(InitialModuleDefinitions.CreateCatalog()
+                .GetRequired(ModuleDefinitionIds.LargeMachineRoom), new GridPosition(0, 0)).Module;
+            var shaft = bastion.TryInstallModule(CreateShaft(1, 2), new GridPosition(2, 0)).Module;
+            var other = bastion.TryInstallModule(CreateShaft(1, 2), new GridPosition(3, 0)).Module;
+            var left = CargoShaftDeckTopology.CaptureLadders(bastion).Single(item =>
+                item.ShaftModuleId == shaft.Id && item.Side == CargoShaftSide.Left);
+            var right = CargoShaftDeckTopology.CaptureLadders(bastion).Single(item =>
+                item.ShaftModuleId == shaft.Id && item.Side == CargoShaftSide.Right);
+            Assert.That(left.Lower.AdjacentModuleId, Is.EqualTo(tall.Id));
+            Assert.That(left.Upper.AdjacentModuleId, Is.EqualTo(tall.Id));
+            Assert.That(left.Lower.HasOrdinaryModuleEndpoint, Is.True);
+            Assert.That(left.Lower.SupportsModuleOnlyEndpoint, Is.False);
+            Assert.That(left.SupportsModuleOnlyTransition, Is.False);
+            Assert.That(right.Lower.AdjacentModuleId, Is.EqualTo(other.Id));
+            Assert.That(right.Lower.HasOrdinaryModuleEndpoint, Is.False);
+            Assert.That(right.SupportsModuleOnlyTransition, Is.False);
+            var otherAddress = new CargoShaftLandingAddress(other.Id, 1, CargoShaftSide.Right);
+            Assert.That(CargoShaftDeckTopology.TryGetLadderPath(bastion, right.Lower.Address, otherAddress,
+                out var cross), Is.False);
+            Assert.That(cross, Is.Empty);
+        }
+
         private static ModuleDefinition CreateShaft(int width, int height) =>
             new ModuleDefinition("test.cargo-shaft", "test.cargo-shaft.name",
                 ModuleCategory.Logistics, ModuleType.CargoShaft, new GridSize(width, height),
