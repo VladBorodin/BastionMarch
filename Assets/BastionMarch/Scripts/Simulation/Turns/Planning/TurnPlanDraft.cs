@@ -425,6 +425,32 @@ namespace BastionMarch.Simulation.Turns.Planning
             return true;
         }
 
+        // Session-owned route cancellation. Validate every exact order and
+        // its reservation before removing any; unrelated draft entries stay.
+        internal bool TryRemoveExactOrdersWithReservations(IEnumerable<ITurnOrder> orders)
+        {
+            _requireMutationAllowed?.Invoke();
+            if (orders == null)
+                throw new ArgumentNullException(nameof(orders));
+
+            var batch = orders.ToArray();
+            if (batch.Length == 0 || batch.Any(order => order == null) ||
+                batch.Select(order => order.OrderId).Distinct().Count() != batch.Length)
+                return false;
+
+            foreach (var order in batch)
+            {
+                if (!_orders.Any(candidate => ReferenceEquals(candidate, order)) ||
+                    !_phaseReservations.Any(reservation => reservation.OrderId == order.OrderId))
+                    return false;
+            }
+
+            var ids = batch.Select(order => order.OrderId).ToHashSet();
+            _orders.RemoveAll(order => ids.Contains(order.OrderId));
+            _phaseReservations.RemoveAll(reservation => ids.Contains(reservation.OrderId));
+            return true;
+        }
+
         public TurnPlanOrderResult TryAddOrder(
             ITurnOrder order)
         {

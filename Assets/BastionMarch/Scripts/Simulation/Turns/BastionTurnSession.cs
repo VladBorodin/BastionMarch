@@ -345,6 +345,12 @@ namespace BastionMarch.Simulation.Turns
         public long LastChargedEnergyUnits { get; private set; }
         public PhaseResolutionResult LastPhaseResult { get; private set; }
         private readonly SessionRouteSchedule _routeSchedule = new();
+        private readonly SessionLadderRouteSchedule _ladderRouteSchedule = new();
+
+        public IReadOnlyList<BrigadeLadderRoutePlan> LadderRoutePlans => _ladderRouteSchedule.RoutePlans;
+
+        public bool TryGetLadderRoutePlan(Guid brigadeId, out BrigadeLadderRoutePlan routePlan) =>
+            _ladderRouteSchedule.TryGetRoutePlan(brigadeId, out routePlan);
 
         public IReadOnlyList<BrigadeRoutePlan> RoutePlans => _routeSchedule.RoutePlans;
 
@@ -458,9 +464,10 @@ namespace BastionMarch.Simulation.Turns
                     MovePlanningFailureReason.BrigadeUnavailable);
             }
 
-            if (_routeSchedule.TryGetRoutePlan(
+            if (_ladderRouteSchedule.HasActiveRoute(brigadeId) ||
+                (_routeSchedule.TryGetRoutePlan(
                     brigadeId, out BrigadeRoutePlan activeRoute) &&
-                activeRoute.IsActive)
+                activeRoute.IsActive))
             {
                 return Reject(
                     MovePlanningFailureReason.BrigadeMoveAlreadyPlanned);
@@ -726,9 +733,8 @@ namespace BastionMarch.Simulation.Turns
         }
 
         /// <summary>
-        /// Standalone address-aware route planning. Schedule the contiguous
-        /// prefix fitting this turn, one reserved order per phase. On the
-        /// next turn the caller can replan from the actual landing.
+        /// Standalone address-aware route planning. Schedule the prefix
+        /// fitting this turn, keeping the remaining route for following turns.
         /// </summary>
         public bool TryPlanCargoShaftLadderRoute(Guid brigadeId, Guid shaftModuleId, CargoShaftSide side,
             BrigadeTraversalPosition target, int startActionPhase,
@@ -737,34 +743,18 @@ namespace BastionMarch.Simulation.Turns
             RequireStandalone();
             route = null;
             scheduledPhaseCount = 0;
-            if (Cycle.Stage != TurnStage.Planning || startActionPhase < 1 ||
-                startActionPhase > Cycle.ActionPhaseCount ||
-                !Cycle.ActiveBrigades.Any(item => item.BrigadeId == brigadeId) ||
-                !Bastion.TryGetBrigade(brigadeId, out var brigade) || brigade.IsDisbanded ||
-                !Bastion.TryGetBrigadeTraversalPosition(brigadeId, out var source))
+            if (_routeSchedule.TryGetRoutePlan(brigadeId, out var oldRoute) && oldRoute.IsActive)
                 return false;
-            if (_routeSchedule.TryGetRoutePlan(brigadeId, out var oldRoute) && oldRoute.IsActive ||
-                Draft.Orders.OfType<IBrigadeScopedOrder>().Any(order => order.BrigadeId == brigadeId) ||
-                Draft.PhaseReservations.Any(item => item.BrigadeId == brigadeId))
-                return false;
-            if (!CargoShaftLadderPhaseRouter.TryFind(Bastion, shaftModuleId, side, source, target,
-                    out var candidate) || candidate.PhaseCount == 0 ||
-                !Bastion.AssessCargoShaftLadderMove(brigadeId, candidate.Steps[0]).IsAllowed)
-                return false;
+            return _ladderRouteSchedule.TryPlan(Bastion, Cycle, Draft, brigadeId, shaftModuleId, side,
+                target, startActionPhase, out route, out scheduledPhaseCount);
+        }
 
-            int count = Math.Min(candidate.PhaseCount, Cycle.ActionPhaseCount - startActionPhase + 1);
-            var registrations = new List<(ITurnOrder Order, PhaseReservation Reservation)>();
-            for (int i = 0; i < count; i++)
-            {
-                var order = new MoveBrigadeOnLadderOrder(Guid.NewGuid(), brigadeId, candidate.Steps[i]);
-                registrations.Add((order, new PhaseReservation(order.OrderId, startActionPhase + i, brigadeId)));
-            }
-
-            if (!Draft.TryAddOrdersWithReservations(registrations))
-                return false;
-            route = candidate;
-            scheduledPhaseCount = count;
-            return true;
+        // Cancellation is only a planning operation. Already committed
+        // positions remain unchanged, including a stop on a ladder landing.
+        public bool TryCancelCargoShaftLadderRoute(Guid brigadeId)
+        {
+            RequireStandalone();
+            return _ladderRouteSchedule.TryCancel(Cycle, Draft, brigadeId);
         }
 
         public RoutePlanningResult TryPlanRoute(
@@ -773,6 +763,8 @@ namespace BastionMarch.Simulation.Turns
             int startActionPhase)
         {
             RequireOperationalBattle();
+            if (Cycle.Stage == TurnStage.Planning && _ladderRouteSchedule.HasActiveRoute(brigadeId))
+                return RoutePlanningResult.Rejected(MovePlanningFailureReason.BrigadeMoveAlreadyPlanned);
             return _routeSchedule.TryPlanRoute(Bastion, Cycle, Draft, _clockAuthority,
                 brigadeId, targetModuleId, startActionPhase);
         }
@@ -878,6 +870,7 @@ namespace BastionMarch.Simulation.Turns
 
             var prepared = _resolver.PreparePhase(resolvedActionPhase, fireRequests, _clockAuthority);
             _routeSchedule.ValidatePreparedRouteProgress(prepared.Result, ConfirmedPlan);
+            _ladderRouteSchedule.ValidatePreparedRouteProgress(prepared.Result, ConfirmedPlan);
             return (CommitWorld, Complete);
 
             void CommitWorld()
@@ -896,6 +889,7 @@ namespace BastionMarch.Simulation.Turns
         private PhaseResolutionResult CompletePreparedPhase(PhaseResolutionResult result, int resolvedTurn, int resolvedActionPhase)
         {
             _routeSchedule.ReflectCompletedPhase(Bastion, result, _clockAuthority);
+            _ladderRouteSchedule.ReflectCompletedPhase(Bastion, result);
 
             // Advance automatic mechanized deliveries only after a SUCCESSFUL
             // world phase. Use the phase that was just resolved, not the next one.
@@ -960,6 +954,7 @@ namespace BastionMarch.Simulation.Turns
             _resolver = null;
 
             _routeSchedule.ScheduleNextTurn(Bastion, Cycle, Draft, _clockAuthority);
+            _ladderRouteSchedule.ScheduleNextTurn(Bastion, Cycle, Draft);
             return transition;
         }
 

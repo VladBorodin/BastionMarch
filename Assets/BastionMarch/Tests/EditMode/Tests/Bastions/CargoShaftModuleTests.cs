@@ -706,6 +706,10 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
                 out var route, out int scheduled), Is.True);
             Assert.That(route.PhaseCount, Is.EqualTo(3));
             Assert.That(scheduled, Is.EqualTo(1));
+            Assert.That(session.TryGetLadderRoutePlan(brigade.Id, out var progress), Is.True);
+            Assert.That(progress.Route, Is.SameAs(route));
+            Assert.That(progress.CompletedStepCount, Is.Zero);
+            Assert.That(progress.IsActive, Is.True);
             Assert.That(session.Draft.Orders.OfType<MoveBrigadeOnLadderOrder>().Count(), Is.EqualTo(1));
             Assert.That(session.TryPlanCargoShaftLadderRoute(brigade.Id, shaft.Id, side, target, 1,
                 out _, out _), Is.False);
@@ -720,6 +724,9 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
             Assert.That(bastion.TryGetBrigadeTraversalPosition(brigade.Id, out var firstLanding), Is.True);
             Assert.That(firstLanding, Is.EqualTo(BrigadeTraversalPosition.OnLadder(
                 new CargoShaftLandingAddress(shaft.Id, 1, side))));
+            Assert.That(progress.CompletedStepCount, Is.EqualTo(1));
+            Assert.That(progress.CurrentPosition, Is.EqualTo(firstLanding));
+            Assert.That(progress.RemainingStepCount, Is.EqualTo(2));
             Assert.That(bastion.TryGetBrigadeLocation(brigade.Id, out _), Is.False);
             Assert.That(bastion.TryGetBrigadeOperationalState(brigade.Id, out var here), Is.True);
             Assert.That(here.IsDeployed, Is.True);
@@ -738,15 +745,28 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
             shaft.ApplyDamage(shaft.Definition.MaxDurability);
             Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
             Assert.That(session.Cycle.ActiveBrigades.Any(item => item.BrigadeId == brigade.Id), Is.True);
+            // The original command survives the turn boundary. No second
+            // player command is needed, and no movement has occurred yet.
+            Assert.That(session.TryGetLadderRoutePlan(brigade.Id, out var samePlan), Is.True);
+            Assert.That(samePlan, Is.SameAs(progress));
+            Assert.That(progress.CompletedStepCount, Is.EqualTo(1));
+            Assert.That(session.Draft.Orders.OfType<MoveBrigadeOnLadderOrder>().Count(), Is.EqualTo(2));
+            CollectionAssert.AreEqual(new[] { 1, 2 }, session.Draft.PhaseReservations.Select(item => item.ActionPhase));
             Assert.That(session.TryPlanCargoShaftLadderRoute(brigade.Id, shaft.Id, side, target, 1,
-                out var remaining, out scheduled), Is.True);
-            Assert.That(remaining.PhaseCount, Is.EqualTo(2));
-            Assert.That(scheduled, Is.EqualTo(2));
+                out _, out _), Is.False);
+            Assert.That(session.TryPlanRoute(brigade.Id, upper.Id, 1).IsSuccess, Is.False);
+            Assert.That(session.TryPlanMove(brigade.Id, upper.Id, 1).IsSuccess, Is.False);
             Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
             Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
             Assert.That(bastion.TryGetBrigadeTraversalPosition(brigade.Id, out var secondLanding), Is.True);
             Assert.That(secondLanding.LadderLanding.Value.Deck, Is.EqualTo(2));
+            Assert.That(progress.CompletedStepCount, Is.EqualTo(2));
+            Assert.That(progress.CurrentPosition, Is.EqualTo(secondLanding));
             Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(progress.CompletedStepCount, Is.EqualTo(3));
+            Assert.That(progress.IsCompleted, Is.True);
+            Assert.That(progress.IsActive, Is.False);
+            Assert.That(progress.CurrentPosition, Is.EqualTo(target));
             Assert.That(bastion.TryGetBrigadeLocation(brigade.Id, out var arrived), Is.True);
             Assert.That(arrived.Id, Is.EqualTo(upper.Id));
             Assert.That(bastion.TryGetBrigadeTraversalPosition(brigade.Id, out var finalPosition), Is.True);
@@ -769,6 +789,7 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
             var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog(), 2);
             Assert.That(session.TryPlanCargoShaftLadderRoute(brigade.Id, shaft.Id, CargoShaftSide.Left,
                 BrigadeTraversalPosition.InModule(upper.Id), 1, out _, out _), Is.True);
+            Assert.That(session.TryGetLadderRoutePlan(brigade.Id, out var blocked), Is.True);
             Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
             Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
             Assert.That(bastion.TryRemoveModule(upper.Id, out _), Is.True);
@@ -776,8 +797,12 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
             Assert.That(bastion.TryGetBrigadeTraversalPosition(brigade.Id, out var position), Is.True);
             Assert.That(position.LadderLanding.Value.Deck, Is.EqualTo(1));
             Assert.That(bastion.TryGetBrigadeLocation(brigade.Id, out _), Is.False);
+            Assert.That(blocked.IsBlocked, Is.True);
+            Assert.That(blocked.CompletedStepCount, Is.EqualTo(1));
+            Assert.That(blocked.CurrentPosition, Is.EqualTo(position));
 
             Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+            Assert.That(session.Draft.OrderCount, Is.Zero);
             Assert.That(session.TryPlanCargoShaftLadderRoute(brigade.Id, shaft.Id, CargoShaftSide.Left,
                 BrigadeTraversalPosition.InModule(lower.Id), 1, out _, out int scheduled), Is.True);
             Assert.That(scheduled, Is.EqualTo(1));
@@ -786,6 +811,134 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
             Assert.That(bastion.TryGetBrigadeLocation(brigade.Id, out var returned), Is.True);
             Assert.That(returned.Id, Is.EqualTo(lower.Id));
             Assert.That(shaft.OccupyingBrigadeIds, Is.Empty);
+        }
+
+        [Test]
+        public void CancellingContinuedLadderRouteKeepsPositionAndOnlyReleasesItsOwnReservations()
+        {
+            var bastion = new Bastion("cancel ladder route", 3, 4);
+            var shaft = bastion.TryInstallModule(CreateShaft(1, 4), new GridPosition(1, 0)).Module;
+            var lower = bastion.TryInstallModule(SmallRoom(), new GridPosition(0, 0)).Module;
+            var upper = bastion.TryInstallModule(SmallRoom(), new GridPosition(0, 3)).Module;
+            var one = new Brigade(1, BrigadeType.Recruit, 3, 3, experience: 20, morale: 80, fatigue: 0);
+            var two = new Brigade(2, BrigadeType.Recruit, 3, 3, experience: 20, morale: 80, fatigue: 0);
+            foreach (var brigade in new[] { one, two })
+            {
+                Assert.That(bastion.TryAddBrigade(brigade), Is.True);
+                Assert.That(bastion.TryDeployBrigadeToModule(brigade.Id, lower.Id).IsSuccess, Is.True);
+            }
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog(), 2);
+            var target = BrigadeTraversalPosition.InModule(upper.Id);
+            var side = CargoShaftSide.Left;
+            foreach (var brigade in new[] { one, two })
+                Assert.That(session.TryPlanCargoShaftLadderRoute(brigade.Id, shaft.Id, side, target, 2,
+                    out _, out _), Is.True);
+            Assert.That(session.TryGetLadderRoutePlan(one.Id, out var cancelled), Is.True);
+            Assert.That(session.TryGetLadderRoutePlan(two.Id, out var retained), Is.True);
+
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.TryCancelCargoShaftLadderRoute(one.Id), Is.False);
+            session.ResolveCurrentPhase();
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(2));
+            Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+            Assert.That(session.Draft.OrderCount, Is.EqualTo(4));
+
+            var oldPosition = cancelled.CurrentPosition;
+            var keptOrders = session.Draft.Orders.OfType<MoveBrigadeOnLadderOrder>()
+                .Where(order => order.BrigadeId == two.Id).Select(order => order.OrderId).ToArray();
+            Assert.That(session.TryCancelCargoShaftLadderRoute(one.Id), Is.True);
+            Assert.That(session.TryCancelCargoShaftLadderRoute(one.Id), Is.False);
+            Assert.That(cancelled.IsCancelled, Is.True);
+            Assert.That(cancelled.IsActive, Is.False);
+            Assert.That(cancelled.CompletedStepCount, Is.EqualTo(1));
+            Assert.That(session.Draft.OrderCount, Is.EqualTo(2));
+            CollectionAssert.AreEquivalent(keptOrders, session.Draft.Orders.Select(order => order.OrderId));
+            Assert.That(session.Draft.PhaseReservations.All(item => item.BrigadeId == two.Id), Is.True);
+            Assert.That(session.Draft.PhaseReservations.Count, Is.EqualTo(2));
+            Assert.That(bastion.TryGetBrigadeTraversalPosition(one.Id, out var actual), Is.True);
+            Assert.That(actual, Is.EqualTo(oldPosition));
+
+            // The cancelled brigade can receive a new route back down without
+            // affecting the independently continuing second brigade.
+            Assert.That(session.TryPlanCargoShaftLadderRoute(one.Id, shaft.Id, side,
+                BrigadeTraversalPosition.InModule(lower.Id), 1, out _, out int scheduled), Is.True);
+            Assert.That(scheduled, Is.EqualTo(1));
+            Assert.That(session.TryGetLadderRoutePlan(one.Id, out var replacement), Is.True);
+            Assert.That(replacement, Is.Not.SameAs(cancelled));
+            Assert.That(replacement.CurrentPosition, Is.EqualTo(oldPosition));
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(2));
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(replacement.IsCompleted && retained.IsCompleted, Is.True);
+            Assert.That(bastion.TryGetBrigadeLocation(one.Id, out var firstRoom), Is.True);
+            Assert.That(firstRoom.Id, Is.EqualTo(lower.Id));
+            Assert.That(bastion.TryGetBrigadeLocation(two.Id, out var secondRoom), Is.True);
+            Assert.That(secondRoom.Id, Is.EqualTo(upper.Id));
+            Assert.That(cancelled.CompletedStepCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ContinuationBlocksBeforeDraftingIfNextLandingExitDisappeared()
+        {
+            var bastion = new Bastion("stale continuation", 3, 3);
+            var shaft = bastion.TryInstallModule(CreateShaft(1, 3), new GridPosition(1, 0)).Module;
+            var lower = bastion.TryInstallModule(SmallRoom(), new GridPosition(0, 0)).Module;
+            var upper = bastion.TryInstallModule(SmallRoom(), new GridPosition(0, 2)).Module;
+            var brigade = new Brigade(1, BrigadeType.Recruit, 3, 3, experience: 20, morale: 80, fatigue: 0);
+            Assert.That(bastion.TryAddBrigade(brigade), Is.True);
+            Assert.That(bastion.TryDeployBrigadeToModule(brigade.Id, lower.Id).IsSuccess, Is.True);
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog(), 2);
+            Assert.That(session.TryPlanCargoShaftLadderRoute(brigade.Id, shaft.Id, CargoShaftSide.Left,
+                BrigadeTraversalPosition.InModule(upper.Id), 2, out _, out _), Is.True);
+            Assert.That(session.TryGetLadderRoutePlan(brigade.Id, out var plan), Is.True);
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            session.ResolveCurrentPhase();
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(plan.CompletedStepCount, Is.EqualTo(1));
+            Assert.That(bastion.TryRemoveModule(upper.Id, out _), Is.True);
+            Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+            Assert.That(plan.IsBlocked, Is.True);
+            Assert.That(plan.IsActive, Is.False);
+            Assert.That(plan.CompletedStepCount, Is.EqualTo(1));
+            Assert.That(session.Draft.OrderCount, Is.Zero);
+            Assert.That(session.Draft.PhaseReservations, Is.Empty);
+            Assert.That(bastion.TryGetBrigadeTraversalPosition(brigade.Id, out var current), Is.True);
+            Assert.That(current, Is.EqualTo(plan.CurrentPosition));
+            Assert.That(current.LadderLanding.Value.Deck, Is.EqualTo(1));
+            Assert.That(session.TryPlanCargoShaftLadderRoute(brigade.Id, shaft.Id, CargoShaftSide.Left,
+                BrigadeTraversalPosition.InModule(lower.Id), 1, out _, out _), Is.True);
+        }
+
+        [Test]
+        public void BlockedFirstLadderPhaseNeverAdvancesLaterScheduledSteps()
+        {
+            var bastion = new Bastion("blocked ladder sequence", 3, 4);
+            var shaft = bastion.TryInstallModule(CreateShaft(1, 4), new GridPosition(1, 0)).Module;
+            var rooms = Enumerable.Range(0, 4).Select(deck =>
+                bastion.TryInstallModule(SmallRoom(), new GridPosition(0, deck)).Module).ToArray();
+            var brigade = new Brigade(1, BrigadeType.Recruit, 3, 3, experience: 20, morale: 80, fatigue: 0);
+            Assert.That(bastion.TryAddBrigade(brigade), Is.True);
+            Assert.That(bastion.TryDeployBrigadeToModule(brigade.Id, rooms[0].Id).IsSuccess, Is.True);
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog(), 3);
+            Assert.That(session.TryPlanCargoShaftLadderRoute(brigade.Id, shaft.Id, CargoShaftSide.Left,
+                BrigadeTraversalPosition.InModule(rooms[3].Id), 1, out _, out int scheduled), Is.True);
+            Assert.That(scheduled, Is.EqualTo(3));
+            Assert.That(session.TryGetLadderRoutePlan(brigade.Id, out var plan), Is.True);
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            var blocked = bastion.CargoShaftLadderPassages.Single(passage => passage.SourceModuleId == rooms[0].Id);
+            blocked.SetState(ModulePassageState.Blocked);
+            for (int i = 0; i < 3; i++)
+            {
+                Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.Zero);
+                Assert.That(plan.CompletedStepCount, Is.Zero);
+                Assert.That(plan.IsBlocked, Is.True);
+                Assert.That(bastion.TryGetBrigadeLocation(brigade.Id, out var current), Is.True);
+                Assert.That(current.Id, Is.EqualTo(rooms[0].Id));
+            }
+            blocked.SetState(ModulePassageState.Open);
+            Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+            Assert.That(session.Draft.OrderCount, Is.Zero);
+            Assert.That(plan.IsBlocked, Is.True);
         }
 
         private static ModuleDefinition CreateShaft(int width, int height) =>
