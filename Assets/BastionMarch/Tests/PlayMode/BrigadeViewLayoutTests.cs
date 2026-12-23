@@ -6,6 +6,8 @@ using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Power;
+using BastionMarch.Simulation.Modules.Catalog;
+using BastionMarch.Simulation.Turns;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -296,6 +298,60 @@ namespace BastionMarch.Presentation.PlayModeTests
                 renderer.color,
                 Is.Not.EqualTo(
                     idleColor));
+        }
+
+        [TestCase(CargoShaftSide.Left)]
+        [TestCase(CargoShaftSide.Right)]
+        public void CommittedLandingSnapshotUsesExactRailAndRemainsVisible(CargoShaftSide side)
+        {
+            var bastion = new Bastion("landing display", 3, 3);
+            var shaftDefinition = new ModuleDefinition("test.landing-display", "test.landing-display.name",
+                ModuleCategory.Logistics, ModuleType.CargoShaft, new GridSize(1, 3),
+                1, 1, 100, 60, 25, 0, 0, 0, new CrewRequirement(0, 0, 0), null);
+            var shaft = bastion.TryInstallModule(shaftDefinition, new GridPosition(1, 0)).Module;
+            var room = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            int roomX = side == CargoShaftSide.Left ? 0 : 2;
+            var lower = bastion.TryInstallModule(room, new GridPosition(roomX, 0)).Module;
+            var upper = bastion.TryInstallModule(room, new GridPosition(roomX, 2)).Module;
+            var brigade = new Brigade(7, BrigadeType.Recruit, 3, 3, experience: 20, morale: 80, fatigue: 0);
+            Assert.That(bastion.TryAddBrigade(brigade), Is.True);
+            Assert.That(bastion.TryDeployBrigadeToModule(brigade.Id, lower.Id).IsSuccess, Is.True);
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog(), 2);
+            var layout = CreateLayout();
+            var view = CreateBrigadeView();
+            var initial = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(initial.TryGetBrigade(brigade.Id, out var brigadeState), Is.True);
+            Assert.That(initial.TryGetModule(lower.Id, out var roomState), Is.True);
+            view.Bind(brigadeState, roomState, layout, 0, 1);
+
+            Assert.That(session.TryPlanCargoShaftLadderRoute(brigade.Id, shaft.Id, side,
+                BrigadeTraversalPosition.InModule(upper.Id), 1, out _, out _), Is.True);
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+
+            var snapshot = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(snapshot.TryGetBrigade(brigade.Id, out var landingState), Is.True);
+            Assert.That(snapshot.TryGetModule(shaft.Id, out var shaftState), Is.True);
+            Assert.That(landingState.IsDeployed, Is.True);
+            Assert.That(landingState.CurrentModuleId.HasValue || landingState.IsWorking, Is.False);
+            Assert.That(shaftState.OccupyingBrigadeCount, Is.Zero);
+            view.ApplyState(landingState, shaftState, 0, 1);
+            Assert.That(view.VisualDeck, Is.EqualTo(1));
+            float direction = side == CargoShaftSide.Left ? -1f : 1f;
+            Vector3 expected = layout.GetCellBottomLeftLocal(new GridPosition(1, 1)) +
+                Vector3.right * layout.CellWidth * (0.5f + 0.32f * direction);
+            Assert.That(Vector3.Distance(view.CurrentFeetLocal, expected), Is.LessThan(0.001f));
+            var renderer = view.GetComponent<SpriteRenderer>();
+            Assert.That(renderer.color.a, Is.EqualTo(0.4f).Within(0.001f));
+
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            var arrived = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(arrived.TryGetBrigade(brigade.Id, out var arrivedState), Is.True);
+            Assert.That(arrived.TryGetModule(upper.Id, out var upperState), Is.True);
+            Assert.That(arrivedState.LadderLanding.HasValue, Is.False);
+            view.ApplyState(arrivedState, upperState, 0, 1);
+            Assert.That(view.VisualDeck, Is.EqualTo(2));
+            Assert.That(renderer.color.a, Is.EqualTo(1f).Within(0.001f));
         }
 
         private BastionGridLayout CreateLayout()

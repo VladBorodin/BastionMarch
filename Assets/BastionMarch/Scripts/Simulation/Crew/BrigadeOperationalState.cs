@@ -1,4 +1,5 @@
 using System;
+using BastionMarch.Simulation.Bastions;
 
 namespace BastionMarch.Simulation.Crew
 {
@@ -13,8 +14,10 @@ namespace BastionMarch.Simulation.Crew
 
         public Guid? CurrentModuleId { get; }
 
+        public CargoShaftLandingAddress? LadderLanding { get; }
+
         public bool IsDeployed =>
-            CurrentModuleId.HasValue;
+            CurrentModuleId.HasValue || LadderLanding.HasValue;
 
         public bool IsWorking { get; }
 
@@ -25,7 +28,8 @@ namespace BastionMarch.Simulation.Crew
             Guid brigadeId,
             Guid? currentModuleId,
             bool isWorking,
-            Guid? externalParticipantId = null)
+            Guid? externalParticipantId = null,
+            CargoShaftLandingAddress? ladderLanding = null)
         {
             if (brigadeId == Guid.Empty)
             {
@@ -42,11 +46,17 @@ namespace BastionMarch.Simulation.Crew
                     nameof(isWorking));
             }
 
-            if (externalParticipantId == Guid.Empty || (externalParticipantId.HasValue && currentModuleId.HasValue))
+            if (ladderLanding.HasValue &&
+                (ladderLanding.Value.ShaftModuleId == Guid.Empty || currentModuleId.HasValue))
+                throw new ArgumentException("Landing placement must be exclusive and valid.", nameof(ladderLanding));
+
+            if (externalParticipantId == Guid.Empty ||
+                (externalParticipantId.HasValue && (currentModuleId.HasValue || ladderLanding.HasValue)))
                 throw new ArgumentException("External placement must be exclusive and have a nonempty id.", nameof(externalParticipantId));
 
             BrigadeId = brigadeId;
             CurrentModuleId = currentModuleId;
+            LadderLanding = ladderLanding;
             IsWorking = isWorking;
             ExternalParticipantId = externalParticipantId;
         }

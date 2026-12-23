@@ -466,8 +466,9 @@ namespace BastionMarch.Simulation.Turns
                     MovePlanningFailureReason.BrigadeMoveAlreadyPlanned);
             }
 
-            if (Draft.Orders.OfType<MoveBrigadeOrder>()
-                .Any(order => order.BrigadeId == brigadeId))
+            if (Draft.Orders.OfType<IBrigadeScopedOrder>().Any(order =>
+                    order.BrigadeId == brigadeId &&
+                    (order is MoveBrigadeOrder || order is MoveBrigadeOnLadderOrder)))
             {
                 return Reject(
                     MovePlanningFailureReason.BrigadeMoveAlreadyPlanned);
@@ -722,6 +723,48 @@ namespace BastionMarch.Simulation.Turns
             }
 
             return WeaponReloadPlanningResult.Success(order);
+        }
+
+        /// <summary>
+        /// Standalone address-aware route planning. Schedule the contiguous
+        /// prefix fitting this turn, one reserved order per phase. On the
+        /// next turn the caller can replan from the actual landing.
+        /// </summary>
+        public bool TryPlanCargoShaftLadderRoute(Guid brigadeId, Guid shaftModuleId, CargoShaftSide side,
+            BrigadeTraversalPosition target, int startActionPhase,
+            out CargoShaftLadderPhaseRoute route, out int scheduledPhaseCount)
+        {
+            RequireStandalone();
+            route = null;
+            scheduledPhaseCount = 0;
+            if (Cycle.Stage != TurnStage.Planning || startActionPhase < 1 ||
+                startActionPhase > Cycle.ActionPhaseCount ||
+                !Cycle.ActiveBrigades.Any(item => item.BrigadeId == brigadeId) ||
+                !Bastion.TryGetBrigade(brigadeId, out var brigade) || brigade.IsDisbanded ||
+                !Bastion.TryGetBrigadeTraversalPosition(brigadeId, out var source))
+                return false;
+            if (_routeSchedule.TryGetRoutePlan(brigadeId, out var oldRoute) && oldRoute.IsActive ||
+                Draft.Orders.OfType<IBrigadeScopedOrder>().Any(order => order.BrigadeId == brigadeId) ||
+                Draft.PhaseReservations.Any(item => item.BrigadeId == brigadeId))
+                return false;
+            if (!CargoShaftLadderPhaseRouter.TryFind(Bastion, shaftModuleId, side, source, target,
+                    out var candidate) || candidate.PhaseCount == 0 ||
+                !Bastion.AssessCargoShaftLadderMove(brigadeId, candidate.Steps[0]).IsAllowed)
+                return false;
+
+            int count = Math.Min(candidate.PhaseCount, Cycle.ActionPhaseCount - startActionPhase + 1);
+            var registrations = new List<(ITurnOrder Order, PhaseReservation Reservation)>();
+            for (int i = 0; i < count; i++)
+            {
+                var order = new MoveBrigadeOnLadderOrder(Guid.NewGuid(), brigadeId, candidate.Steps[i]);
+                registrations.Add((order, new PhaseReservation(order.OrderId, startActionPhase + i, brigadeId)));
+            }
+
+            if (!Draft.TryAddOrdersWithReservations(registrations))
+                return false;
+            route = candidate;
+            scheduledPhaseCount = count;
+            return true;
         }
 
         public RoutePlanningResult TryPlanRoute(

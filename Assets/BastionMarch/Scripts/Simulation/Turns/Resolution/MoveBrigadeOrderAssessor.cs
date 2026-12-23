@@ -26,6 +26,13 @@ namespace BastionMarch.Simulation.Turns.Resolution
                 throw new ArgumentNullException(nameof(bastion));
             }
 
+            if (intent.Order is MoveBrigadeOnLadderOrder ladder)
+            {
+                if (intent.ReservedBrigadeCount != 1 || intent.ReservedBrigadeIds[0] != ladder.BrigadeId)
+                    throw new ArgumentException("Addressed move requires one reservation for its brigade.", nameof(intent));
+                return bastion.AssessCargoShaftLadderMove(ladder.BrigadeId, ladder.Step);
+            }
+
             if (!(intent.Order is MoveBrigadeOrder order))
             {
                 throw new ArgumentException(

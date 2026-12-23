@@ -218,7 +218,7 @@ namespace BastionMarch.Presentation.Prototype
                 .ThenBy(item => item.PassageId))
             {
                 foreach (var brigade in snapshot.Brigades.Where(item =>
-                    item.IsDeployed && item.CurrentPersonnel > 0 && !item.IsDisbanded && !item.IsWorking &&
+                    item.CurrentModuleId.HasValue && item.CurrentPersonnel > 0 && !item.IsDisbanded && !item.IsWorking &&
                     _session.Cycle.ActiveBrigades.Any(p => p.BrigadeId == item.BrigadeId))
                     .OrderBy(item => item.Number).ThenBy(item => item.BrigadeId))
                 {

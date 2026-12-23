@@ -179,7 +179,7 @@ namespace BastionMarch.Presentation.Prototype
                 BrigadePresentationState brigade
                 in bastionState.Brigades
                     .Where(item =>
-                        item.IsDeployed && includeBrigade(item))
+                        item.CurrentModuleId.HasValue && includeBrigade(item))
                     .OrderBy(item =>
                         item.Number)
                     .ThenBy(item =>

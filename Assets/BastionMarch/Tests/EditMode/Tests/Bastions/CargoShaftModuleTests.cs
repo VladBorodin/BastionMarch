@@ -6,6 +6,8 @@ using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Modules.Catalog;
 using BastionMarch.Simulation.Power;
+using BastionMarch.Simulation.Turns;
+using BastionMarch.Simulation.Turns.Orders;
 using NUnit.Framework;
 
 namespace BastionMarch.Simulation.EditModeTests.Bastions
@@ -684,6 +686,106 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
 
             // Previously captured phase positions are immutable.
             Assert.That(proposed.Steps[0].To.LadderLanding.Value.Deck, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void OwnedPhaseRouteKeepsBrigadeOnLandingAcrossTurnsAndPreventsRoomWork()
+        {
+            var bastion = new Bastion("phase landing occupancy", 3, 4);
+            var shaft = bastion.TryInstallModule(CreateShaft(1, 4), new GridPosition(1, 0)).Module;
+            var lower = bastion.TryInstallModule(SmallRoom(), new GridPosition(0, 0)).Module;
+            var upper = bastion.TryInstallModule(SmallRoom(), new GridPosition(0, 3)).Module;
+            var brigade = new Brigade(1, BrigadeType.Recruit, 3, 3, experience: 20, morale: 80, fatigue: 0);
+            Assert.That(bastion.TryAddBrigade(brigade), Is.True);
+            Assert.That(bastion.TryDeployBrigadeToModule(brigade.Id, lower.Id).IsSuccess, Is.True);
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog(), 2);
+            var target = BrigadeTraversalPosition.InModule(upper.Id);
+            var side = CargoShaftSide.Left;
+
+            Assert.That(session.TryPlanCargoShaftLadderRoute(brigade.Id, shaft.Id, side, target, 2,
+                out var route, out int scheduled), Is.True);
+            Assert.That(route.PhaseCount, Is.EqualTo(3));
+            Assert.That(scheduled, Is.EqualTo(1));
+            Assert.That(session.Draft.Orders.OfType<MoveBrigadeOnLadderOrder>().Count(), Is.EqualTo(1));
+            Assert.That(session.TryPlanCargoShaftLadderRoute(brigade.Id, shaft.Id, side, target, 1,
+                out _, out _), Is.False);
+            var assessed = bastion.AssessCargoShaftLadderMove(brigade.Id, route.Steps[0]);
+            Assert.That(assessed.IsAllowed, Is.True);
+            Assert.Throws<InvalidOperationException>(() => bastion.CommitAssessedBrigadeMoves(new[] { assessed }));
+            Assert.That(lower.OccupyingBrigadeIds.Contains(brigade.Id), Is.True);
+
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.Zero);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(bastion.TryGetBrigadeTraversalPosition(brigade.Id, out var firstLanding), Is.True);
+            Assert.That(firstLanding, Is.EqualTo(BrigadeTraversalPosition.OnLadder(
+                new CargoShaftLandingAddress(shaft.Id, 1, side))));
+            Assert.That(bastion.TryGetBrigadeLocation(brigade.Id, out _), Is.False);
+            Assert.That(bastion.TryGetBrigadeOperationalState(brigade.Id, out var here), Is.True);
+            Assert.That(here.IsDeployed, Is.True);
+            Assert.That(here.IsExternal || here.IsWorking || here.CurrentModuleId.HasValue, Is.False);
+            Assert.That(here.LadderLanding, Is.EqualTo(firstLanding.LadderLanding));
+            Assert.That(lower.OccupyingBrigadeIds, Is.Empty);
+            Assert.That(shaft.OccupyingBrigadeIds, Is.Empty);
+            Assert.That(bastion.TryStartBrigadeWork(brigade.Id).FailureReason,
+                Is.EqualTo(BrigadeOperationalFailureReason.ModuleUnavailable));
+            Assert.That(bastion.TryDeployBrigadeToModule(brigade.Id, upper.Id).IsSuccess, Is.False);
+            Assert.That(bastion.TryRemoveModule(shaft.Id, out _), Is.False);
+
+            // The cabin remains independent, and the next turn includes a
+            // living brigade on the landing even though it has no module id.
+            shaft.SetPowerMode(ModulePowerMode.Offline);
+            shaft.ApplyDamage(shaft.Definition.MaxDurability);
+            Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+            Assert.That(session.Cycle.ActiveBrigades.Any(item => item.BrigadeId == brigade.Id), Is.True);
+            Assert.That(session.TryPlanCargoShaftLadderRoute(brigade.Id, shaft.Id, side, target, 1,
+                out var remaining, out scheduled), Is.True);
+            Assert.That(remaining.PhaseCount, Is.EqualTo(2));
+            Assert.That(scheduled, Is.EqualTo(2));
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(bastion.TryGetBrigadeTraversalPosition(brigade.Id, out var secondLanding), Is.True);
+            Assert.That(secondLanding.LadderLanding.Value.Deck, Is.EqualTo(2));
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(bastion.TryGetBrigadeLocation(brigade.Id, out var arrived), Is.True);
+            Assert.That(arrived.Id, Is.EqualTo(upper.Id));
+            Assert.That(bastion.TryGetBrigadeTraversalPosition(brigade.Id, out var finalPosition), Is.True);
+            Assert.That(finalPosition, Is.EqualTo(target));
+            Assert.That(upper.OccupyingBrigadeIds.Contains(brigade.Id), Is.True);
+            Assert.That(shaft.OccupyingBrigadeIds, Is.Empty);
+            Assert.That(bastion.TryRemoveModule(shaft.Id, out _), Is.True);
+        }
+
+        [Test]
+        public void RejectedAddressedMoveDoesNotTeleportAndCanRecoverFromLanding()
+        {
+            var bastion = new Bastion("phase landing recovery", 3, 3);
+            var shaft = bastion.TryInstallModule(CreateShaft(1, 3), new GridPosition(1, 0)).Module;
+            var lower = bastion.TryInstallModule(SmallRoom(), new GridPosition(0, 0)).Module;
+            var upper = bastion.TryInstallModule(SmallRoom(), new GridPosition(0, 2)).Module;
+            var brigade = new Brigade(1, BrigadeType.Recruit, 3, 3, experience: 20, morale: 80, fatigue: 0);
+            Assert.That(bastion.TryAddBrigade(brigade), Is.True);
+            Assert.That(bastion.TryDeployBrigadeToModule(brigade.Id, lower.Id).IsSuccess, Is.True);
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog(), 2);
+            Assert.That(session.TryPlanCargoShaftLadderRoute(brigade.Id, shaft.Id, CargoShaftSide.Left,
+                BrigadeTraversalPosition.InModule(upper.Id), 1, out _, out _), Is.True);
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(bastion.TryRemoveModule(upper.Id, out _), Is.True);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.Zero);
+            Assert.That(bastion.TryGetBrigadeTraversalPosition(brigade.Id, out var position), Is.True);
+            Assert.That(position.LadderLanding.Value.Deck, Is.EqualTo(1));
+            Assert.That(bastion.TryGetBrigadeLocation(brigade.Id, out _), Is.False);
+
+            Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+            Assert.That(session.TryPlanCargoShaftLadderRoute(brigade.Id, shaft.Id, CargoShaftSide.Left,
+                BrigadeTraversalPosition.InModule(lower.Id), 1, out _, out int scheduled), Is.True);
+            Assert.That(scheduled, Is.EqualTo(1));
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(bastion.TryGetBrigadeLocation(brigade.Id, out var returned), Is.True);
+            Assert.That(returned.Id, Is.EqualTo(lower.Id));
+            Assert.That(shaft.OccupyingBrigadeIds, Is.Empty);
         }
 
         private static ModuleDefinition CreateShaft(int width, int height) =>

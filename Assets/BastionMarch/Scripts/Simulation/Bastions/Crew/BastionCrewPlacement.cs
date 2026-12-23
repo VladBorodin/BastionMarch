@@ -59,6 +59,13 @@ namespace BastionMarch.Simulation.Bastions.Crew
             return false;
         }
 
+        internal bool HasBrigadesOnShaft(Guid shaftId) =>
+            _positionsByBrigadeId.Values.Any(position => position.LadderLanding.HasValue &&
+                position.LadderLanding.Value.ShaftModuleId == shaftId);
+
+        internal bool HasAnyLandingPlacement =>
+            _positionsByBrigadeId.Values.Any(position => position.LadderLanding.HasValue);
+
         internal bool IsWorking(Guid brigadeId) => _workingBrigadeIds.Contains(brigadeId);
 
         internal bool IsExternal(Guid brigadeId) => _externalParticipantIdByBrigadeId.ContainsKey(brigadeId);
@@ -107,6 +114,25 @@ namespace BastionMarch.Simulation.Bastions.Crew
             _positionsByBrigadeId[brigadeId] = BrigadeTraversalPosition.InModule(target.Id);
         }
 
+        internal void MoveOnLadder(Guid brigadeId, CargoShaftLadderPhaseStep step,
+            ModuleInstance source, ModuleInstance target)
+        {
+            if (!TryGetPosition(brigadeId, out var current) || !current.Equals(step.From) ||
+                step.From.ModuleId != source?.Id || step.To.ModuleId != target?.Id)
+                throw new InvalidOperationException("Addressed movement source or target changed.");
+
+            if (target != null && !target.AddOccupyingBrigade(brigadeId))
+                throw new InvalidOperationException("Target occupancy state is inconsistent.");
+            if (source != null && !source.RemoveOccupyingBrigade(brigadeId))
+            {
+                target?.RemoveOccupyingBrigade(brigadeId);
+                throw new InvalidOperationException("Source occupancy state changed during movement.");
+            }
+
+            _workingBrigadeIds.Remove(brigadeId);
+            _positionsByBrigadeId[brigadeId] = step.To;
+        }
+
         internal void ClearPlacement(Guid brigadeId, ModuleInstance module)
         {
             module.StopBrigadeWork(brigadeId);
@@ -147,7 +173,10 @@ namespace BastionMarch.Simulation.Bastions.Crew
             Guid? currentModuleId = TryGetLocation(brigadeId, out var moduleId) ? moduleId : (Guid?)null;
             Guid? externalParticipantId = TryGetExternalParticipant(brigadeId, out var participantId)
                 ? participantId : (Guid?)null;
-            state = new BrigadeOperationalState(brigadeId, currentModuleId, IsWorking(brigadeId), externalParticipantId);
+            CargoShaftLandingAddress? landing = TryGetPosition(brigadeId, out var position)
+                ? position.LadderLanding : null;
+            state = new BrigadeOperationalState(brigadeId, currentModuleId, IsWorking(brigadeId),
+                externalParticipantId, landing);
             return true;
         }
     }

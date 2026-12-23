@@ -37,6 +37,8 @@ namespace BastionMarch.Simulation.Bastions
             RequireTurnSessionAuthority(authority);
             if (_turnSessionOwner == null || _managedByBattle)
                 throw new InvalidOperationException("Invalid battle authority binding.");
+            if (_crewPlacement.HasAnyLandingPlacement)
+                throw new InvalidOperationException("Brigades on ladder landings must return to modules before battle binding.");
             _phasePower.SetBattleFaultCheck(isBattleFaulted ?? throw new ArgumentNullException(nameof(isBattleFaulted)));
             _managedByBattle = true;
         }
@@ -433,7 +435,7 @@ namespace BastionMarch.Simulation.Bastions
             }
 
             // Reject before changing brigade placement or the grid.
-            if (HasExteriorSocketBindings(moduleId))
+            if (HasExteriorSocketBindings(moduleId) || _crewPlacement.HasBrigadesOnShaft(moduleId))
             {
                 removedModule = null;
                 return false;
@@ -653,6 +655,12 @@ namespace BastionMarch.Simulation.Bastions
                 }
             }
 
+            else if (_crewPlacement.HasLocation(brigadeId))
+            {
+                // A ladder landing has no module occupancy mirror.
+                _crewPlacement.ClearStalePlacement(brigadeId);
+            }
+
             _crewPlacement.RemoveRegisteredBrigade(removedBrigade, this);
 
             return true;
@@ -779,9 +787,9 @@ namespace BastionMarch.Simulation.Bastions
                     brigadeId,
                     out Guid moduleId))
             {
-                return BrigadeOperationalResult.Failure(
-                    BrigadeOperationalFailureReason
-                        .BrigadeNotDeployed);
+                return BrigadeOperationalResult.Failure(_crewPlacement.HasLocation(brigadeId)
+                    ? BrigadeOperationalFailureReason.ModuleUnavailable
+                    : BrigadeOperationalFailureReason.BrigadeNotDeployed);
             }
 
             if (!_grid.TryGetModule(
@@ -860,9 +868,23 @@ namespace BastionMarch.Simulation.Bastions
         /// </summary>
         public IReadOnlyList<BrigadeMoveResult> CommitBrigadePhaseActions(
             IEnumerable<BrigadeMoveAssessment> assessments,
-            IEnumerable<BrigadeWorkStartRequest> workStarts)
+            IEnumerable<BrigadeWorkStartRequest> workStarts) =>
+            CommitBrigadePhaseActions(assessments, workStarts, null);
+
+        internal IReadOnlyList<BrigadeMoveResult> CommitBrigadePhaseActions(
+            IEnumerable<BrigadeMoveAssessment> assessments,
+            IEnumerable<BrigadeWorkStartRequest> workStarts, object authority)
         {
             var (validatedMoves, requestedStarts) = PrepareBrigadePhaseActions(assessments, workStarts);
+            if (validatedMoves.Any(item => item.LadderStep != null))
+            {
+                // Addressed movement must be committed by the owning phase
+                // resolver, never by a standalone retained assessment.
+                if (authority == null || _turnSessionOwner == null)
+                    throw new InvalidOperationException("Addressed moves require an owned turn phase.");
+                RequireTurnSessionAuthority(authority);
+            }
+
             var results = new List<BrigadeMoveResult>(validatedMoves.Length);
 
             foreach (BrigadeMoveAssessment assessment in validatedMoves.OrderBy(item => item.BrigadeId))
@@ -884,10 +906,24 @@ namespace BastionMarch.Simulation.Bastions
         // Read-only validation shared by battle preflight and the final domain commit.
         internal (BrigadeMoveAssessment[] Moves, BrigadeWorkStartRequest[] Starts) PrepareBrigadePhaseActions(
             IEnumerable<BrigadeMoveAssessment> assessments, IEnumerable<BrigadeWorkStartRequest> workStarts) =>
-            BrigadeActionPlanner.PrepareBrigadePhaseActions(_grid, _crewPlacement, assessments, workStarts);
+            BrigadeActionPlanner.PrepareBrigadePhaseActions(_grid, _crewPlacement, assessments, workStarts,
+                AssessCargoShaftLadderMove);
 
         private void ApplyAssessedBrigadeMove(BrigadeMoveAssessment assessment)
         {
+            if (assessment.LadderStep != null)
+            {
+                var step = assessment.LadderStep;
+                ModuleInstance ladderSource = null;
+                ModuleInstance ladderTarget = null;
+                if (step.From.ModuleId.HasValue && !_grid.TryGetModule(step.From.ModuleId.Value, out ladderSource) ||
+                    step.To.ModuleId.HasValue && !_grid.TryGetModule(step.To.ModuleId.Value, out ladderTarget))
+                    throw new InvalidOperationException("Prepared ladder endpoint disappeared.");
+
+                _crewPlacement.MoveOnLadder(assessment.BrigadeId, step, ladderSource, ladderTarget);
+                return;
+            }
+
             if (!_grid.TryGetModule(
                     assessment.SourceModuleId, out ModuleInstance source))
             {
@@ -905,9 +941,62 @@ namespace BastionMarch.Simulation.Bastions
             _crewPlacement.MoveBrigade(assessment.BrigadeId, source, target);
         }
 
-        // Unlike the legacy module-only query, this position contract can
-        // distinguish a ladder landing from a room. No landing writes are
-        // authorized until the address-aware phase executor is installed.
+        /// <summary>
+        /// Read-only runtime validation of a proposed ladder phase against
+        /// the brigade's actual position, occupancy and current topology.
+        /// </summary>
+        public BrigadeMoveAssessment AssessCargoShaftLadderMove(Guid brigadeId, CargoShaftLadderPhaseStep step)
+        {
+            if (brigadeId == Guid.Empty)
+                throw new ArgumentException("Brigade id cannot be empty.", nameof(brigadeId));
+            if (step == null)
+                throw new ArgumentNullException(nameof(step));
+
+            BrigadeMoveAssessment Result(BrigadeMoveFailureReason reason) =>
+                BrigadeMoveAssessment.ForLadder(brigadeId, step, reason);
+
+            // Landing casualties and battle-space transfers are not yet
+            // modelled. Never permit this order to create a battle-only refuge.
+            if (_managedByBattle || _turnSessionOwner == null)
+                return Result(BrigadeMoveFailureReason.PassageTraversalRejected);
+            if (!_crewPlacement.TryGetBrigade(brigadeId, out var brigade))
+                return Result(BrigadeMoveFailureReason.BrigadeNotFound);
+            if (brigade.IsDisbanded)
+                return Result(BrigadeMoveFailureReason.BrigadeDisbanded);
+            if (!_crewPlacement.TryGetPosition(brigadeId, out var current))
+                return Result(BrigadeMoveFailureReason.BrigadeNotDeployed);
+            if (!current.Equals(step.From))
+                return Result(BrigadeMoveFailureReason.SourceMismatch);
+
+            if (step.From.ModuleId.HasValue)
+            {
+                if (!_grid.TryGetModule(step.From.ModuleId.Value, out var source))
+                    return Result(BrigadeMoveFailureReason.SourceModuleNotFound);
+                if (!source.OccupyingBrigadeIds.Contains(brigadeId))
+                    return Result(BrigadeMoveFailureReason.SourceOccupancyMissing);
+                if (_crewPlacement.IsWorking(brigadeId) != source.WorkingBrigadeIds.Contains(brigadeId))
+                    return Result(BrigadeMoveFailureReason.WorkingStateInconsistent);
+            }
+            else if (_crewPlacement.IsWorking(brigadeId))
+                return Result(BrigadeMoveFailureReason.WorkingStateInconsistent);
+
+            if (step.To.ModuleId.HasValue)
+            {
+                if (!_grid.TryGetModule(step.To.ModuleId.Value, out var target))
+                    return Result(BrigadeMoveFailureReason.TargetModuleNotFound);
+                if (target.OccupyingBrigadeIds.Contains(brigadeId) ||
+                    target.WorkingBrigadeIds.Contains(brigadeId))
+                    return Result(BrigadeMoveFailureReason.TargetAlreadyOccupied);
+            }
+
+            if (!CargoShaftLadderPhaseRouter.IsStepCurrent(this, step))
+                return Result(BrigadeMoveFailureReason.PassageTraversalRejected);
+
+            return Result(BrigadeMoveFailureReason.None);
+        }
+
+        // Unlike the legacy module-only query, a landing is an internal
+        // deployed position without a work-capable module.
         public bool TryGetBrigadeTraversalPosition(Guid brigadeId, out BrigadeTraversalPosition position) =>
             _crewPlacement.TryGetPosition(brigadeId, out position);
 

@@ -183,7 +183,7 @@ namespace BastionMarch.Simulation.Turns.Resolution
 
                 // Проверка перемещения бригады.
                 if (assessment.IsAllowed &&
-                    intent.Order is MoveBrigadeOrder)
+                    (intent.Order is MoveBrigadeOrder || intent.Order is MoveBrigadeOnLadderOrder))
                 {
                     BrigadeMoveAssessment moveAssessment =
                         MoveBrigadeOrderAssessor.Assess(
@@ -312,7 +312,8 @@ namespace BastionMarch.Simulation.Turns.Resolution
                 commits.Add(OrderPhaseCommitter.Commit(
                     resolution, preparedRegistry));
 
-                if (resolution.Intent.Order is MoveBrigadeOrder)
+                if (resolution.Intent.Order is MoveBrigadeOrder ||
+                    resolution.Intent.Order is MoveBrigadeOnLadderOrder)
                 {
                     movesToCommit.Add(allowedMoves[resolution.OrderId]);
                 }

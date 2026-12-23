@@ -53,6 +53,9 @@ namespace BastionMarch.Simulation.Turns.Activities
                 return Reject(ModuleWorkDefaultFailureReason.BrigadeNotDeployed);
             }
 
+            if (state.LadderLanding.HasValue)
+                return Reject(ModuleWorkDefaultFailureReason.ModuleUnavailable);
+
             if (state.IsWorking)
                 return Reject(ModuleWorkDefaultFailureReason.BrigadeAlreadyWorking);
 

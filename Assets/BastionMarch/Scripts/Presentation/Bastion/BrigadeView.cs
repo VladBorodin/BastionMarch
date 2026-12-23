@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using BastionMarch.Presentation.Bastions.State;
+using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Modules;
 using UnityEngine;
 
 namespace BastionMarch.Presentation.Bastions
@@ -211,9 +213,12 @@ namespace BastionMarch.Presentation.Bastions
                     nameof(moduleState));
             }
 
-            if (!state.CurrentModuleId.HasValue ||
-                state.CurrentModuleId.Value !=
-                moduleState.ModuleId)
+            bool landingMatches = state.LadderLanding.HasValue &&
+                state.LadderLanding.Value.ShaftModuleId == moduleState.ModuleId &&
+                moduleState.Type == ModuleType.CargoShaft &&
+                state.LadderLanding.Value.Deck >= moduleState.Position.Deck &&
+                state.LadderLanding.Value.Deck < moduleState.Position.Deck + moduleState.Size.Height;
+            if (state.CurrentModuleId != moduleState.ModuleId && !landingMatches)
             {
                 throw new ArgumentException(
                     "Brigade snapshot does not belong " +
@@ -242,7 +247,12 @@ namespace BastionMarch.Presentation.Bastions
                     "to another brigade.");
             }
 
-            if (_moduleState == null || _moduleState.ModuleId != moduleState.ModuleId)
+            if (landingMatches)
+            {
+                FinishVisualMovement();
+                VisualDeck = state.LadderLanding.Value.Deck;
+            }
+            else if (_moduleState == null || _moduleState.ModuleId != moduleState.ModuleId)
             {
                 FinishVisualMovement();
                 VisualDeck = BrigadeFloorPath.TryGetPassageCell(moduleState, arrival, out var accessCell)
@@ -299,8 +309,18 @@ namespace BastionMarch.Presentation.Bastions
             float scale = height / bounds.size.y;
             transform.localScale = new Vector3(scale, scale, 1f);
             _footToPivot = -bounds.min.y * scale;
-            FloorSlotLocal = _layout.GetBrigadeFloorSlotLocal(_moduleState.Position,
-                _moduleState.Size, VisualDeck, SlotIndex, SlotCount);
+            if (_state.LadderLanding.HasValue)
+            {
+                var landing = _state.LadderLanding.Value;
+                var cell = new GridPosition(_moduleState.Position.X, landing.Deck);
+                float direction = landing.Side == CargoShaftSide.Left ? -1f : 1f;
+                float offset = ((SlotIndex + 0.5f) / SlotCount - 0.5f) * 0.12f;
+                FloorSlotLocal = _layout.GetCellBottomLeftLocal(cell);
+                FloorSlotLocal += Vector3.right * _layout.CellWidth * (0.5f + direction * 0.32f + offset);
+            }
+            else
+                FloorSlotLocal = _layout.GetBrigadeFloorSlotLocal(_moduleState.Position,
+                    _moduleState.Size, VisualDeck, SlotIndex, SlotCount);
             Vector3 destination = FloorSlotLocal + Vector3.up * _footToPivot;
 
             // A repeated snapshot keeps the current animation. A changed
@@ -444,8 +464,8 @@ namespace BastionMarch.Presentation.Bastions
                 return;
             Color color = GetCurrentColor();
             float x = transform.localPosition.x;
-            if (_crossingCargoCorridor && _showCargoShaftCutaway &&
-                x > _corridorMinX && x < _corridorMaxX)
+            if (_showCargoShaftCutaway && (_state.LadderLanding.HasValue ||
+                (_crossingCargoCorridor && x > _corridorMinX && x < _corridorMaxX)))
                 color.a *= 0.4f;
             _bodyRenderer.color = color;
         }

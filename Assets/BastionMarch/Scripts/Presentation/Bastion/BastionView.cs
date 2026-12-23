@@ -430,15 +430,16 @@ namespace BastionMarch.Presentation.Bastions
 
             var brigadesByModule =
                 deployedBrigades
-                    .GroupBy(brigade =>
-                        brigade.CurrentModuleId.Value)
-                    .OrderBy(group =>
-                        group.Key);
+                    .GroupBy(brigade => (ModuleId: brigade.CurrentModuleId ??
+                        brigade.LadderLanding.Value.ShaftModuleId, Landing: brigade.LadderLanding))
+                    .OrderBy(group => group.Key.ModuleId)
+                    .ThenBy(group => group.Key.Landing.HasValue ? group.Key.Landing.Value.Deck : -1)
+                    .ThenBy(group => group.Key.Landing.HasValue ? (int)group.Key.Landing.Value.Side : -1);
 
             foreach (var moduleGroup in brigadesByModule)
             {
                 if (!state.TryGetModule(
-                        moduleGroup.Key,
+                        moduleGroup.Key.ModuleId,
                         out ModulePresentationState
                             moduleState))
                 {
@@ -474,7 +475,8 @@ namespace BastionMarch.Presentation.Bastions
                         Vector3 fromFeet = existingView.FloorSlotLocal;
                         var previousModule = existingView.ModuleState;
                         PassagePresentationState arrival = null;
-                        if (movements != null &&
+                        if (movements != null && !existingView.State.LadderLanding.HasValue &&
+                            !brigadeState.LadderLanding.HasValue &&
                             previousModule.ModuleId != moduleState.ModuleId &&
                             movements.TryGetValue(brigadeState.BrigadeId, out var passage) &&
                             passage.ConnectsModule(previousModule.ModuleId) &&

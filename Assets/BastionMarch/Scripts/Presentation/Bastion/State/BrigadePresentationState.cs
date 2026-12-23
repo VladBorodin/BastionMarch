@@ -1,5 +1,6 @@
 using System;
 using BastionMarch.Simulation.Crew;
+using BastionMarch.Simulation.Bastions;
 
 namespace BastionMarch.Presentation.Bastions.State
 {
@@ -37,8 +38,10 @@ namespace BastionMarch.Presentation.Bastions.State
 
         public Guid? CurrentModuleId { get; }
 
+        public CargoShaftLandingAddress? LadderLanding { get; }
+
         public bool IsDeployed =>
-            CurrentModuleId.HasValue;
+            CurrentModuleId.HasValue || LadderLanding.HasValue;
 
         public bool IsWorking { get; }
 
@@ -56,7 +59,8 @@ namespace BastionMarch.Presentation.Bastions.State
             bool hasVeteranTradition,
             bool isDisbanded,
             Guid? currentModuleId,
-            bool isWorking)
+            bool isWorking,
+            CargoShaftLandingAddress? ladderLanding = null)
         {
             if (brigadeId == Guid.Empty)
             {
@@ -124,6 +128,10 @@ namespace BastionMarch.Presentation.Bastions.State
                     nameof(currentModuleId));
             }
 
+            if (ladderLanding.HasValue &&
+                (currentModuleId.HasValue || ladderLanding.Value.ShaftModuleId == Guid.Empty))
+                throw new ArgumentException("Landing position must be exclusive and valid.", nameof(ladderLanding));
+
             if (isWorking &&
                 !currentModuleId.HasValue)
             {
@@ -158,6 +166,7 @@ namespace BastionMarch.Presentation.Bastions.State
 
             CurrentModuleId =
                 currentModuleId;
+            LadderLanding = ladderLanding;
 
             IsWorking =
                 isWorking;

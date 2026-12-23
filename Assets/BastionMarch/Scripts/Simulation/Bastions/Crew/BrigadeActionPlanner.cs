@@ -33,9 +33,9 @@ namespace BastionMarch.Simulation.Bastions.Crew
                     brigadeId,
                     out Guid moduleId))
             {
-                return BrigadeOperationalResult.Failure(
-                    BrigadeOperationalFailureReason
-                        .BrigadeNotDeployed);
+                return BrigadeOperationalResult.Failure(placement.HasLocation(brigadeId)
+                    ? BrigadeOperationalFailureReason.ModuleUnavailable
+                    : BrigadeOperationalFailureReason.BrigadeNotDeployed);
             }
 
             if (!grid.TryGetModule(
@@ -184,7 +184,8 @@ namespace BastionMarch.Simulation.Bastions.Crew
 
         internal static (BrigadeMoveAssessment[] Moves, BrigadeWorkStartRequest[] Starts) PrepareBrigadePhaseActions(
             BastionGrid grid, BastionCrewPlacement placement,
-            IEnumerable<BrigadeMoveAssessment> assessments, IEnumerable<BrigadeWorkStartRequest> workStarts)
+            IEnumerable<BrigadeMoveAssessment> assessments, IEnumerable<BrigadeWorkStartRequest> workStarts,
+            Func<Guid, CargoShaftLadderPhaseStep, BrigadeMoveAssessment> assessLadder)
         {
             if (assessments == null)
             {
@@ -242,7 +243,9 @@ namespace BastionMarch.Simulation.Bastions.Crew
 
             // Полная повторная проверка всех перемещений.
             BrigadeMoveAssessment[] validatedMoves = requestedMoves
-                .Select(item => AssessBrigadeMove(
+                .Select(item => item.LadderStep != null
+                    ? assessLadder(item.BrigadeId, item.LadderStep)
+                    : AssessBrigadeMove(
                     grid, placement,
                     item.BrigadeId,
                     item.SourceModuleId,

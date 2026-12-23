@@ -112,7 +112,8 @@ namespace BastionMarch.Simulation.Turns.Resolution
                         "Weapon preparation requires a Bastion execution context.");
                 }
 
-                if (intent.Order is MoveBrigadeOrder && _bastion == null)
+                if ((intent.Order is MoveBrigadeOrder || intent.Order is MoveBrigadeOnLadderOrder) &&
+                    _bastion == null)
                 {
                     throw new NotSupportedException(
                         "MoveBrigadeOrder requires a Bastion execution context.");
@@ -206,7 +207,7 @@ namespace BastionMarch.Simulation.Turns.Resolution
                 if (movesToCommit.Count > 0 || workStarts.Count > 0)
                 {
                     _bastion.CommitBrigadePhaseActions(
-                        movesToCommit, workStarts);
+                        movesToCommit, workStarts, authority);
                 }
 
                 // Исполнение разрешённых приказов подготовки оружия.

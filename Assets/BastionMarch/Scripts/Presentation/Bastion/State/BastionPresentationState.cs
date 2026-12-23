@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Modules.Features;
+using BastionMarch.Simulation.Modules;
 
 namespace BastionMarch.Presentation.Bastions.State
 {
@@ -305,6 +306,15 @@ namespace BastionMarch.Presentation.Bastions.State
                     "Brigade references a module " +
                     "outside the snapshot.",
                     nameof(brigades));
+            }
+
+            foreach (var brigade in brigadeArray.Where(item => item.LadderLanding.HasValue))
+            {
+                var landing = brigade.LadderLanding.Value;
+                var shaft = moduleArray.FirstOrDefault(module => module.ModuleId == landing.ShaftModuleId);
+                if (shaft == null || shaft.Type != ModuleType.CargoShaft ||
+                    landing.Deck < shaft.Position.Deck || landing.Deck >= shaft.Position.Deck + shaft.Size.Height)
+                    throw new ArgumentException("Brigade references a missing ladder landing.", nameof(brigades));
             }
 
             BastionHullFace[] hullFaceArray =
