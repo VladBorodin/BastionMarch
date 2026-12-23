@@ -12,7 +12,9 @@ namespace BastionMarch.Simulation.Bastions.Crew
     internal sealed class BastionCrewPlacement
     {
         private readonly Dictionary<Guid, Brigade> _brigadesById = new();
-        private readonly Dictionary<Guid, Guid> _locationModuleIdByBrigadeId = new();
+        // One authoritative position per brigade. Existing room-only queries
+        // are projections, not a second index.
+        private readonly Dictionary<Guid, BrigadeTraversalPosition> _positionsByBrigadeId = new();
         private readonly Dictionary<Guid, Guid> _externalParticipantIdByBrigadeId = new();
         private readonly HashSet<Guid> _workingBrigadeIds = new();
 
@@ -40,10 +42,22 @@ namespace BastionMarch.Simulation.Bastions.Crew
             brigade.ReleaseRoster(rosterOwner);
         }
 
-        internal bool HasLocation(Guid brigadeId) => _locationModuleIdByBrigadeId.ContainsKey(brigadeId);
+        internal bool HasLocation(Guid brigadeId) => _positionsByBrigadeId.ContainsKey(brigadeId);
 
-        internal bool TryGetLocation(Guid brigadeId, out Guid moduleId) =>
-            _locationModuleIdByBrigadeId.TryGetValue(brigadeId, out moduleId);
+        internal bool TryGetPosition(Guid brigadeId, out BrigadeTraversalPosition position) =>
+            _positionsByBrigadeId.TryGetValue(brigadeId, out position);
+
+        internal bool TryGetLocation(Guid brigadeId, out Guid moduleId)
+        {
+            if (TryGetPosition(brigadeId, out var position) && position.ModuleId.HasValue)
+            {
+                moduleId = position.ModuleId.Value;
+                return true;
+            }
+
+            moduleId = Guid.Empty;
+            return false;
+        }
 
         internal bool IsWorking(Guid brigadeId) => _workingBrigadeIds.Contains(brigadeId);
 
@@ -59,7 +73,7 @@ namespace BastionMarch.Simulation.Bastions.Crew
         {
             if (!module.AddOccupyingBrigade(brigade.Id))
                 throw new InvalidOperationException("Module occupancy state is inconsistent.");
-            _locationModuleIdByBrigadeId.Add(brigade.Id, module.Id);
+            _positionsByBrigadeId.Add(brigade.Id, BrigadeTraversalPosition.InModule(module.Id));
             return BrigadeOperationalResult.Success(brigade, module);
         }
 
@@ -90,7 +104,7 @@ namespace BastionMarch.Simulation.Bastions.Crew
             }
 
             _workingBrigadeIds.Remove(brigadeId);
-            _locationModuleIdByBrigadeId[brigadeId] = target.Id;
+            _positionsByBrigadeId[brigadeId] = BrigadeTraversalPosition.InModule(target.Id);
         }
 
         internal void ClearPlacement(Guid brigadeId, ModuleInstance module)
@@ -103,7 +117,7 @@ namespace BastionMarch.Simulation.Bastions.Crew
         internal void ClearStalePlacement(Guid brigadeId)
         {
             _workingBrigadeIds.Remove(brigadeId);
-            _locationModuleIdByBrigadeId.Remove(brigadeId);
+            _positionsByBrigadeId.Remove(brigadeId);
         }
 
         internal BrigadeOperationalResult SendOutside(Brigade brigade, ModuleInstance module, Guid participantId)

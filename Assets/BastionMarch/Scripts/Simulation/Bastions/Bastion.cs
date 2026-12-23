@@ -905,6 +905,12 @@ namespace BastionMarch.Simulation.Bastions
             _crewPlacement.MoveBrigade(assessment.BrigadeId, source, target);
         }
 
+        // Unlike the legacy module-only query, this position contract can
+        // distinguish a ladder landing from a room. No landing writes are
+        // authorized until the address-aware phase executor is installed.
+        public bool TryGetBrigadeTraversalPosition(Guid brigadeId, out BrigadeTraversalPosition position) =>
+            _crewPlacement.TryGetPosition(brigadeId, out position);
+
         public bool TryGetBrigadeLocation(
             Guid brigadeId,
             out ModuleInstance module)

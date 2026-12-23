@@ -447,6 +447,8 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
             Assert.That(bastion.TryMoveBrigade(brigade.Id, middle.Id, upper.Id, second.Id).IsSuccess, Is.True);
             Assert.That(bastion.TryGetBrigadeLocation(brigade.Id, out var arrived), Is.True);
             Assert.That(arrived.Id, Is.EqualTo(upper.Id));
+            Assert.That(bastion.TryGetBrigadeTraversalPosition(brigade.Id, out var typedArrival), Is.True);
+            Assert.That(typedArrival, Is.EqualTo(BrigadeTraversalPosition.InModule(upper.Id)));
             Assert.That(shaft.OccupyingBrigadeIds, Is.Empty);
             Assert.That(bastion.PassageCount, Is.Zero);
 
@@ -500,6 +502,188 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
             Assert.That(CargoShaftDeckTopology.TryGetLadderPath(bastion, right.Lower.Address, otherAddress,
                 out var cross), Is.False);
             Assert.That(cross, Is.Empty);
+        }
+
+        [TestCase(3)]
+        [TestCase(4)]
+        public void AddressedPhaseRouteKeepsEveryIntermediateLandingEvenWithoutRooms(int height)
+        {
+            var bastion = new Bastion("addressed phase route", 3, height + 1);
+            var shaft = bastion.TryInstallModule(CreateShaft(1, height), new GridPosition(1, 1)).Module;
+            var lower = bastion.TryInstallModule(SmallRoom(), new GridPosition(0, 1)).Module;
+            var upper = bastion.TryInstallModule(SmallRoom(), new GridPosition(0, height)).Module;
+            var brigade = new Brigade(1, BrigadeType.Recruit, 3, 3, experience: 20, morale: 80, fatigue: 0);
+            Assert.That(bastion.TryAddBrigade(brigade), Is.True);
+            Assert.That(bastion.TryGetBrigadeTraversalPosition(brigade.Id, out _), Is.False);
+            Assert.That(bastion.TryDeployBrigadeToModule(brigade.Id, lower.Id).IsSuccess, Is.True);
+            Assert.That(bastion.TryGetBrigadeTraversalPosition(brigade.Id, out var from), Is.True);
+            Assert.That(from.ModuleId, Is.EqualTo(lower.Id));
+            Assert.That(from.LadderLanding.HasValue, Is.False);
+            var to = BrigadeTraversalPosition.InModule(upper.Id);
+            var side = CargoShaftSide.Left;
+
+            Assert.That(bastion.CargoShaftLadderPassages, Is.Empty);
+            Assert.That(bastion.FindModuleRoute(lower.Id, upper.Id).IsSuccess, Is.False);
+            Assert.That(CargoShaftLadderPhaseRouter.TryFind(bastion, shaft.Id, side, from, to, out var route), Is.True);
+            Assert.That(route.PhaseCount, Is.EqualTo(height - 1));
+            Assert.That(route.Source, Is.EqualTo(from));
+            Assert.That(route.Target, Is.EqualTo(to));
+            Assert.That(route.Steps[0].From, Is.EqualTo(from));
+            Assert.That(route.Steps[height - 2].To, Is.EqualTo(to));
+
+            var current = from;
+            for (int i = 0; i < route.PhaseCount; i++)
+            {
+                var step = route.Steps[i];
+                Assert.That(step.From, Is.EqualTo(current));
+                Assert.That(step.IsClimb, Is.True);
+                Assert.That(step.Entry.Address.Deck, Is.EqualTo(i + 1));
+                Assert.That(step.Exit.Address.Deck, Is.EqualTo(i + 2));
+                Assert.That(step.Entry.Address.Side, Is.EqualTo(side));
+                Assert.That(step.Exit.Address.Side, Is.EqualTo(side));
+                Assert.That(CargoShaftLadderPhaseRouter.IsStepCurrent(bastion, step), Is.True);
+
+                var expected = new System.Collections.Generic.List<GridPosition>();
+                if (i == 0)
+                    expected.Add(new GridPosition(0, 1));
+                expected.Add(new GridPosition(1, i + 1));
+                expected.Add(new GridPosition(1, i + 2));
+                if (i == route.PhaseCount - 1)
+                    expected.Add(new GridPosition(0, height));
+                CollectionAssert.AreEqual(expected, step.PathCells);
+
+                if (i < route.PhaseCount - 1)
+                {
+                    Assert.That(step.To.ModuleId.HasValue, Is.False);
+                    Assert.That(step.To.LadderLanding.Value, Is.EqualTo(
+                        new CargoShaftLandingAddress(shaft.Id, i + 2, side)));
+                }
+                current = step.To;
+            }
+
+            // The same exact sections in reverse, without a room stop in the middle.
+            Assert.That(CargoShaftLadderPhaseRouter.TryFind(bastion, shaft.Id, side, to, from, out var reverse), Is.True);
+            CollectionAssert.AreEqual(route.Steps.Select(step => step.Exit.Address).Reverse(),
+                reverse.Steps.Select(step => step.Entry.Address));
+            for (int i = 0; i < route.PhaseCount; i++)
+            {
+                var forward = route.Steps[i];
+                var back = reverse.Steps[reverse.PhaseCount - 1 - i];
+                Assert.That(back.From, Is.EqualTo(forward.To));
+                Assert.That(back.To, Is.EqualTo(forward.From));
+                CollectionAssert.AreEqual(forward.PathCells.Reverse(), back.PathCells);
+            }
+
+            // Captures are proposals, not movement or a work assignment.
+            shaft.SetPowerMode(ModulePowerMode.Offline);
+            shaft.ApplyDamage(shaft.Definition.MaxDurability);
+            Assert.That(route.Steps.All(step => CargoShaftLadderPhaseRouter.IsStepCurrent(bastion, step)), Is.True);
+            Assert.That(bastion.TryGetBrigadeTraversalPosition(brigade.Id, out var stillThere), Is.True);
+            Assert.That(stillThere, Is.EqualTo(from));
+            Assert.That(lower.OccupyingBrigadeIds.Contains(brigade.Id), Is.True);
+            Assert.That(upper.OccupyingBrigadeIds, Is.Empty);
+            Assert.That(shaft.OccupyingBrigadeIds, Is.Empty);
+            Assert.That(bastion.PassageCount, Is.Zero);
+
+            Assert.That(bastion.TryUndeployBrigade(brigade.Id).IsSuccess, Is.True);
+            Assert.That(bastion.TryGetBrigadeTraversalPosition(brigade.Id, out _), Is.False);
+            Assert.That(lower.OccupyingBrigadeIds, Is.Empty);
+        }
+
+        [Test]
+        public void AddressedPhaseRouteDistinguishesLandingAccessAndRejectsCrossSideOrInventedExits()
+        {
+            var bastion = new Bastion("landing access", 5, 3);
+            var shaft = bastion.TryInstallModule(CreateShaft(1, 3), new GridPosition(1, 0)).Module;
+            var otherShaft = bastion.TryInstallModule(CreateShaft(1, 3), new GridPosition(4, 0)).Module;
+            var lower = bastion.TryInstallModule(SmallRoom(), new GridPosition(0, 0)).Module;
+            var unrelated = bastion.TryInstallModule(SmallRoom(), new GridPosition(3, 2)).Module;
+
+            var room = BrigadeTraversalPosition.InModule(lower.Id);
+            var landing = BrigadeTraversalPosition.OnLadder(new CargoShaftLandingAddress(shaft.Id, 0, CargoShaftSide.Left));
+            var empty = BrigadeTraversalPosition.OnLadder(new CargoShaftLandingAddress(shaft.Id, 1, CargoShaftSide.Left));
+            var opposite = BrigadeTraversalPosition.OnLadder(new CargoShaftLandingAddress(shaft.Id, 1, CargoShaftSide.Right));
+            var other = BrigadeTraversalPosition.OnLadder(new CargoShaftLandingAddress(otherShaft.Id, 1, CargoShaftSide.Left));
+            var beyond = BrigadeTraversalPosition.OnLadder(new CargoShaftLandingAddress(shaft.Id, 3, CargoShaftSide.Left));
+
+            Assert.That(room.IsValid && landing.IsValid && empty.IsValid, Is.True);
+            Assert.That(default(BrigadeTraversalPosition).IsValid, Is.False);
+            Assert.That(landing, Is.Not.EqualTo(room));
+            Assert.That(empty, Is.Not.EqualTo(opposite));
+            Assert.That(empty, Is.Not.EqualTo(other));
+            Assert.Throws<ArgumentException>(() => BrigadeTraversalPosition.InModule(Guid.Empty));
+            Assert.Throws<ArgumentException>(() => BrigadeTraversalPosition.OnLadder(default));
+
+            bool TryRoute(BrigadeTraversalPosition from, BrigadeTraversalPosition to, out CargoShaftLadderPhaseRoute route) =>
+                CargoShaftLadderPhaseRouter.TryFind(bastion, shaft.Id, CargoShaftSide.Left, from, to, out route);
+
+            Assert.That(TryRoute(room, landing, out var access), Is.True);
+            Assert.That(access.PhaseCount, Is.EqualTo(1));
+            Assert.That(access.Steps[0].IsClimb, Is.False);
+            CollectionAssert.AreEqual(new[] { new GridPosition(0, 0), new GridPosition(1, 0) },
+                access.Steps[0].PathCells);
+            Assert.That(TryRoute(landing, room, out var leave), Is.True);
+            CollectionAssert.AreEqual(access.Steps[0].PathCells.Reverse(), leave.Steps[0].PathCells);
+
+            Assert.That(TryRoute(empty, room, out var descend), Is.True);
+            Assert.That(descend.PhaseCount, Is.EqualTo(1));
+            Assert.That(descend.Steps[0].IsClimb, Is.True);
+            Assert.That(TryRoute(empty, empty, out var stationary), Is.True);
+            Assert.That(stationary.PhaseCount, Is.Zero);
+
+            foreach (var invalid in new[] { opposite, other, beyond,
+                BrigadeTraversalPosition.InModule(unrelated.Id), BrigadeTraversalPosition.InModule(shaft.Id),
+                default(BrigadeTraversalPosition) })
+            {
+                Assert.That(TryRoute(empty, invalid, out var missing), Is.False);
+                Assert.That(missing, Is.Null);
+            }
+
+            // A large room cannot be entered at an arbitrary deck by module id.
+            var tall = bastion.TryInstallModule(InitialModuleDefinitions.CreateCatalog()
+                .GetRequired(ModuleDefinitionIds.LargeMachineRoom), new GridPosition(2, 0)).Module;
+            Assert.That(tall, Is.Not.Null);
+            Assert.That(CargoShaftLadderPhaseRouter.TryFind(bastion, shaft.Id, CargoShaftSide.Right,
+                opposite, BrigadeTraversalPosition.InModule(tall.Id), out _), Is.False);
+        }
+
+        [Test]
+        public void AddressedPhaseRouteRevalidatesAdapterStateAndRemovedEndpoints()
+        {
+            var bastion = new Bastion("landing revalidation", 3, 3);
+            var shaft = bastion.TryInstallModule(CreateShaft(1, 3), new GridPosition(1, 0)).Module;
+            var lower = bastion.TryInstallModule(SmallRoom(), new GridPosition(0, 0)).Module;
+            var middle = bastion.TryInstallModule(SmallRoom(), new GridPosition(0, 1)).Module;
+            var upper = bastion.TryInstallModule(SmallRoom(), new GridPosition(0, 2)).Module;
+            var from = BrigadeTraversalPosition.InModule(lower.Id);
+            var to = BrigadeTraversalPosition.InModule(upper.Id);
+            Assert.That(CargoShaftLadderPhaseRouter.TryFind(bastion, shaft.Id, CargoShaftSide.Left,
+                from, to, out var proposed), Is.True);
+            Assert.That(proposed.PhaseCount, Is.EqualTo(2));
+            Assert.That(proposed.Steps[0].To.ModuleId.HasValue, Is.False);
+            Assert.That(proposed.Steps[0].To.LadderLanding.Value.Deck, Is.EqualTo(1));
+
+            var blocked = bastion.CargoShaftLadderPassages.Single(passage => passage.SourceModuleId == lower.Id);
+            blocked.SetState(ModulePassageState.Blocked);
+            Assert.That(CargoShaftLadderPhaseRouter.TryFind(bastion, shaft.Id, CargoShaftSide.Left,
+                from, to, out _), Is.False);
+            Assert.That(CargoShaftLadderPhaseRouter.IsStepCurrent(bastion, proposed.Steps[0]), Is.False);
+            Assert.That(CargoShaftLadderPhaseRouter.IsStepCurrent(bastion, proposed.Steps[1]), Is.True);
+            blocked.SetState(ModulePassageState.Open);
+            Assert.That(CargoShaftLadderPhaseRouter.IsStepCurrent(bastion, proposed.Steps[0]), Is.True);
+
+            // Removing the intermediate room must not remove the landing or
+            // turn it into a phantom room; removing the destination must stop the exit.
+            Assert.That(bastion.TryRemoveModule(middle.Id, out _), Is.True);
+            Assert.That(proposed.Steps.All(step => CargoShaftLadderPhaseRouter.IsStepCurrent(bastion, step)), Is.True);
+            Assert.That(bastion.TryRemoveModule(upper.Id, out _), Is.True);
+            Assert.That(CargoShaftLadderPhaseRouter.IsStepCurrent(bastion, proposed.Steps[1]), Is.False);
+            Assert.That(CargoShaftLadderPhaseRouter.IsStepCurrent(bastion, proposed.Steps[0]), Is.True);
+            Assert.That(bastion.TryRemoveModule(shaft.Id, out _), Is.True);
+            Assert.That(CargoShaftLadderPhaseRouter.IsStepCurrent(bastion, proposed.Steps[0]), Is.False);
+
+            // Previously captured phase positions are immutable.
+            Assert.That(proposed.Steps[0].To.LadderLanding.Value.Deck, Is.EqualTo(1));
         }
 
         private static ModuleDefinition CreateShaft(int width, int height) =>
