@@ -783,7 +783,9 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
             var shaft = bastion.TryInstallModule(CreateShaft(1, 4), new GridPosition(1, 0)).Module;
             var lower = bastion.TryInstallModule(SmallRoom(), new GridPosition(0, 0)).Module;
             var upper = bastion.TryInstallModule(SmallRoom(), new GridPosition(0, 3)).Module;
-            var opposite = bastion.TryInstallModule(SmallRoom(), new GridPosition(2, 3)).Module;
+            // Keep the opposite room on a deck with no cross-shaft corridor:
+            // a real corridor at the upper room is now a valid mixed route.
+            var opposite = bastion.TryInstallModule(SmallRoom(), new GridPosition(2, 2)).Module;
             var brigade = new Brigade(1, BrigadeType.Recruit, 3, 3, experience: 20, morale: 80, fatigue: 0);
             Assert.That(bastion.TryAddBrigade(brigade), Is.True);
             Assert.That(bastion.TryDeployBrigadeToModule(brigade.Id, lower.Id).IsSuccess, Is.True);
@@ -1200,6 +1202,228 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
             Assert.That(route.PhaseCount, Is.EqualTo(3));
             Assert.That(route.Steps[0].ModuleStep.PassageId, Is.EqualTo(door.Passage.Id));
             Assert.That(BrigadeTraversalRouteFinder.TryFind(bastion, to, from, out _), Is.False);
+        }
+
+        [Test]
+        public void PlayerMixedRouteCommitsBothOrderTypesOverFourTurns()
+        {
+            var fixture = CreateMixedTraversalFixture();
+            var bastion = fixture.Bastion;
+            var brigade = DeployRecruit(bastion, fixture.Source.Id, 1);
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog(), 2);
+
+            var result = session.TryPlanMovementRoute(brigade.Id, fixture.Target.Id, 2);
+            Assert.That(result.IsSuccess, Is.True, result.FailureReason.ToString());
+            var plan = result.TraversalRoutePlan;
+            Assert.That(plan, Is.Not.Null);
+            Assert.That(result.RoutePlan, Is.Null);
+            Assert.That(result.LadderRoutePlan, Is.Null);
+            Assert.That(plan.TotalStepCount, Is.EqualTo(6));
+            Assert.That(session.TryGetTraversalRoutePlan(brigade.Id, out var owned), Is.True);
+            Assert.That(owned, Is.SameAs(plan));
+            Assert.That(session.Draft.Orders.Single(), Is.TypeOf<MoveBrigadeOrder>());
+            Assert.That(session.Draft.PhaseReservations.Single().ActionPhase, Is.EqualTo(2));
+            Assert.That(session.TryPlanRoute(brigade.Id, fixture.Lower.Id, 1).IsSuccess, Is.False);
+            Assert.That(session.TryPlanMove(brigade.Id, fixture.Lower.Id, 1).IsSuccess, Is.False);
+            Assert.That(session.TryPlanCargoShaftLadderRoute(brigade.Id, fixture.Shaft.Id, CargoShaftSide.Left,
+                BrigadeTraversalPosition.InModule(fixture.Upper.Id), 1, out _, out _), Is.False);
+            Assert.That(session.TryPlanTraversalRoute(brigade.Id,
+                BrigadeTraversalPosition.InModule(fixture.Lower.Id), 1).IsSuccess, Is.False);
+
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.TryCancelTraversalRoute(brigade.Id), Is.False);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.Zero);
+            Assert.That(plan.CompletedStepCount, Is.Zero);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(plan.CurrentPosition, Is.EqualTo(BrigadeTraversalPosition.InModule(fixture.Lower.Id)));
+
+            Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+            Assert.That(session.Draft.Orders.Count(), Is.EqualTo(2));
+            Assert.That(session.Draft.Orders.All(order => order is MoveBrigadeOnLadderOrder), Is.True);
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            for (int deck = 1; deck <= 2; deck++)
+            {
+                Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+                var expected = BrigadeTraversalPosition.OnLadder(
+                    new CargoShaftLandingAddress(fixture.Shaft.Id, deck, CargoShaftSide.Left));
+                Assert.That(plan.CurrentPosition, Is.EqualTo(expected));
+                Assert.That(bastion.TryGetBrigadeTraversalPosition(brigade.Id, out var actual), Is.True);
+                Assert.That(actual, Is.EqualTo(expected));
+                Assert.That(fixture.Shaft.OccupyingBrigadeIds, Is.Empty);
+            }
+
+            Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+            CollectionAssert.AreEqual(new[] { typeof(MoveBrigadeOnLadderOrder), typeof(MoveBrigadeOrder) },
+                session.Draft.PhaseReservations.OrderBy(item => item.ActionPhase)
+                    .Select(item => session.Draft.Orders.Single(order => order.OrderId == item.OrderId).GetType()));
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(plan.CurrentPosition, Is.EqualTo(BrigadeTraversalPosition.InModule(fixture.Upper.Id)));
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(plan.CurrentPosition, Is.EqualTo(BrigadeTraversalPosition.InModule(fixture.Opposite.Id)));
+
+            Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+            Assert.That(session.Draft.Orders.Single(), Is.TypeOf<MoveBrigadeOrder>());
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(plan.IsCompleted, Is.True);
+            Assert.That(plan.CompletedStepCount, Is.EqualTo(6));
+            Assert.That(bastion.TryGetBrigadeLocation(brigade.Id, out var destination), Is.True);
+            Assert.That(destination.Id, Is.EqualTo(fixture.Target.Id));
+        }
+
+        [Test]
+        public void CancelMixedRouteAtLandingKeepsOtherBrigadesAndAllowsMixedReturn()
+        {
+            var fixture = CreateMixedTraversalFixture();
+            var bastion = fixture.Bastion;
+            var one = DeployRecruit(bastion, fixture.Source.Id, 1);
+            var two = DeployRecruit(bastion, fixture.Source.Id, 2);
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog(), 2);
+            var first = session.TryPlanMovementRoute(one.Id, fixture.Target.Id, 1).TraversalRoutePlan;
+            var second = session.TryPlanMovementRoute(two.Id, fixture.Target.Id, 1).TraversalRoutePlan;
+            Assert.That(first, Is.Not.Null);
+            Assert.That(second, Is.Not.Null);
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(2));
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(2));
+            Assert.That(first.CurrentPosition.LadderLanding.Value.Deck, Is.EqualTo(1));
+            Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+            var kept = session.Draft.PhaseReservations.Where(item => item.BrigadeId == two.Id)
+                .Select(item => item.OrderId).ToArray();
+
+            Assert.That(session.TryCancelTraversalRoute(one.Id), Is.True);
+            Assert.That(session.TryCancelTraversalRoute(one.Id), Is.False);
+            Assert.That(first.IsCancelled, Is.True);
+            Assert.That(first.CompletedStepCount, Is.EqualTo(2));
+            CollectionAssert.AreEquivalent(kept, session.Draft.Orders.Select(order => order.OrderId));
+            Assert.That(session.Draft.PhaseReservations.All(item => item.BrigadeId == two.Id), Is.True);
+
+            var replacement = session.TryPlanMovementRoute(one.Id, fixture.Source.Id, 1).TraversalRoutePlan;
+            Assert.That(replacement, Is.Not.Null);
+            Assert.That(replacement.CurrentPosition, Is.EqualTo(first.CurrentPosition));
+            Assert.That(replacement.TotalStepCount, Is.EqualTo(2));
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(2));
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(2));
+            Assert.That(replacement.IsCompleted, Is.True);
+            Assert.That(second.CompletedStepCount, Is.EqualTo(4));
+            Assert.That(second.IsActive, Is.True);
+            Assert.That(first.CompletedStepCount, Is.EqualTo(2));
+            Assert.That(bastion.TryGetBrigadeLocation(one.Id, out var returned), Is.True);
+            Assert.That(returned.Id, Is.EqualTo(fixture.Source.Id));
+        }
+
+        [Test]
+        public void RejectedMixedDoorStepDoesNotAdvanceLaterLadderOrRestartNextTurn()
+        {
+            var fixture = CreateMixedTraversalFixture();
+            var bastion = fixture.Bastion;
+            var brigade = DeployRecruit(bastion, fixture.Source.Id, 1);
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog(), 2);
+            var plan = session.TryPlanMovementRoute(brigade.Id, fixture.Target.Id, 1).TraversalRoutePlan;
+            Assert.That(plan, Is.Not.Null);
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            fixture.FirstDoor.SetState(ModulePassageState.Blocked);
+            for (int phase = 1; phase <= 2; phase++)
+            {
+                Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.Zero);
+                Assert.That(plan.IsBlocked, Is.True);
+                Assert.That(plan.CompletedStepCount, Is.Zero);
+                Assert.That(bastion.TryGetBrigadeLocation(brigade.Id, out var current), Is.True);
+                Assert.That(current.Id, Is.EqualTo(fixture.Source.Id));
+            }
+            fixture.FirstDoor.SetState(ModulePassageState.Open);
+            Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+            Assert.That(session.Draft.OrderCount, Is.Zero);
+            Assert.That(session.Draft.PhaseReservations, Is.Empty);
+            Assert.That(plan.IsBlocked, Is.True);
+            var replacement = session.TryPlanMovementRoute(brigade.Id, fixture.Target.Id, 1);
+            Assert.That(replacement.IsSuccess, Is.True);
+            Assert.That(replacement.TraversalRoutePlan, Is.Not.SameAs(plan));
+        }
+
+        [Test]
+        public void MixedRouteStopsBeforeNextTurnWhenCorridorBecomesBlocked()
+        {
+            var fixture = CreateMixedTraversalFixture();
+            var bastion = fixture.Bastion;
+            var brigade = DeployRecruit(bastion, fixture.Source.Id, 1);
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog(), 2);
+            var plan = session.TryPlanMovementRoute(brigade.Id, fixture.Target.Id, 1).TraversalRoutePlan;
+            Assert.That(plan, Is.Not.Null);
+            for (int turn = 1; turn <= 2; turn++)
+            {
+                Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+                Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+                Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+                if (turn == 1)
+                    Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+            }
+            Assert.That(plan.CompletedStepCount, Is.EqualTo(4));
+            Assert.That(plan.CurrentPosition, Is.EqualTo(BrigadeTraversalPosition.InModule(fixture.Upper.Id)));
+            fixture.Corridor.SetState(ModulePassageState.Blocked);
+            Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+            Assert.That(plan.IsBlocked, Is.True);
+            Assert.That(session.Draft.OrderCount, Is.Zero);
+            Assert.That(session.Draft.PhaseReservations, Is.Empty);
+            Assert.That(bastion.TryGetBrigadeLocation(brigade.Id, out var current), Is.True);
+            Assert.That(current.Id, Is.EqualTo(fixture.Upper.Id));
+            fixture.Corridor.SetState(ModulePassageState.Open);
+            var resumed = session.TryPlanMovementRoute(brigade.Id, fixture.Target.Id, 1);
+            Assert.That(resumed.IsSuccess, Is.True);
+            Assert.That(resumed.RoutePlan, Is.Not.Null);
+            Assert.That(plan.CompletedStepCount, Is.EqualTo(4));
+        }
+
+        [Test]
+        public void ExplicitTraversalCanEndAtExactLandingWithoutOccupyingShaft()
+        {
+            var fixture = CreateMixedTraversalFixture();
+            var brigade = DeployRecruit(fixture.Bastion, fixture.Source.Id, 1);
+            var session = new BastionTurnSession(fixture.Bastion, InitialBrigadeWorkProfiles.CreateCatalog(), 2);
+            var target = BrigadeTraversalPosition.OnLadder(
+                new CargoShaftLandingAddress(fixture.Shaft.Id, 1, CargoShaftSide.Left));
+            var result = session.TryPlanTraversalRoute(brigade.Id, target, 1);
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.TraversalRoutePlan.TotalStepCount, Is.EqualTo(2));
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(result.TraversalRoutePlan.IsCompleted, Is.True);
+            Assert.That(fixture.Bastion.TryGetBrigadeTraversalPosition(brigade.Id, out var actual), Is.True);
+            Assert.That(actual, Is.EqualTo(target));
+            Assert.That(fixture.Shaft.OccupyingBrigadeIds, Is.Empty);
+        }
+
+        private static (Bastion Bastion, ModuleInstance Shaft, ModuleInstance Source, ModuleInstance Lower,
+            ModuleInstance Upper, ModuleInstance Opposite, ModuleInstance Target, ModulePassage FirstDoor,
+            ModulePassage Corridor) CreateMixedTraversalFixture()
+        {
+            var bastion = new Bastion("mixed traversal execution", 5, 4);
+            var shaft = bastion.TryInstallModule(CreateShaft(1, 4), new GridPosition(2, 0)).Module;
+            var source = bastion.TryInstallModule(SmallRoom(), new GridPosition(0, 0)).Module;
+            var lower = bastion.TryInstallModule(SmallRoom(), new GridPosition(1, 0)).Module;
+            var upper = bastion.TryInstallModule(SmallRoom(), new GridPosition(1, 3)).Module;
+            var opposite = bastion.TryInstallModule(SmallRoom(), new GridPosition(3, 3)).Module;
+            var target = bastion.TryInstallModule(SmallRoom(), new GridPosition(4, 3)).Module;
+            var first = bastion.TryInstallPassage(source.Id, lower.Id,
+                new GridBoundarySegment(new GridPosition(0, 0), new GridPosition(1, 0)),
+                ModulePassageType.Door, ModulePassageTraversalMode.Bidirectional);
+            var last = bastion.TryInstallPassage(opposite.Id, target.Id,
+                new GridBoundarySegment(new GridPosition(3, 3), new GridPosition(4, 3)),
+                ModulePassageType.Door, ModulePassageTraversalMode.Bidirectional);
+            Assert.That(first.IsSuccess && last.IsSuccess, Is.True);
+            return (bastion, shaft, source, lower, upper, opposite, target,
+                first.Passage, bastion.CargoShaftCorridorPassages.Single());
+        }
+
+        private static Brigade DeployRecruit(Bastion bastion, Guid moduleId, int number)
+        {
+            var brigade = new Brigade(number, BrigadeType.Recruit, 3, 3, experience: 20, morale: 80, fatigue: 0);
+            Assert.That(bastion.TryAddBrigade(brigade), Is.True);
+            Assert.That(bastion.TryDeployBrigadeToModule(brigade.Id, moduleId).IsSuccess, Is.True);
+            return brigade;
         }
 
         private static ModuleDefinition CreateShaft(int width, int height) =>

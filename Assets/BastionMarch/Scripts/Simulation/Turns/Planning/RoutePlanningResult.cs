@@ -5,10 +5,10 @@ namespace BastionMarch.Simulation.Turns.Planning
 {
     public sealed class RoutePlanningResult
     {
-        // Module-only and addressed routes keep their distinct owned plans.
-        // On success exactly one of these properties is populated.
+        // On success exactly one of the three route views is populated.
         public BrigadeRoutePlan RoutePlan { get; }
         public BrigadeLadderRoutePlan LadderRoutePlan { get; }
+        public BrigadeTraversalRoutePlan TraversalRoutePlan { get; }
 
         public MovePlanningFailureReason FailureReason { get; }
 
@@ -18,10 +18,12 @@ namespace BastionMarch.Simulation.Turns.Planning
         private RoutePlanningResult(
             BrigadeRoutePlan routePlan,
             MovePlanningFailureReason failureReason,
-            BrigadeLadderRoutePlan ladderRoutePlan = null)
+            BrigadeLadderRoutePlan ladderRoutePlan = null,
+            BrigadeTraversalRoutePlan traversalRoutePlan = null)
         {
             RoutePlan = routePlan;
             LadderRoutePlan = ladderRoutePlan;
+            TraversalRoutePlan = traversalRoutePlan;
             FailureReason = failureReason;
         }
 
@@ -41,6 +43,13 @@ namespace BastionMarch.Simulation.Turns.Planning
             if (plan == null)
                 throw new ArgumentNullException(nameof(plan));
             return new RoutePlanningResult(null, MovePlanningFailureReason.None, plan);
+        }
+
+        internal static RoutePlanningResult SuccessForTraversal(BrigadeTraversalRoutePlan plan)
+        {
+            if (plan == null)
+                throw new ArgumentNullException(nameof(plan));
+            return new RoutePlanningResult(null, MovePlanningFailureReason.None, null, plan);
         }
 
         public static RoutePlanningResult Rejected(

@@ -352,6 +352,11 @@ namespace BastionMarch.Simulation.Turns
         public bool TryGetLadderRoutePlan(Guid brigadeId, out BrigadeLadderRoutePlan routePlan) =>
             _ladderRouteSchedule.TryGetRoutePlan(brigadeId, out routePlan);
 
+        public IReadOnlyList<BrigadeTraversalRoutePlan> TraversalRoutePlans => _ladderRouteSchedule.TraversalRoutePlans;
+
+        public bool TryGetTraversalRoutePlan(Guid brigadeId, out BrigadeTraversalRoutePlan routePlan) =>
+            _ladderRouteSchedule.TryGetTraversalRoutePlan(brigadeId, out routePlan);
+
         public IReadOnlyList<BrigadeRoutePlan> RoutePlans => _routeSchedule.RoutePlans;
 
         public bool TryGetRoutePlan(Guid brigadeId, out BrigadeRoutePlan routePlan) =>
@@ -754,6 +759,13 @@ namespace BastionMarch.Simulation.Turns
         public bool TryCancelCargoShaftLadderRoute(Guid brigadeId)
         {
             RequireStandalone();
+            return _ladderRouteSchedule.TryGetRoutePlan(brigadeId, out _) &&
+                _ladderRouteSchedule.TryCancel(Cycle, Draft, brigadeId);
+        }
+
+        public bool TryCancelTraversalRoute(Guid brigadeId)
+        {
+            RequireStandalone();
             return _ladderRouteSchedule.TryCancel(Cycle, Draft, brigadeId);
         }
 
@@ -770,34 +782,93 @@ namespace BastionMarch.Simulation.Turns
         }
 
         /// <summary>
-        /// Standalone player command: preserve ordinary routes whenever they
-        /// are available, otherwise try a direct addressed ladder to the room.
-        /// Neither fallback nor preview can bypass the phase scheduler.
+        /// Standalone player command: choose a shortest directed route in
+        /// phase units, keeping the established specialized plan views for
+        /// module-only routes and equally short direct ladder routes.
         /// </summary>
         public RoutePlanningResult TryPlanMovementRoute(Guid brigadeId, Guid targetModuleId, int startActionPhase)
         {
             RequireStandalone();
-            var ordinary = TryPlanRoute(brigadeId, targetModuleId, startActionPhase);
-            if (ordinary.IsSuccess ||
-                (ordinary.FailureReason != MovePlanningFailureReason.NoTraversablePassage &&
-                 ordinary.FailureReason != MovePlanningFailureReason.BrigadeNotDeployed))
-                return ordinary;
-
-            if (!Bastion.TryGetBrigadeTraversalPosition(brigadeId, out var source))
-                return ordinary;
+            var failure = ValidateTraversalRequest(brigadeId, startActionPhase, out var source);
+            if (failure != MovePlanningFailureReason.None)
+                return RoutePlanningResult.Rejected(failure);
             if (targetModuleId == Guid.Empty || !Bastion.TryGetModule(targetModuleId, out _))
                 return RoutePlanningResult.Rejected(MovePlanningFailureReason.TargetModuleNotFound);
-            if (!CargoShaftLadderPhaseRouter.TryFindToModule(Bastion, source, targetModuleId, out var candidate))
+
+            var target = BrigadeTraversalPosition.InModule(targetModuleId);
+            if (source.Equals(target))
+                return RoutePlanningResult.Rejected(MovePlanningFailureReason.SameModule);
+            if (!BrigadeTraversalRouteFinder.TryFind(Bastion, source, target, out var candidate))
                 return RoutePlanningResult.Rejected(MovePlanningFailureReason.NoTraversablePassage);
 
-            var address = candidate.Steps[0].Entry.Address;
-            if (!TryPlanCargoShaftLadderRoute(brigadeId, address.ShaftModuleId, address.Side,
-                    candidate.Target, startActionPhase, out _, out _))
-                return RoutePlanningResult.Rejected(MovePlanningFailureReason.PlanRegistrationFailed);
+            if (candidate.Steps.All(step => step.ModuleStep != null))
+                return TryPlanRoute(brigadeId, targetModuleId, startActionPhase);
+            if (source.ModuleId.HasValue)
+            {
+                var ordinary = Bastion.FindModuleRoute(source.ModuleId.Value, targetModuleId);
+                if (ordinary.IsSuccess && ordinary.Route.StepCount == candidate.PhaseCount)
+                    return TryPlanRoute(brigadeId, targetModuleId, startActionPhase);
+            }
 
-            if (!_ladderRouteSchedule.TryGetRoutePlan(brigadeId, out var plan))
-                throw new InvalidOperationException("Accepted ladder route has no owned plan.");
-            return RoutePlanningResult.SuccessForLadder(plan);
+            if (CargoShaftLadderPhaseRouter.TryFindToModule(Bastion, source, targetModuleId, out var direct) &&
+                direct.PhaseCount == candidate.PhaseCount)
+            {
+                var address = direct.Steps[0].Entry.Address;
+                if (!TryPlanCargoShaftLadderRoute(brigadeId, address.ShaftModuleId, address.Side,
+                        direct.Target, startActionPhase, out _, out _))
+                    return RoutePlanningResult.Rejected(MovePlanningFailureReason.PlanRegistrationFailed);
+                if (!_ladderRouteSchedule.TryGetRoutePlan(brigadeId, out var ladder))
+                    throw new InvalidOperationException("Accepted ladder route has no owned plan.");
+                return RoutePlanningResult.SuccessForLadder(ladder);
+            }
+
+            return RegisterTraversalRoute(brigadeId, candidate, startActionPhase);
+        }
+
+        /// <summary>Explicit route to a room or an exact ladder landing.</summary>
+        public RoutePlanningResult TryPlanTraversalRoute(Guid brigadeId, BrigadeTraversalPosition target, int startActionPhase)
+        {
+            RequireStandalone();
+            var failure = ValidateTraversalRequest(brigadeId, startActionPhase, out var source);
+            if (failure != MovePlanningFailureReason.None)
+                return RoutePlanningResult.Rejected(failure);
+            if (!target.IsValid || (target.ModuleId.HasValue && !Bastion.TryGetModule(target.ModuleId.Value, out _)))
+                return RoutePlanningResult.Rejected(MovePlanningFailureReason.TargetModuleNotFound);
+            if (source.Equals(target))
+                return RoutePlanningResult.Rejected(MovePlanningFailureReason.SameModule);
+            if (!BrigadeTraversalRouteFinder.TryFind(Bastion, source, target, out var candidate))
+                return RoutePlanningResult.Rejected(MovePlanningFailureReason.NoTraversablePassage);
+            return RegisterTraversalRoute(brigadeId, candidate, startActionPhase);
+        }
+
+        private RoutePlanningResult RegisterTraversalRoute(Guid brigadeId, BrigadeTraversalRoute candidate, int startActionPhase)
+        {
+            return _ladderRouteSchedule.TryPlanTraversal(Bastion, Cycle, Draft,
+                brigadeId, candidate, startActionPhase, out var plan)
+                ? RoutePlanningResult.SuccessForTraversal(plan)
+                : RoutePlanningResult.Rejected(MovePlanningFailureReason.PlanRegistrationFailed);
+        }
+
+        private MovePlanningFailureReason ValidateTraversalRequest(Guid brigadeId, int startActionPhase,
+            out BrigadeTraversalPosition source)
+        {
+            source = default;
+            if (Cycle.Stage != TurnStage.Planning)
+                return MovePlanningFailureReason.PlanningNotActive;
+            if (startActionPhase < 1 || startActionPhase > Cycle.ActionPhaseCount)
+                return MovePlanningFailureReason.ActionPhaseOutOfRange;
+            if (!Cycle.ActiveBrigades.Any(item => item.BrigadeId == brigadeId))
+                return MovePlanningFailureReason.BrigadeNotParticipant;
+            if (!Bastion.TryGetBrigade(brigadeId, out var brigade) || brigade.IsDisbanded)
+                return MovePlanningFailureReason.BrigadeUnavailable;
+            if (_ladderRouteSchedule.HasActiveRoute(brigadeId) ||
+                (_routeSchedule.TryGetRoutePlan(brigadeId, out var ordinary) && ordinary.IsActive) ||
+                Draft.Orders.OfType<IBrigadeScopedOrder>().Any(order => order.BrigadeId == brigadeId) ||
+                Draft.PhaseReservations.Any(item => item.BrigadeId == brigadeId))
+                return MovePlanningFailureReason.BrigadeMoveAlreadyPlanned;
+            if (!Bastion.TryGetBrigadeTraversalPosition(brigadeId, out source))
+                return MovePlanningFailureReason.BrigadeNotDeployed;
+            return MovePlanningFailureReason.None;
         }
 
         public TurnPlanningConfirmationResult ConfirmPlanning()

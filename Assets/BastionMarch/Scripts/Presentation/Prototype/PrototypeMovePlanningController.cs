@@ -39,6 +39,7 @@ namespace BastionMarch.Presentation.Prototype
         public IReadOnlyList<(Guid BrigadeId, RoutePlanningResult Result)> GroupMoveResults => _groupMoveResults.AsReadOnly();
         public int SelectedActionPhase { get; private set; } = 1;
         public CargoShaftLadderPhaseRoute LadderRoutePreview { get; private set; }
+        public BrigadeTraversalRoute TraversalRoutePreview { get; private set; }
 
         // Resolve the message at display time so switching languages also
         // updates previously reported failures.
@@ -85,6 +86,7 @@ namespace BastionMarch.Presentation.Prototype
             _selectedBrigadeIds.Clear();
             _groupMoveResults.Clear();
             LadderRoutePreview = null;
+            TraversalRoutePreview = null;
 
             var input = GetComponent<PrototypeBrigadeSelectionInput>();
             if (input == null)
@@ -105,6 +107,7 @@ namespace BastionMarch.Presentation.Prototype
         public RoutePresentationState RefreshRoutePreview()
         {
             LadderRoutePreview = null;
+            TraversalRoutePreview = null;
             if (_routeController == null)
             {
                 throw new InvalidOperationException(
@@ -122,20 +125,30 @@ namespace BastionMarch.Presentation.Prototype
 
             Guid brigadeId = SelectedBrigadeId.Value;
             Guid targetId = _moduleSelection.CommandTargetState.ModuleId;
-            var ordinary = _routeController.ShowRouteForBrigade(brigadeId, targetId);
-            if (ordinary != null && ordinary.IsSuccess)
-                return ordinary;
-
-            if (_session.Bastion.TryGetBrigadeTraversalPosition(brigadeId, out var source) &&
-                CargoShaftLadderPhaseRouter.TryFindToModule(_session.Bastion, source, targetId, out var ladder))
+            if (targetId != Guid.Empty &&
+                _session.Bastion.TryGetBrigadeTraversalPosition(brigadeId, out var source) &&
+                BrigadeTraversalRouteFinder.TryFind(_session.Bastion, source,
+                    BrigadeTraversalPosition.InModule(targetId), out var candidate) &&
+                candidate.Steps.Any(step => step.LadderStep != null))
             {
-                LadderRoutePreview = ladder;
-                // RouteView is still module-only; never render a fabricated
-                // module path through the shaft or report a false blockage.
+                if (source.ModuleId.HasValue)
+                {
+                    var ordinary = _session.Bastion.FindModuleRoute(source.ModuleId.Value, targetId);
+                    if (ordinary.IsSuccess && ordinary.Route.StepCount == candidate.PhaseCount)
+                        return _routeController.ShowRouteForBrigade(brigadeId, targetId);
+                }
+                if (CargoShaftLadderPhaseRouter.TryFindToModule(_session.Bastion, source, targetId, out var ladder) &&
+                    ladder.PhaseCount == candidate.PhaseCount)
+                    LadderRoutePreview = ladder;
+                else
+                    TraversalRoutePreview = candidate;
+
+                // RouteView is still module-only. Show the real phase count
+                // instead of inventing a module path through a landing.
                 _routeController.ClearRoute();
                 return null;
             }
-            return ordinary;
+            return _routeController.ShowRouteForBrigade(brigadeId, targetId);
         }
 
         private void OnDestroy()
@@ -333,7 +346,7 @@ namespace BastionMarch.Presentation.Prototype
                 return 0;
             int cancelled = 0;
             foreach (Guid brigadeId in _selectedBrigadeIds)
-                if (_session.TryCancelCargoShaftLadderRoute(brigadeId))
+                if (_session.TryCancelTraversalRoute(brigadeId))
                     cancelled++;
             if (cancelled > 0)
             {
@@ -382,6 +395,7 @@ namespace BastionMarch.Presentation.Prototype
 
             routes?.ClearRoute();
             LadderRoutePreview = null;
+            TraversalRoutePreview = null;
 
             SetStatus(
                 UiTextKeys.TurnPhaseResolved,
@@ -421,6 +435,7 @@ namespace BastionMarch.Presentation.Prototype
 
             _moduleSelection.ClearSelection();
             LadderRoutePreview = null;
+            TraversalRoutePreview = null;
 
             // Новый TurnPlanDraft: обновляем временную шкалу.
             RefreshPlanView();
@@ -589,8 +604,9 @@ namespace BastionMarch.Presentation.Prototype
                     target.Position.X,
                     target.Position.Deck));
 
-            if (LadderRoutePreview != null)
-                GUILayout.Label(BastionTexts.Ui(UiTextKeys.LadderRoutePreview, LadderRoutePreview.PhaseCount));
+            int? previewPhases = LadderRoutePreview?.PhaseCount ?? TraversalRoutePreview?.PhaseCount;
+            if (previewPhases.HasValue)
+                GUILayout.Label(BastionTexts.Ui(UiTextKeys.LadderRoutePreview, previewPhases.Value));
 
             if (GUILayout.Button(BastionTexts.Ui(UiTextKeys.PlanMove)))
             {
@@ -605,7 +621,7 @@ namespace BastionMarch.Presentation.Prototype
             }
 
             if (_selectedBrigadeIds.Any(id =>
-                _session.TryGetLadderRoutePlan(id, out var plan) && plan.IsActive) &&
+                _session.TryGetTraversalRoutePlan(id, out var plan) && plan.IsActive) &&
                 GUILayout.Button(BastionTexts.Ui(UiTextKeys.CancelLadderRoutes)))
                 CancelSelectedLadderRoutes();
 
