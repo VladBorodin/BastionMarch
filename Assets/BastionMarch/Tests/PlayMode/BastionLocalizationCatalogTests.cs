@@ -73,6 +73,9 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Assert.That(BastionTexts.Ui(UiTextKeys.SelectExampleMove),
                     Is.EqualTo("Выбрать пример перемещения"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.FitCamera), Is.EqualTo("Весь бастион (F)"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.LadderRoutePreview, 3), Is.EqualTo("Маршрут по лестнице: фаз — 3"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.CancelLadderRoutes), Is.EqualTo("Отменить маршруты по лестнице"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.LadderRoutesCancelled, 2), Is.EqualTo("Отменено маршрутов по лестнице: 2"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.DebugSelectModule), Is.EqualTo("Выберите модуль"));
 
                 Assert.That(BastionTexts.TrySetLanguage("en"), Is.True);
@@ -81,6 +84,9 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Assert.That(BastionTexts.ModuleName(ModuleLocalizationKeys.CargoShaftName), Is.EqualTo("Cargo shaft"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.SelectExampleMove), Is.EqualTo("Select example move"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.FitCamera), Is.EqualTo("Fit bastion (F)"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.LadderRoutePreview, 3), Is.EqualTo("Ladder route: 3 phases"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.CancelLadderRoutes), Is.EqualTo("Cancel selected ladder routes"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.LadderRoutesCancelled, 2), Is.EqualTo("Ladder routes cancelled: 2"));
                 Assert.That(BastionTexts.ModuleName(
                     ModuleLocalizationKeys.StandardRepairBayName),
                     Is.EqualTo("Repair bay"));

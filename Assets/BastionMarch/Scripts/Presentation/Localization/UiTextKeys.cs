@@ -8,6 +8,9 @@ namespace BastionMarch.Presentation.Localization
         public const string ExampleMoveUnavailable = "planning.example_move_unavailable";
         public const string FitCamera = "planning.fit_camera";
         public const string BrigadeSelected = "planning.brigade_selected";
+        public const string LadderRoutePreview = "planning.ladder_route_preview";
+        public const string CancelLadderRoutes = "planning.cancel_ladder_routes";
+        public const string LadderRoutesCancelled = "planning.ladder_routes_cancelled";
         public const string MoveAdded = "planning.move_added";
         public const string MoveRejected = "planning.move_rejected";
         public const string TurnHeader = "planning.turn_header";

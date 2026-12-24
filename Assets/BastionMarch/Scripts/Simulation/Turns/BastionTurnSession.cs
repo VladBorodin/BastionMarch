@@ -769,6 +769,37 @@ namespace BastionMarch.Simulation.Turns
                 brigadeId, targetModuleId, startActionPhase);
         }
 
+        /// <summary>
+        /// Standalone player command: preserve ordinary routes whenever they
+        /// are available, otherwise try a direct addressed ladder to the room.
+        /// Neither fallback nor preview can bypass the phase scheduler.
+        /// </summary>
+        public RoutePlanningResult TryPlanMovementRoute(Guid brigadeId, Guid targetModuleId, int startActionPhase)
+        {
+            RequireStandalone();
+            var ordinary = TryPlanRoute(brigadeId, targetModuleId, startActionPhase);
+            if (ordinary.IsSuccess ||
+                (ordinary.FailureReason != MovePlanningFailureReason.NoTraversablePassage &&
+                 ordinary.FailureReason != MovePlanningFailureReason.BrigadeNotDeployed))
+                return ordinary;
+
+            if (!Bastion.TryGetBrigadeTraversalPosition(brigadeId, out var source))
+                return ordinary;
+            if (targetModuleId == Guid.Empty || !Bastion.TryGetModule(targetModuleId, out _))
+                return RoutePlanningResult.Rejected(MovePlanningFailureReason.TargetModuleNotFound);
+            if (!CargoShaftLadderPhaseRouter.TryFindToModule(Bastion, source, targetModuleId, out var candidate))
+                return RoutePlanningResult.Rejected(MovePlanningFailureReason.NoTraversablePassage);
+
+            var address = candidate.Steps[0].Entry.Address;
+            if (!TryPlanCargoShaftLadderRoute(brigadeId, address.ShaftModuleId, address.Side,
+                    candidate.Target, startActionPhase, out _, out _))
+                return RoutePlanningResult.Rejected(MovePlanningFailureReason.PlanRegistrationFailed);
+
+            if (!_ladderRouteSchedule.TryGetRoutePlan(brigadeId, out var plan))
+                throw new InvalidOperationException("Accepted ladder route has no owned plan.");
+            return RoutePlanningResult.SuccessForLadder(plan);
+        }
+
         public TurnPlanningConfirmationResult ConfirmPlanning()
         {
             RequireStandalone();

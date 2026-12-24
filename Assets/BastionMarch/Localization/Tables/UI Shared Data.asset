@@ -751,6 +751,18 @@ MonoBehaviour:
     m_Key: planning.fit_camera
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482129
+    m_Key: planning.ladder_route_preview
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482130
+    m_Key: planning.cancel_ladder_routes
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482131
+    m_Key: planning.ladder_routes_cancelled
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

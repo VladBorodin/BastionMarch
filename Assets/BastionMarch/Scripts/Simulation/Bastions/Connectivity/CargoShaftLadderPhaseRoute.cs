@@ -173,6 +173,36 @@ namespace BastionMarch.Simulation.Bastions
         }
 
         /// <summary>
+        /// Find a direct addressed route to an ordinary room on one ladder.
+        /// Not a mixed room/ladder graph: ambiguous room or opposite-side
+        /// endpoints are deliberately rejected by the same address router.
+        /// </summary>
+        public static bool TryFindToModule(Bastion bastion, BrigadeTraversalPosition source,
+            Guid targetModuleId, out CargoShaftLadderPhaseRoute route)
+        {
+            if (bastion == null)
+                throw new ArgumentNullException(nameof(bastion));
+            route = null;
+            if (!source.IsValid || targetModuleId == Guid.Empty || source.ModuleId == targetModuleId)
+                return false;
+
+            var target = BrigadeTraversalPosition.InModule(targetModuleId);
+            var landings = CargoShaftDeckTopology.Capture(bastion)
+                .SelectMany(deck => new[] { deck.LeftLanding, deck.RightLanding })
+                .Where(landing => CargoShaftLadderPhaseStep.Matches(target, landing))
+                .OrderBy(landing => landing.Address.ShaftModuleId)
+                .ThenBy(landing => landing.Address.Side);
+            foreach (var landing in landings)
+            {
+                if (TryFind(bastion, landing.Address.ShaftModuleId, landing.Address.Side,
+                        source, target, out var candidate) && candidate.PhaseCount > 0 &&
+                    (route == null || candidate.PhaseCount < route.PhaseCount))
+                    route = candidate;
+            }
+            return route != null;
+        }
+
+        /// <summary>
         /// Recheck a proposed phase against the current topology and existing
         /// logical passage state. No occupancy, order, or phase is changed.
         /// </summary>

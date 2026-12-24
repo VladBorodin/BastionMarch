@@ -13,7 +13,7 @@ namespace BastionMarch.Presentation.Bastions.State
     public sealed class PhaseJournalPresentationState
     {
         private readonly (OrderPhaseJournalEntry Result, int? BrigadeNumber,
-            bool IsMove, ModulePresentationState Target)[] _orders;
+            bool IsMove, ModulePresentationState Target, int? TargetDeck)[] _orders;
         private readonly (int BrigadeNumber, ModulePresentationState Module, int Personnel)[] _work;
 
         public int TurnNumber { get; }
@@ -40,9 +40,16 @@ namespace BastionMarch.Presentation.Bastions.State
                 int? number = order is IBrigadeScopedOrder scoped
                     ? brigadeNumbers[scoped.BrigadeId] : (int?)null;
                 ModulePresentationState target = null;
+                int? targetDeck = null;
                 if (order is MoveBrigadeOrder move)
                     bastion.TryGetModule(move.TargetModuleId, out target);
-                return (outcome, number, order is MoveBrigadeOrder, target);
+                else if (order is MoveBrigadeOnLadderOrder ladder)
+                {
+                    bastion.TryGetModule(ladder.Step.To.ModuleId ?? ladder.Step.Exit.Address.ShaftModuleId, out target);
+                    targetDeck = ladder.Step.Exit.Address.Deck;
+                }
+                return (outcome, number, order is MoveBrigadeOrder || order is MoveBrigadeOnLadderOrder,
+                    target, targetDeck);
             }).ToArray();
 
             _work = result.ModuleWorkTicks.Select(tick =>
@@ -60,7 +67,7 @@ namespace BastionMarch.Presentation.Bastions.State
                 string description;
                 if (order.IsMove)
                     description = BastionTexts.Ui(UiTextKeys.JournalMove,
-                        order.BrigadeNumber.Value, Location(order.Target));
+                        order.BrigadeNumber.Value, Location(order.Target, order.TargetDeck));
                 else if (order.BrigadeNumber.HasValue)
                     description = BastionTexts.Ui(UiTextKeys.TimelineOtherEntry, order.BrigadeNumber.Value);
                 else
@@ -83,13 +90,13 @@ namespace BastionMarch.Presentation.Bastions.State
                     work.BrigadeNumber, Location(work.Module), work.Personnel);
         }
 
-        private static string Location(ModulePresentationState module)
+        private static string Location(ModulePresentationState module, int? deck = null)
         {
             if (module == null)
                 return BastionTexts.Ui(UiTextKeys.JournalUnknownModule);
 
             return BastionTexts.Ui(UiTextKeys.JournalLocation,
-                BastionTexts.ModuleName(module.NameLocalizationKey), module.Position.X, module.Position.Deck);
+                BastionTexts.ModuleName(module.NameLocalizationKey), module.Position.X, deck ?? module.Position.Deck);
         }
 
         private static string FailureReason(OrderPhaseJournalEntry entry)

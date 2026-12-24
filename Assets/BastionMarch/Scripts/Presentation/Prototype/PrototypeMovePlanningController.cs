@@ -6,6 +6,7 @@ using BastionMarch.Presentation.Bastions.State;
 using BastionMarch.Presentation.CameraControl;
 using BastionMarch.Presentation.Localization;
 using BastionMarch.Simulation.Crew;
+using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Turns;
 using BastionMarch.Simulation.Turns.Planning;
 using BastionMarch.Simulation.Turns.Resolution;
@@ -37,6 +38,7 @@ namespace BastionMarch.Presentation.Prototype
         public Guid? SelectedBrigadeId => _selectedBrigadeIds.Count == 0 ? (Guid?)null : _selectedBrigadeIds[0];
         public IReadOnlyList<(Guid BrigadeId, RoutePlanningResult Result)> GroupMoveResults => _groupMoveResults.AsReadOnly();
         public int SelectedActionPhase { get; private set; } = 1;
+        public CargoShaftLadderPhaseRoute LadderRoutePreview { get; private set; }
 
         // Resolve the message at display time so switching languages also
         // updates previously reported failures.
@@ -82,6 +84,7 @@ namespace BastionMarch.Presentation.Prototype
 
             _selectedBrigadeIds.Clear();
             _groupMoveResults.Clear();
+            LadderRoutePreview = null;
 
             var input = GetComponent<PrototypeBrigadeSelectionInput>();
             if (input == null)
@@ -101,6 +104,7 @@ namespace BastionMarch.Presentation.Prototype
 
         public RoutePresentationState RefreshRoutePreview()
         {
+            LadderRoutePreview = null;
             if (_routeController == null)
             {
                 throw new InvalidOperationException(
@@ -116,9 +120,22 @@ namespace BastionMarch.Presentation.Prototype
                 return null;
             }
 
-            return _routeController.ShowRouteForBrigade(
-                SelectedBrigadeId.Value,
-                _moduleSelection.CommandTargetState.ModuleId);
+            Guid brigadeId = SelectedBrigadeId.Value;
+            Guid targetId = _moduleSelection.CommandTargetState.ModuleId;
+            var ordinary = _routeController.ShowRouteForBrigade(brigadeId, targetId);
+            if (ordinary != null && ordinary.IsSuccess)
+                return ordinary;
+
+            if (_session.Bastion.TryGetBrigadeTraversalPosition(brigadeId, out var source) &&
+                CargoShaftLadderPhaseRouter.TryFindToModule(_session.Bastion, source, targetId, out var ladder))
+            {
+                LadderRoutePreview = ladder;
+                // RouteView is still module-only; never render a fabricated
+                // module path through the shaft or report a false blockage.
+                _routeController.ClearRoute();
+                return null;
+            }
+            return ordinary;
         }
 
         private void OnDestroy()
@@ -264,7 +281,7 @@ namespace BastionMarch.Presentation.Prototype
                     "Select exactly one brigade and a target module first.");
             }
 
-            RoutePlanningResult result = _session.TryPlanRoute(
+            RoutePlanningResult result = _session.TryPlanMovementRoute(
                 SelectedBrigadeId.Value,
                 _moduleSelection.CommandTargetState.ModuleId,
                 SelectedActionPhase);
@@ -292,7 +309,7 @@ namespace BastionMarch.Presentation.Prototype
             _groupMoveResults.Clear();
             Guid targetId = _moduleSelection.CommandTargetState.ModuleId;
             foreach (Guid brigadeId in _selectedBrigadeIds)
-                _groupMoveResults.Add((brigadeId, _session.TryPlanRoute(
+                _groupMoveResults.Add((brigadeId, _session.TryPlanMovementRoute(
                     brigadeId, targetId, SelectedActionPhase)));
 
             // Each brigade has an authoritative, independent planning result.
@@ -308,6 +325,24 @@ namespace BastionMarch.Presentation.Prototype
                 SetStatus(UiTextKeys.MoveAdded, SelectedActionPhase);
             RefreshPlanView();
             return _groupMoveResults.ToArray();
+        }
+
+        public int CancelSelectedLadderRoutes()
+        {
+            if (!IsPlanning)
+                return 0;
+            int cancelled = 0;
+            foreach (Guid brigadeId in _selectedBrigadeIds)
+                if (_session.TryCancelCargoShaftLadderRoute(brigadeId))
+                    cancelled++;
+            if (cancelled > 0)
+            {
+                _groupMoveResults.Clear();
+                RefreshPlanView();
+                RefreshRoutePreview();
+                SetStatus(UiTextKeys.LadderRoutesCancelled, cancelled);
+            }
+            return cancelled;
         }
 
         public TurnPlanningConfirmationResult ConfirmCurrentPlan()
@@ -346,6 +381,7 @@ namespace BastionMarch.Presentation.Prototype
             PrototypeRouteController routes = FindAnyObjectByType<PrototypeRouteController>();
 
             routes?.ClearRoute();
+            LadderRoutePreview = null;
 
             SetStatus(
                 UiTextKeys.TurnPhaseResolved,
@@ -384,6 +420,7 @@ namespace BastionMarch.Presentation.Prototype
             _scrollPosition = Vector2.zero;
 
             _moduleSelection.ClearSelection();
+            LadderRoutePreview = null;
 
             // Новый TurnPlanDraft: обновляем временную шкалу.
             RefreshPlanView();
@@ -552,6 +589,9 @@ namespace BastionMarch.Presentation.Prototype
                     target.Position.X,
                     target.Position.Deck));
 
+            if (LadderRoutePreview != null)
+                GUILayout.Label(BastionTexts.Ui(UiTextKeys.LadderRoutePreview, LadderRoutePreview.PhaseCount));
+
             if (GUILayout.Button(BastionTexts.Ui(UiTextKeys.PlanMove)))
             {
                 if (!SelectedBrigadeId.HasValue)
@@ -563,6 +603,11 @@ namespace BastionMarch.Presentation.Prototype
                 else
                     TryPlanSelectedMoves();
             }
+
+            if (_selectedBrigadeIds.Any(id =>
+                _session.TryGetLadderRoutePlan(id, out var plan) && plan.IsActive) &&
+                GUILayout.Button(BastionTexts.Ui(UiTextKeys.CancelLadderRoutes)))
+                CancelSelectedLadderRoutes();
 
             GUILayout.Space(8);
 

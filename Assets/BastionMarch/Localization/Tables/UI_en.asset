@@ -778,6 +778,18 @@ MonoBehaviour:
     m_Localized: "Fit bastion (F)"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482129
+    m_Localized: "Ladder route: {0} phases"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482130
+    m_Localized: "Cancel selected ladder routes"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482131
+    m_Localized: "Ladder routes cancelled: {0}"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

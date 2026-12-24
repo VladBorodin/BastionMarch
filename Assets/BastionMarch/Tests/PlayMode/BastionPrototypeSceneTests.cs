@@ -1536,6 +1536,99 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [UnityTest]
+        public IEnumerator RightClickPlansAddressedLadderAcrossEmptyDeckAndCanReturnFromLanding()
+        {
+            var presenter = Object.FindAnyObjectByType<BastionPresenter>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var layout = view.GetComponent<BastionGridLayout>();
+            var planning = Object.FindAnyObjectByType<PrototypeMovePlanningController>();
+            var input = Object.FindAnyObjectByType<PrototypeBrigadeSelectionInput>();
+            var selection = Object.FindAnyObjectByType<ModuleSelectionController>();
+            var timeline = Object.FindAnyObjectByType<TurnPlanView>();
+            var routes = Object.FindAnyObjectByType<PrototypeRouteController>();
+            var camera = UnityEngine.Camera.main;
+
+            var bastion = new Bastion("addressed ladder command", 3, 4);
+            var shaftDefinition = new ModuleDefinition("test.ladder-command", "module.cargo_shaft.name",
+                ModuleCategory.Logistics, ModuleType.CargoShaft, new GridSize(1, 4),
+                1, 1, 100, 60, 25, 0, 0, 0, new CrewRequirement(0, 0, 0), null);
+            var room = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            var shaft = bastion.TryInstallModule(shaftDefinition, new GridPosition(1, 0)).Module;
+            var lower = bastion.TryInstallModule(room, new GridPosition(0, 0)).Module;
+            var upper = bastion.TryInstallModule(room, new GridPosition(0, 3)).Module;
+            var brigade = new Brigade(number: 1, type: BrigadeType.Recruit,
+                currentPersonnel: 3, maximumPersonnel: 3, experience: 20, morale: 80, fatigue: 0);
+            Assert.That(bastion.TryAddBrigade(brigade), Is.True);
+            Assert.That(bastion.TryDeployBrigadeToModule(brigade.Id, lower.Id).IsSuccess, Is.True);
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog(), 2);
+
+            selection.ClearSelection();
+            presenter.Initialize(bastion);
+            planning.Initialize(session, selection, timeline, presenter);
+            Object.FindAnyObjectByType<PrototypeCameraController>().FitBastionToScreen();
+            Assert.That(view.TryGetBrigadeView(brigade.Id, out var mover), Is.True);
+            Assert.That(view.TryGetModuleView(upper.Id, out var upperView), Is.True);
+            Assert.That(view.TryGetModuleView(lower.Id, out var lowerView), Is.True);
+            Vector2 Point(ModuleView module) => camera.WorldToScreenPoint(
+                layout.GetModuleCenterWorld(module.State.Position, module.State.Size));
+
+            Assert.That(input.TrySelectAtScreenPoint(camera,
+                PrototypeBrigadeSelectionInput.GetScreenRect(camera, mover).Value.center), Is.True);
+            Assert.That(planning.SelectActionPhase(2), Is.True);
+            Assert.That(input.TryHandleRightClick(camera, Point(upperView), 1f), Is.True);
+            Assert.That(session.Draft.OrderCount, Is.Zero);
+            Assert.That(planning.LadderRoutePreview.PhaseCount, Is.EqualTo(3));
+            Assert.That(routes.CurrentRoute, Is.Null);
+            Assert.That(input.TryHandleRightClick(camera, Point(upperView), 1.1f), Is.True);
+            var plan = planning.GroupMoveResults.Single().Result.LadderRoutePlan;
+            Assert.That(plan, Is.Not.Null);
+            Assert.That(session.Draft.OrderCount, Is.EqualTo(1));
+            var entry = timeline.State.Phases[1].Entries.Single();
+            Assert.That(entry.Kind, Is.EqualTo(TurnPlanEntryKind.Move));
+            Assert.That(entry.TargetDeck, Is.EqualTo(1));
+            Assert.That(bastion.TryGetBrigadeLocation(brigade.Id, out var stillLower), Is.True);
+            Assert.That(stillLower.Id, Is.EqualTo(lower.Id));
+
+            Assert.That(planning.ConfirmCurrentPlan().IsSuccess, Is.True);
+            Assert.That(planning.ResolveActivePhase().CommittedOrderCount, Is.Zero);
+            Assert.That(planning.ResolveActivePhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(mover.State.LadderLanding.Value, Is.EqualTo(
+                new CargoShaftLandingAddress(shaft.Id, 1, CargoShaftSide.Left)));
+            Assert.That(mover.VisualDeck, Is.EqualTo(1));
+            yield return PresentationTestWait.Localization();
+            string landingLocation = BastionTexts.Ui(UiTextKeys.JournalLocation,
+                BastionTexts.ModuleName("module.cargo_shaft.name"), 1, 1);
+            string landingMove = BastionTexts.Ui(UiTextKeys.JournalMove, brigade.Number, landingLocation);
+            Assert.That(timeline.Journal.Last().GetLocalizedEntries(),
+                Does.Contain(BastionTexts.Ui(UiTextKeys.JournalCompleted, landingMove)));
+            Assert.That(planning.StartNextTurn().IsSuccess, Is.True);
+            Assert.That(session.Draft.OrderCount, Is.EqualTo(2));
+            Assert.That(timeline.State.Phases[0].Entries.Single().TargetDeck, Is.EqualTo(2));
+            Assert.That(timeline.State.Phases[1].Entries.Single().TargetDeck, Is.EqualTo(3));
+
+            // Actual screen-space picking must still select a brigade outside
+            // the room graph. Cancel and issue a new destination from that stop.
+            Assert.That(input.TrySelectAtScreenPoint(camera,
+                PrototypeBrigadeSelectionInput.GetScreenRect(camera, mover).Value.center), Is.True);
+            Assert.That(planning.CancelSelectedLadderRoutes(), Is.EqualTo(1));
+            Assert.That(plan.IsCancelled, Is.True);
+            Assert.That(session.Draft.OrderCount, Is.Zero);
+            Assert.That(input.TryHandleRightClick(camera, Point(lowerView), 10f), Is.True);
+            Assert.That(planning.LadderRoutePreview.PhaseCount, Is.EqualTo(1));
+            Assert.That(input.TryHandleRightClick(camera, Point(lowerView), 10.1f), Is.True);
+            var returnPlan = planning.GroupMoveResults.Single().Result.LadderRoutePlan;
+            Assert.That(returnPlan, Is.Not.Null);
+            Assert.That(returnPlan.CurrentPosition, Is.EqualTo(plan.CurrentPosition));
+            Assert.That(planning.ConfirmCurrentPlan().IsSuccess, Is.True);
+            Assert.That(planning.ResolveActivePhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(mover.State.CurrentModuleId, Is.EqualTo(lower.Id));
+            Assert.That(mover.State.LadderLanding, Is.Null);
+            Assert.That(returnPlan.IsCompleted, Is.True);
+            Assert.That(shaft.OccupyingBrigadeIds, Is.Empty);
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator PrototypePartitionOutlineRendersSnapshotWithoutInterferingWithHullOrPassages()
         {
             var presenter = Object.FindAnyObjectByType<BastionPresenter>();

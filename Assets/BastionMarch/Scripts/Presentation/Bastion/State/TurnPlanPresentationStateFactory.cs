@@ -69,6 +69,15 @@ namespace BastionMarch.Presentation.Bastions.State
                             target.Position.X,
                             target.Position.Deck);
                     }
+                    else if (order is MoveBrigadeOnLadderOrder ladder &&
+                        bastionState.TryGetModule(ladder.Step.To.ModuleId ?? ladder.Step.Exit.Address.ShaftModuleId,
+                            out var destination))
+                    {
+                        entry = new TurnPlanEntryPresentationState(
+                            order.OrderId, reservation.BrigadeId, participant.BrigadeNumber,
+                            TurnPlanEntryKind.Move, destination.NameLocalizationKey,
+                            destination.Position.X, ladder.Step.Exit.Address.Deck);
+                    }
                     else
                     {
                         entry = new TurnPlanEntryPresentationState(

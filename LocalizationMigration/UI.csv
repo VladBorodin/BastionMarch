@@ -1,6 +1,9 @@
 ﻿Key,Id,English(en),Russian(ru)
 planning.instructions,0,Select a brigade and a target module.,Выберите бригаду и целевой отсек.
 planning.brigade_selected,0,Brigade selected.,Бригада выбрана.
+planning.ladder_route_preview,0,Ladder route: {0} phases,Маршрут по лестнице: фаз — {0}
+planning.cancel_ladder_routes,0,Cancel selected ladder routes,Отменить маршруты по лестнице
+planning.ladder_routes_cancelled,0,Ladder routes cancelled: {0},Отменено маршрутов по лестнице: {0}
 planning.move_added,0,Route planned from phase {0}.,Маршрут запланирован с фазы {0}.
 planning.move_rejected,0,Could not plan the route. {0},Не удалось запланировать маршрут. {0}
 planning.turn_header,0,BastionMarch | Turn {0},BastionMarch | Ход {0}

@@ -73,7 +73,7 @@ namespace BastionMarch.Presentation.Prototype
             ResolveReferences();
 
             Bastion bastion =
-                _bootstrap.Bastion;
+                _presenter.SourceBastion;
 
             if (bastion == null)
             {
@@ -98,6 +98,12 @@ namespace BastionMarch.Presentation.Prototype
                 throw new InvalidOperationException(
                     "Brigade is missing from " +
                     "BastionPresentationState.");
+            }
+
+            if (brigadeState.LadderLanding.HasValue)
+            {
+                ClearRoute();
+                return null; // No module-only source; the planning controller can preview a ladder.
             }
 
             if (!brigadeState.CurrentModuleId.HasValue)
@@ -157,7 +163,7 @@ namespace BastionMarch.Presentation.Prototype
             ResolveReferences();
 
             Bastion bastion =
-                _bootstrap.Bastion;
+                _presenter.SourceBastion;
 
             BastionPresentationState bastionState =
                 _presenter.CurrentState;

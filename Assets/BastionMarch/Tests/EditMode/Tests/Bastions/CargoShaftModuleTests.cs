@@ -777,6 +777,74 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
         }
 
         [Test]
+        public void PlayerMoveFallsBackToAddressedLadderAndCanReplanFromLanding()
+        {
+            var bastion = new Bastion("player ladder move", 3, 4);
+            var shaft = bastion.TryInstallModule(CreateShaft(1, 4), new GridPosition(1, 0)).Module;
+            var lower = bastion.TryInstallModule(SmallRoom(), new GridPosition(0, 0)).Module;
+            var upper = bastion.TryInstallModule(SmallRoom(), new GridPosition(0, 3)).Module;
+            var opposite = bastion.TryInstallModule(SmallRoom(), new GridPosition(2, 3)).Module;
+            var brigade = new Brigade(1, BrigadeType.Recruit, 3, 3, experience: 20, morale: 80, fatigue: 0);
+            Assert.That(bastion.TryAddBrigade(brigade), Is.True);
+            Assert.That(bastion.TryDeployBrigadeToModule(brigade.Id, lower.Id).IsSuccess, Is.True);
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog(), 2);
+
+            Assert.That(bastion.FindModuleRoute(lower.Id, upper.Id).IsSuccess, Is.False);
+            Assert.That(session.TryPlanMovementRoute(brigade.Id, opposite.Id, 2).IsSuccess, Is.False);
+            Assert.That(session.TryPlanMovementRoute(brigade.Id, shaft.Id, 2).IsSuccess, Is.False);
+            Assert.That(session.Draft.OrderCount, Is.Zero);
+
+            var result = session.TryPlanMovementRoute(brigade.Id, upper.Id, 2);
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.RoutePlan, Is.Null);
+            var plan = result.LadderRoutePlan;
+            Assert.That(plan, Is.Not.Null);
+            Assert.That(plan.TotalStepCount, Is.EqualTo(3));
+            Assert.That(session.Draft.Orders.OfType<MoveBrigadeOnLadderOrder>().Count(), Is.EqualTo(1));
+            Assert.That(session.TryPlanMovementRoute(brigade.Id, upper.Id, 2).IsSuccess, Is.False);
+            Assert.That(session.Draft.OrderCount, Is.EqualTo(1));
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            session.ResolveCurrentPhase();
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(plan.CurrentPosition.LadderLanding.Value.Deck, Is.EqualTo(1));
+            Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+            Assert.That(session.Draft.OrderCount, Is.EqualTo(2));
+            Assert.That(session.TryCancelCargoShaftLadderRoute(brigade.Id), Is.True);
+            Assert.That(plan.IsCancelled, Is.True);
+            Assert.That(session.Draft.OrderCount, Is.Zero);
+
+            var back = session.TryPlanMovementRoute(brigade.Id, lower.Id, 1);
+            Assert.That(back.IsSuccess, Is.True);
+            Assert.That(back.RoutePlan, Is.Null);
+            Assert.That(back.LadderRoutePlan.CurrentPosition, Is.EqualTo(plan.CurrentPosition));
+            Assert.That(back.LadderRoutePlan.TotalStepCount, Is.EqualTo(1));
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(bastion.TryGetBrigadeLocation(brigade.Id, out var actual), Is.True);
+            Assert.That(actual.Id, Is.EqualTo(lower.Id));
+            Assert.That(back.LadderRoutePlan.IsCompleted, Is.True);
+        }
+
+        [Test]
+        public void PlayerMoveKeepsOrdinaryCorridorRouteWhenAvailable()
+        {
+            var bastion = new Bastion("player corridor move", 3, 2);
+            bastion.TryInstallModule(CreateShaft(1, 2), new GridPosition(1, 0));
+            var left = bastion.TryInstallModule(SmallRoom(), new GridPosition(0, 0)).Module;
+            var right = bastion.TryInstallModule(SmallRoom(), new GridPosition(2, 0)).Module;
+            var brigade = new Brigade(1, BrigadeType.Recruit, 3, 3, experience: 20, morale: 80, fatigue: 0);
+            Assert.That(bastion.TryAddBrigade(brigade), Is.True);
+            Assert.That(bastion.TryDeployBrigadeToModule(brigade.Id, left.Id).IsSuccess, Is.True);
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog(), 2);
+
+            var result = session.TryPlanMovementRoute(brigade.Id, right.Id, 1);
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.RoutePlan, Is.Not.Null);
+            Assert.That(result.LadderRoutePlan, Is.Null);
+            Assert.That(session.Draft.Orders.Single(), Is.TypeOf<MoveBrigadeOrder>());
+        }
+
+        [Test]
         public void RejectedAddressedMoveDoesNotTeleportAndCanRecoverFromLanding()
         {
             var bastion = new Bastion("phase landing recovery", 3, 3);
