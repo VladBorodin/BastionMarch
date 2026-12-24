@@ -134,41 +134,68 @@ namespace BastionMarch.Simulation.Bastions
                 return false;
 
             var steps = new List<CargoShaftLadderPhaseStep>();
+            var adapters = CaptureAdapters(bastion);
             if (start == finish)
             {
-                // A standalone room/landing transfer is one phase. A
-                // stationary request does not generate an empty move order.
+                // A standalone room/landing transfer is one phase.
                 if (!from.Equals(to))
-                    steps.Add(new CargoShaftLadderPhaseStep(from, to, landings[start], landings[finish]));
+                {
+                    if (!TryCreateStep(from, to, landings[start], landings[finish], adapters, out var step))
+                        return false;
+                    steps.Add(step);
+                }
             }
             else
             {
-                // Where an existing module-only adapter represents a section,
-                // honor its traversal state without inventing a second open route.
-                var adapters = bastion.CargoShaftLadderPassages
-                    .Where(passage => passage.LadderSection.ShaftModuleId == shaftModuleId &&
-                        passage.LadderSection.Side == side)
-                    .ToDictionary(passage => passage.LadderSection.Lower.Address);
                 int direction = start < finish ? 1 : -1;
                 var current = from;
                 for (int i = start; i != finish; i += direction)
                 {
                     int next = i + direction;
-                    var entry = landings[i];
-                    var exit = landings[next];
-                    if (exit.Address.Deck - entry.Address.Deck != direction)
+                    var destination = next == finish ? to : BrigadeTraversalPosition.OnLadder(landings[next].Address);
+                    if (!TryCreateStep(current, destination, landings[i], landings[next], adapters, out var step))
                         return false;
-                    var lower = landings[Math.Min(i, next)].Address;
-                    if (adapters.TryGetValue(lower, out var adapter) && adapter.State != ModulePassageState.Open)
-                        return false;
-
-                    var destination = next == finish ? to : BrigadeTraversalPosition.OnLadder(exit.Address);
-                    steps.Add(new CargoShaftLadderPhaseStep(current, destination, entry, exit));
+                    steps.Add(step);
                     current = destination;
                 }
             }
 
             route = new CargoShaftLadderPhaseRoute(from, to, steps);
+            return true;
+        }
+
+        internal static IReadOnlyDictionary<CargoShaftLandingAddress, ModulePassage> CaptureAdapters(Bastion bastion) =>
+            bastion.CargoShaftLadderPassages.ToDictionary(passage => passage.LadderSection.Lower.Address);
+
+        // Both candidate searchers share the same one-phase contract and
+        // honor the same logical adapter, including landing-to-landing moves.
+        internal static bool TryCreateStep(BrigadeTraversalPosition from, BrigadeTraversalPosition to,
+            CargoShaftLanding entry, CargoShaftLanding exit,
+            IReadOnlyDictionary<CargoShaftLandingAddress, ModulePassage> adapters,
+            out CargoShaftLadderPhaseStep step)
+        {
+            step = null;
+            if (!CargoShaftLadderPhaseStep.Matches(from, entry) || !CargoShaftLadderPhaseStep.Matches(to, exit) ||
+                from.Equals(to) || entry.Address.ShaftModuleId != exit.Address.ShaftModuleId ||
+                entry.Address.Side != exit.Address.Side || entry.ShaftCell.X != exit.ShaftCell.X)
+                return false;
+
+            int delta = exit.Address.Deck - entry.Address.Deck;
+            if (delta == 0)
+            {
+                if (from.ModuleId.HasValue == to.ModuleId.HasValue)
+                    return false;
+            }
+            else
+            {
+                if (Math.Abs(delta) != 1)
+                    return false;
+                var lower = delta > 0 ? entry.Address : exit.Address;
+                if (adapters.TryGetValue(lower, out var adapter) && adapter.State != ModulePassageState.Open)
+                    return false;
+            }
+
+            step = new CargoShaftLadderPhaseStep(from, to, entry, exit);
             return true;
         }
 
