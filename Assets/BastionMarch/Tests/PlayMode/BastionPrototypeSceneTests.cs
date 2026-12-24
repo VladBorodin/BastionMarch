@@ -1536,6 +1536,245 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [UnityTest]
+        public IEnumerator AddressedLadderPlaybackUsesBothRailsAndOneDeckPerCommittedStep()
+        {
+            var presenter = Object.FindAnyObjectByType<BastionPresenter>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var layout = view.GetComponent<BastionGridLayout>();
+            view.SetCargoShaftCutaway(true);
+
+            foreach (var side in new[] { CargoShaftSide.Left, CargoShaftSide.Right })
+            {
+                bool ascending = side == CargoShaftSide.Left;
+                int startDeck = ascending ? 0 : 3;
+                int targetDeck = ascending ? 3 : 0;
+                int deckStep = ascending ? 1 : -1;
+                int roomX = ascending ? 0 : 2;
+                var bastion = new Bastion("addressed ladder playback", 3, 4);
+                var shaftDefinition = new ModuleDefinition("test.addressed-ladder-playback", "module.cargo_shaft.name",
+                    ModuleCategory.Logistics, ModuleType.CargoShaft, new GridSize(1, 4),
+                    1, 1, 100, 60, 25, 0, 0, 0, new CrewRequirement(0, 0, 0), null);
+                var room = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+                var shaft = bastion.TryInstallModule(shaftDefinition, new GridPosition(1, 0)).Module;
+                var source = bastion.TryInstallModule(room, new GridPosition(roomX, startDeck)).Module;
+                var target = bastion.TryInstallModule(room, new GridPosition(roomX, targetDeck)).Module;
+                var brigade = new Brigade(1, BrigadeType.Recruit, 3, 3, experience: 20, morale: 80, fatigue: 0);
+                Assert.That(bastion.TryAddBrigade(brigade), Is.True);
+                Assert.That(bastion.TryDeployBrigadeToModule(brigade.Id, source.Id).IsSuccess, Is.True);
+                var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog(), 2);
+
+                shaft.SetPowerMode(ModulePowerMode.Offline);
+                shaft.ApplyDamage(shaft.Definition.MaxDurability);
+                presenter.Initialize(bastion);
+                Assert.That(view.TryGetBrigadeView(brigade.Id, out var mover), Is.True);
+                Assert.That(view.TryGetModuleView(shaft.Id, out var shaftView), Is.True);
+                var cabin = shaftView.GetComponentsInChildren<SpriteRenderer>(true)
+                    .Single(item => item.name == "CargoShaft_Cabin");
+                Vector3 cabinPosition = cabin.transform.localPosition;
+                Vector3 scale = mover.transform.localScale;
+                var renderer = mover.GetComponent<SpriteRenderer>();
+                float railX = layout.GetCellCenterLocal(new GridPosition(1, 0)).x +
+                    (ascending ? -1f : 1f) * 0.32f * layout.CellWidth;
+
+                var planned = session.TryPlanMovementRoute(brigade.Id, target.Id, 1);
+                Assert.That(planned.IsSuccess, Is.True);
+                Assert.That(planned.LadderRoutePlan.TotalStepCount, Is.EqualTo(3));
+                Assert.That(mover.IsAnimatingMovement, Is.False);
+                Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+
+                for (int i = 0; i < 3; i++)
+                {
+                    if (i == 2)
+                    {
+                        Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+                        Assert.That(session.Draft.OrderCount, Is.EqualTo(1));
+                        Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+                    }
+
+                    // A previous animation may still be playing; the next
+                    // phase starts from its committed slot, never a stale path.
+                    Vector3 start = mover.FloorSlotLocal;
+                    var phase = session.ResolveCurrentPhase();
+                    Assert.That(phase.CommittedOrderCount, Is.EqualTo(1));
+                    presenter.PresentResolvedPhase(phase, session.ConfirmedPlan);
+                    Assert.That(mover.IsAnimatingMovement, Is.True);
+                    Assert.That(Vector3.Distance(mover.CurrentFeetLocal, start), Is.LessThan(0.001f));
+                    Assert.That(mover.transform.localScale, Is.EqualTo(scale));
+
+                    int deck = startDeck + (i + 1) * deckStep;
+                    Assert.That(mover.VisualDeck, Is.EqualTo(deck));
+                    Assert.That(bastion.TryGetBrigadeTraversalPosition(brigade.Id, out var actual), Is.True);
+                    if (i < 2)
+                    {
+                        var landing = new CargoShaftLandingAddress(shaft.Id, deck, side);
+                        Assert.That(actual.LadderLanding.Value, Is.EqualTo(landing));
+                        Assert.That(mover.State.LadderLanding.Value, Is.EqualTo(landing));
+                        Assert.That(mover.State.CurrentModuleId, Is.Null);
+                    }
+                    else
+                    {
+                        Assert.That(actual.ModuleId, Is.EqualTo(target.Id));
+                        Assert.That(mover.State.CurrentModuleId, Is.EqualTo(target.Id));
+                    }
+
+                    var path = mover.MovementFootPath.ToArray();
+                    Assert.That(Vector3.Distance(path[0], start), Is.LessThan(0.001f));
+                    Assert.That(Vector3.Distance(path.Last(), mover.FloorSlotLocal), Is.LessThan(0.001f));
+                    float total = 0f;
+                    float midpointDistance = 0f;
+                    int climbs = 0;
+                    for (int j = 1; j < path.Length; j++)
+                    {
+                        float length = Vector3.Distance(path[j - 1], path[j]);
+                        float dy = path[j].y - path[j - 1].y;
+                        if (Mathf.Abs(dy) > 0.001f)
+                        {
+                            climbs++;
+                            Assert.That(path[j].x, Is.EqualTo(railX).Within(0.001f));
+                            Assert.That(path[j - 1].x, Is.EqualTo(railX).Within(0.001f));
+                            Assert.That(dy, Is.EqualTo(deckStep * layout.DeckHeight).Within(0.001f));
+                            midpointDistance = total + length * 0.5f;
+                        }
+                        total += length;
+                    }
+                    Assert.That(climbs, Is.EqualTo(1));
+
+                    if (i == 0)
+                        Assert.That(renderer.color.a, Is.EqualTo(1f).Within(0.001f),
+                            "A brigade still in the departure room must not fade early.");
+                    mover.AdvanceVisualMovement(mover.MovementAnimationDuration * midpointDistance / total);
+                    Assert.That(mover.CurrentFeetLocal.x, Is.EqualTo(railX).Within(0.001f));
+                    Assert.That(mover.CurrentFeetLocal.y,
+                        Is.EqualTo(start.y + deckStep * layout.DeckHeight * 0.5f).Within(0.001f));
+                    Assert.That(renderer.color.a, Is.EqualTo(0.4f).Within(0.001f));
+                    Assert.That(cabin.transform.localPosition, Is.EqualTo(cabinPosition));
+
+                    view.SetCargoShaftCutaway(false);
+                    Assert.That(renderer.color.a, Is.EqualTo(1f).Within(0.001f));
+                    view.SetCargoShaftCutaway(true);
+                    Assert.That(renderer.color.a, Is.EqualTo(0.4f).Within(0.001f));
+
+                    Vector3 midway = mover.CurrentFeetLocal;
+                    presenter.RefreshPresentation();
+                    Assert.That(mover.IsAnimatingMovement, Is.True);
+                    Assert.That(Vector3.Distance(mover.CurrentFeetLocal, midway), Is.LessThan(0.001f));
+                    CollectionAssert.AreEqual(path, mover.MovementFootPath);
+                    // Re-presenting a completed phase with identical before/after
+                    // addresses must not restart the playback.
+                    presenter.PresentResolvedPhase(phase, session.ConfirmedPlan);
+                    Assert.That(Vector3.Distance(mover.CurrentFeetLocal, midway), Is.LessThan(0.001f));
+
+                    if (i > 0)
+                    {
+                        mover.AdvanceVisualMovement(mover.MovementAnimationDuration);
+                        Assert.That(mover.IsAnimatingMovement, Is.False);
+                        Assert.That(mover.transform.localPosition, Is.EqualTo(mover.SlotCenterLocal));
+                        Assert.That(renderer.color.a, Is.EqualTo(i == 2 ? 1f : 0.4f).Within(0.001f));
+                        presenter.PresentResolvedPhase(phase, session.ConfirmedPlan);
+                        Assert.That(mover.IsAnimatingMovement, Is.False);
+                    }
+                }
+
+                Assert.That(planned.LadderRoutePlan.IsCompleted, Is.True);
+                Assert.That(shaft.OccupyingBrigadeIds, Is.Empty);
+                Assert.That(view.PassageViews, Is.Empty);
+                Assert.That(cabin.transform.localPosition, Is.EqualTo(cabinPosition));
+            }
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator AddressedLadderSameDeckAccessAnimatesWithoutClimbing()
+        {
+            var presenter = Object.FindAnyObjectByType<BastionPresenter>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var bastion = new Bastion("same deck ladder access", 3, 2);
+            var shaftDefinition = new ModuleDefinition("test.ladder-access", "module.cargo_shaft.name",
+                ModuleCategory.Logistics, ModuleType.CargoShaft, new GridSize(1, 2),
+                1, 1, 100, 60, 25, 0, 0, 0, new CrewRequirement(0, 0, 0), null);
+            var shaft = bastion.TryInstallModule(shaftDefinition, new GridPosition(1, 0)).Module;
+            var room = bastion.TryInstallModule(InitialModuleDefinitions.CreateCatalog()
+                .GetRequired(ModuleDefinitionIds.SmallMachineRoom), new GridPosition(2, 0)).Module;
+            var brigade = new Brigade(1, BrigadeType.Recruit, 3, 3, experience: 20, morale: 80, fatigue: 0);
+            Assert.That(bastion.TryAddBrigade(brigade), Is.True);
+            Assert.That(bastion.TryDeployBrigadeToModule(brigade.Id, room.Id).IsSuccess, Is.True);
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog(), 2);
+            presenter.Initialize(bastion);
+            Assert.That(view.TryGetBrigadeView(brigade.Id, out var mover), Is.True);
+
+            var landing = BrigadeTraversalPosition.OnLadder(new CargoShaftLandingAddress(shaft.Id, 0, CargoShaftSide.Right));
+            foreach (var destination in new[] { landing, BrigadeTraversalPosition.InModule(room.Id) })
+            {
+                Assert.That(session.TryPlanCargoShaftLadderRoute(brigade.Id, shaft.Id, CargoShaftSide.Right,
+                    destination, 1, out var route, out _), Is.True);
+                Assert.That(route.PhaseCount, Is.EqualTo(1));
+                Assert.That(route.Steps[0].IsClimb, Is.False);
+                Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+                Vector3 from = mover.FloorSlotLocal;
+                var phase = session.ResolveCurrentPhase();
+                Assert.That(phase.CommittedOrderCount, Is.EqualTo(1));
+                presenter.PresentResolvedPhase(phase, session.ConfirmedPlan);
+                Assert.That(mover.IsAnimatingMovement, Is.True);
+                Assert.That(mover.MovementFootPath.All(point => Mathf.Abs(point.y - from.y) < 0.001f), Is.True);
+                mover.AdvanceVisualMovement(mover.MovementAnimationDuration * 0.5f);
+                Assert.That(mover.CurrentFeetLocal.y, Is.EqualTo(from.y).Within(0.001f));
+                Assert.That(Mathf.Abs(mover.CurrentFeetLocal.x - from.x), Is.GreaterThan(0.001f));
+                Assert.That(Mathf.Abs(mover.CurrentFeetLocal.x - mover.FloorSlotLocal.x), Is.GreaterThan(0.001f));
+                mover.AdvanceVisualMovement(mover.MovementAnimationDuration);
+                Assert.That(mover.IsAnimatingMovement, Is.False);
+                Assert.That(mover.VisualDeck, Is.Zero);
+                Assert.That(bastion.TryGetBrigadeTraversalPosition(brigade.Id, out var actual), Is.True);
+                Assert.That(actual, Is.EqualTo(destination));
+                presenter.PresentResolvedPhase(session.ResolveCurrentPhase(), session.ConfirmedPlan);
+                Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+            }
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator RejectedAddressedLadderExitKeepsLastLandingWithoutNewAnimation()
+        {
+            var presenter = Object.FindAnyObjectByType<BastionPresenter>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var bastion = new Bastion("rejected ladder playback", 3, 3);
+            var shaftDefinition = new ModuleDefinition("test.ladder-rejection", "module.cargo_shaft.name",
+                ModuleCategory.Logistics, ModuleType.CargoShaft, new GridSize(1, 3),
+                1, 1, 100, 60, 25, 0, 0, 0, new CrewRequirement(0, 0, 0), null);
+            var room = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            var shaft = bastion.TryInstallModule(shaftDefinition, new GridPosition(1, 0)).Module;
+            var lower = bastion.TryInstallModule(room, new GridPosition(0, 0)).Module;
+            var upper = bastion.TryInstallModule(room, new GridPosition(0, 2)).Module;
+            var brigade = new Brigade(1, BrigadeType.Recruit, 3, 3, experience: 20, morale: 80, fatigue: 0);
+            Assert.That(bastion.TryAddBrigade(brigade), Is.True);
+            Assert.That(bastion.TryDeployBrigadeToModule(brigade.Id, lower.Id).IsSuccess, Is.True);
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog(), 2);
+            presenter.Initialize(bastion);
+            Assert.That(view.TryGetBrigadeView(brigade.Id, out var mover), Is.True);
+            Assert.That(session.TryPlanCargoShaftLadderRoute(brigade.Id, shaft.Id, CargoShaftSide.Left,
+                BrigadeTraversalPosition.InModule(upper.Id), 1, out _, out _), Is.True);
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            var first = session.ResolveCurrentPhase();
+            Assert.That(first.CommittedOrderCount, Is.EqualTo(1));
+            presenter.PresentResolvedPhase(first, session.ConfirmedPlan);
+            Assert.That(mover.IsAnimatingMovement, Is.True);
+            mover.AdvanceVisualMovement(mover.MovementAnimationDuration);
+            Vector3 landingFeet = mover.FloorSlotLocal;
+            var landing = mover.State.LadderLanding;
+
+            Assert.That(bastion.TryRemoveModule(upper.Id, out _), Is.True);
+            var rejected = session.ResolveCurrentPhase();
+            Assert.That(rejected.CommittedOrderCount, Is.Zero);
+            Assert.That(rejected.RejectedOrderCount, Is.EqualTo(1));
+            presenter.PresentResolvedPhase(rejected, session.ConfirmedPlan);
+            Assert.That(mover.State.LadderLanding, Is.EqualTo(landing));
+            Assert.That(mover.VisualDeck, Is.EqualTo(1));
+            Assert.That(Vector3.Distance(mover.CurrentFeetLocal, landingFeet), Is.LessThan(0.001f));
+            Assert.That(mover.IsAnimatingMovement, Is.False);
+            Assert.That(mover.MovementFootPath, Is.Empty);
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator RightClickPlansAddressedLadderAcrossEmptyDeckAndCanReturnFromLanding()
         {
             var presenter = Object.FindAnyObjectByType<BastionPresenter>();
@@ -1595,6 +1834,8 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(mover.State.LadderLanding.Value, Is.EqualTo(
                 new CargoShaftLandingAddress(shaft.Id, 1, CargoShaftSide.Left)));
             Assert.That(mover.VisualDeck, Is.EqualTo(1));
+            Assert.That(mover.IsAnimatingMovement, Is.True);
+            mover.AdvanceVisualMovement(mover.MovementAnimationDuration);
             yield return PresentationTestWait.Localization();
             string landingLocation = BastionTexts.Ui(UiTextKeys.JournalLocation,
                 BastionTexts.ModuleName("module.cargo_shaft.name"), 1, 1);
@@ -1623,6 +1864,9 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(planning.ResolveActivePhase().CommittedOrderCount, Is.EqualTo(1));
             Assert.That(mover.State.CurrentModuleId, Is.EqualTo(lower.Id));
             Assert.That(mover.State.LadderLanding, Is.Null);
+            Assert.That(mover.IsAnimatingMovement, Is.True);
+            mover.AdvanceVisualMovement(mover.MovementAnimationDuration);
+            Assert.That(mover.transform.localPosition, Is.EqualTo(mover.SlotCenterLocal));
             Assert.That(returnPlan.IsCompleted, Is.True);
             Assert.That(shaft.OccupyingBrigadeIds, Is.Empty);
             yield return null;

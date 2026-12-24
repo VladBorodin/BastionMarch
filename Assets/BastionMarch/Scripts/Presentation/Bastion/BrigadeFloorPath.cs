@@ -17,10 +17,58 @@ namespace BastionMarch.Presentation.Bastions
         public const int StairStepCount = 5;
         private const float Epsilon = 0.0001f;
 
-        internal static float GetCargoLadderX(BastionGridLayout layout, CargoShaftLadderSection section)
+        internal static float GetCargoLadderX(BastionGridLayout layout, CargoShaftLadderSection section) =>
+            GetCargoLadderX(layout, section.Lower.ShaftCell, section.Side);
+
+        internal static float GetCargoLadderX(BastionGridLayout layout, GridPosition cell, CargoShaftSide side)
         {
-            float direction = section.Side == CargoShaftSide.Left ? -1f : 1f;
-            return layout.GetCellCenterLocal(section.Lower.ShaftCell).x + direction * 0.32f * layout.CellWidth;
+            float direction = side == CargoShaftSide.Left ? -1f : 1f;
+            return layout.GetCellCenterLocal(cell).x + direction * 0.32f * layout.CellWidth;
+        }
+
+        /// <summary>
+        /// Playback path for one already resolved addressed step. Room access is
+        /// horizontal; every change of deck is exactly along the chosen rail.
+        /// Intermediate landings may have no neighboring room.
+        /// </summary>
+        internal static bool TryBuildAddressedLadder(BastionGridLayout layout, CargoShaftLadderPhaseStep step,
+            Vector3 fromFeet, Vector3 toFeet, out Vector3[] points)
+        {
+            points = Array.Empty<Vector3>();
+            if (layout == null || step == null)
+                return false;
+
+            var entry = step.Entry;
+            var exit = step.Exit;
+            float fromFloor = layout.GetCellBottomLeftLocal(entry.ShaftCell).y;
+            float toFloor = layout.GetCellBottomLeftLocal(exit.ShaftCell).y;
+            if (Mathf.Abs(fromFeet.y - fromFloor) > Epsilon ||
+                Mathf.Abs(toFeet.y - toFloor) > Epsilon ||
+                (step.From.ModuleId.HasValue && !entry.SideBoundary.HasValue) ||
+                (step.To.ModuleId.HasValue && !exit.SideBoundary.HasValue))
+                return false;
+
+            float ladderX = GetCargoLadderX(layout, entry.ShaftCell, entry.Address.Side);
+            var path = new List<Vector3> { fromFeet };
+            void Add(Vector3 point)
+            {
+                if (Vector3.Distance(path[path.Count - 1], point) > Epsilon)
+                    path.Add(point);
+            }
+
+            if (step.From.ModuleId.HasValue)
+                Add(new Vector3(layout.GetBoundaryCenterLocal(entry.SideBoundary.Value).x, fromFloor, 0f));
+            Add(new Vector3(ladderX, fromFloor, 0f));
+            if (step.IsClimb)
+                Add(new Vector3(ladderX, toFloor, 0f));
+            if (step.To.ModuleId.HasValue)
+                Add(new Vector3(layout.GetBoundaryCenterLocal(exit.SideBoundary.Value).x, toFloor, 0f));
+            Add(toFeet);
+
+            if (path.Count < 2)
+                return false;
+            points = path.ToArray();
+            return true;
         }
 
         public static bool TryGetPassageCell(ModulePresentationState module,

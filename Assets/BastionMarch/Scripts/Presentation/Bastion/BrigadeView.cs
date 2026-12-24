@@ -249,7 +249,13 @@ namespace BastionMarch.Presentation.Bastions
 
             if (landingMatches)
             {
-                FinishVisualMovement();
+                // A new address (including a different deck of the same
+                // shaft) invalidates playback; an identical snapshot does not.
+                if (_state == null || !Nullable.Equals(_state.LadderLanding, state.LadderLanding) ||
+                    _moduleState == null || _moduleState.ModuleId != moduleState.ModuleId ||
+                    VisualDeck != state.LadderLanding.Value.Deck ||
+                    state.IsDisbanded || state.CurrentPersonnel <= 0)
+                    FinishVisualMovement();
                 VisualDeck = state.LadderLanding.Value.Deck;
             }
             else if (_moduleState == null || _moduleState.ModuleId != moduleState.ModuleId)
@@ -313,10 +319,10 @@ namespace BastionMarch.Presentation.Bastions
             {
                 var landing = _state.LadderLanding.Value;
                 var cell = new GridPosition(_moduleState.Position.X, landing.Deck);
-                float direction = landing.Side == CargoShaftSide.Left ? -1f : 1f;
                 float offset = ((SlotIndex + 0.5f) / SlotCount - 0.5f) * 0.12f;
-                FloorSlotLocal = _layout.GetCellBottomLeftLocal(cell);
-                FloorSlotLocal += Vector3.right * _layout.CellWidth * (0.5f + direction * 0.32f + offset);
+                var floor = _layout.GetCellBottomLeftLocal(cell);
+                floor.x = BrigadeFloorPath.GetCargoLadderX(_layout, cell, landing.Side) + _layout.CellWidth * offset;
+                FloorSlotLocal = floor;
             }
             else
                 FloorSlotLocal = _layout.GetBrigadeFloorSlotLocal(_moduleState.Position,
@@ -367,6 +373,25 @@ namespace BastionMarch.Presentation.Bastions
                 _corridorMaxX = _layout.GetBoundaryCenterLocal(passage.CorridorSection.RightBoundary.Value).x;
             }
 
+            BeginVisualMovement(path);
+        }
+
+        internal void PlayResolvedLadderMovement(Vector3 fromFeet, CargoShaftLadderPhaseStep step)
+        {
+            if (!isActiveAndEnabled ||
+                !BrigadeFloorPath.TryBuildAddressedLadder(_layout, step, fromFeet, FloorSlotLocal, out var path))
+                return;
+
+            // The cabin is independent of the ladders. Only the crew sprite
+            // traverses the background shaft, never an elevator platform.
+            _crossingCargoCorridor = true;
+            _corridorMinX = _layout.GetCellBottomLeftLocal(step.Entry.ShaftCell).x;
+            _corridorMaxX = _corridorMinX + _layout.CellWidth;
+            BeginVisualMovement(path);
+        }
+
+        private void BeginVisualMovement(Vector3[] path)
+        {
             _movementFeet = path;
             _movementLength = 0f;
             for (int i = 1; i < path.Length; i++)
@@ -464,8 +489,12 @@ namespace BastionMarch.Presentation.Bastions
                 return;
             Color color = GetCurrentColor();
             float x = transform.localPosition.x;
-            if (_showCargoShaftCutaway && (_state.LadderLanding.HasValue ||
-                (_crossingCargoCorridor && x > _corridorMinX && x < _corridorMaxX)))
+            // The committed destination may be a landing while the moving
+            // representative is still in a room (or vice versa).
+            bool insideShaft = _crossingCargoCorridor
+                ? x > _corridorMinX && x < _corridorMaxX
+                : _state.LadderLanding.HasValue;
+            if (_showCargoShaftCutaway && insideShaft)
                 color.a *= 0.4f;
             _bodyRenderer.color = color;
         }

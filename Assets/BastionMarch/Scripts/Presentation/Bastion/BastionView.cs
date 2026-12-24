@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using BastionMarch.Presentation.Bastions.State;
 using BastionMarch.Presentation.Visuals;
+using BastionMarch.Simulation.Bastions;
 using UnityEngine;
 
 namespace BastionMarch.Presentation.Bastions
@@ -150,7 +151,8 @@ namespace BastionMarch.Presentation.Bastions
 
         internal void Render(
             BastionPresentationState state,
-            IReadOnlyDictionary<Guid, PassagePresentationState> movements)
+            IReadOnlyDictionary<Guid, PassagePresentationState> movements,
+            IReadOnlyDictionary<Guid, CargoShaftLadderPhaseStep> ladderMovements = null)
         {
             if (state == null)
             {
@@ -192,7 +194,7 @@ namespace BastionMarch.Presentation.Bastions
                 state.Passages);
 
             RenderBrigades(
-                state, movements);
+                state, movements, ladderMovements);
 
             StateRendered?.Invoke(State);
         }
@@ -411,7 +413,8 @@ namespace BastionMarch.Presentation.Bastions
 
         private void RenderBrigades(
             BastionPresentationState state,
-            IReadOnlyDictionary<Guid, PassagePresentationState> movements)
+            IReadOnlyDictionary<Guid, PassagePresentationState> movements,
+            IReadOnlyDictionary<Guid, CargoShaftLadderPhaseStep> ladderMovements)
         {
             BrigadePresentationState[] deployedBrigades =
                 state.Brigades
@@ -485,7 +488,12 @@ namespace BastionMarch.Presentation.Bastions
 
                         existingView.ApplyState(brigadeState, moduleState, slotIndex, slotCount, arrival);
 
-                        if (arrival != null)
+                        if (ladderMovements != null &&
+                            ladderMovements.TryGetValue(brigadeState.BrigadeId, out var ladderStep))
+                        {
+                            existingView.PlayResolvedLadderMovement(fromFeet, ladderStep);
+                        }
+                        else if (arrival != null)
                         {
                             _passageViewsById.TryGetValue(arrival.PassageId, out var passageView);
                             existingView.PlayResolvedMovement(fromFeet, previousModule, arrival, passageView);
