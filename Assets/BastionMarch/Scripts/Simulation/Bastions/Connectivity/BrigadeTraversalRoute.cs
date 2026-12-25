@@ -84,12 +84,22 @@ namespace BastionMarch.Simulation.Bastions
         /// <summary>
         /// Full graph including real empty compartments. It remains read-only;
         /// explicit standalone phase planning can reserve and execute its steps.
-        /// The legacy module-target UI still uses the original graph until
-        /// empty-cell picking and rendering are connected.
+        /// Module-target movement can fall back to this graph; a separate
+        /// empty-cell target picker is still required.
         /// </summary>
         public static bool TryFindWithCompartments(Bastion bastion, BrigadeTraversalPosition from,
             BrigadeTraversalPosition to, out BrigadeTraversalRoute route) =>
             TryFindCore(bastion, from, to, true, out route);
+
+        /// <summary>
+        /// Standalone player movement preserves an existing module/ladder route
+        /// when available; the complete graph supplies routes through ordinary
+        /// compartment doors when the legacy graph has no connection.
+        /// </summary>
+        public static bool TryFindForMovement(Bastion bastion, BrigadeTraversalPosition from,
+            BrigadeTraversalPosition to, out BrigadeTraversalRoute route) =>
+            TryFind(bastion, from, to, out route) ||
+            TryFindWithCompartments(bastion, from, to, out route);
 
         private static bool TryFindCore(Bastion bastion, BrigadeTraversalPosition from,
             BrigadeTraversalPosition to, bool includeCompartments, out BrigadeTraversalRoute route)

@@ -127,9 +127,9 @@ namespace BastionMarch.Presentation.Prototype
             Guid targetId = _moduleSelection.CommandTargetState.ModuleId;
             if (targetId != Guid.Empty &&
                 _session.Bastion.TryGetBrigadeTraversalPosition(brigadeId, out var source) &&
-                BrigadeTraversalRouteFinder.TryFind(_session.Bastion, source,
+                BrigadeTraversalRouteFinder.TryFindForMovement(_session.Bastion, source,
                     BrigadeTraversalPosition.InModule(targetId), out var candidate) &&
-                candidate.Steps.Any(step => step.LadderStep != null))
+                candidate.Steps.Any(step => step.ModuleStep == null))
             {
                 if (source.ModuleId.HasValue)
                 {

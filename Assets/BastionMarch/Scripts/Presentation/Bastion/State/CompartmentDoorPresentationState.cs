@@ -12,6 +12,7 @@ namespace BastionMarch.Presentation.Bastions.State
     {
         public const decimal ApertureEnd = 0.55m;
         public Guid DoorId { get; }
+        public bool IsStandard { get; }
         public GridPosition SourceCell { get; }
         public GridPosition TargetCell { get; }
         public GridBoundarySegment Boundary { get; }
@@ -24,6 +25,7 @@ namespace BastionMarch.Presentation.Bastions.State
             if (door == null)
                 throw new ArgumentNullException(nameof(door));
             DoorId = door.Id;
+            IsStandard = door.IsStandard;
             SourceCell = door.SourceCell;
             TargetCell = door.TargetCell;
             Boundary = door.Boundary;

@@ -783,9 +783,9 @@ namespace BastionMarch.Simulation.Turns
         }
 
         /// <summary>
-        /// Standalone player command: choose a shortest directed route in
-        /// phase units, keeping the established specialized plan views for
-        /// module-only routes and equally short direct ladder routes.
+        /// Standalone player command: retain existing module/ladder routes
+        /// and fall back to the full compartment graph when necessary.
+        /// Preserve the established specialized plan views where applicable.
         /// </summary>
         public RoutePlanningResult TryPlanMovementRoute(Guid brigadeId, Guid targetModuleId, int startActionPhase)
         {
@@ -800,9 +800,7 @@ namespace BastionMarch.Simulation.Turns
             if (source.Equals(target))
                 return RoutePlanningResult.Rejected(MovePlanningFailureReason.SameModule);
             BrigadeTraversalRoute candidate;
-            var found = source.EmptyCompartment.HasValue
-                ? BrigadeTraversalRouteFinder.TryFindWithCompartments(Bastion, source, target, out candidate)
-                : BrigadeTraversalRouteFinder.TryFind(Bastion, source, target, out candidate);
+            var found = BrigadeTraversalRouteFinder.TryFindForMovement(Bastion, source, target, out candidate);
             if (!found)
                 return RoutePlanningResult.Rejected(MovePlanningFailureReason.NoTraversablePassage);
 

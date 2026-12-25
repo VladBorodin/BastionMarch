@@ -29,46 +29,90 @@ namespace BastionMarch.Simulation.Bastions
         private readonly Dictionary<Guid, CompartmentDoor> _compartmentDoorsById = new();
         private readonly Dictionary<GridBoundarySegment, CompartmentDoor> _compartmentDoorsByBoundary = new();
 
-        public IReadOnlyCollection<CompartmentDoor> CompartmentDoors =>
-            _compartmentDoorsById.Values.OrderBy(door => door.Boundary.CellA.Deck)
-                .ThenBy(door => door.Boundary.CellA.X).ThenBy(door => door.Id).ToArray();
+        /// <summary>
+        /// Every ordinary same-deck partition has exactly one door: either
+        /// an installed module passage or a cell-addressed door. Materialize
+        /// defaults on demand so constructing a very large grid stays cheap.
+        /// </summary>
+        public IReadOnlyCollection<CompartmentDoor> CompartmentDoors
+        {
+            get
+            {
+                foreach (var cell in HullMask.EnumerateCells())
+                {
+                    if (cell.X >= Width - 1)
+                        continue;
+                    TryGetCompartmentDoorAtBoundary(new GridBoundarySegment(cell,
+                        new GridPosition(cell.X + 1, cell.Deck)), out _);
+                }
+
+                return _compartmentDoorsById.Values.OrderBy(door => door.Boundary.CellA.Deck)
+                    .ThenBy(door => door.Boundary.CellA.X).ThenBy(door => door.Id).ToArray();
+            }
+        }
 
         public bool TryGetCompartmentDoor(Guid doorId, out CompartmentDoor door) =>
             _compartmentDoorsById.TryGetValue(doorId, out door);
 
-        public bool TryGetCompartmentDoorAtBoundary(GridBoundarySegment boundary, out CompartmentDoor door) =>
-            _compartmentDoorsByBoundary.TryGetValue(boundary, out door);
+        public bool TryGetCompartmentDoorAtBoundary(GridBoundarySegment boundary, out CompartmentDoor door)
+        {
+            if (_compartmentDoorsByBoundary.TryGetValue(boundary, out door))
+                return true;
+            if (!IsCompartmentDoorPartition(boundary.CellA, boundary.CellB) ||
+                _passagesByBoundary.ContainsKey(boundary))
+                return false;
 
+            door = RegisterCompartmentDoor(boundary.CellA, boundary.CellB,
+                ModulePassageTraversalMode.Bidirectional, isStandard: true);
+            return true;
+        }
+
+        /// <summary>Replace an automatic standard door with an explicit one.</summary>
         public bool TryAddCompartmentDoor(GridPosition source, GridPosition target,
             ModulePassageTraversalMode mode, out CompartmentDoor door)
         {
             if (!Enum.IsDefined(typeof(ModulePassageTraversalMode), mode))
                 throw new ArgumentOutOfRangeException(nameof(mode));
             door = null;
-            if (source.Deck != target.Deck || Math.Abs((long)source.X - target.X) != 1L ||
-                !IsCompartmentDoorPartition(source, target) ||
-                !TryGetCompartmentRoutePosition(source, out var from) ||
-                !TryGetCompartmentRoutePosition(target, out var to) ||
-                (!from.EmptyCompartment.HasValue && !to.EmptyCompartment.HasValue))
+            if (!IsCompartmentDoorPartition(source, target))
                 return false;
 
             var boundary = new GridBoundarySegment(source, target);
-            if (_compartmentDoorsByBoundary.ContainsKey(boundary) || _passagesByBoundary.ContainsKey(boundary))
+            if (!TryGetCompartmentDoorAtBoundary(boundary, out var existing) || !existing.IsStandard)
                 return false;
 
-            door = new CompartmentDoor(source, target, mode);
-            _compartmentDoorsById.Add(door.Id, door);
-            _compartmentDoorsByBoundary.Add(boundary, door);
+            ForgetCompartmentDoor(existing);
+            door = RegisterCompartmentDoor(source, target, mode, isStandard: false);
             return true;
         }
 
+        /// <summary>Remove an explicit replacement, restoring the mandatory standard door.</summary>
         public bool TryRemoveCompartmentDoor(Guid doorId, out CompartmentDoor door)
         {
-            if (!_compartmentDoorsById.TryGetValue(doorId, out door))
+            door = null;
+            if (!_compartmentDoorsById.TryGetValue(doorId, out var installed) || installed.IsStandard)
                 return false;
-            _compartmentDoorsById.Remove(doorId);
-            _compartmentDoorsByBoundary.Remove(door.Boundary);
+
+            ForgetCompartmentDoor(installed);
+            door = installed;
+            // Do not resurrect the previous door or its captured route ID.
+            TryGetCompartmentDoorAtBoundary(installed.Boundary, out _);
             return true;
+        }
+
+        private CompartmentDoor RegisterCompartmentDoor(GridPosition source, GridPosition target,
+            ModulePassageTraversalMode mode, bool isStandard)
+        {
+            var door = new CompartmentDoor(source, target, mode, isStandard);
+            _compartmentDoorsById.Add(door.Id, door);
+            _compartmentDoorsByBoundary.Add(door.Boundary, door);
+            return door;
+        }
+
+        private void ForgetCompartmentDoor(CompartmentDoor door)
+        {
+            _compartmentDoorsById.Remove(door.Id);
+            _compartmentDoorsByBoundary.Remove(door.Boundary);
         }
 
         internal bool TryGetCompartmentRoutePosition(GridPosition cell, out BrigadeTraversalPosition position)
@@ -92,7 +136,8 @@ namespace BastionMarch.Simulation.Bastions
 
         private bool IsCompartmentDoorPartition(GridPosition source, GridPosition target)
         {
-            if (!IsHullCell(source) || !IsHullCell(target))
+            if (source.Deck != target.Deck || Math.Abs((long)source.X - target.X) != 1L ||
+                !IsHullCell(source) || !IsHullCell(target))
                 return false;
 
             _modulesByCell.TryGetValue(source, out var first);
@@ -109,7 +154,7 @@ namespace BastionMarch.Simulation.Bastions
             // shaft geometry, the installed door is removed, never resurrected.
             foreach (var door in _compartmentDoorsById.Values.Where(door =>
                 !IsCompartmentDoorPartition(door.SourceCell, door.TargetCell)).ToArray())
-                TryRemoveCompartmentDoor(door.Id, out _);
+                ForgetCompartmentDoor(door);
         }
 
         // Separate routing-only links. Physical passage counts, boundary
@@ -659,7 +704,7 @@ namespace BastionMarch.Simulation.Bastions
             }
 
             if (_passagesByBoundary.ContainsKey(boundary) ||
-                _compartmentDoorsByBoundary.ContainsKey(boundary))
+                (_compartmentDoorsByBoundary.TryGetValue(boundary, out var existingDoor) && !existingDoor.IsStandard))
             {
                 return ModulePassagePlacementResult.Failure(
                     ModulePassagePlacementFailureReason
@@ -691,6 +736,11 @@ namespace BastionMarch.Simulation.Bastions
             _passagesByBoundary.Add(
                 boundary,
                 passage);
+
+            // The installed passage now owns this partition, including its
+            // original state/cover contract. Never leave a second route around it.
+            if (_compartmentDoorsByBoundary.TryGetValue(boundary, out var standard))
+                ForgetCompartmentDoor(standard);
 
             return ModulePassagePlacementResult.Success(
                 passage);

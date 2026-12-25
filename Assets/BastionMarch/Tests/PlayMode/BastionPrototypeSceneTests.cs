@@ -525,7 +525,8 @@ namespace BastionMarch.Presentation.PlayModeTests
             layout.GetBoundaryIntervalLocal(UpperWall(5), 0m, 1m, out var a, out var b);
             AssertExteriorPoint(reinforcement, 0, layout, a - Vector3.right * scale * 0.12f);
             AssertExteriorPoint(reinforcement, 1, layout, b - Vector3.right * scale * 0.12f);
-            Assert.That(outline.TryGetBoundaryRenderer(UpperWall(0), out var reference), Is.True);
+            Assert.That(outline.TryGetSegmentRenderer(UpperWall(0),
+                CompartmentDoorPresentationState.ApertureEnd, 1m, out var reference), Is.True);
             Assert.That(reference.widthMultiplier, Is.LessThan(intact.widthMultiplier));
 
             var door = before.Passages.First(item => item.Type == ModulePassageType.Door);
@@ -2107,7 +2108,7 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [UnityTest]
-        public IEnumerator PrototypeServiceDoorsHaveSeparateImmutableInternalMarkers()
+        public IEnumerator PrototypeStandardDoorsHaveSeparateImmutableInternalMarkers()
         {
             var presenter = Object.FindAnyObjectByType<BastionPresenter>();
             var view = Object.FindAnyObjectByType<BastionView>();
@@ -2115,18 +2116,25 @@ namespace BastionMarch.Presentation.PlayModeTests
             var doors = view.GetComponentInChildren<BastionCompartmentDoorView>();
             var layout = view.GetComponent<BastionGridLayout>();
             var before = presenter.CurrentState;
-            Assert.That(before.CompartmentDoors.Count, Is.EqualTo(2));
+            var expected = before.PartitionBoundaries.Where(boundary =>
+                boundary.IsHorizontalPassage &&
+                before.TryGetCompartment(boundary.CellA, out var left) && !left.RequiresDeckAwareTraversal &&
+                before.TryGetCompartment(boundary.CellB, out var right) && !right.RequiresDeckAwareTraversal &&
+                !before.Passages.Any(passage => passage.Boundary.Equals(boundary))).ToArray();
+            Assert.That(expected.Length, Is.GreaterThan(2));
+            CollectionAssert.AreEquivalent(expected, before.CompartmentDoors.Select(door => door.Boundary));
+            foreach (int x in new[] { 2, 5 })
+                Assert.That(before.CompartmentDoors.Any(door => door.Boundary.Equals(
+                    new GridBoundarySegment(new GridPosition(x, 0), new GridPosition(x + 1, 0)))), Is.True);
             Assert.That(doors, Is.Not.Null);
-            Assert.That(doors.RenderedDoorCount, Is.EqualTo(2));
+            Assert.That(doors.RenderedDoorCount, Is.EqualTo(expected.Length));
             Assert.That(doors.GetComponentsInChildren<Collider2D>(), Is.Empty);
             Assert.That(doors.GetComponentsInChildren<Collider>(), Is.Empty);
             foreach (var door in before.CompartmentDoors)
             {
                 Assert.That(door.IsOpen, Is.True);
-                Assert.That(door.SourceCell.Deck, Is.Zero);
-                Assert.That(door.TargetCell.Deck, Is.Zero);
-                Assert.That(before.TryGetCompartment(door.TargetCell, out var empty), Is.True);
-                Assert.That(empty.IsEmpty, Is.True);
+                Assert.That(door.IsStandard, Is.True);
+                Assert.That(door.SourceCell.Deck, Is.EqualTo(door.TargetCell.Deck));
                 Assert.That(before.PartitionBoundaries, Does.Contain(door.Boundary));
                 Assert.That(before.Passages.Any(passage => passage.Boundary.Equals(door.Boundary)), Is.False);
                 Assert.That(view.TryGetPassageView(door.DoorId, out _), Is.False);
@@ -2179,10 +2187,10 @@ namespace BastionMarch.Presentation.PlayModeTests
                 var retained = new GridBoundarySegment(new GridPosition(1, 0), new GridPosition(2, 0));
                 var floor = new GridBoundarySegment(new GridPosition(2, 0), new GridPosition(2, 1));
                 var removed = new GridBoundarySegment(new GridPosition(0, 0), new GridPosition(1, 0));
-                Assert.That(outline.TryGetBoundaryRenderer(retained, out var retainedLine), Is.True);
+                Assert.That(outline.TryGetSegmentRenderer(retained, CompartmentDoorPresentationState.ApertureEnd, 1m, out var retainedLine), Is.True);
                 Assert.That(outline.TryGetBoundaryRenderer(floor, out var floorLine), Is.True);
-                Assert.That(outline.TryGetBoundaryRenderer(removed, out var removedLine), Is.True);
-                Assert.That(Vector3.Distance(retainedLine.GetPosition(0), new Vector3(6f, 0f, 0f)),
+                Assert.That(outline.TryGetSegmentRenderer(removed, CompartmentDoorPresentationState.ApertureEnd, 1m, out var removedLine), Is.True);
+                Assert.That(Vector3.Distance(retainedLine.GetPosition(0), new Vector3(6f, 1.1f, 0f)),
                     Is.LessThan(0.001f));
                 Assert.That(Vector3.Distance(retainedLine.GetPosition(1), new Vector3(6f, 2f, 0f)),
                     Is.LessThan(0.001f));
@@ -2196,9 +2204,9 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Assert.That(installed.IsSuccess, Is.True);
                 outline.Render(BastionPresentationStateFactory.Capture(bastion), layout);
                 Assert.That(outline.RenderedBoundaryCount, Is.EqualTo(3));
-                Assert.That(outline.TryGetBoundaryRenderer(retained, out var same), Is.True);
+                Assert.That(outline.TryGetSegmentRenderer(retained, CompartmentDoorPresentationState.ApertureEnd, 1m, out var same), Is.True);
                 Assert.That(same, Is.SameAs(retainedLine));
-                Assert.That(outline.TryGetBoundaryRenderer(removed, out _), Is.False);
+                Assert.That(outline.TryGetSegmentRenderer(removed, CompartmentDoorPresentationState.ApertureEnd, 1m, out _), Is.False);
                 Assert.That(removedLine.enabled, Is.False);
                 yield return null;
                 Assert.That(removedLine == null, Is.True);
@@ -2207,7 +2215,7 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Assert.That(bastion.TryRemoveModule(installed.Module.Id, out _), Is.True);
                 outline.Render(BastionPresentationStateFactory.Capture(bastion), layout);
                 Assert.That(outline.RenderedBoundaryCount, Is.EqualTo(7));
-                Assert.That(outline.TryGetBoundaryRenderer(removed, out var restoredLine), Is.True);
+                Assert.That(outline.TryGetSegmentRenderer(removed, CompartmentDoorPresentationState.ApertureEnd, 1m, out var restoredLine), Is.True);
                 Assert.That(restoredLine.enabled, Is.True);
                 outline.Clear();
                 Assert.That(outline.RenderedBoundaryCount, Is.Zero);
@@ -3944,6 +3952,52 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(planning.SelectedBrigadeIds, Is.Empty);
             Assert.That(planning.SelectedBrigadeId, Is.Null);
             Assert.That(planning.GroupMoveResults, Is.Empty);
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator RightClickPlansThroughStandardDoorsWithoutExplicitPassages()
+        {
+            var presenter = Object.FindAnyObjectByType<BastionPresenter>();
+            var planning = Object.FindAnyObjectByType<PrototypeMovePlanningController>();
+            var input = Object.FindAnyObjectByType<PrototypeBrigadeSelectionInput>();
+            var timeline = Object.FindAnyObjectByType<TurnPlanView>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var selection = Object.FindAnyObjectByType<ModuleSelectionController>();
+            var layout = view.GetComponent<BastionGridLayout>();
+            var camera = UnityEngine.Camera.main;
+            var bastion = new Bastion("standard door input", 3, 1);
+            var definition = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            var source = bastion.TryInstallModule(definition, new GridPosition(0, 0)).Module;
+            var target = bastion.TryInstallModule(definition, new GridPosition(2, 0)).Module;
+            var brigade = new Brigade(1, BrigadeType.Recruit, 3, 3, experience: 20, morale: 80, fatigue: 0);
+            Assert.That(bastion.TryAddBrigade(brigade), Is.True);
+            Assert.That(bastion.TryDeployBrigadeToModule(brigade.Id, source.Id).IsSuccess, Is.True);
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog(), 2);
+
+            selection.ClearSelection();
+            presenter.Initialize(bastion);
+            planning.Initialize(session, selection, timeline, presenter);
+            Object.FindAnyObjectByType<PrototypeCameraController>().FitBastionToScreen();
+            Assert.That(view.TryGetModuleView(target.Id, out var targetView), Is.True);
+            Vector2 point = camera.WorldToScreenPoint(layout.GetModuleCenterWorld(
+                targetView.State.Position, targetView.State.Size));
+            Assert.That(planning.SelectBrigade(brigade.Id), Is.True);
+            Assert.That(input.TryHandleRightClick(camera, point, 1f), Is.True);
+            Assert.That(session.Draft.OrderCount, Is.Zero);
+            Assert.That(planning.TraversalRoutePreview, Is.Not.Null);
+            Assert.That(planning.TraversalRoutePreview.PhaseCount, Is.EqualTo(2));
+            Assert.That(input.TryHandleRightClick(camera, point, 1.1f), Is.True);
+            Assert.That(planning.GroupMoveResults.Single().Result.IsSuccess, Is.True);
+            Assert.That(session.Draft.OrderCount, Is.EqualTo(2));
+            Assert.That(planning.ConfirmCurrentPlan().IsSuccess, Is.True);
+            Assert.That(planning.ResolveActivePhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(view.TryGetBrigadeView(brigade.Id, out var mover), Is.True);
+            Assert.That(mover.State.EmptyCompartment, Is.EqualTo(new GridPosition(1, 0)));
+            Assert.That(planning.ResolveActivePhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(view.TryGetBrigadeView(brigade.Id, out var arrived), Is.True);
+            Assert.That(arrived, Is.SameAs(mover));
+            Assert.That(arrived.State.CurrentModuleId, Is.EqualTo(target.Id));
             yield return null;
         }
 

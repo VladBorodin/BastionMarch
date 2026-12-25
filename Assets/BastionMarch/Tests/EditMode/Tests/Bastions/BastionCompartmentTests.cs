@@ -14,6 +14,104 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
     public sealed class BastionCompartmentTests
     {
         [Test]
+        public void MandatoryDoorsRespectFootprintAndHullAndKeepTheirIdentity()
+        {
+            // A two-by-two module retains doors along its outer wall on both
+            // decks. Its own internal grid lines are not partitions.
+            var bastion = new Bastion("standard perimeter", 4, 2, new BastionHullMask(4, 2,
+                new[] { new GridPosition(0, 0), new GridPosition(1, 0), new GridPosition(2, 0),
+                    new GridPosition(0, 1), new GridPosition(1, 1), new GridPosition(2, 1),
+                    new GridPosition(3, 1) }));
+            GridBoundarySegment Wall(int x, int deck) => new GridBoundarySegment(
+                new GridPosition(x, deck), new GridPosition(x + 1, deck));
+            Assert.That(bastion.CompartmentDoors.Count, Is.EqualTo(5));
+            Assert.That(bastion.TryGetCompartmentDoorAtBoundary(Wall(1, 0), out var retained), Is.True);
+            retained.SetState(ModulePassageState.Closed);
+            var merged = bastion.TryInstallModule(InitialModuleDefinitions.CreateCatalog()
+                .GetRequired(ModuleDefinitionIds.LargeMachineRoom), new GridPosition(0, 0));
+            Assert.That(merged.IsSuccess, Is.True);
+            Assert.That(bastion.CompartmentDoors.Count, Is.EqualTo(3));
+            Assert.That(bastion.TryGetCompartmentDoorAtBoundary(Wall(0, 0), out _), Is.False);
+            Assert.That(bastion.TryGetCompartmentDoorAtBoundary(Wall(0, 1), out _), Is.False);
+            Assert.That(bastion.TryGetCompartmentDoorAtBoundary(Wall(2, 0), out _), Is.False);
+            Assert.That(bastion.TryGetCompartmentDoorAtBoundary(Wall(1, 0), out var same), Is.True);
+            Assert.That(same, Is.SameAs(retained));
+            Assert.That(same.State, Is.EqualTo(ModulePassageState.Closed));
+            Assert.That(bastion.TryGetCompartmentDoorAtBoundary(Wall(1, 1), out var upstairs), Is.True);
+            Assert.That(upstairs.IsStandard, Is.True);
+            Assert.That(bastion.TryGetCompartmentDoorAtBoundary(
+                new GridBoundarySegment(new GridPosition(2, 0), new GridPosition(2, 1)), out _), Is.False);
+
+            Assert.That(bastion.TryRemoveModule(merged.Module.Id, out _), Is.True);
+            Assert.That(bastion.CompartmentDoors.Count, Is.EqualTo(5));
+            Assert.That(bastion.TryGetCompartmentDoorAtBoundary(Wall(0, 0), out var restored), Is.True);
+            Assert.That(restored.IsStandard, Is.True);
+            Assert.That(bastion.TryGetCompartmentDoorAtBoundary(Wall(1, 0), out same), Is.True);
+            Assert.That(same, Is.SameAs(retained));
+        }
+
+        [Test]
+        public void ExplicitModuleDoorReplacesDefaultWithoutParallelRouteAndRemovalRestoresDefault()
+        {
+            var bastion = new Bastion("standard replacement", 2, 1);
+            var left = InstallRoom(bastion, new GridPosition(0, 0));
+            var right = InstallRoom(bastion, new GridPosition(1, 0));
+            var boundary = new GridBoundarySegment(left.Position, right.Position);
+            var from = BrigadeTraversalPosition.InModule(left.Id);
+            var to = BrigadeTraversalPosition.InModule(right.Id);
+            Assert.That(bastion.TryGetCompartmentDoorAtBoundary(boundary, out var standard), Is.True);
+            Assert.That(standard.IsStandard, Is.True);
+            Assert.That(BrigadeTraversalRouteFinder.TryFindForMovement(bastion, from, to, out var initial), Is.True);
+            Assert.That(initial.Steps.Single().CompartmentStep.DoorId, Is.EqualTo(standard.Id));
+            var replacement = bastion.TryInstallPassage(left.Id, right.Id, boundary,
+                ModulePassageType.Door, ModulePassageTraversalMode.SourceToTargetOnly);
+            Assert.That(replacement.IsSuccess, Is.True);
+            Assert.That(bastion.TryGetCompartmentDoorAtBoundary(boundary, out _), Is.False);
+            Assert.That(bastion.CompartmentDoors, Is.Empty);
+            Assert.That(bastion.TryGetCompartmentDoor(standard.Id, out _), Is.False);
+            Assert.That(BrigadeTraversalRouteFinder.IsStepCurrent(bastion, initial.Steps.Single()), Is.False);
+            replacement.Passage.SetState(ModulePassageState.Open);
+            Assert.That(BrigadeTraversalRouteFinder.TryFindForMovement(bastion, from, to, out var upgraded), Is.True);
+            Assert.That(upgraded.Steps.Single().ModuleStep.PassageId, Is.EqualTo(replacement.Passage.Id));
+            Assert.That(BrigadeTraversalRouteFinder.TryFindWithCompartments(bastion, to, from, out _), Is.False);
+            replacement.Passage.SetState(ModulePassageState.Closed);
+            Assert.That(BrigadeTraversalRouteFinder.TryFindWithCompartments(bastion, from, to, out _), Is.False);
+
+            Assert.That(bastion.TryRemovePassage(replacement.Passage.Id, out _), Is.True);
+            Assert.That(bastion.TryGetCompartmentDoorAtBoundary(boundary, out var restored), Is.True);
+            Assert.That(restored.Id, Is.Not.EqualTo(standard.Id));
+            Assert.That(restored.IsStandard, Is.True);
+            Assert.That(BrigadeTraversalRouteFinder.TryFindWithCompartments(bastion, to, from, out _), Is.True);
+        }
+
+        [Test]
+        public void PlayerCanMoveBetweenRoomsThroughMandatoryDoorsAndEmptyCells()
+        {
+            var bastion = new Bastion("standard movement", 4, 1);
+            var left = InstallRoom(bastion, new GridPosition(0, 0));
+            var middle = InstallRoom(bastion, new GridPosition(1, 0));
+            var right = InstallRoom(bastion, new GridPosition(3, 0));
+            var brigade = DeployRecruit(bastion, left.Id);
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog(), 2);
+
+            var result = session.TryPlanMovementRoute(brigade.Id, right.Id, 1);
+            Assert.That(result.IsSuccess, Is.True, result.FailureReason.ToString());
+            Assert.That(result.TraversalRoutePlan.TotalStepCount, Is.EqualTo(3));
+            Assert.That(session.Draft.Orders.All(order => order is MoveBrigadeThroughCompartmentOrder), Is.True);
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(bastion.TryGetBrigadeLocation(brigade.Id, out var firstRoom), Is.True);
+            Assert.That(firstRoom.Id, Is.EqualTo(middle.Id));
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            AssertEmptyPlacement(bastion, brigade, new GridPosition(2, 0));
+            Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(bastion.TryGetBrigadeLocation(brigade.Id, out var arrived), Is.True);
+            Assert.That(arrived.Id, Is.EqualTo(right.Id));
+        }
+
+        [Test]
         public void EmptyHullCellsKeepTheirAddressBeforeInstallationAndAfterRemoval()
         {
             var cells = new[]
@@ -116,7 +214,7 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
         }
 
         [Test]
-        public void EmptyRouteRequiresExplicitDoorsAndHonorsStateAndDirection()
+        public void EmptyRouteHasStandardDoorsAndHonorsReplacementStateAndDirection()
         {
             var bastion = new Bastion("empty route", 4, 1);
             var cells = Enumerable.Range(0, 4).Select(x => new GridPosition(x, 0)).ToArray();
@@ -124,7 +222,11 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
             var target = InstallRoom(bastion, cells[3]);
             var from = BrigadeTraversalPosition.InModule(source.Id);
             var to = BrigadeTraversalPosition.InModule(target.Id);
-            Assert.That(BrigadeTraversalRouteFinder.TryFindWithCompartments(bastion, from, to, out _), Is.False);
+            Assert.That(bastion.CompartmentDoors.Count, Is.EqualTo(3));
+            Assert.That(bastion.CompartmentDoors.All(door => door.IsStandard &&
+                door.TraversalMode == ModulePassageTraversalMode.Bidirectional), Is.True);
+            Assert.That(BrigadeTraversalRouteFinder.TryFindWithCompartments(bastion, from, to, out var initial), Is.True);
+            Assert.That(initial.PhaseCount, Is.EqualTo(3));
             var first = InstallDoor(bastion, cells[0], cells[1], ModulePassageTraversalMode.SourceToTargetOnly);
             var middle = InstallDoor(bastion, cells[1], cells[2]);
             var last = InstallDoor(bastion, cells[2], cells[3]);
@@ -190,15 +292,21 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
             var merged = bastion.TryInstallModule(large, a);
             Assert.That(merged.IsSuccess, Is.True);
             Assert.That(bastion.TryGetCompartmentDoor(door.Id, out _), Is.False);
-            Assert.That(bastion.CompartmentDoors, Is.Empty);
-            Assert.That(bastion.TryRemoveModule(merged.Module.Id, out _), Is.True);
             Assert.That(bastion.TryGetCompartmentDoorAtBoundary(boundary, out _), Is.False);
+            Assert.That(bastion.TryRemoveModule(merged.Module.Id, out _), Is.True);
+            Assert.That(bastion.TryGetCompartmentDoorAtBoundary(boundary, out var standard), Is.True);
+            Assert.That(standard.IsStandard, Is.True);
+            Assert.That(standard.Id, Is.Not.EqualTo(door.Id));
             Assert.That(BrigadeTraversalRouteFinder.IsStepCurrent(bastion, original.Steps[0]), Is.False);
             var replacement = InstallDoor(bastion, a, b);
             Assert.That(replacement.Id, Is.Not.EqualTo(door.Id));
             Assert.That(bastion.TryRemoveCompartmentDoor(replacement.Id, out var removed), Is.True);
             Assert.That(removed, Is.SameAs(replacement));
-            Assert.That(bastion.CompartmentDoors, Is.Empty);
+            Assert.That(bastion.TryGetCompartmentDoorAtBoundary(boundary, out var restored), Is.True);
+            Assert.That(restored.IsStandard, Is.True);
+            Assert.That(restored.Id, Is.Not.EqualTo(standard.Id));
+            Assert.That(restored.Id, Is.Not.EqualTo(replacement.Id));
+            Assert.That(bastion.TryRemoveCompartmentDoor(restored.Id, out _), Is.False);
         }
 
         [Test]
@@ -228,7 +336,8 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
             var rooms = new Bastion("legacy door", 2, 1);
             InstallRoom(rooms, a);
             InstallRoom(rooms, b);
-            Assert.That(rooms.TryInstallCompartmentDoor(a, b, mode, out _), Is.False);
+            Assert.That(rooms.TryInstallCompartmentDoor(a, b, mode, out var explicitDoor), Is.True);
+            Assert.That(explicitDoor.IsStandard, Is.False);
         }
 
         [Test]

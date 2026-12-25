@@ -12,6 +12,7 @@ namespace BastionMarch.Simulation.Bastions
     public sealed class CompartmentDoor
     {
         public Guid Id { get; }
+        public bool IsStandard { get; }
         public GridPosition SourceCell { get; }
         public GridPosition TargetCell { get; }
         public GridBoundarySegment Boundary { get; }
@@ -19,13 +20,14 @@ namespace BastionMarch.Simulation.Bastions
         public ModulePassageState State { get; private set; }
 
         internal CompartmentDoor(GridPosition source, GridPosition target,
-            ModulePassageTraversalMode traversalMode)
+            ModulePassageTraversalMode traversalMode, bool isStandard)
         {
             if (source.Deck != target.Deck || Math.Abs((long)source.X - target.X) != 1L)
                 throw new ArgumentException("A compartment door joins adjacent cells on the same deck.");
             if (!Enum.IsDefined(typeof(ModulePassageTraversalMode), traversalMode))
                 throw new ArgumentOutOfRangeException(nameof(traversalMode));
             Id = Guid.NewGuid();
+            IsStandard = isStandard;
             SourceCell = source;
             TargetCell = target;
             Boundary = new GridBoundarySegment(source, target);

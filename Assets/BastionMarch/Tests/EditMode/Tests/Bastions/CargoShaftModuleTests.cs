@@ -779,7 +779,11 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
         [Test]
         public void PlayerMoveFallsBackToAddressedLadderAndCanReplanFromLanding()
         {
-            var bastion = new Bastion("player ladder move", 3, 4);
+            // The opposite room really is isolated: empty hull cells are
+            // walkable now, so absent landing neighbors must be outside hull.
+            var cells = Enumerable.Range(0, 4).Select(deck => new GridPosition(1, deck))
+                .Concat(new[] { new GridPosition(0, 0), new GridPosition(0, 3), new GridPosition(2, 2) }).ToArray();
+            var bastion = new Bastion("player ladder move", 3, 4, new BastionHullMask(3, 4, cells));
             var shaft = bastion.TryInstallModule(CreateShaft(1, 4), new GridPosition(1, 0)).Module;
             var lower = bastion.TryInstallModule(SmallRoom(), new GridPosition(0, 0)).Module;
             var upper = bastion.TryInstallModule(SmallRoom(), new GridPosition(0, 3)).Module;
