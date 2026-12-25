@@ -52,6 +52,15 @@ namespace BastionMarch.Presentation.Bastions.State
         public IReadOnlyList<BastionHullFace> HullFaces { get; }
 
         /// <summary>
+        /// All structural cells, including empty compartments. An omitted
+        /// projection is not an empty hull or a full rectangular mask.
+        /// </summary>
+        public bool HasCompartmentSnapshot { get; }
+        public IReadOnlyList<BastionCompartment> Compartments { get; }
+        public int CompartmentCount => Compartments.Count;
+        private readonly Dictionary<GridPosition, BastionCompartment> _compartmentsByCell = new();
+
+        /// <summary>
         /// Constructive shared boundaries between compartments. A passage
         /// can occupy part of a partition; this list does not imply a solid wall.
         /// Empty when no partition topology was supplied.
@@ -164,7 +173,8 @@ namespace BastionMarch.Presentation.Bastions.State
             IEnumerable<PartitionProtectionPresentationState> partitionProtection = null,
             IEnumerable<ShieldPresentationState> shields = null,
             IEnumerable<PassagePresentationState> cargoShaftCorridors = null,
-            IEnumerable<PassagePresentationState> cargoShaftLadders = null)
+            IEnumerable<PassagePresentationState> cargoShaftLadders = null,
+            IEnumerable<BastionCompartment> compartments = null)
         {
             if (bastionId == Guid.Empty)
             {
@@ -317,6 +327,46 @@ namespace BastionMarch.Presentation.Bastions.State
                     throw new ArgumentException("Brigade references a missing ladder landing.", nameof(brigades));
             }
 
+            HasCompartmentSnapshot = compartments != null;
+            var compartmentArray = compartments == null ? Array.Empty<BastionCompartment>() :
+                compartments.ToArray();
+            ValidateNoNullItems(compartmentArray, nameof(compartments));
+            if (HasCompartmentSnapshot && compartmentArray.Length == 0)
+                throw new ArgumentException("A supplied hull compartment snapshot cannot be empty.", nameof(compartments));
+            foreach (var compartment in compartmentArray)
+            {
+                var cell = compartment.Cell;
+                if (cell.X < 0 || cell.X >= width || cell.Deck < 0 || cell.Deck >= deckCount ||
+                    _compartmentsByCell.ContainsKey(cell))
+                    throw new ArgumentException("Compartment cells must be unique and inside the grid.", nameof(compartments));
+
+                if (!compartment.IsEmpty && !moduleIds.Contains(compartment.ModuleId.Value))
+                    throw new ArgumentException("Compartment refers to a missing module.", nameof(compartments));
+                _compartmentsByCell.Add(cell, compartment);
+            }
+
+            if (HasCompartmentSnapshot)
+            {
+                var occupied = new HashSet<GridPosition>();
+                foreach (var module in moduleArray)
+                {
+                    for (int deck = 0; deck < module.Size.Height; deck++)
+                    for (int x = 0; x < module.Size.Width; x++)
+                    {
+                        var cell = new GridPosition(module.Position.X + x, module.Position.Deck + deck);
+                        if (!_compartmentsByCell.TryGetValue(cell, out var compartment) ||
+                            compartment.ModuleId != module.ModuleId ||
+                            compartment.RequiresDeckAwareTraversal != (module.Type == ModuleType.CargoShaft) ||
+                            !occupied.Add(cell))
+                            throw new ArgumentException("Compartment occupancy must match the captured module footprint.",
+                                nameof(compartments));
+                    }
+                }
+                if (compartmentArray.Any(compartment => !compartment.IsEmpty && !occupied.Contains(compartment.Cell)))
+                    throw new ArgumentException("Occupied compartment lies outside its module footprint.", nameof(compartments));
+            }
+            Compartments = Array.AsReadOnly(compartmentArray);
+
             BastionHullFace[] hullFaceArray =
                 hullFaces == null ? Array.Empty<BastionHullFace>() : hullFaces.ToArray();
             var uniqueHullFaces = new HashSet<BastionHullFace>();
@@ -327,6 +377,9 @@ namespace BastionMarch.Presentation.Bastions.State
                     throw new ArgumentException("Hull face cell lies outside the snapshot.", nameof(hullFaces));
                 if (!uniqueHullFaces.Add(face))
                     throw new ArgumentException("Hull faces contain a duplicate.", nameof(hullFaces));
+                if (HasCompartmentSnapshot && (!_compartmentsByCell.ContainsKey(face.Cell) ||
+                    _compartmentsByCell.ContainsKey(face.AdjacentCell)))
+                    throw new ArgumentException("Exterior face must separate a compartment from non-hull space.", nameof(hullFaces));
             }
             HullFaces = new ReadOnlyCollection<BastionHullFace>(hullFaceArray);
 
@@ -340,6 +393,9 @@ namespace BastionMarch.Presentation.Bastions.State
                     boundary.CellB.X < 0 || boundary.CellB.X >= width ||
                     boundary.CellB.Deck < 0 || boundary.CellB.Deck >= deckCount)
                     throw new ArgumentException("Partition cell lies outside the snapshot.", nameof(partitionBoundaries));
+                if (HasCompartmentSnapshot && (!_compartmentsByCell.ContainsKey(boundary.CellA) ||
+                    !_compartmentsByCell.ContainsKey(boundary.CellB)))
+                    throw new ArgumentException("A partition must join two captured compartments.", nameof(partitionBoundaries));
                 // Use the domain's segment conversion to reject malformed/default keys.
                 BastionLocalBoundarySegment.FromPartition(boundary);
                 if (!uniquePartitions.Add(boundary))
@@ -519,6 +575,9 @@ namespace BastionMarch.Presentation.Bastions.State
                 default: return false;
             }
         }
+
+        public bool TryGetCompartment(GridPosition cell, out BastionCompartment compartment) =>
+            _compartmentsByCell.TryGetValue(cell, out compartment);
 
         public bool TryGetShield(Guid moduleId, out ShieldPresentationState shield)
         {

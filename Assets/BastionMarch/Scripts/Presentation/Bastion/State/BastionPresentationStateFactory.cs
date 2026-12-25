@@ -82,7 +82,8 @@ namespace BastionMarch.Presentation.Bastions.State
                 partitionProtection: partitionBoundaries.Select(boundary => CapturePartitionProtection(bastion, boundary)),
                 shields: CaptureShields(bastion),
                 cargoShaftCorridors: bastion.CargoShaftCorridorPassages.Select(CapturePassage),
-                cargoShaftLadders: bastion.CargoShaftLadderPassages.Select(CapturePassage));
+                cargoShaftLadders: bastion.CargoShaftLadderPassages.Select(CapturePassage),
+                compartments: bastion.CaptureCompartments());
         }
 
         private static IEnumerable<ShieldPresentationState> CaptureShields(Bastion bastion)

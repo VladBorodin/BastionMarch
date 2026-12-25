@@ -223,6 +223,29 @@ namespace BastionMarch.Simulation.Bastions
             return ModulePlacementResult.Success(module);
         }
 
+        /// <summary>Structural compartments include unoccupied hull cells.</summary>
+        public long CompartmentCount => HullMask.CellCount;
+
+        public bool TryGetCompartment(GridPosition cell, out BastionCompartment compartment)
+        {
+            compartment = null;
+            if (!IsHullCell(cell))
+                return false;
+
+            _modulesByCell.TryGetValue(cell, out var module);
+            compartment = new BastionCompartment(cell, module);
+            return true;
+        }
+
+        public IReadOnlyList<BastionCompartment> CaptureCompartments()
+        {
+            return Array.AsReadOnly(HullMask.EnumerateCells().Select(cell =>
+            {
+                _modulesByCell.TryGetValue(cell, out var module);
+                return new BastionCompartment(cell, module);
+            }).ToArray());
+        }
+
         public bool TryGetModuleAt(
             GridPosition position,
             out ModuleInstance module)

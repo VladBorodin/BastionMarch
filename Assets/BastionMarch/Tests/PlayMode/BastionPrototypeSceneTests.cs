@@ -696,9 +696,108 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [UnityTest]
+        public IEnumerator PrototypeOnlyKeepsShaftHatchesAndRealStructuralCompartments()
+        {
+            var presenter = Object.FindAnyObjectByType<BastionPresenter>();
+            var protection = Object.FindAnyObjectByType<BastionView>()
+                .GetComponentInChildren<BastionHullProtectionView>();
+            var state = presenter.CurrentState;
+            var bastion = presenter.SourceBastion;
+            Assert.That(state.HasCompartmentSnapshot, Is.True);
+            Assert.That(state.CompartmentCount, Is.EqualTo(bastion.HullMask.CellCount));
+            Assert.That(state.CompartmentCount, Is.EqualTo(state.Width * state.DeckCount));
+            Assert.That(state.Compartments.Any(item => item.IsEmpty), Is.True);
+            foreach (var compartment in state.Compartments.Where(item => item.IsEmpty))
+            {
+                Assert.That(state.TryGetCompartment(compartment.Cell, out var captured), Is.True);
+                Assert.That(captured.IsEmpty, Is.True);
+                Assert.That(bastion.TryGetModuleAt(compartment.Cell, out _), Is.False);
+            }
+
+            Assert.That(state.ExteriorOpeningCount, Is.EqualTo(2));
+            var shaft = state.Modules.Single(item => item.Type == ModuleType.CargoShaft);
+            foreach (var hatch in state.ExteriorOpenings)
+            {
+                Assert.That(hatch.Type, Is.EqualTo(BastionExteriorOpeningType.Hatch));
+                Assert.That(hatch.ProtectionStatus, Is.EqualTo(BastionExteriorOpeningProtectionStatus.Closed));
+                Assert.That(state.TryGetCompartment(hatch.Face.Cell, out var compartment), Is.True);
+                Assert.That(compartment.ModuleId, Is.EqualTo(shaft.ModuleId));
+            }
+            CollectionAssert.AreEquivalent(new[] { GridDirection.Up, GridDirection.Down },
+                state.ExteriorOpenings.Select(item => item.Face.Direction));
+            foreach (var face in state.HullFaces.Where(face =>
+                face.Direction == GridDirection.Left || face.Direction == GridDirection.Right))
+            {
+                Assert.That(bastion.GetExteriorOpenings(face), Is.Empty);
+                GetProtectionLine(protection, face, ProtectionChannel.BaseArmor, 0m, 1m, 0);
+            }
+            yield return null;
+        }
+
+        [Test]
+        public void CompartmentSnapshotIncludesVacantHullButNotMaskHolesAndStaysImmutable()
+        {
+            var cells = new[] { new GridPosition(0, 0), new GridPosition(2, 0) };
+            var mask = new BastionHullMask(3, 1, cells);
+            var bastion = new Bastion("snapshot compartments", 3, 1, mask);
+            var first = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(first.HasCompartmentSnapshot, Is.True);
+            Assert.That(first.CompartmentCount, Is.EqualTo(2));
+            Assert.That(first.TryGetCompartment(cells[0], out var vacant), Is.True);
+            Assert.That(vacant.IsEmpty, Is.True);
+            Assert.That(first.TryGetCompartment(new GridPosition(1, 0), out _), Is.False);
+            var definition = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            var placement = bastion.TryInstallModule(definition, cells[0]);
+            Assert.That(placement.IsSuccess, Is.True);
+            var next = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(next.CompartmentCount, Is.EqualTo(2));
+            Assert.That(next.TryGetCompartment(cells[0], out var occupied), Is.True);
+            Assert.That(occupied.ModuleId, Is.EqualTo(placement.Module.Id));
+            Assert.That(vacant.IsEmpty, Is.True);
+            Assert.That(first.TryGetCompartment(cells[0], out var previous), Is.True);
+            Assert.That(previous.IsEmpty, Is.True);
+            Assert.Throws<ArgumentException>(() => new BastionPresentationState(
+                next.BastionId, next.Name, next.Width, next.DeckCount, next.Modules, next.Passages,
+                next.Brigades, compartments: first.Compartments));
+            var topologyWithoutCells = new BastionPresentationState(first.BastionId, first.Name,
+                first.Width, first.DeckCount, first.Modules);
+            Assert.That(topologyWithoutCells.HasCompartmentSnapshot, Is.False);
+            Assert.That(topologyWithoutCells.TryGetCompartment(cells[0], out _), Is.False);
+        }
+
+        // Deliberately artificial apertures for the protection renderer only.
+        // Never install these into the playable prototype.
+        private static Bastion CreateExteriorCoverFixture()
+        {
+            var bastion = PrototypeBastionFactory.Create();
+            var cover = new ArmorLayerDefinition("test-exterior-cover", 60L, 0L, 0L, 0);
+            for (int i = 0; i < 5; i++)
+            {
+                var face = i == 0
+                    ? new BastionHullFace(new GridPosition(0, bastion.DeckCount - 1), GridDirection.Left)
+                    : new BastionHullFace(new GridPosition(bastion.Width - 1,
+                        Math.Min(i, bastion.DeckCount - 1)), GridDirection.Right);
+                var type = i == 0 ? BastionExteriorOpeningType.GarageGate : BastionExteriorOpeningType.Hatch;
+                decimal start = i == 0 ? 0m : i == 4 ? 0.55m : 0.15m;
+                decimal end = i == 3 ? 0.45m : 0.85m;
+                var opening = new BastionExteriorOpening(Guid.NewGuid(), face, type, start, end);
+                Assert.That(bastion.TryInstallExteriorOpening(opening), Is.True);
+                if (i == 4)
+                    continue;
+                Assert.That(bastion.TryConfigureExteriorOpeningProtection(opening.Id,
+                    i == 2 ? null : cover, i == 1 || i == 2), Is.True);
+                if (i == 0 || i == 3)
+                    Assert.That(bastion.TryApplyExteriorOpeningCoverDamage(opening.Id,
+                        i == 0 ? 20L : 60L, out _), Is.True);
+            }
+            return bastion;
+        }
+
+        [UnityTest]
         public IEnumerator PrototypeHullProtectionRendersIndependentLayersAndCoverStatesAcrossRefresh()
         {
             var presenter = Object.FindAnyObjectByType<BastionPresenter>();
+            presenter.Initialize(CreateExteriorCoverFixture());
             var view = Object.FindAnyObjectByType<BastionView>();
             var layout = view.GetComponent<BastionGridLayout>();
             var protection = view.GetComponentInChildren<BastionHullProtectionView>();

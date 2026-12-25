@@ -220,33 +220,9 @@ namespace BastionMarch.Presentation.Prototype
                 !bastion.TryApplyEmergencySealDamage(Roof(8), 40L, out _))
                 throw new InvalidOperationException("Prototype exterior armor could not be configured.");
 
-            // Keep the existing named socket examples independent of the
-            // unbound aperture fixtures; no new traversal or weapons.
-            for (int i = 0; i < 5; i++)
-            {
-                // A vertical gate begins at the floor; hatches here are
-                // side-wall protection fixtures, not a path to the ground.
-                // Keep the new underside clear except for the shaft landing.
-                // Two small independent regression openings share the upper
-                // right face without overlapping one another.
-                var face = i == 0
-                    ? new BastionHullFace(new GridPosition(0, bastion.DeckCount - 1), GridDirection.Left)
-                    : new BastionHullFace(new GridPosition(bastion.Width - 1,
-                        Math.Min(i, bastion.DeckCount - 1)), GridDirection.Right);
-                var type = i == 0 ? BastionExteriorOpeningType.GarageGate : BastionExteriorOpeningType.Hatch;
-                decimal start = i == 0 ? 0m : i == 4 ? 0.55m : 0.15m;
-                decimal end = i == 3 ? 0.45m : 0.85m;
-                var opening = new BastionExteriorOpening(Guid.NewGuid(), face, type, start, end);
-                if (!bastion.TryInstallExteriorOpening(opening))
-                    throw new InvalidOperationException("Prototype exterior opening could not be installed.");
-                if (i == 4) // Unresolved protection, not an open or uncovered aperture.
-                    continue;
-                if (!bastion.TryConfigureExteriorOpeningProtection(opening.Id, i == 2 ? null : cover, i == 1 || i == 2))
-                    throw new InvalidOperationException("Prototype exterior cover could not be configured.");
-                if ((i == 0 || i == 3) &&
-                    !bastion.TryApplyExteriorOpeningCoverDamage(opening.Id, i == 0 ? 20L : 60L, out _))
-                    throw new InvalidOperationException("Prototype exterior cover damage could not be applied.");
-            }
+            // No decorative side openings: the prototype has no garage or
+            // aviation hangar. The side armor remains continuous. Protection
+            // state samples belong to the isolated rendering tests instead.
 
             // The through-shaft has actual exterior apertures at its two ends.
             // They are closed armored covers, not implicit traversal endpoints.

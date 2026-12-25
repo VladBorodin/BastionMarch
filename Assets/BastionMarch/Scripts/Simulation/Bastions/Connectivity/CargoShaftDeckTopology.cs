@@ -60,6 +60,9 @@ namespace BastionMarch.Simulation.Bastions
             ShaftCell.X + (Address.Side == CargoShaftSide.Left ? -1 : 1), Address.Deck);
         public bool AdjacentIsHullCell { get; }
         public Guid? AdjacentModuleId { get; }
+        // An empty internal compartment is not an exterior void. This is
+        // geometry only; movement into it needs a cell-addressed contract.
+        public bool HasEmptyCompartmentEndpoint => AdjacentIsHullCell && !AdjacentModuleId.HasValue;
         public bool HasOrdinaryModuleEndpoint { get; }
         public bool SupportsModuleOnlyEndpoint { get; }
 

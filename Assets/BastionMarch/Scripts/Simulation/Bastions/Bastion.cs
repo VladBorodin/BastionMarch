@@ -458,6 +458,13 @@ namespace BastionMarch.Simulation.Bastions
                 out removedModule);
         }
 
+        public long CompartmentCount => _grid.CompartmentCount;
+
+        public bool TryGetCompartment(GridPosition cell, out BastionCompartment compartment) =>
+            _grid.TryGetCompartment(cell, out compartment);
+
+        public IReadOnlyList<BastionCompartment> CaptureCompartments() => _grid.CaptureCompartments();
+
         public bool TryGetModuleAt(
             GridPosition position,
             out ModuleInstance module)
