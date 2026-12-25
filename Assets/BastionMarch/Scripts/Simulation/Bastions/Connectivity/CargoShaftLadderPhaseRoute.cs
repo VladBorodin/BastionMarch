@@ -104,16 +104,6 @@ namespace BastionMarch.Simulation.Bastions
         {
             if (bastion == null)
                 throw new ArgumentNullException(nameof(bastion));
-            // The owned ladder scheduler still accepts only rooms and landings.
-            route = null;
-            if (from.EmptyCompartment.HasValue || to.EmptyCompartment.HasValue)
-                return false;
-            return TryFindCore(bastion, shaftModuleId, side, from, to, out route);
-        }
-
-        private static bool TryFindCore(Bastion bastion, Guid shaftModuleId, CargoShaftSide side,
-            BrigadeTraversalPosition from, BrigadeTraversalPosition to, out CargoShaftLadderPhaseRoute route)
-        {
             route = null;
             if (shaftModuleId == Guid.Empty || !Enum.IsDefined(typeof(CargoShaftSide), side) ||
                 !from.IsValid || !to.IsValid)
@@ -251,7 +241,7 @@ namespace BastionMarch.Simulation.Bastions
                 throw new ArgumentNullException(nameof(bastion));
             if (step == null)
                 return false;
-            if (!TryFindCore(bastion, step.Entry.Address.ShaftModuleId, step.Entry.Address.Side,
+            if (!TryFind(bastion, step.Entry.Address.ShaftModuleId, step.Entry.Address.Side,
                     step.From, step.To, out var route) || route.PhaseCount != 1)
                 return false;
 

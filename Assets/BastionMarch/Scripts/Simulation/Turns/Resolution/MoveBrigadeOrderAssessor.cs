@@ -33,6 +33,13 @@ namespace BastionMarch.Simulation.Turns.Resolution
                 return bastion.AssessCargoShaftLadderMove(ladder.BrigadeId, ladder.Step);
             }
 
+            if (intent.Order is MoveBrigadeThroughCompartmentOrder compartment)
+            {
+                if (intent.ReservedBrigadeCount != 1 || intent.ReservedBrigadeIds[0] != compartment.BrigadeId)
+                    throw new ArgumentException("Addressed move requires one reservation for its brigade.", nameof(intent));
+                return bastion.AssessCompartmentMove(compartment.BrigadeId, compartment.Step);
+            }
+
             if (!(intent.Order is MoveBrigadeOrder order))
             {
                 throw new ArgumentException(

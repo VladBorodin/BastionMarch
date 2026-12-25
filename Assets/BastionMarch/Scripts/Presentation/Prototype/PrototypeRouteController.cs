@@ -100,10 +100,10 @@ namespace BastionMarch.Presentation.Prototype
                     "BastionPresentationState.");
             }
 
-            if (brigadeState.LadderLanding.HasValue)
+            if (brigadeState.LadderLanding.HasValue || brigadeState.EmptyCompartment.HasValue)
             {
                 ClearRoute();
-                return null; // No module-only source; the planning controller can preview a ladder.
+                return null; // No module-only source; an addressed route has its own preview.
             }
 
             if (!brigadeState.CurrentModuleId.HasValue)

@@ -365,6 +365,13 @@ namespace BastionMarch.Presentation.Bastions.State
                 if (compartmentArray.Any(compartment => !compartment.IsEmpty && !occupied.Contains(compartment.Cell)))
                     throw new ArgumentException("Occupied compartment lies outside its module footprint.", nameof(compartments));
             }
+            foreach (var brigade in brigadeArray.Where(item => item.EmptyCompartment.HasValue))
+            {
+                if (!HasCompartmentSnapshot ||
+                    !_compartmentsByCell.TryGetValue(brigade.EmptyCompartment.Value, out var compartment) ||
+                    !compartment.IsEmpty)
+                    throw new ArgumentException("Brigade references a missing or occupied empty compartment.", nameof(brigades));
+            }
             Compartments = Array.AsReadOnly(compartmentArray);
 
             BastionHullFace[] hullFaceArray =

@@ -63,8 +63,15 @@ namespace BastionMarch.Simulation.Bastions.Crew
             _positionsByBrigadeId.Values.Any(position => position.LadderLanding.HasValue &&
                 position.LadderLanding.Value.ShaftModuleId == shaftId);
 
-        internal bool HasAnyLandingPlacement =>
-            _positionsByBrigadeId.Values.Any(position => position.LadderLanding.HasValue);
+        internal bool HasAnyNonModulePlacement =>
+            _positionsByBrigadeId.Values.Any(position => !position.ModuleId.HasValue);
+
+        internal bool HasBrigadesInEmptyFootprint(GridPosition origin, GridSize size) =>
+            _positionsByBrigadeId.Values.Any(position => position.EmptyCompartment.HasValue &&
+                position.EmptyCompartment.Value.X >= origin.X &&
+                position.EmptyCompartment.Value.Deck >= origin.Deck &&
+                (long)position.EmptyCompartment.Value.X < (long)origin.X + size.Width &&
+                (long)position.EmptyCompartment.Value.Deck < (long)origin.Deck + size.Height);
 
         internal bool IsWorking(Guid brigadeId) => _workingBrigadeIds.Contains(brigadeId);
 
@@ -114,11 +121,11 @@ namespace BastionMarch.Simulation.Bastions.Crew
             _positionsByBrigadeId[brigadeId] = BrigadeTraversalPosition.InModule(target.Id);
         }
 
-        internal void MoveOnLadder(Guid brigadeId, CargoShaftLadderPhaseStep step,
+        internal void MoveAddressed(Guid brigadeId, BrigadeTraversalPosition from, BrigadeTraversalPosition to,
             ModuleInstance source, ModuleInstance target)
         {
-            if (!TryGetPosition(brigadeId, out var current) || !current.Equals(step.From) ||
-                step.From.ModuleId != source?.Id || step.To.ModuleId != target?.Id)
+            if (!TryGetPosition(brigadeId, out var current) || !current.Equals(from) ||
+                from.ModuleId != source?.Id || to.ModuleId != target?.Id)
                 throw new InvalidOperationException("Addressed movement source or target changed.");
 
             if (target != null && !target.AddOccupyingBrigade(brigadeId))
@@ -130,7 +137,7 @@ namespace BastionMarch.Simulation.Bastions.Crew
             }
 
             _workingBrigadeIds.Remove(brigadeId);
-            _positionsByBrigadeId[brigadeId] = step.To;
+            _positionsByBrigadeId[brigadeId] = to;
         }
 
         internal void ClearPlacement(Guid brigadeId, ModuleInstance module)
@@ -173,10 +180,9 @@ namespace BastionMarch.Simulation.Bastions.Crew
             Guid? currentModuleId = TryGetLocation(brigadeId, out var moduleId) ? moduleId : (Guid?)null;
             Guid? externalParticipantId = TryGetExternalParticipant(brigadeId, out var participantId)
                 ? participantId : (Guid?)null;
-            CargoShaftLandingAddress? landing = TryGetPosition(brigadeId, out var position)
-                ? position.LadderLanding : null;
+            TryGetPosition(brigadeId, out var position);
             state = new BrigadeOperationalState(brigadeId, currentModuleId, IsWorking(brigadeId),
-                externalParticipantId, landing);
+                externalParticipantId, position.LadderLanding, position.EmptyCompartment);
             return true;
         }
     }

@@ -354,6 +354,43 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(renderer.color.a, Is.EqualTo(1f).Within(0.001f));
         }
 
+        [Test]
+        public void CommittedEmptyCompartmentIsCapturedAsDeployedWithoutAModule()
+        {
+            var bastion = new Bastion("empty compartment snapshot", 2, 1);
+            var room = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            var sourceResult = bastion.TryInstallModule(room, new GridPosition(0, 0));
+            Assert.That(sourceResult.IsSuccess, Is.True);
+            var source = sourceResult.Module;
+            var empty = new GridPosition(1, 0);
+            Assert.That(bastion.TryInstallCompartmentDoor(source.Position, empty,
+                ModulePassageTraversalMode.Bidirectional, out _), Is.True);
+            var brigade = new Brigade(7, BrigadeType.Recruit, 3, 3, experience: 20, morale: 80, fatigue: 0);
+            Assert.That(bastion.TryAddBrigade(brigade), Is.True);
+            Assert.That(bastion.TryDeployBrigadeToModule(brigade.Id, source.Id).IsSuccess, Is.True);
+            var before = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(before.TryGetBrigade(brigade.Id, out var previous), Is.True);
+            Assert.That(previous.CurrentModuleId, Is.EqualTo(source.Id));
+            Assert.That(previous.EmptyCompartment, Is.Null);
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog(), 2);
+
+            Assert.That(session.TryPlanTraversalRoute(brigade.Id,
+                BrigadeTraversalPosition.InEmptyCompartment(empty), 1).IsSuccess, Is.True);
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            var after = BastionPresentationStateFactory.Capture(bastion);
+            Assert.That(after.TryGetBrigade(brigade.Id, out var state), Is.True);
+            Assert.That(state.IsDeployed, Is.True);
+            Assert.That(state.EmptyCompartment, Is.EqualTo(empty));
+            Assert.That(state.CurrentModuleId, Is.Null);
+            Assert.That(state.LadderLanding, Is.Null);
+            Assert.That(state.IsWorking, Is.False);
+            Assert.That(after.TryGetModule(source.Id, out var sourceState), Is.True);
+            Assert.That(sourceState.OccupyingBrigadeCount, Is.Zero);
+            Assert.That(previous.CurrentModuleId, Is.EqualTo(source.Id));
+            Assert.That(previous.EmptyCompartment, Is.Null);
+        }
+
         private BastionGridLayout CreateLayout()
         {
             var gameObject =

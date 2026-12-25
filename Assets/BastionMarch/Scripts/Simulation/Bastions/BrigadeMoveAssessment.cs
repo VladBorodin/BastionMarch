@@ -16,6 +16,8 @@ namespace BastionMarch.Simulation.Bastions
         // A ladder phase can begin or end outside a module. The legacy IDs
         // are empty for endpoints without modules; use the typed step instead.
         public CargoShaftLadderPhaseStep LadderStep { get; }
+        public CompartmentPhaseStep CompartmentStep { get; }
+        public bool IsAddressed => LadderStep != null || CompartmentStep != null;
 
         public BrigadeMoveFailureReason FailureReason { get; }
 
@@ -34,9 +36,10 @@ namespace BastionMarch.Simulation.Bastions
             Guid passageId,
             BrigadeMoveFailureReason failureReason,
             ModulePassageTraversalFailureReason traversalFailureReason,
-            CargoShaftLadderPhaseStep ladderStep = null)
+            CargoShaftLadderPhaseStep ladderStep = null, CompartmentPhaseStep compartmentStep = null)
         {
             LadderStep = ladderStep;
+            CompartmentStep = compartmentStep;
             BrigadeId = brigadeId;
             SourceModuleId = sourceModuleId;
             TargetModuleId = targetModuleId;
@@ -53,6 +56,16 @@ namespace BastionMarch.Simulation.Bastions
             return new BrigadeMoveAssessment(brigadeId, step.From.ModuleId ?? Guid.Empty,
                 step.To.ModuleId ?? Guid.Empty, Guid.Empty, failureReason,
                 ModulePassageTraversalFailureReason.None, step);
+        }
+
+        internal static BrigadeMoveAssessment ForCompartment(Guid brigadeId, CompartmentPhaseStep step,
+            BrigadeMoveFailureReason failureReason)
+        {
+            if (step == null)
+                throw new ArgumentNullException(nameof(step));
+            return new BrigadeMoveAssessment(brigadeId, step.From.ModuleId ?? Guid.Empty,
+                step.To.ModuleId ?? Guid.Empty, Guid.Empty, failureReason,
+                ModulePassageTraversalFailureReason.None, compartmentStep: step);
         }
 
         internal static BrigadeMoveAssessment Allowed(

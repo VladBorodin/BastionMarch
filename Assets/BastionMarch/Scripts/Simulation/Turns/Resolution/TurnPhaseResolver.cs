@@ -112,7 +112,8 @@ namespace BastionMarch.Simulation.Turns.Resolution
                         "Weapon preparation requires a Bastion execution context.");
                 }
 
-                if ((intent.Order is MoveBrigadeOrder || intent.Order is MoveBrigadeOnLadderOrder) &&
+                if ((intent.Order is MoveBrigadeOrder || intent.Order is MoveBrigadeOnLadderOrder ||
+                        intent.Order is MoveBrigadeThroughCompartmentOrder) &&
                     _bastion == null)
                 {
                     throw new NotSupportedException(

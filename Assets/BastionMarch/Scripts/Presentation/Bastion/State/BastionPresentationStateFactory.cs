@@ -274,8 +274,7 @@ namespace BastionMarch.Presentation.Bastions.State
                             brigade.Id);
             }
 
-            CargoShaftLandingAddress? landing = bastion.TryGetBrigadeTraversalPosition(
-                brigade.Id, out var position) ? position.LadderLanding : null;
+            bastion.TryGetBrigadeTraversalPosition(brigade.Id, out var position);
 
             return new BrigadePresentationState(
                 brigadeId:
@@ -306,7 +305,8 @@ namespace BastionMarch.Presentation.Bastions.State
                     currentModuleId,
                 isWorking:
                     isWorking,
-                ladderLanding: landing);
+                ladderLanding: position.LadderLanding,
+                emptyCompartment: position.EmptyCompartment);
         }
     }
 }

@@ -1,6 +1,7 @@
 using System;
 using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Modules;
 
 namespace BastionMarch.Presentation.Bastions.State
 {
@@ -40,8 +41,10 @@ namespace BastionMarch.Presentation.Bastions.State
 
         public CargoShaftLandingAddress? LadderLanding { get; }
 
+        public GridPosition? EmptyCompartment { get; }
+
         public bool IsDeployed =>
-            CurrentModuleId.HasValue || LadderLanding.HasValue;
+            CurrentModuleId.HasValue || LadderLanding.HasValue || EmptyCompartment.HasValue;
 
         public bool IsWorking { get; }
 
@@ -60,7 +63,8 @@ namespace BastionMarch.Presentation.Bastions.State
             bool isDisbanded,
             Guid? currentModuleId,
             bool isWorking,
-            CargoShaftLandingAddress? ladderLanding = null)
+            CargoShaftLandingAddress? ladderLanding = null,
+            GridPosition? emptyCompartment = null)
         {
             if (brigadeId == Guid.Empty)
             {
@@ -132,6 +136,10 @@ namespace BastionMarch.Presentation.Bastions.State
                 (currentModuleId.HasValue || ladderLanding.Value.ShaftModuleId == Guid.Empty))
                 throw new ArgumentException("Landing position must be exclusive and valid.", nameof(ladderLanding));
 
+            if (emptyCompartment.HasValue && (currentModuleId.HasValue || ladderLanding.HasValue ||
+                emptyCompartment.Value.X < 0 || emptyCompartment.Value.Deck < 0))
+                throw new ArgumentException("Empty compartment placement must be exclusive and valid.", nameof(emptyCompartment));
+
             if (isWorking &&
                 !currentModuleId.HasValue)
             {
@@ -167,6 +175,7 @@ namespace BastionMarch.Presentation.Bastions.State
             CurrentModuleId =
                 currentModuleId;
             LadderLanding = ladderLanding;
+            EmptyCompartment = emptyCompartment;
 
             IsWorking =
                 isWorking;

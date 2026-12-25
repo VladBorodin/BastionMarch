@@ -1,9 +1,11 @@
+using System;
 using System.Linq;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Modules.Catalog;
 using BastionMarch.Simulation.Turns;
+using BastionMarch.Simulation.Turns.Orders;
 using NUnit.Framework;
 
 namespace BastionMarch.Simulation.EditModeTests.Bastions
@@ -279,7 +281,8 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
             CollectionAssert.AreEqual(new[] { cells[1], cells[2] }, access.Steps[0].LadderStep.PathCells);
             Assert.That(BrigadeTraversalRouteFinder.IsStepCurrent(bastion, access.Steps[0]), Is.True);
             Assert.That(CargoShaftLadderPhaseRouter.TryFind(bastion, shaft.Id, CargoShaftSide.Left,
-                lowerEmpty, baseLanding, out _), Is.False);
+                lowerEmpty, baseLanding, out var ladderAccess), Is.True);
+            Assert.That(ladderAccess.PhaseCount, Is.EqualTo(1));
             var voidCell = BrigadeTraversalPosition.InEmptyCompartment(new GridPosition(3, 0));
             Assert.That(BrigadeTraversalRouteFinder.TryFindWithCompartments(bastion, from, voidCell, out _), Is.False);
 
@@ -292,25 +295,184 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
         }
 
         [Test]
-        public void OwnedPhaseSchedulerCannotCommitCandidateOnlyCompartmentAddresses()
+        public void OwnedPhaseSchedulerCommitsEmptyPlacementAndRetainsItAcrossTurns()
         {
-            var bastion = new Bastion("candidate only", 2, 1);
+            var bastion = new Bastion("empty placement", 2, 1);
             var source = InstallRoom(bastion, new GridPosition(0, 0));
             var empty = new GridPosition(1, 0);
             var door = InstallDoor(bastion, source.Position, empty);
-            var brigade = new Brigade(1, BrigadeType.Recruit, 3, 3, experience: 20, morale: 80, fatigue: 0);
-            Assert.That(bastion.TryAddBrigade(brigade), Is.True);
-            Assert.That(bastion.TryDeployBrigadeToModule(brigade.Id, source.Id).IsSuccess, Is.True);
-            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog(), 2);
+            var brigade = DeployRecruit(bastion, source.Id);
             var from = BrigadeTraversalPosition.InModule(source.Id);
             var to = BrigadeTraversalPosition.InEmptyCompartment(empty);
-            Assert.That(BrigadeTraversalRouteFinder.TryFindWithCompartments(bastion, from, to, out _), Is.True);
-            Assert.That(session.TryPlanTraversalRoute(brigade.Id, to, 1).IsSuccess, Is.False);
-            Assert.That(session.Draft.OrderCount, Is.Zero);
-            Assert.That(session.Draft.PhaseReservations, Is.Empty);
+
+            Assert.That(BrigadeTraversalRouteFinder.TryFindWithCompartments(bastion, from, to, out var candidate), Is.True);
+            var step = candidate.Steps.Single().CompartmentStep;
+            Assert.That(bastion.AssessCompartmentMove(brigade.Id, step).IsAllowed, Is.False);
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog(), 2);
+
+            // Retained read-only assessments have no independent commit authority.
+            var assessment = bastion.AssessCompartmentMove(brigade.Id, step);
+            Assert.That(assessment.IsAllowed, Is.True);
+            Assert.Throws<InvalidOperationException>(() => bastion.CommitAssessedBrigadeMoves(new[] { assessment }));
             Assert.That(bastion.TryRemoveCompartmentDoor(door.Id, out _), Is.False);
+
+            var result = session.TryPlanTraversalRoute(brigade.Id, to, 2);
+            Assert.That(result.IsSuccess, Is.True, result.FailureReason.ToString());
+            var plan = result.TraversalRoutePlan;
+            Assert.That(session.Draft.Orders.Single(), Is.TypeOf<MoveBrigadeThroughCompartmentOrder>());
+            Assert.That(session.Draft.PhaseReservations.Single().ActionPhase, Is.EqualTo(2));
             Assert.That(bastion.TryGetBrigadeTraversalPosition(brigade.Id, out var actual), Is.True);
             Assert.That(actual, Is.EqualTo(from));
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.Zero);
+            Assert.That(source.OccupyingBrigadeIds, Does.Contain(brigade.Id));
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(plan.IsCompleted, Is.True);
+            AssertEmptyPlacement(bastion, brigade, empty);
+            Assert.That(source.OccupyingBrigadeIds, Is.Empty);
+            Assert.That(source.WorkingBrigadeIds, Is.Empty);
+            Assert.That(bastion.TryDeployBrigadeToModule(brigade.Id, source.Id).IsSuccess, Is.False);
+            Assert.That(bastion.TryStartBrigadeWork(brigade.Id).IsSuccess, Is.False);
+            AssertEmptyPlacement(bastion, brigade, empty);
+
+            var room = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            Assert.That(bastion.TryInstallModule(room, empty).IsSuccess, Is.False);
+            Assert.That(bastion.TryGetCompartment(empty, out var stillEmpty), Is.True);
+            Assert.That(stillEmpty.IsEmpty, Is.True);
+
+            Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+            Assert.That(session.Cycle.ActiveBrigades.Select(item => item.BrigadeId), Does.Contain(brigade.Id));
+            Assert.That(session.TryPlanMovementRoute(brigade.Id, source.Id, 1).IsSuccess, Is.True);
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(bastion.TryGetBrigadeLocation(brigade.Id, out var returned), Is.True);
+            Assert.That(returned.Id, Is.EqualTo(source.Id));
+            Assert.That(source.OccupyingBrigadeIds.Single(), Is.EqualTo(brigade.Id));
+            Assert.That(bastion.TryInstallModule(room, empty).IsSuccess, Is.True);
+        }
+
+        [Test]
+        public void MixedEmptyRouteCommitsDoorLadderAndCorridorAcrossThreeTurns()
+        {
+            var cells = new[]
+            {
+                new GridPosition(0, 0), new GridPosition(1, 0), new GridPosition(2, 0),
+                new GridPosition(2, 1), new GridPosition(1, 2), new GridPosition(2, 2),
+                new GridPosition(3, 2), new GridPosition(4, 2)
+            };
+            var bastion = new Bastion("mixed execution", 5, 3, new BastionHullMask(5, 3, cells));
+            var source = InstallRoom(bastion, cells[0]);
+            var target = InstallRoom(bastion, cells[7]);
+            var shaftResult = bastion.TryInstallModule(CreateShaft(3), cells[2]);
+            Assert.That(shaftResult.IsSuccess, Is.True);
+            var shaft = shaftResult.Module;
+            InstallDoor(bastion, cells[0], cells[1]);
+            InstallDoor(bastion, cells[6], cells[7]);
+            var brigade = DeployRecruit(bastion, source.Id);
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog(), 2);
+
+            var planResult = session.TryPlanTraversalRoute(brigade.Id, BrigadeTraversalPosition.InModule(target.Id), 1);
+            Assert.That(planResult.IsSuccess, Is.True, planResult.FailureReason.ToString());
+            var plan = planResult.TraversalRoutePlan;
+            Assert.That(plan.TotalStepCount, Is.EqualTo(5));
+
+            Assert.That(session.Draft.Orders.Count(), Is.EqualTo(2));
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            AssertEmptyPlacement(bastion, brigade, cells[1]);
+            Assert.That(plan.CompletedStepCount, Is.EqualTo(1));
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(bastion.TryGetBrigadeTraversalPosition(brigade.Id, out var onLadder), Is.True);
+            Assert.That(onLadder, Is.EqualTo(BrigadeTraversalPosition.OnLadder(
+                new CargoShaftLandingAddress(shaft.Id, 1, CargoShaftSide.Left))));
+            Assert.That(plan.CompletedStepCount, Is.EqualTo(2));
+            Assert.That(shaft.OccupyingBrigadeIds, Is.Empty);
+
+            Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+            Assert.That(session.Draft.Orders.Count(), Is.EqualTo(2));
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            AssertEmptyPlacement(bastion, brigade, cells[4]);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            AssertEmptyPlacement(bastion, brigade, cells[6]);
+            Assert.That(plan.CompletedStepCount, Is.EqualTo(4));
+
+            Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+            Assert.That(session.Cycle.ActiveBrigades.Select(item => item.BrigadeId), Does.Contain(brigade.Id));
+            Assert.That(session.Draft.Orders.Single(), Is.TypeOf<MoveBrigadeThroughCompartmentOrder>());
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(plan.IsCompleted, Is.True);
+            Assert.That(bastion.TryGetBrigadeLocation(brigade.Id, out var actual), Is.True);
+            Assert.That(actual.Id, Is.EqualTo(target.Id));
+            Assert.That(target.OccupyingBrigadeIds.Single(), Is.EqualTo(brigade.Id));
+            Assert.That(source.OccupyingBrigadeIds, Is.Empty);
+            Assert.That(shaft.OccupyingBrigadeIds, Is.Empty);
+        }
+
+        [Test]
+        public void ClosingDoorDuringExecutionStopsAtLastCommittedEmptyCell()
+        {
+            var bastion = new Bastion("blocked empty route", 3, 1);
+            var source = InstallRoom(bastion, new GridPosition(0, 0));
+            var empty = new GridPosition(1, 0);
+            var target = InstallRoom(bastion, new GridPosition(2, 0));
+            InstallDoor(bastion, source.Position, empty);
+            var last = InstallDoor(bastion, empty, target.Position);
+            var brigade = DeployRecruit(bastion, source.Id);
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog(), 2);
+            var targetPosition = BrigadeTraversalPosition.InModule(target.Id);
+            var result = session.TryPlanTraversalRoute(brigade.Id, targetPosition, 1);
+            Assert.That(result.IsSuccess, Is.True);
+            var plan = result.TraversalRoutePlan;
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            AssertEmptyPlacement(bastion, brigade, empty);
+
+            last.SetState(ModulePassageState.Closed);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.Zero);
+            Assert.That(plan.IsBlocked, Is.True);
+            Assert.That(plan.CompletedStepCount, Is.EqualTo(1));
+            AssertEmptyPlacement(bastion, brigade, empty);
+            Assert.That(target.OccupyingBrigadeIds, Is.Empty);
+
+            Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+            Assert.That(session.Draft.OrderCount, Is.Zero);
+            Assert.That(session.TryPlanTraversalRoute(brigade.Id, targetPosition, 1).IsSuccess, Is.False);
+            last.SetState(ModulePassageState.Open);
+            Assert.That(session.TryPlanTraversalRoute(brigade.Id, targetPosition, 1).IsSuccess, Is.True);
+            Assert.That(session.TryCancelTraversalRoute(brigade.Id), Is.True);
+            Assert.That(session.Draft.OrderCount, Is.Zero);
+            AssertEmptyPlacement(bastion, brigade, empty);
+
+            Assert.That(session.TryPlanTraversalRoute(brigade.Id, targetPosition, 1).IsSuccess, Is.True);
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(bastion.TryGetBrigadeLocation(brigade.Id, out var actual), Is.True);
+            Assert.That(actual.Id, Is.EqualTo(target.Id));
+        }
+
+        private static Brigade DeployRecruit(Bastion bastion, Guid moduleId)
+        {
+            var brigade = new Brigade(1, BrigadeType.Recruit, 3, 3, experience: 20, morale: 80, fatigue: 0);
+            Assert.That(bastion.TryAddBrigade(brigade), Is.True);
+            Assert.That(bastion.TryDeployBrigadeToModule(brigade.Id, moduleId).IsSuccess, Is.True);
+            return brigade;
+        }
+
+        private static void AssertEmptyPlacement(Bastion bastion, Brigade brigade, GridPosition cell)
+        {
+            Assert.That(bastion.TryGetBrigadeTraversalPosition(brigade.Id, out var actual), Is.True);
+            Assert.That(actual, Is.EqualTo(BrigadeTraversalPosition.InEmptyCompartment(cell)));
+            Assert.That(bastion.TryGetBrigadeLocation(brigade.Id, out _), Is.False);
+            Assert.That(bastion.TryGetBrigadeOperationalState(brigade.Id, out var state), Is.True);
+            Assert.That(state.IsDeployed, Is.True);
+            Assert.That(state.IsExternal, Is.False);
+            Assert.That(state.IsWorking, Is.False);
+            Assert.That(state.EmptyCompartment, Is.EqualTo(cell));
+            Assert.That(state.CurrentModuleId, Is.Null);
+            Assert.That(state.LadderLanding, Is.Null);
+            Assert.That(bastion.Modules.All(module => !module.OccupyingBrigadeIds.Contains(brigade.Id)), Is.True);
         }
 
         private static ModuleInstance InstallRoom(Bastion bastion, GridPosition cell)

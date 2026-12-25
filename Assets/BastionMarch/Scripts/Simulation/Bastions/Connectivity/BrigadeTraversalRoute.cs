@@ -82,9 +82,10 @@ namespace BastionMarch.Simulation.Bastions
             TryFindCore(bastion, from, to, false, out route);
 
         /// <summary>
-        /// Candidate-only graph including real empty compartments. Until
-        /// cell-addressed crew placement and execution exist, player commands
-        /// continue to use TryFind with the legacy executable positions.
+        /// Full graph including real empty compartments. It remains read-only;
+        /// explicit standalone phase planning can reserve and execute its steps.
+        /// The legacy module-target UI still uses the original graph until
+        /// empty-cell picking and rendering are connected.
         /// </summary>
         public static bool TryFindWithCompartments(Bastion bastion, BrigadeTraversalPosition from,
             BrigadeTraversalPosition to, out BrigadeTraversalRoute route) =>

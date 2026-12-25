@@ -480,7 +480,8 @@ namespace BastionMarch.Simulation.Turns
 
             if (Draft.Orders.OfType<IBrigadeScopedOrder>().Any(order =>
                     order.BrigadeId == brigadeId &&
-                    (order is MoveBrigadeOrder || order is MoveBrigadeOnLadderOrder)))
+                    (order is MoveBrigadeOrder || order is MoveBrigadeOnLadderOrder ||
+                        order is MoveBrigadeThroughCompartmentOrder)))
             {
                 return Reject(
                     MovePlanningFailureReason.BrigadeMoveAlreadyPlanned);
@@ -798,7 +799,11 @@ namespace BastionMarch.Simulation.Turns
             var target = BrigadeTraversalPosition.InModule(targetModuleId);
             if (source.Equals(target))
                 return RoutePlanningResult.Rejected(MovePlanningFailureReason.SameModule);
-            if (!BrigadeTraversalRouteFinder.TryFind(Bastion, source, target, out var candidate))
+            BrigadeTraversalRoute candidate;
+            var found = source.EmptyCompartment.HasValue
+                ? BrigadeTraversalRouteFinder.TryFindWithCompartments(Bastion, source, target, out candidate)
+                : BrigadeTraversalRouteFinder.TryFind(Bastion, source, target, out candidate);
+            if (!found)
                 return RoutePlanningResult.Rejected(MovePlanningFailureReason.NoTraversablePassage);
 
             if (candidate.Steps.All(step => step.ModuleStep != null))
@@ -825,7 +830,7 @@ namespace BastionMarch.Simulation.Turns
             return RegisterTraversalRoute(brigadeId, candidate, startActionPhase);
         }
 
-        /// <summary>Explicit route to a room or an exact ladder landing.</summary>
+        /// <summary>Explicit route to a room, an exact ladder landing or an empty compartment.</summary>
         public RoutePlanningResult TryPlanTraversalRoute(Guid brigadeId, BrigadeTraversalPosition target, int startActionPhase)
         {
             RequireStandalone();
@@ -836,7 +841,7 @@ namespace BastionMarch.Simulation.Turns
                 return RoutePlanningResult.Rejected(MovePlanningFailureReason.TargetModuleNotFound);
             if (source.Equals(target))
                 return RoutePlanningResult.Rejected(MovePlanningFailureReason.SameModule);
-            if (!BrigadeTraversalRouteFinder.TryFind(Bastion, source, target, out var candidate))
+            if (!BrigadeTraversalRouteFinder.TryFindWithCompartments(Bastion, source, target, out var candidate))
                 return RoutePlanningResult.Rejected(MovePlanningFailureReason.NoTraversablePassage);
             return RegisterTraversalRoute(brigadeId, candidate, startActionPhase);
         }

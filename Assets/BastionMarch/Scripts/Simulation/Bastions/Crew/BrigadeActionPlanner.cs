@@ -185,7 +185,8 @@ namespace BastionMarch.Simulation.Bastions.Crew
         internal static (BrigadeMoveAssessment[] Moves, BrigadeWorkStartRequest[] Starts) PrepareBrigadePhaseActions(
             BastionGrid grid, BastionCrewPlacement placement,
             IEnumerable<BrigadeMoveAssessment> assessments, IEnumerable<BrigadeWorkStartRequest> workStarts,
-            Func<Guid, CargoShaftLadderPhaseStep, BrigadeMoveAssessment> assessLadder)
+            Func<Guid, CargoShaftLadderPhaseStep, BrigadeMoveAssessment> assessLadder,
+            Func<Guid, CompartmentPhaseStep, BrigadeMoveAssessment> assessCompartment)
         {
             if (assessments == null)
             {
@@ -245,7 +246,9 @@ namespace BastionMarch.Simulation.Bastions.Crew
             BrigadeMoveAssessment[] validatedMoves = requestedMoves
                 .Select(item => item.LadderStep != null
                     ? assessLadder(item.BrigadeId, item.LadderStep)
-                    : AssessBrigadeMove(
+                    : item.CompartmentStep != null
+                        ? assessCompartment(item.BrigadeId, item.CompartmentStep)
+                        : AssessBrigadeMove(
                     grid, placement,
                     item.BrigadeId,
                     item.SourceModuleId,

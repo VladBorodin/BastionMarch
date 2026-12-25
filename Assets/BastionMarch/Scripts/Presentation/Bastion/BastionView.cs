@@ -416,10 +416,13 @@ namespace BastionMarch.Presentation.Bastions
             IReadOnlyDictionary<Guid, PassagePresentationState> movements,
             IReadOnlyDictionary<Guid, CargoShaftLadderPhaseStep> ladderMovements)
         {
+            // The snapshot already carries exact empty compartment positions.
+            // Until the cell-based view is added, do not interpret those as
+            // module slots or dereference a nonexistent ladder landing.
             BrigadePresentationState[] deployedBrigades =
                 state.Brigades
                     .Where(brigade =>
-                        brigade.IsDeployed)
+                        brigade.CurrentModuleId.HasValue || brigade.LadderLanding.HasValue)
                     .ToArray();
 
             var incomingBrigadeIds =

@@ -1,5 +1,6 @@
 using System;
 using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Modules;
 
 namespace BastionMarch.Simulation.Crew
 {
@@ -16,8 +17,10 @@ namespace BastionMarch.Simulation.Crew
 
         public CargoShaftLandingAddress? LadderLanding { get; }
 
+        public GridPosition? EmptyCompartment { get; }
+
         public bool IsDeployed =>
-            CurrentModuleId.HasValue || LadderLanding.HasValue;
+            CurrentModuleId.HasValue || LadderLanding.HasValue || EmptyCompartment.HasValue;
 
         public bool IsWorking { get; }
 
@@ -29,7 +32,8 @@ namespace BastionMarch.Simulation.Crew
             Guid? currentModuleId,
             bool isWorking,
             Guid? externalParticipantId = null,
-            CargoShaftLandingAddress? ladderLanding = null)
+            CargoShaftLandingAddress? ladderLanding = null,
+            GridPosition? emptyCompartment = null)
         {
             if (brigadeId == Guid.Empty)
             {
@@ -50,13 +54,18 @@ namespace BastionMarch.Simulation.Crew
                 (ladderLanding.Value.ShaftModuleId == Guid.Empty || currentModuleId.HasValue))
                 throw new ArgumentException("Landing placement must be exclusive and valid.", nameof(ladderLanding));
 
+            if (emptyCompartment.HasValue && (currentModuleId.HasValue || ladderLanding.HasValue ||
+                emptyCompartment.Value.X < 0 || emptyCompartment.Value.Deck < 0))
+                throw new ArgumentException("Empty compartment placement must be exclusive and valid.", nameof(emptyCompartment));
+
             if (externalParticipantId == Guid.Empty ||
-                (externalParticipantId.HasValue && (currentModuleId.HasValue || ladderLanding.HasValue)))
+                (externalParticipantId.HasValue && (currentModuleId.HasValue || ladderLanding.HasValue || emptyCompartment.HasValue)))
                 throw new ArgumentException("External placement must be exclusive and have a nonempty id.", nameof(externalParticipantId));
 
             BrigadeId = brigadeId;
             CurrentModuleId = currentModuleId;
             LadderLanding = ladderLanding;
+            EmptyCompartment = emptyCompartment;
             IsWorking = isWorking;
             ExternalParticipantId = externalParticipantId;
         }

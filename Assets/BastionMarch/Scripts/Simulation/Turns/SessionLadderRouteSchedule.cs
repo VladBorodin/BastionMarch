@@ -59,8 +59,6 @@ namespace BastionMarch.Simulation.Turns
         {
             plan = null;
             if (candidate == null || candidate.PhaseCount == 0 ||
-                candidate.Steps.Any(step => step.CompartmentStep != null ||
-                    step.From.EmptyCompartment.HasValue || step.To.EmptyCompartment.HasValue) ||
                 !CanStart(bastion, cycle, draft, brigadeId, startActionPhase, out var source) ||
                 !source.Equals(candidate.Source))
                 return false;
@@ -178,6 +176,8 @@ namespace BastionMarch.Simulation.Turns
                 ITurnOrder order;
                 if (step.LadderStep != null)
                     order = new MoveBrigadeOnLadderOrder(Guid.NewGuid(), plan.BrigadeId, step.LadderStep);
+                else if (step.CompartmentStep != null)
+                    order = new MoveBrigadeThroughCompartmentOrder(Guid.NewGuid(), plan.BrigadeId, step.CompartmentStep);
                 else
                     order = new MoveBrigadeOrder(Guid.NewGuid(), plan.BrigadeId,
                         step.ModuleStep.FromModuleId, step.ModuleStep.ToModuleId, step.ModuleStep.PassageId);
@@ -204,6 +204,9 @@ namespace BastionMarch.Simulation.Turns
             var step = plan.NextStep;
             if (step.LadderStep != null)
                 return bastion.AssessCargoShaftLadderMove(plan.BrigadeId, step.LadderStep).IsAllowed;
+
+            if (step.CompartmentStep != null)
+                return bastion.AssessCompartmentMove(plan.BrigadeId, step.CompartmentStep).IsAllowed;
 
             var module = step.ModuleStep;
             return BrigadeTraversalRouteFinder.IsStepCurrent(bastion, step) &&

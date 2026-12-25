@@ -6,7 +6,7 @@ using BastionMarch.Simulation.Modules;
 namespace BastionMarch.Simulation.Bastions
 {
     /// <summary>
-    /// A read-only one-phase candidate through a cell-addressed door or a
+    /// An immutable one-phase step through a cell-addressed door or a
     /// same-deck shaft corridor with an empty-compartment endpoint.
     /// </summary>
     public sealed class CompartmentPhaseStep
