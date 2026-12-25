@@ -20,7 +20,7 @@ MonoBehaviour:
     - rid: 3240661180882616346
   m_TableData:
   - m_Id: 2172780154880
-    m_Localized: Select a brigade and a target module.
+    m_Localized: "Select a brigade and a target compartment."
     m_Metadata:
       m_Items: []
   - m_Id: 2172813709312
@@ -60,7 +60,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 2172813709320
-    m_Localized: 'Target: select a module with the mouse'
+    m_Localized: "Target: select a compartment with the mouse"
     m_Metadata:
       m_Items: []
   - m_Id: 2172817903616
@@ -77,7 +77,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 2172817903619
-    m_Localized: Select a target module first.
+    m_Localized: "Select a target compartment first."
     m_Metadata:
       m_Items: []
   - m_Id: 2172817903620
@@ -783,11 +783,19 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371482130
-    m_Localized: "Cancel selected ladder routes"
+    m_Localized: "Cancel selected routes"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371482131
-    m_Localized: "Ladder routes cancelled: {0}"
+    m_Localized: "Routes cancelled: {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482132
+    m_Localized: "Empty compartment"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482133
+    m_Localized: "Route: {0} phases"
     m_Metadata:
       m_Items: []
   references:

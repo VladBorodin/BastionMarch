@@ -3956,6 +3956,185 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [UnityTest]
+        public IEnumerator EmptyCompartmentContextPreviewsAndCommitsOnlyRealHullCells()
+        {
+            var presenter = Object.FindAnyObjectByType<BastionPresenter>();
+            var planning = Object.FindAnyObjectByType<PrototypeMovePlanningController>();
+            var input = Object.FindAnyObjectByType<PrototypeBrigadeSelectionInput>();
+            var timeline = Object.FindAnyObjectByType<TurnPlanView>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var routeView = Object.FindAnyObjectByType<RouteView>();
+            var selection = Object.FindAnyObjectByType<ModuleSelectionController>();
+            var layout = view.GetComponent<BastionGridLayout>();
+            var camera = UnityEngine.Camera.main;
+            var first = new GridPosition(1, 0);
+            var target = new GridPosition(2, 0);
+            var hole = new GridPosition(3, 0);
+            var isolated = new GridPosition(4, 0);
+            var origin = new GridPosition(0, 0);
+            var bastion = new Bastion("empty cell input", 5, 1,
+                new BastionHullMask(5, 1, new[] { origin, first, target, isolated }));
+            var definition = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            var source = bastion.TryInstallModule(definition, origin).Module;
+            var brigade = new Brigade(1, BrigadeType.Recruit, 3, 3, experience: 20, morale: 80, fatigue: 0);
+            Assert.That(bastion.TryAddBrigade(brigade), Is.True);
+            Assert.That(bastion.TryDeployBrigadeToModule(brigade.Id, source.Id).IsSuccess, Is.True);
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog(), 2);
+
+            selection.ClearSelection();
+            presenter.Initialize(bastion);
+            planning.Initialize(session, selection, timeline, presenter);
+            Object.FindAnyObjectByType<PrototypeCameraController>().FitBastionToScreen();
+
+            Vector2 Point(GridPosition cell) => camera.WorldToScreenPoint(layout.GetCellCenterWorld(cell));
+            Assert.That(input.TryHandleRightClick(camera, Point(hole), 1f), Is.False);
+            Assert.That(input.ContextTargetPosition, Is.Null);
+            Assert.That(selection.CommandTargetPosition, Is.Null);
+            Assert.That(input.TryHandleRightClick(camera, Point(target), 2f), Is.True);
+            Assert.That(input.ContextTargetCompartment, Is.EqualTo(target));
+            Assert.That(input.ContextTargetId, Is.Null);
+            Assert.That(selection.CommandTargetState, Is.Null);
+            Assert.That(input.TryPlanContextMove(), Is.False, "No selected brigade.");
+            Assert.That(session.Draft.OrderCount, Is.Zero);
+
+            Assert.That(view.TryGetBrigadeView(brigade.Id, out var mover), Is.True);
+            Assert.That(input.TrySelectAtScreenPoint(camera,
+                PrototypeBrigadeSelectionInput.GetScreenRect(camera, mover).Value.center), Is.True);
+
+            Assert.That(input.TryHandleRightClick(camera, Point(isolated), 3f), Is.True);
+            Assert.That(planning.TraversalRoutePreview, Is.Null);
+            Assert.That(routeView.HasAddressedRoute, Is.False);
+            Assert.That(input.TryHandleRightClick(camera, Point(isolated), 3.1f), Is.True);
+            Assert.That(planning.GroupMoveResults.Single().Result.IsSuccess, Is.False);
+            Assert.That(session.Draft.OrderCount, Is.Zero);
+
+            Assert.That(input.TryHandleRightClick(camera, Point(first), 4f), Is.True);
+            Assert.That(planning.TraversalRoutePreview.PhaseCount, Is.EqualTo(1));
+            Assert.That(input.TryHandleRightClick(camera, Point(target), 4.1f), Is.True);
+            Assert.That(input.ContextTargetCompartment, Is.EqualTo(target));
+            Assert.That(session.Draft.OrderCount, Is.Zero, "A different cell is not a double click.");
+            Assert.That(planning.TraversalRoutePreview.Target.EmptyCompartment, Is.EqualTo(target));
+            Assert.That(planning.TraversalRoutePreview.PhaseCount, Is.EqualTo(2));
+            Assert.That(routeView.HasAddressedRoute, Is.True);
+            Assert.That(routeView.RenderedPointCount, Is.GreaterThanOrEqualTo(3));
+            Assert.That(Vector3.Distance(routeView.GetRenderedPoint(routeView.RenderedPointCount - 1),
+                routeView.transform.InverseTransformPoint(layout.GetCellCenterWorld(target))), Is.LessThan(0.001f));
+            Assert.That(view.ModuleViews.Count, Is.EqualTo(1));
+
+            // The context button, not the initial click, submits the route.
+            Assert.That(input.TryPlanContextMove(), Is.True);
+            Assert.That(input.TryPlanContextMove(), Is.False);
+            Assert.That(input.ContextTargetPosition, Is.Null);
+            Assert.That(session.Draft.OrderCount, Is.EqualTo(2));
+            Assert.That(session.Draft.Orders.All(order => order is MoveBrigadeThroughCompartmentOrder), Is.True);
+            for (int i = 0; i < 2; i++)
+            {
+                var entry = timeline.State.Phases[i].Entries.Single();
+                Assert.That(entry.Kind, Is.EqualTo(TurnPlanEntryKind.Move));
+                Assert.That(entry.TargetIsEmptyCompartment, Is.True);
+                Assert.That(entry.TargetModuleNameKey, Is.Null);
+                Assert.That(entry.TargetX, Is.EqualTo(i + 1));
+                Assert.That(entry.TargetDeck, Is.Zero);
+            }
+            Assert.That(mover.State.CurrentModuleId, Is.EqualTo(source.Id));
+            Assert.That(planning.ConfirmCurrentPlan().IsSuccess, Is.True);
+            Assert.That(planning.ResolveActivePhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(mover.State.EmptyCompartment, Is.EqualTo(first));
+            Assert.That(routeView.HasAddressedRoute, Is.False);
+            Assert.That(planning.ResolveActivePhase().CommittedOrderCount, Is.EqualTo(1));
+            Assert.That(mover.State.EmptyCompartment, Is.EqualTo(target));
+            Assert.That(bastion.TryGetBrigadeLocation(brigade.Id, out _), Is.False);
+
+            yield return PresentationTestWait.Localization();
+            string previous = PresentationTestWait.CaptureLanguage();
+            try
+            {
+                foreach (string code in new[] { "ru", "en" })
+                {
+                    Assert.That(BastionTexts.TrySetLanguage(code), Is.True);
+                    string name = code == "ru" ? "Пустой отсек" : "Empty compartment";
+                    Assert.That(planning.CommandTargetLabel, Does.Contain(name));
+                    Assert.That(timeline.Journal.Last().GetLocalizedEntries().Single(), Does.Contain(name));
+                    Assert.That(timeline.Journal.Last().GetLocalizedEntries().Single(),
+                        Does.Contain(BastionTexts.Ui(UiTextKeys.JournalLocation, name, target.X, target.Deck)));
+                }
+            }
+            finally
+            {
+                PresentationTestWait.RestoreLanguage(previous);
+            }
+
+            Assert.That(planning.StartNextTurn().IsSuccess, Is.True);
+            Assert.That(selection.CommandTargetPosition, Is.Null);
+            mover.AdvanceVisualMovement(mover.MovementAnimationDuration);
+            Assert.That(input.TrySelectAtScreenPoint(camera,
+                PrototypeBrigadeSelectionInput.GetScreenRect(camera, mover).Value.center), Is.True);
+            Assert.That(planning.SelectedBrigadeId, Is.EqualTo(brigade.Id));
+        }
+
+        [UnityTest]
+        public IEnumerator EmptyCompartmentDoubleRightClickPlansGroupAndRejectsRetiredCellTarget()
+        {
+            var presenter = Object.FindAnyObjectByType<BastionPresenter>();
+            var planning = Object.FindAnyObjectByType<PrototypeMovePlanningController>();
+            var input = Object.FindAnyObjectByType<PrototypeBrigadeSelectionInput>();
+            var timeline = Object.FindAnyObjectByType<TurnPlanView>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var selection = Object.FindAnyObjectByType<ModuleSelectionController>();
+            var layout = view.GetComponent<BastionGridLayout>();
+            var camera = UnityEngine.Camera.main;
+            var bastion = new Bastion("group empty target", 3, 1);
+            var definition = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            var source = bastion.TryInstallModule(definition, new GridPosition(0, 0)).Module;
+            var target = new GridPosition(1, 0);
+            var replacedCell = new GridPosition(2, 0);
+            var brigades = new[] { new Brigade(1, BrigadeType.Recruit, 3, 3, experience: 20, morale: 80, fatigue: 0),
+                new Brigade(2, BrigadeType.Recruit, 3, 3, experience: 20, morale: 80, fatigue: 0) };
+            foreach (var brigade in brigades)
+            {
+                Assert.That(bastion.TryAddBrigade(brigade), Is.True);
+                Assert.That(bastion.TryDeployBrigadeToModule(brigade.Id, source.Id).IsSuccess, Is.True);
+            }
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog(), 2);
+            selection.ClearSelection();
+            presenter.Initialize(bastion);
+            planning.Initialize(session, selection, timeline, presenter);
+            Object.FindAnyObjectByType<PrototypeCameraController>().FitBastionToScreen();
+            Assert.That(planning.SelectBrigades(brigades.Select(brigade => brigade.Id)), Is.True);
+
+            Vector2 Point(GridPosition cell) => camera.WorldToScreenPoint(layout.GetCellCenterWorld(cell));
+            Assert.That(input.TryHandleRightClick(camera, Point(replacedCell), 1f), Is.True);
+            Assert.That(input.ContextTargetCompartment, Is.EqualTo(replacedCell));
+            var installed = bastion.TryInstallModule(definition, replacedCell);
+            Assert.That(installed.IsSuccess, Is.True);
+            presenter.RefreshPresentation();
+            Assert.That(selection.CommandTargetPosition, Is.Null);
+            Assert.That(input.TryPlanContextMove(), Is.False);
+            Assert.That(session.Draft.OrderCount, Is.Zero);
+
+            Assert.That(input.TryHandleRightClick(camera, Point(replacedCell), 1.1f), Is.True);
+            Assert.That(input.ContextTargetId, Is.EqualTo(installed.Module.Id));
+            Assert.That(session.Draft.OrderCount, Is.Zero);
+            Assert.That(input.TryHandleRightClick(camera, Point(target), 2f), Is.True);
+            Assert.That(input.ContextTargetCompartment, Is.EqualTo(target));
+            Assert.That(input.TryHandleRightClick(camera, Point(target), 2.1f), Is.True);
+            Assert.That(input.ContextTargetPosition, Is.Null);
+            Assert.That(planning.GroupMoveResults.Count, Is.EqualTo(2));
+            Assert.That(planning.GroupMoveResults.All(entry => entry.Result.IsSuccess), Is.True);
+            Assert.That(session.Draft.OrderCount, Is.EqualTo(2));
+            Assert.That(input.TryHandleRightClick(camera, Point(target), 2.2f), Is.True);
+            Assert.That(session.Draft.OrderCount, Is.EqualTo(2), "A third click is a new menu.");
+            Assert.That(planning.ConfirmCurrentPlan().IsSuccess, Is.True);
+            Assert.That(planning.ResolveActivePhase().CommittedOrderCount, Is.EqualTo(2));
+            foreach (var brigade in brigades)
+            {
+                Assert.That(bastion.TryGetBrigadeTraversalPosition(brigade.Id, out var actual), Is.True);
+                Assert.That(actual.EmptyCompartment, Is.EqualTo(target));
+            }
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator RightClickPlansThroughStandardDoorsWithoutExplicitPassages()
         {
             var presenter = Object.FindAnyObjectByType<BastionPresenter>();

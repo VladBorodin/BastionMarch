@@ -261,6 +261,18 @@ namespace BastionMarch.Presentation.Prototype
             return true;
         }
 
+        public bool ShowAddressedRoute(Guid brigadeId, BrigadeTraversalRoute route)
+        {
+            ResolveReferences();
+            ClearRoute();
+            if (_presenter.CurrentState == null ||
+                !_presenter.CurrentState.TryGetBrigade(brigadeId, out _) ||
+                !_routeView.ShowAddressed(_presenter.CurrentState, route))
+                return false;
+            CurrentBrigadeId = brigadeId;
+            return true;
+        }
+
         public void ClearRoute()
         {
             CurrentBrigadeId = null;

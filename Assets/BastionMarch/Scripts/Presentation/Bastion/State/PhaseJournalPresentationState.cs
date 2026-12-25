@@ -4,6 +4,7 @@ using System.Linq;
 using BastionMarch.Presentation.Localization;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Combat;
+using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Turns.Orders;
 using BastionMarch.Simulation.Turns.Planning;
 using BastionMarch.Simulation.Turns.Resolution;
@@ -13,7 +14,7 @@ namespace BastionMarch.Presentation.Bastions.State
     public sealed class PhaseJournalPresentationState
     {
         private readonly (OrderPhaseJournalEntry Result, int? BrigadeNumber,
-            bool IsMove, ModulePresentationState Target, int? TargetDeck)[] _orders;
+            bool IsMove, ModulePresentationState Target, GridPosition? TargetCell, bool EmptyTarget)[] _orders;
         private readonly (int BrigadeNumber, ModulePresentationState Module, int Personnel)[] _work;
 
         public int TurnNumber { get; }
@@ -40,16 +41,27 @@ namespace BastionMarch.Presentation.Bastions.State
                 int? number = order is IBrigadeScopedOrder scoped
                     ? brigadeNumbers[scoped.BrigadeId] : (int?)null;
                 ModulePresentationState target = null;
-                int? targetDeck = null;
+                GridPosition? targetCell = null;
+                bool emptyTarget = false;
                 if (order is MoveBrigadeOrder move)
                     bastion.TryGetModule(move.TargetModuleId, out target);
                 else if (order is MoveBrigadeOnLadderOrder ladder)
                 {
-                    bastion.TryGetModule(ladder.Step.To.ModuleId ?? ladder.Step.Exit.Address.ShaftModuleId, out target);
-                    targetDeck = ladder.Step.Exit.Address.Deck;
+                    emptyTarget = ladder.Step.To.EmptyCompartment.HasValue;
+                    targetCell = ladder.Step.To.LadderLanding.HasValue
+                        ? ladder.Step.Exit.ShaftCell : ladder.Step.Exit.AdjacentCell;
+                    if (!emptyTarget)
+                        bastion.TryGetModule(ladder.Step.To.ModuleId ?? ladder.Step.Exit.Address.ShaftModuleId, out target);
                 }
-                return (outcome, number, order is MoveBrigadeOrder || order is MoveBrigadeOnLadderOrder,
-                    target, targetDeck);
+                else if (order is MoveBrigadeThroughCompartmentOrder compartment)
+                {
+                    emptyTarget = compartment.Step.To.EmptyCompartment.HasValue;
+                    targetCell = compartment.Step.PathCells.Last();
+                    if (compartment.Step.To.ModuleId.HasValue)
+                        bastion.TryGetModule(compartment.Step.To.ModuleId.Value, out target);
+                }
+                return (outcome, number, order is MoveBrigadeOrder || order is MoveBrigadeOnLadderOrder ||
+                    order is MoveBrigadeThroughCompartmentOrder, target, targetCell, emptyTarget);
             }).ToArray();
 
             _work = result.ModuleWorkTicks.Select(tick =>
@@ -67,7 +79,7 @@ namespace BastionMarch.Presentation.Bastions.State
                 string description;
                 if (order.IsMove)
                     description = BastionTexts.Ui(UiTextKeys.JournalMove,
-                        order.BrigadeNumber.Value, Location(order.Target, order.TargetDeck));
+                        order.BrigadeNumber.Value, Location(order.Target, order.TargetCell, order.EmptyTarget));
                 else if (order.BrigadeNumber.HasValue)
                     description = BastionTexts.Ui(UiTextKeys.TimelineOtherEntry, order.BrigadeNumber.Value);
                 else
@@ -90,13 +102,17 @@ namespace BastionMarch.Presentation.Bastions.State
                     work.BrigadeNumber, Location(work.Module), work.Personnel);
         }
 
-        private static string Location(ModulePresentationState module, int? deck = null)
+        private static string Location(ModulePresentationState module, GridPosition? cell = null,
+            bool emptyTarget = false)
         {
+            if (emptyTarget && cell.HasValue)
+                return BastionTexts.Ui(UiTextKeys.JournalLocation, BastionTexts.Ui(UiTextKeys.EmptyCompartment),
+                    cell.Value.X, cell.Value.Deck);
             if (module == null)
                 return BastionTexts.Ui(UiTextKeys.JournalUnknownModule);
 
-            return BastionTexts.Ui(UiTextKeys.JournalLocation,
-                BastionTexts.ModuleName(module.NameLocalizationKey), module.Position.X, deck ?? module.Position.Deck);
+            return BastionTexts.Ui(UiTextKeys.JournalLocation, BastionTexts.ModuleName(module.NameLocalizationKey),
+                cell?.X ?? module.Position.X, cell?.Deck ?? module.Position.Deck);
         }
 
         private static string FailureReason(OrderPhaseJournalEntry entry)

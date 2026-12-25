@@ -19,6 +19,7 @@ namespace BastionMarch.Presentation.Bastions.State
         public int BrigadeNumber { get; }
         public TurnPlanEntryKind Kind { get; }
         public string TargetModuleNameKey { get; }
+        public bool TargetIsEmptyCompartment { get; }
         public int TargetX { get; }
         public int TargetDeck { get; }
 
@@ -29,7 +30,8 @@ namespace BastionMarch.Presentation.Bastions.State
             TurnPlanEntryKind kind,
             string targetModuleNameKey = null,
             int targetX = 0,
-            int targetDeck = 0)
+            int targetDeck = 0,
+            bool targetIsEmptyCompartment = false)
         {
             if (orderId == Guid.Empty || brigadeId == Guid.Empty)
                 throw new ArgumentException("Order and brigade ids cannot be empty.");
@@ -40,7 +42,11 @@ namespace BastionMarch.Presentation.Bastions.State
             if (!Enum.IsDefined(typeof(TurnPlanEntryKind), kind))
                 throw new ArgumentOutOfRangeException(nameof(kind));
 
-            if (kind == TurnPlanEntryKind.Move &&
+            if (targetIsEmptyCompartment && (kind != TurnPlanEntryKind.Move ||
+                targetModuleNameKey != null || targetX < 0 || targetDeck < 0))
+                throw new ArgumentException("Empty-compartment move must have real cell coordinates and no module key.");
+
+            if (kind == TurnPlanEntryKind.Move && !targetIsEmptyCompartment &&
                 string.IsNullOrWhiteSpace(targetModuleNameKey))
             {
                 throw new ArgumentException(
@@ -53,6 +59,7 @@ namespace BastionMarch.Presentation.Bastions.State
             BrigadeNumber = brigadeNumber;
             Kind = kind;
             TargetModuleNameKey = targetModuleNameKey;
+            TargetIsEmptyCompartment = targetIsEmptyCompartment;
             TargetX = targetX;
             TargetDeck = targetDeck;
         }

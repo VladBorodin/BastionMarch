@@ -763,6 +763,14 @@ MonoBehaviour:
     m_Key: planning.ladder_routes_cancelled
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482132
+    m_Key: planning.empty_compartment
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482133
+    m_Key: planning.traversal_route_preview
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

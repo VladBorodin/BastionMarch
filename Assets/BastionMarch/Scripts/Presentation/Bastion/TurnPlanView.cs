@@ -97,7 +97,8 @@ namespace BastionMarch.Presentation.Bastions
                         ? BastionTexts.Ui(
                             UiTextKeys.TimelineMoveEntry,
                             entry.BrigadeNumber,
-                            BastionTexts.ModuleName(entry.TargetModuleNameKey),
+                            entry.TargetIsEmptyCompartment ? BastionTexts.Ui(UiTextKeys.EmptyCompartment) :
+                                BastionTexts.ModuleName(entry.TargetModuleNameKey),
                             entry.TargetX,
                             entry.TargetDeck)
                         : BastionTexts.Ui(

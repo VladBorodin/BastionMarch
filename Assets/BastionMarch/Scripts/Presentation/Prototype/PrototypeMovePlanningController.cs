@@ -7,6 +7,7 @@ using BastionMarch.Presentation.CameraControl;
 using BastionMarch.Presentation.Localization;
 using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Turns;
 using BastionMarch.Simulation.Turns.Planning;
 using BastionMarch.Simulation.Turns.Resolution;
@@ -38,6 +39,7 @@ namespace BastionMarch.Presentation.Prototype
         public Guid? SelectedBrigadeId => _selectedBrigadeIds.Count == 0 ? (Guid?)null : _selectedBrigadeIds[0];
         public IReadOnlyList<(Guid BrigadeId, RoutePlanningResult Result)> GroupMoveResults => _groupMoveResults.AsReadOnly();
         public int SelectedActionPhase { get; private set; } = 1;
+        public BrigadeTraversalPosition? CommandTargetPosition => _moduleSelection?.CommandTargetPosition;
         public CargoShaftLadderPhaseRoute LadderRoutePreview { get; private set; }
         public BrigadeTraversalRoute TraversalRoutePreview { get; private set; }
 
@@ -57,7 +59,7 @@ namespace BastionMarch.Presentation.Prototype
         {
             if (_moduleSelection != null)
             {
-                _moduleSelection.CommandTargetChanged -= HandleCommandTargetChanged;
+                _moduleSelection.CommandTargetPositionChanged -= HandleCommandTargetChanged;
             }
 
             _session = session ??
@@ -81,7 +83,7 @@ namespace BastionMarch.Presentation.Prototype
                     "PrototypeRouteController is required.");
             }
 
-            _moduleSelection.CommandTargetChanged += HandleCommandTargetChanged;
+            _moduleSelection.CommandTargetPositionChanged += HandleCommandTargetChanged;
 
             _selectedBrigadeIds.Clear();
             _groupMoveResults.Clear();
@@ -98,7 +100,7 @@ namespace BastionMarch.Presentation.Prototype
         }
 
         private void HandleCommandTargetChanged(
-            ModulePresentationState selectedModule)
+            BrigadeTraversalPosition? selectedPosition)
         {
             _groupMoveResults.Clear();
             RefreshRoutePreview();
@@ -117,18 +119,33 @@ namespace BastionMarch.Presentation.Prototype
             if (_session == null ||
                 _session.Cycle.Stage != TurnStage.Planning ||
                 _selectedBrigadeIds.Count != 1 ||
-                _moduleSelection.CommandTargetState == null)
+                !CommandTargetPosition.HasValue ||
+                _presenter.CurrentState?.BastionId != _session.Bastion.Id)
             {
                 _routeController.ClearRoute();
                 return null;
             }
 
             Guid brigadeId = SelectedBrigadeId.Value;
-            Guid targetId = _moduleSelection.CommandTargetState.ModuleId;
+            var target = CommandTargetPosition.Value;
+            if (target.EmptyCompartment.HasValue)
+            {
+                _routeController.ClearRoute();
+                if (_session.Bastion.TryGetBrigadeTraversalPosition(brigadeId, out var from) &&
+                    BrigadeTraversalRouteFinder.TryFindWithCompartments(_session.Bastion, from, target, out var route) &&
+                    route.PhaseCount > 0)
+                {
+                    TraversalRoutePreview = route;
+                    _routeController.ShowAddressedRoute(brigadeId, route);
+                }
+                return null;
+            }
+
+            Guid targetId = target.ModuleId.Value;
             if (targetId != Guid.Empty &&
                 _session.Bastion.TryGetBrigadeTraversalPosition(brigadeId, out var source) &&
                 BrigadeTraversalRouteFinder.TryFindForMovement(_session.Bastion, source,
-                    BrigadeTraversalPosition.InModule(targetId), out var candidate) &&
+                    target, out var candidate) &&
                 candidate.Steps.Any(step => step.ModuleStep == null))
             {
                 if (source.ModuleId.HasValue)
@@ -143,9 +160,12 @@ namespace BastionMarch.Presentation.Prototype
                 else
                     TraversalRoutePreview = candidate;
 
-                // RouteView is still module-only. Show the real phase count
-                // instead of inventing a module path through a landing.
-                _routeController.ClearRoute();
+                // Addressed movement uses a candidate preview, never a fake
+                // module-only path. Preserve the earlier ladder-only view.
+                if (candidate.Steps.Any(step => step.CompartmentStep != null))
+                    _routeController.ShowAddressedRoute(brigadeId, candidate);
+                else
+                    _routeController.ClearRoute();
                 return null;
             }
             return _routeController.ShowRouteForBrigade(brigadeId, targetId);
@@ -155,7 +175,7 @@ namespace BastionMarch.Presentation.Prototype
         {
             if (_moduleSelection != null)
             {
-                _moduleSelection.CommandTargetChanged -= HandleCommandTargetChanged;
+                _moduleSelection.CommandTargetPositionChanged -= HandleCommandTargetChanged;
             }
         }
 
@@ -202,7 +222,8 @@ namespace BastionMarch.Presentation.Prototype
 
         public bool SelectMoveTarget(ModuleView target)
         {
-            if (!IsPlanning || target == null || !target.IsBound)
+            if (!IsPlanning || target == null || !target.IsBound ||
+                _presenter.CurrentState?.BastionId != _session.Bastion.Id)
                 return false;
             var view = _presenter.GetComponent<BastionView>();
             if (!view.TryGetModuleView(target.ModuleId, out var current) || current != target)
@@ -210,6 +231,42 @@ namespace BastionMarch.Presentation.Prototype
             _moduleSelection.Select(target);
             return true;
         }
+
+        public bool SelectMoveTarget(BrigadeTraversalPosition target)
+        {
+            if (!IsPlanning || !target.IsValid || _presenter.CurrentState?.BastionId != _session.Bastion.Id)
+                return false;
+            if (target.ModuleId.HasValue)
+            {
+                var view = _presenter.GetComponent<BastionView>();
+                return view.TryGetModuleView(target.ModuleId.Value, out var module) && SelectMoveTarget(module);
+            }
+            if (!target.EmptyCompartment.HasValue)
+                return false;
+            var cell = target.EmptyCompartment.Value;
+            return _session.Bastion.TryGetCompartment(cell, out var compartment) && compartment.IsEmpty &&
+                _moduleSelection.SelectEmptyCompartment(cell);
+        }
+
+        public string CommandTargetLabel
+        {
+            get
+            {
+                var target = CommandTargetPosition;
+                if (target?.EmptyCompartment is GridPosition cell)
+                    return BastionTexts.Ui(UiTextKeys.TargetModule,
+                        BastionTexts.Ui(UiTextKeys.EmptyCompartment), cell.X, cell.Deck);
+                var module = _moduleSelection?.CommandTargetState;
+                return module == null ? BastionTexts.Ui(UiTextKeys.TargetEmpty) :
+                    BastionTexts.Ui(UiTextKeys.TargetModule, BastionTexts.ModuleName(module.NameLocalizationKey),
+                        module.Position.X, module.Position.Deck);
+            }
+        }
+
+        private RoutePlanningResult PlanMovement(Guid brigadeId, BrigadeTraversalPosition target) =>
+            target.ModuleId.HasValue
+                ? _session.TryPlanMovementRoute(brigadeId, target.ModuleId.Value, SelectedActionPhase)
+                : _session.TryPlanTraversalRoute(brigadeId, target, SelectedActionPhase);
 
         public bool SelectActionPhase(int actionPhase)
         {
@@ -288,16 +345,13 @@ namespace BastionMarch.Presentation.Prototype
             if (_session == null ||
                 _moduleSelection == null ||
                 _selectedBrigadeIds.Count != 1 ||
-                _moduleSelection.CommandTargetState == null)
+                !CommandTargetPosition.HasValue)
             {
                 throw new InvalidOperationException(
-                    "Select exactly one brigade and a target module first.");
+                    "Select exactly one brigade and an internal target first.");
             }
 
-            RoutePlanningResult result = _session.TryPlanMovementRoute(
-                SelectedBrigadeId.Value,
-                _moduleSelection.CommandTargetState.ModuleId,
-                SelectedActionPhase);
+            RoutePlanningResult result = PlanMovement(SelectedBrigadeId.Value, CommandTargetPosition.Value);
 
             if (result.IsSuccess)
             {
@@ -316,14 +370,13 @@ namespace BastionMarch.Presentation.Prototype
 
         public IReadOnlyList<(Guid BrigadeId, RoutePlanningResult Result)> TryPlanSelectedMoves()
         {
-            if (!IsPlanning || _selectedBrigadeIds.Count == 0 || _moduleSelection.CommandTargetState == null)
-                throw new InvalidOperationException("Select brigades and a target module during planning.");
+            if (!IsPlanning || _selectedBrigadeIds.Count == 0 || !CommandTargetPosition.HasValue)
+                throw new InvalidOperationException("Select brigades and an internal target during planning.");
 
             _groupMoveResults.Clear();
-            Guid targetId = _moduleSelection.CommandTargetState.ModuleId;
+            var target = CommandTargetPosition.Value;
             foreach (Guid brigadeId in _selectedBrigadeIds)
-                _groupMoveResults.Add((brigadeId, _session.TryPlanMovementRoute(
-                    brigadeId, targetId, SelectedActionPhase)));
+                _groupMoveResults.Add((brigadeId, PlanMovement(brigadeId, target)));
 
             // Each brigade has an authoritative, independent planning result.
             // A rejected order must not suppress another brigade's valid order.
@@ -593,26 +646,18 @@ namespace BastionMarch.Presentation.Prototype
             GUILayout.EndHorizontal();
             GUILayout.Space(8);
 
-            ModulePresentationState target =
-                _moduleSelection?.CommandTargetState;
+            GUILayout.Label(CommandTargetLabel);
 
-            GUILayout.Label(target == null
-                ? BastionTexts.Ui(UiTextKeys.TargetEmpty)
-                : BastionTexts.Ui(
-                    UiTextKeys.TargetModule,
-                    BastionTexts.ModuleName(target.NameLocalizationKey),
-                    target.Position.X,
-                    target.Position.Deck));
-
-            int? previewPhases = LadderRoutePreview?.PhaseCount ?? TraversalRoutePreview?.PhaseCount;
-            if (previewPhases.HasValue)
-                GUILayout.Label(BastionTexts.Ui(UiTextKeys.LadderRoutePreview, previewPhases.Value));
+            if (LadderRoutePreview != null)
+                GUILayout.Label(BastionTexts.Ui(UiTextKeys.LadderRoutePreview, LadderRoutePreview.PhaseCount));
+            else if (TraversalRoutePreview != null)
+                GUILayout.Label(BastionTexts.Ui(UiTextKeys.TraversalRoutePreview, TraversalRoutePreview.PhaseCount));
 
             if (GUILayout.Button(BastionTexts.Ui(UiTextKeys.PlanMove)))
             {
                 if (!SelectedBrigadeId.HasValue)
                     SetStatus(UiTextKeys.SelectBrigade);
-                else if (target == null)
+                else if (!CommandTargetPosition.HasValue)
                     SetStatus(UiTextKeys.SelectTarget);
                 else if (_selectedBrigadeIds.Count == 1)
                     TryPlanSelectedMove();

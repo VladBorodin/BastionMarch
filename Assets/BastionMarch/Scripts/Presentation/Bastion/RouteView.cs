@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using BastionMarch.Presentation.Bastions.State;
+using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Modules;
 using UnityEngine;
 
 namespace BastionMarch.Presentation.Bastions
@@ -55,12 +57,13 @@ namespace BastionMarch.Presentation.Bastions
         public RoutePresentationState State =>
             _routeState;
 
+        public bool HasAddressedRoute { get; private set; }
+
         public bool HasRoute =>
-            _routeState != null;
+            _routeState != null || HasAddressedRoute;
 
         public bool IsSuccessfulRoute =>
-            _routeState != null &&
-            _routeState.IsSuccess;
+            HasAddressedRoute || (_routeState != null && _routeState.IsSuccess);
 
         public int RenderedPointCount =>
             _lineRenderer != null
@@ -115,6 +118,7 @@ namespace BastionMarch.Presentation.Bastions
             ResolveReferences();
             ConfigureRenderer();
 
+            HasAddressedRoute = false;
             _bastionState = bastionState;
             _routeState = routeState;
 
@@ -141,10 +145,112 @@ namespace BastionMarch.Presentation.Bastions
                 points.Length >= 2;
         }
 
+        /// <summary>
+        /// Draw an immutable addressed candidate as a technical center/rail
+        /// polyline. The renderer retains no live Simulation object.
+        /// </summary>
+        public bool ShowAddressed(BastionPresentationState bastionState, BrigadeTraversalRoute route)
+        {
+            if (bastionState == null)
+                throw new ArgumentNullException(nameof(bastionState));
+            if (route == null)
+                throw new ArgumentNullException(nameof(route));
+
+            Clear();
+            ConfigureRenderer();
+            if (route.PhaseCount == 0)
+                return false;
+
+            var points = new List<Vector3>();
+            void Add(Vector3 local)
+            {
+                var point = transform.InverseTransformPoint(_layout.transform.TransformPoint(local));
+                if (points.Count == 0 || (points[points.Count - 1] - point).sqrMagnitude > 0.000001f)
+                    points.Add(point);
+            }
+
+            bool AddPosition(BrigadeTraversalPosition position)
+            {
+                if (position.ModuleId.HasValue)
+                {
+                    if (!bastionState.TryGetModule(position.ModuleId.Value, out var module))
+                        return false;
+                    Add(_layout.GetModuleCenterLocal(module.Position, module.Size));
+                    return true;
+                }
+                if (position.EmptyCompartment.HasValue)
+                {
+                    var cell = position.EmptyCompartment.Value;
+                    if (!bastionState.TryGetCompartment(cell, out var compartment) || !compartment.IsEmpty)
+                        return false;
+                    Add(_layout.GetCellCenterLocal(cell));
+                    return true;
+                }
+                if (!position.LadderLanding.HasValue)
+                    return false;
+                var landing = position.LadderLanding.Value;
+                if (!bastionState.TryGetModule(landing.ShaftModuleId, out var shaft) ||
+                    shaft.Type != ModuleType.CargoShaft || landing.Deck < shaft.Position.Deck ||
+                    landing.Deck >= shaft.Position.Deck + shaft.Size.Height)
+                    return false;
+                AddRail(new GridPosition(shaft.Position.X, landing.Deck), landing.Side);
+                return true;
+            }
+
+            void AddRail(GridPosition cell, CargoShaftSide side)
+            {
+                var local = _layout.GetCellCenterLocal(cell);
+                local.x = BrigadeFloorPath.GetCargoLadderX(_layout, cell, side);
+                Add(local);
+            }
+
+            if (!AddPosition(route.Source))
+                return false;
+            foreach (var step in route.Steps)
+            {
+                if (step.CompartmentStep != null)
+                {
+                    foreach (var cell in step.CompartmentStep.PathCells)
+                    {
+                        if (!bastionState.TryGetCompartment(cell, out _))
+                            return false;
+                        Add(_layout.GetCellCenterLocal(cell));
+                    }
+                }
+                else if (step.LadderStep != null)
+                {
+                    AddRail(step.LadderStep.Entry.ShaftCell, step.LadderStep.Entry.Address.Side);
+                    AddRail(step.LadderStep.Exit.ShaftCell, step.LadderStep.Exit.Address.Side);
+                }
+                else if (step.ModuleStep.LadderSection != null)
+                {
+                    var section = step.ModuleStep.LadderSection;
+                    bool ascending = step.ModuleStep.FromModuleId == section.Lower.AdjacentModuleId;
+                    AddRail(ascending ? section.Lower.ShaftCell : section.Upper.ShaftCell, section.Side);
+                    AddRail(ascending ? section.Upper.ShaftCell : section.Lower.ShaftCell, section.Side);
+                }
+                else if (step.ModuleStep.CorridorSection != null)
+                    Add(_layout.GetCellCenterLocal(step.ModuleStep.CorridorSection.ShaftCell));
+                else
+                    Add(_layout.GetBoundaryCenterLocal(step.ModuleStep.Boundary));
+
+                if (!AddPosition(step.To))
+                    return false;
+            }
+
+            _bastionState = bastionState;
+            HasAddressedRoute = true;
+            _lineRenderer.positionCount = points.Count;
+            _lineRenderer.SetPositions(points.ToArray());
+            _lineRenderer.enabled = points.Count >= 2;
+            return true;
+        }
+
         public void Clear()
         {
             _bastionState = null;
             _routeState = null;
+            HasAddressedRoute = false;
 
             ResolveReferences();
             ClearRenderer();

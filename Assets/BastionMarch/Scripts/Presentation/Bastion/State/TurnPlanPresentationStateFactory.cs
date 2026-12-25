@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using BastionMarch.Simulation.Turns;
+using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Turns.Orders;
 using BastionMarch.Simulation.Turns.Planning;
 
@@ -69,14 +71,17 @@ namespace BastionMarch.Presentation.Bastions.State
                             target.Position.X,
                             target.Position.Deck);
                     }
-                    else if (order is MoveBrigadeOnLadderOrder ladder &&
-                        bastionState.TryGetModule(ladder.Step.To.ModuleId ?? ladder.Step.Exit.Address.ShaftModuleId,
-                            out var destination))
+                    else if (order is MoveBrigadeThroughCompartmentOrder compartment)
                     {
-                        entry = new TurnPlanEntryPresentationState(
-                            order.OrderId, reservation.BrigadeId, participant.BrigadeNumber,
-                            TurnPlanEntryKind.Move, destination.NameLocalizationKey,
-                            destination.Position.X, ladder.Step.Exit.Address.Deck);
+                        entry = CaptureAddressedMove(order.OrderId, reservation, participant.BrigadeNumber,
+                            compartment.Step.To, compartment.Step.PathCells.Last(), bastionState);
+                    }
+                    else if (order is MoveBrigadeOnLadderOrder ladder)
+                    {
+                        var cell = ladder.Step.To.LadderLanding.HasValue
+                            ? ladder.Step.Exit.ShaftCell : ladder.Step.Exit.AdjacentCell;
+                        entry = CaptureAddressedMove(order.OrderId, reservation, participant.BrigadeNumber,
+                            ladder.Step.To, cell, bastionState);
                     }
                     else
                     {
@@ -104,6 +109,24 @@ namespace BastionMarch.Presentation.Bastions.State
 
             return new TurnPlanPresentationState(
                 draft.TurnNumber, phases, unscheduledCount);
+        }
+
+        private static TurnPlanEntryPresentationState CaptureAddressedMove(Guid orderId,
+            PhaseReservation reservation, int brigadeNumber, BrigadeTraversalPosition target,
+            GridPosition cell, BastionPresentationState bastionState)
+        {
+            if (target.EmptyCompartment.HasValue)
+                return new TurnPlanEntryPresentationState(orderId, reservation.BrigadeId, brigadeNumber,
+                    TurnPlanEntryKind.Move, targetX: target.EmptyCompartment.Value.X,
+                    targetDeck: target.EmptyCompartment.Value.Deck, targetIsEmptyCompartment: true);
+
+            var moduleId = target.ModuleId ?? target.LadderLanding?.ShaftModuleId;
+            if (!moduleId.HasValue || !bastionState.TryGetModule(moduleId.Value, out var module))
+                return new TurnPlanEntryPresentationState(orderId, reservation.BrigadeId, brigadeNumber,
+                    TurnPlanEntryKind.Other);
+
+            return new TurnPlanEntryPresentationState(orderId, reservation.BrigadeId, brigadeNumber,
+                TurnPlanEntryKind.Move, module.NameLocalizationKey, cell.X, cell.Deck);
         }
     }
 }

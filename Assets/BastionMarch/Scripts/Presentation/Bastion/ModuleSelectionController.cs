@@ -1,5 +1,7 @@
 using System;
 using BastionMarch.Presentation.Bastions.State;
+using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Modules;
 using UnityEngine;
 
 namespace BastionMarch.Presentation.Bastions
@@ -30,13 +32,33 @@ namespace BastionMarch.Presentation.Bastions
 
         // A left-click inspection is not a movement destination. Explicit
         // command selection (including right-click) has its own identity.
-        private Guid? _commandTargetId;
+        private BrigadeTraversalPosition? _commandTarget;
+        private Guid? _commandBastionId;
+
+        public BrigadeTraversalPosition? CommandTargetPosition
+        {
+            get
+            {
+                if (!_commandTarget.HasValue || _bastionView == null || !_bastionView.IsBound ||
+                    _commandBastionId != _bastionView.State.BastionId)
+                    return null;
+                var target = _commandTarget.Value;
+                if (target.ModuleId.HasValue)
+                    return _bastionView.TryGetModuleView(target.ModuleId.Value, out _) ? _commandTarget : null;
+                return target.EmptyCompartment.HasValue &&
+                    _bastionView.State.TryGetCompartment(target.EmptyCompartment.Value, out var compartment) &&
+                    compartment.IsEmpty ? _commandTarget : null;
+            }
+        }
+
+        // Compatibility with module-only consumers. Empty cells deliberately
+        // have no ModulePresentationState or fabricated equipment identity.
         public ModulePresentationState CommandTargetState =>
-            _commandTargetId.HasValue && _bastionView != null &&
-            _bastionView.TryGetModuleView(_commandTargetId.Value, out var target)
-                ? target.State : null;
+            CommandTargetPosition?.ModuleId is Guid moduleId &&
+            _bastionView.TryGetModuleView(moduleId, out var target) ? target.State : null;
 
         public event Action<ModulePresentationState> CommandTargetChanged;
+        public event Action<BrigadeTraversalPosition?> CommandTargetPositionChanged;
 
         public event Action<ModulePresentationState>
             SelectionChanged;
@@ -82,10 +104,43 @@ namespace BastionMarch.Presentation.Bastions
         public void Select(ModuleView moduleView)
         {
             Inspect(moduleView);
-            if (_commandTargetId == moduleView.ModuleId)
+            SetCommandTarget(BrigadeTraversalPosition.InModule(moduleView.ModuleId));
+        }
+
+        public bool SelectEmptyCompartment(GridPosition cell)
+        {
+            if (_bastionView == null || !_bastionView.IsBound ||
+                !_bastionView.State.TryGetCompartment(cell, out var compartment) || !compartment.IsEmpty)
+                return false;
+
+            ClearInspection();
+            SetCommandTarget(BrigadeTraversalPosition.InEmptyCompartment(cell));
+            return true;
+        }
+
+        private void SetCommandTarget(BrigadeTraversalPosition target)
+        {
+            Guid? bastionId = _bastionView?.State?.BastionId;
+            if (Nullable.Equals(_commandTarget, (BrigadeTraversalPosition?)target) && _commandBastionId == bastionId)
                 return;
-            _commandTargetId = moduleView.ModuleId;
+            _commandTarget = target;
+            _commandBastionId = bastionId;
+            NotifyCommandTargetChanged();
+        }
+
+        private void NotifyCommandTargetChanged()
+        {
             CommandTargetChanged?.Invoke(CommandTargetState);
+            CommandTargetPositionChanged?.Invoke(CommandTargetPosition);
+        }
+
+        private void ClearCommandTarget()
+        {
+            if (!_commandTarget.HasValue)
+                return;
+            _commandTarget = null;
+            _commandBastionId = null;
+            NotifyCommandTargetChanged();
         }
 
         private void Inspect(ModuleView moduleView)
@@ -114,10 +169,7 @@ namespace BastionMarch.Presentation.Bastions
         public void ClearSelection()
         {
             ClearInspection();
-            if (!_commandTargetId.HasValue)
-                return;
-            _commandTargetId = null;
-            CommandTargetChanged?.Invoke(null);
+            ClearCommandTarget();
         }
 
         private void HandleModuleClicked(ModuleView moduleView)
@@ -149,12 +201,12 @@ namespace BastionMarch.Presentation.Bastions
                 }
             }
 
-            if (_commandTargetId.HasValue)
+            if (_commandTarget.HasValue)
             {
-                var target = CommandTargetState;
-                if (target == null)
-                    _commandTargetId = null;
-                CommandTargetChanged?.Invoke(target);
+                if (!CommandTargetPosition.HasValue)
+                    ClearCommandTarget();
+                else
+                    NotifyCommandTargetChanged();
             }
         }
 
