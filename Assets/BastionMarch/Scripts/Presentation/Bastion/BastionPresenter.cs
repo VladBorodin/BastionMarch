@@ -95,9 +95,10 @@ namespace BastionMarch.Presentation.Bastions
 
             var movements = ProjectCompletedMovements(CurrentState, state, result, plan);
             var ladderMovements = ProjectCompletedLadderMovements(CurrentState, state, result, plan);
+            var compartmentMovements = ProjectCompletedCompartmentMovements(CurrentState, state, result, plan);
             CurrentState = state;
 
-            _view.Render(state, movements, ladderMovements);
+            _view.Render(state, movements, ladderMovements, compartmentMovements);
 
             StatePresented?.Invoke(state);
         }
@@ -180,10 +181,57 @@ namespace BastionMarch.Presentation.Bastions
             return movements;
         }
 
+        private static IReadOnlyDictionary<Guid, CompartmentPhaseStep> ProjectCompletedCompartmentMovements(
+            BastionPresentationState before, BastionPresentationState after,
+            PhaseResolutionResult result, ConfirmedTurnPlan plan)
+        {
+            if (result == null || before == null || before.BastionId != after.BastionId)
+                return null;
+
+            var orders = plan.Orders.OfType<MoveBrigadeThroughCompartmentOrder>().ToDictionary(order => order.OrderId);
+            var movements = new Dictionary<Guid, CompartmentPhaseStep>();
+            foreach (var entry in result.OrderEntries)
+            {
+                if (!entry.WasCommitted || entry.OutcomeKind != OrderExecutionOutcomeKind.Completed ||
+                    !orders.TryGetValue(entry.OrderId, out var move) ||
+                    !plan.PhaseReservations.Any(reservation => reservation.OrderId == move.OrderId &&
+                        reservation.BrigadeId == move.BrigadeId && reservation.ActionPhase == result.ActionPhase))
+                    continue;
+
+                var step = move.Step;
+                var sourceCell = step.PathCells[0];
+                var targetCell = step.PathCells[step.PathCells.Count - 1];
+                if (!before.TryGetBrigade(move.BrigadeId, out var source) || !MatchesPosition(source, step.From) ||
+                    !after.TryGetBrigade(move.BrigadeId, out var target) || !MatchesPosition(target, step.To) ||
+                    !HasStableCompartmentEndpoint(before, after, step.From, sourceCell) ||
+                    !HasStableCompartmentEndpoint(before, after, step.To, targetCell))
+                    continue;
+
+                if (step.DoorId.HasValue)
+                {
+                    if (!before.TryGetCompartmentDoor(step.DoorId.Value, out var oldDoor) ||
+                        !after.TryGetCompartmentDoor(step.DoorId.Value, out var door) ||
+                        !oldDoor.Boundary.Equals(door.Boundary) ||
+                        !oldDoor.AllowsTraversal(sourceCell, targetCell) || !door.AllowsTraversal(sourceCell, targetCell))
+                        continue;
+                }
+                else if (!step.ShaftModuleId.HasValue || step.PathCells.Count != 3 ||
+                    !HasStableFootprint(before, after, step.ShaftModuleId.Value, out var shaft) ||
+                    shaft.Type != ModuleType.CargoShaft || shaft.Size.Width != 1 ||
+                    !ContainsCell(shaft, step.PathCells[1]))
+                    continue;
+
+                movements[move.BrigadeId] = step;
+            }
+
+            return movements;
+        }
+
         private static bool MatchesPosition(BrigadePresentationState state, BrigadeTraversalPosition position) =>
             !state.IsDisbanded && state.CurrentPersonnel > 0 &&
             state.CurrentModuleId == position.ModuleId &&
-            Nullable.Equals(state.LadderLanding, position.LadderLanding);
+            Nullable.Equals(state.LadderLanding, position.LadderLanding) &&
+            Nullable.Equals(state.EmptyCompartment, position.EmptyCompartment);
 
         private static bool HasStableFootprint(BastionPresentationState before, BastionPresentationState after,
             Guid moduleId, out ModulePresentationState module)
@@ -201,10 +249,20 @@ namespace BastionMarch.Presentation.Bastions
 
         private static bool HasStableRoomEndpoint(BastionPresentationState before, BastionPresentationState after,
             BrigadeTraversalPosition position, CargoShaftLanding landing) =>
-            !position.ModuleId.HasValue ||
-            (HasStableFootprint(before, after, position.ModuleId.Value, out var room) &&
-             room.Type != ModuleType.CargoShaft && room.Size.Height == 1 &&
-             ContainsCell(room, landing.AdjacentCell));
+            position.LadderLanding.HasValue ||
+            HasStableCompartmentEndpoint(before, after, position, landing.AdjacentCell);
+
+        private static bool HasStableCompartmentEndpoint(BastionPresentationState before,
+            BastionPresentationState after, BrigadeTraversalPosition position, GridPosition cell)
+        {
+            if (position.EmptyCompartment.HasValue)
+                return position.EmptyCompartment.Value.Equals(cell) &&
+                    before.TryGetCompartment(cell, out var oldCompartment) && oldCompartment.IsEmpty &&
+                    after.TryGetCompartment(cell, out var compartment) && compartment.IsEmpty;
+            return position.ModuleId.HasValue &&
+                HasStableFootprint(before, after, position.ModuleId.Value, out var room) &&
+                room.Type != ModuleType.CargoShaft && room.Size.Height == 1 && ContainsCell(room, cell);
+        }
 
         public void Clear()
         {

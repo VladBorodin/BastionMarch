@@ -57,6 +57,7 @@ namespace BastionMarch.Presentation.Bastions
         private BastionHullOutlineView _hullOutline;
         private BastionHullProtectionView _hullProtection;
         private BastionPartitionOutlineView _partitionOutline;
+        private BastionCompartmentDoorView _compartmentDoorView;
         private BastionPartitionProtectionView _partitionProtection;
         private BastionShieldView _shields;
         private BastionExteriorAttachmentOutlineView _exteriorAttachmentOutline;
@@ -152,7 +153,8 @@ namespace BastionMarch.Presentation.Bastions
         internal void Render(
             BastionPresentationState state,
             IReadOnlyDictionary<Guid, PassagePresentationState> movements,
-            IReadOnlyDictionary<Guid, CargoShaftLadderPhaseStep> ladderMovements = null)
+            IReadOnlyDictionary<Guid, CargoShaftLadderPhaseStep> ladderMovements = null,
+            IReadOnlyDictionary<Guid, CompartmentPhaseStep> compartmentMovements = null)
         {
             if (state == null)
             {
@@ -182,6 +184,7 @@ namespace BastionMarch.Presentation.Bastions
             RenderHullOutline(state);
             RenderHullProtection(state);
             RenderPartitionOutline(state);
+            RenderCompartmentDoors(state);
             RenderPartitionProtection(state);
             RenderShields(state);
             RenderExteriorAttachmentOutline(state);
@@ -194,7 +197,7 @@ namespace BastionMarch.Presentation.Bastions
                 state.Passages);
 
             RenderBrigades(
-                state, movements, ladderMovements);
+                state, movements, ladderMovements, compartmentMovements);
 
             StateRendered?.Invoke(State);
         }
@@ -238,6 +241,8 @@ namespace BastionMarch.Presentation.Bastions
                 _hullProtection.Clear();
             if (_partitionOutline != null)
                 _partitionOutline.Clear();
+            if (_compartmentDoorView != null)
+                _compartmentDoorView.Clear();
             if (_partitionProtection != null)
                 _partitionProtection.Clear();
             if (_shields != null)
@@ -292,6 +297,19 @@ namespace BastionMarch.Presentation.Bastions
                 _partitionOutline = root.AddComponent<BastionPartitionOutlineView>();
             }
             _partitionOutline.Render(state, _layout);
+        }
+
+        private void RenderCompartmentDoors(BastionPresentationState state)
+        {
+            if (_compartmentDoorView == null)
+            {
+                if (state.CompartmentDoors.Count == 0)
+                    return;
+                var root = new GameObject("GeneratedCompartmentDoors");
+                root.transform.SetParent(transform, false);
+                _compartmentDoorView = root.AddComponent<BastionCompartmentDoorView>();
+            }
+            _compartmentDoorView.Render(state, _layout);
         }
 
         private void RenderPartitionProtection(BastionPresentationState state)
@@ -414,15 +432,12 @@ namespace BastionMarch.Presentation.Bastions
         private void RenderBrigades(
             BastionPresentationState state,
             IReadOnlyDictionary<Guid, PassagePresentationState> movements,
-            IReadOnlyDictionary<Guid, CargoShaftLadderPhaseStep> ladderMovements)
+            IReadOnlyDictionary<Guid, CargoShaftLadderPhaseStep> ladderMovements,
+            IReadOnlyDictionary<Guid, CompartmentPhaseStep> compartmentMovements)
         {
-            // The snapshot already carries exact empty compartment positions.
-            // Until the cell-based view is added, do not interpret those as
-            // module slots or dereference a nonexistent ladder landing.
             BrigadePresentationState[] deployedBrigades =
                 state.Brigades
-                    .Where(brigade =>
-                        brigade.CurrentModuleId.HasValue || brigade.LadderLanding.HasValue)
+                    .Where(brigade => brigade.IsDeployed)
                     .ToArray();
 
             var incomingBrigadeIds =
@@ -437,17 +452,19 @@ namespace BastionMarch.Presentation.Bastions
             var brigadesByModule =
                 deployedBrigades
                     .GroupBy(brigade => (ModuleId: brigade.CurrentModuleId ??
-                        brigade.LadderLanding.Value.ShaftModuleId, Landing: brigade.LadderLanding))
+                        brigade.LadderLanding?.ShaftModuleId, Landing: brigade.LadderLanding,
+                        Empty: brigade.EmptyCompartment))
                     .OrderBy(group => group.Key.ModuleId)
-                    .ThenBy(group => group.Key.Landing.HasValue ? group.Key.Landing.Value.Deck : -1)
+                    .ThenBy(group => group.Key.Empty?.Deck ?? group.Key.Landing?.Deck ?? -1)
+                    .ThenBy(group => group.Key.Empty?.X ?? -1)
                     .ThenBy(group => group.Key.Landing.HasValue ? (int)group.Key.Landing.Value.Side : -1);
 
             foreach (var moduleGroup in brigadesByModule)
             {
-                if (!state.TryGetModule(
-                        moduleGroup.Key.ModuleId,
-                        out ModulePresentationState
-                            moduleState))
+                ModulePresentationState moduleState = null;
+                if (!moduleGroup.Key.Empty.HasValue &&
+                    (!moduleGroup.Key.ModuleId.HasValue ||
+                     !state.TryGetModule(moduleGroup.Key.ModuleId.Value, out moduleState)))
                 {
                     throw new InvalidOperationException(
                         "Deployed brigade references " +
@@ -483,6 +500,7 @@ namespace BastionMarch.Presentation.Bastions
                         PassagePresentationState arrival = null;
                         if (movements != null && !existingView.State.LadderLanding.HasValue &&
                             !brigadeState.LadderLanding.HasValue &&
+                            previousModule != null && moduleState != null &&
                             previousModule.ModuleId != moduleState.ModuleId &&
                             movements.TryGetValue(brigadeState.BrigadeId, out var passage) &&
                             passage.ConnectsModule(previousModule.ModuleId) &&
@@ -495,6 +513,11 @@ namespace BastionMarch.Presentation.Bastions
                             ladderMovements.TryGetValue(brigadeState.BrigadeId, out var ladderStep))
                         {
                             existingView.PlayResolvedLadderMovement(fromFeet, ladderStep);
+                        }
+                        else if (compartmentMovements != null &&
+                            compartmentMovements.TryGetValue(brigadeState.BrigadeId, out var compartmentStep))
+                        {
+                            existingView.PlayResolvedCompartmentMovement(fromFeet, compartmentStep);
                         }
                         else if (arrival != null)
                         {

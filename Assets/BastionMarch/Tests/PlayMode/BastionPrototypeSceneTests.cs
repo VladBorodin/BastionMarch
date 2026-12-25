@@ -51,6 +51,7 @@ namespace BastionMarch.Presentation.PlayModeTests
                 view.GetComponentInChildren<BastionGridView>(),
                 view.GetComponentInChildren<BastionHullOutlineView>(),
                 view.GetComponentInChildren<BastionPartitionOutlineView>(),
+                view.GetComponentInChildren<BastionCompartmentDoorView>(),
                 view.GetComponentInChildren<BastionHullProtectionView>(),
                 view.GetComponentInChildren<BastionPartitionProtectionView>(),
                 view.GetComponentInChildren<BastionExteriorAttachmentOutlineView>(),
@@ -2084,7 +2085,8 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(outline.RenderedSegmentCount, Is.EqualTo(expectedSegmentCount));
             Assert.That(outline.GetComponentsInChildren<Collider2D>(true), Is.Empty);
             Assert.That(outline.GetComponentsInChildren<Collider>(true), Is.Empty);
-            var intactBoundary = boundaries.First(b => !configured.Any(p => p.Boundary == b));
+            var intactBoundary = boundaries.First(b => !configured.Any(p => p.Boundary == b) &&
+                !presenter.CurrentState.CompartmentDoors.Any(door => door.Boundary == b));
             Assert.That(outline.TryGetBoundaryRenderer(intactBoundary, out var line), Is.True);
             Assert.That(line.sortingOrder, Is.EqualTo(6));
             Assert.That(line.positionCount, Is.EqualTo(2));
@@ -2101,6 +2103,61 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(outline.GetComponentsInChildren<LineRenderer>().Length, Is.EqualTo(expectedSegmentCount));
             Assert.That(view.PassageViews.Count, Is.EqualTo(passageCount));
             Assert.That(hull.RenderedFaceCount, Is.EqualTo(hullCount));
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator PrototypeServiceDoorsHaveSeparateImmutableInternalMarkers()
+        {
+            var presenter = Object.FindAnyObjectByType<BastionPresenter>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var outline = view.GetComponentInChildren<BastionPartitionOutlineView>();
+            var doors = view.GetComponentInChildren<BastionCompartmentDoorView>();
+            var layout = view.GetComponent<BastionGridLayout>();
+            var before = presenter.CurrentState;
+            Assert.That(before.CompartmentDoors.Count, Is.EqualTo(2));
+            Assert.That(doors, Is.Not.Null);
+            Assert.That(doors.RenderedDoorCount, Is.EqualTo(2));
+            Assert.That(doors.GetComponentsInChildren<Collider2D>(), Is.Empty);
+            Assert.That(doors.GetComponentsInChildren<Collider>(), Is.Empty);
+            foreach (var door in before.CompartmentDoors)
+            {
+                Assert.That(door.IsOpen, Is.True);
+                Assert.That(door.SourceCell.Deck, Is.Zero);
+                Assert.That(door.TargetCell.Deck, Is.Zero);
+                Assert.That(before.TryGetCompartment(door.TargetCell, out var empty), Is.True);
+                Assert.That(empty.IsEmpty, Is.True);
+                Assert.That(before.PartitionBoundaries, Does.Contain(door.Boundary));
+                Assert.That(before.Passages.Any(passage => passage.Boundary.Equals(door.Boundary)), Is.False);
+                Assert.That(view.TryGetPassageView(door.DoorId, out _), Is.False);
+                Assert.That(outline.TryGetBoundaryRenderer(door.Boundary, out _), Is.False);
+                AssertPartitionInterval(outline, layout, door.Boundary,
+                    CompartmentDoorPresentationState.ApertureEnd, 1m);
+                Assert.That(doors.TryGetDoorPart(door.DoorId, 2, out var leaf), Is.True);
+                layout.GetBoundaryIntervalLocal(door.Boundary, 0m,
+                    CompartmentDoorPresentationState.ApertureEnd, out var floor, out var top);
+                Assert.That(leaf.GetPosition(1).y, Is.GreaterThan(floor.y));
+                Assert.That(leaf.GetPosition(0).y, Is.EqualTo(top.y).Within(0.001f));
+            }
+
+            var first = before.CompartmentDoors[0];
+            Assert.That(doors.TryGetDoorPart(first.DoorId, 2, out var original), Is.True);
+            var openColor = original.startColor;
+            Assert.That(presenter.SourceBastion.TryGetCompartmentDoor(first.DoorId, out var domainDoor), Is.True);
+            domainDoor.SetState(ModulePassageState.Closed);
+            presenter.RefreshPresentation();
+            Assert.That(before.CompartmentDoors[0].IsOpen, Is.True);
+            Assert.That(presenter.CurrentState.TryGetCompartmentDoor(first.DoorId, out var closed), Is.True);
+            Assert.That(closed.IsOpen, Is.False);
+            Assert.That(doors.TryGetDoorPart(first.DoorId, 2, out var retained), Is.True);
+            Assert.That(retained, Is.SameAs(original));
+            Assert.That(retained.startColor, Is.Not.EqualTo(openColor));
+            layout.GetBoundaryIntervalLocal(first.Boundary, 0m,
+                CompartmentDoorPresentationState.ApertureEnd, out var lower, out var upper);
+            Assert.That(Vector3.Distance(retained.GetPosition(0), lower), Is.LessThan(0.001f));
+            Assert.That(Vector3.Distance(retained.GetPosition(1), upper), Is.LessThan(0.001f));
+            Assert.That(presenter.CurrentState.ExteriorOpeningCount, Is.EqualTo(before.ExteriorOpeningCount));
+            Assert.That(presenter.CurrentState.PassageCount, Is.EqualTo(before.PassageCount));
             yield return null;
         }
 
@@ -3633,6 +3690,135 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(mover.transform.localPosition, Is.EqualTo(destination));
             Assert.That(bootstrap.Bastion.TryGetBrigadeLocation(brigadeId, out var module), Is.True);
             Assert.That(module.Id, Is.EqualTo(targetId));
+        }
+
+        [UnityTest]
+        public IEnumerator CommittedEmptyCompartmentRouteKeepsOneVisibleBrigadeAcrossDoorLadderAndCorridor()
+        {
+            var presenter = Object.FindAnyObjectByType<BastionPresenter>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var layout = view.GetComponent<BastionGridLayout>();
+            var cells = new[]
+            {
+                new GridPosition(0, 0), new GridPosition(1, 0), new GridPosition(2, 0),
+                new GridPosition(2, 1), new GridPosition(1, 2), new GridPosition(2, 2),
+                new GridPosition(3, 2), new GridPosition(4, 2)
+            };
+            var bastion = new Bastion("empty compartment playback", 5, 3, new BastionHullMask(5, 3, cells));
+            var room = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            var sourceResult = bastion.TryInstallModule(room, cells[0]);
+            var targetResult = bastion.TryInstallModule(room, cells[7]);
+            Assert.That(sourceResult.IsSuccess && targetResult.IsSuccess, Is.True);
+            var shaftDefinition = new ModuleDefinition("test.empty-playback", "test.empty-playback.name",
+                ModuleCategory.Logistics, ModuleType.CargoShaft, new GridSize(1, 3),
+                1, 1, 100, 60, 25, 0, 0, 0, new CrewRequirement(0, 0, 0), null);
+            var shaftResult = bastion.TryInstallModule(shaftDefinition, cells[2]);
+            Assert.That(shaftResult.IsSuccess, Is.True);
+            var shaft = shaftResult.Module;
+            Assert.That(bastion.TryInstallCompartmentDoor(cells[0], cells[1],
+                ModulePassageTraversalMode.Bidirectional, out var door), Is.True);
+            Assert.That(bastion.TryInstallCompartmentDoor(cells[6], cells[7],
+                ModulePassageTraversalMode.Bidirectional, out var finalDoor), Is.True);
+            var brigade = new Brigade(1, BrigadeType.Recruit, 3, 3, experience: 20, morale: 80, fatigue: 0);
+            Assert.That(bastion.TryAddBrigade(brigade), Is.True);
+            Assert.That(bastion.TryDeployBrigadeToModule(brigade.Id, sourceResult.Module.Id).IsSuccess, Is.True);
+
+            var session = new BastionTurnSession(bastion, InitialBrigadeWorkProfiles.CreateCatalog(), 2);
+            presenter.Initialize(bastion);
+            view.SetCargoShaftCutaway(true);
+            Assert.That(view.TryGetBrigadeView(brigade.Id, out var mover), Is.True);
+            var renderer = mover.GetComponent<SpriteRenderer>();
+            var scale = mover.transform.localScale;
+            Vector3 fromFeet = mover.FloorSlotLocal;
+            var result = session.TryPlanTraversalRoute(brigade.Id,
+                BrigadeTraversalPosition.InModule(targetResult.Module.Id), 1);
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(result.TraversalRoutePlan.TotalStepCount, Is.EqualTo(5));
+
+            void ResolveStep()
+            {
+                var oldFeet = mover.FloorSlotLocal;
+                var phase = session.ResolveCurrentPhase();
+                Assert.That(phase.CommittedOrderCount, Is.EqualTo(1));
+                presenter.PresentResolvedPhase(phase, session.ConfirmedPlan);
+                Assert.That(view.TryGetBrigadeView(brigade.Id, out var same), Is.True);
+                Assert.That(same, Is.SameAs(mover));
+                Assert.That(view.BrigadeViews.Count, Is.EqualTo(1));
+                Assert.That(mover.IsBound, Is.True);
+                Assert.That(mover.IsAnimatingMovement, Is.True);
+                Assert.That(Vector3.Distance(mover.MovementFootPath[0], oldFeet), Is.LessThan(0.001f));
+                Assert.That(Vector3.Distance(mover.MovementFootPath.Last(), mover.FloorSlotLocal), Is.LessThan(0.001f));
+                Assert.That(mover.transform.localScale, Is.EqualTo(scale));
+            }
+
+            void FinishStep()
+            {
+                mover.AdvanceVisualMovement(mover.MovementAnimationDuration);
+                Assert.That(mover.IsAnimatingMovement, Is.False);
+                Assert.That(Vector3.Distance(mover.CurrentFeetLocal, mover.FloorSlotLocal), Is.LessThan(0.001f));
+            }
+
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            ResolveStep();
+            Assert.That(mover.State.EmptyCompartment, Is.EqualTo(cells[1]));
+            Assert.That(mover.ModuleState, Is.Null);
+            var boundaryPoint = layout.GetBoundaryCenterLocal(door.Boundary);
+            boundaryPoint.y = fromFeet.y;
+            CollectionAssert.AreEqual(new[] { fromFeet, boundaryPoint, mover.FloorSlotLocal }, mover.MovementFootPath);
+            mover.AdvanceVisualMovement(mover.MovementAnimationDuration * 0.25f);
+            var inProgress = mover.CurrentFeetLocal;
+            presenter.RefreshPresentation();
+            Assert.That(mover.CurrentFeetLocal, Is.EqualTo(inProgress));
+            Assert.That(mover.IsAnimatingMovement, Is.True);
+            FinishStep();
+
+            ResolveStep();
+            Assert.That(mover.State.LadderLanding, Is.EqualTo(
+                new CargoShaftLandingAddress(shaft.Id, 1, CargoShaftSide.Left)));
+            Assert.That(mover.MovementFootPath.Any(point =>
+                Mathf.Abs(point.x - layout.GetBoundaryCenterLocal(new GridBoundarySegment(cells[1], cells[2])).x)
+                    < 0.001f && Mathf.Abs(point.y - fromFeet.y) < 0.001f), Is.True);
+            FinishStep();
+            Assert.That(renderer.color.a, Is.EqualTo(0.4f).Within(0.001f));
+
+            Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            ResolveStep();
+            Assert.That(mover.State.EmptyCompartment, Is.EqualTo(cells[4]));
+            FinishStep();
+            Assert.That(renderer.color.a, Is.EqualTo(1f).Within(0.001f));
+
+            ResolveStep();
+            Assert.That(mover.State.EmptyCompartment, Is.EqualTo(cells[6]));
+            Assert.That(mover.MovementFootPath.Count, Is.EqualTo(4));
+            mover.AdvanceVisualMovement(mover.MovementAnimationDuration * 0.5f);
+            Assert.That(renderer.color.a, Is.EqualTo(0.4f).Within(0.001f));
+            FinishStep();
+            Assert.That(renderer.color.a, Is.EqualTo(1f).Within(0.001f));
+
+            Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            ResolveStep();
+            FinishStep();
+            Assert.That(mover.State.CurrentModuleId, Is.EqualTo(targetResult.Module.Id));
+            Assert.That(mover.ModuleState.ModuleId, Is.EqualTo(targetResult.Module.Id));
+            Assert.That(mover.State.EmptyCompartment, Is.Null);
+
+            Assert.That(session.ResolveCurrentPhase().CommittedOrderCount, Is.Zero);
+            Assert.That(session.BeginNextTurn().IsSuccess, Is.True);
+            Assert.That(session.TryPlanTraversalRoute(brigade.Id,
+                BrigadeTraversalPosition.InEmptyCompartment(cells[6]), 1).IsSuccess, Is.True);
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            finalDoor.SetState(ModulePassageState.Closed);
+            presenter.RefreshPresentation();
+            var stoppedFeet = mover.FloorSlotLocal;
+            var rejected = session.ResolveCurrentPhase();
+            Assert.That(rejected.CommittedOrderCount, Is.Zero);
+            presenter.PresentResolvedPhase(rejected, session.ConfirmedPlan);
+            Assert.That(mover.IsAnimatingMovement, Is.False);
+            Assert.That(Vector3.Distance(mover.CurrentFeetLocal, stoppedFeet), Is.LessThan(0.001f));
+            Assert.That(mover.State.CurrentModuleId, Is.EqualTo(targetResult.Module.Id));
+            yield return null;
         }
 
         [UnityTest]

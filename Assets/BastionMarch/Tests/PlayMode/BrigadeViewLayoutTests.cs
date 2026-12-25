@@ -389,6 +389,20 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(sourceState.OccupyingBrigadeCount, Is.Zero);
             Assert.That(previous.CurrentModuleId, Is.EqualTo(source.Id));
             Assert.That(previous.EmptyCompartment, Is.Null);
+
+            var layout = CreateLayout();
+            var view = CreateBrigadeView();
+            view.Bind(state, null, layout, 0, 2);
+            Assert.That(view.IsBound, Is.True);
+            Assert.That(view.ModuleState, Is.Null);
+            Assert.That(view.VisualDeck, Is.EqualTo(empty.Deck));
+            var floor = layout.GetCellBottomLeftLocal(empty);
+            Assert.That(Vector3.Distance(view.CurrentFeetLocal, floor + Vector3.right * layout.CellWidth * 0.25f),
+                Is.LessThan(0.001f));
+            view.ApplyState(state, null, 1, 2);
+            Assert.That(Vector3.Distance(view.CurrentFeetLocal, floor + Vector3.right * layout.CellWidth * 0.75f),
+                Is.LessThan(0.001f));
+            Assert.That(view.GetComponent<SpriteRenderer>().color.a, Is.EqualTo(1f).Within(0.001f));
         }
 
         private BastionGridLayout CreateLayout()

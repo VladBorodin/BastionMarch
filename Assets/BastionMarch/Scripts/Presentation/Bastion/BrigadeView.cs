@@ -140,7 +140,7 @@ namespace BastionMarch.Presentation.Bastions
 
         public bool IsBound =>
             _state != null &&
-            _moduleState != null &&
+            (_moduleState != null || _state.EmptyCompartment.HasValue) &&
             _layout != null;
 
         /// <summary>
@@ -207,18 +207,19 @@ namespace BastionMarch.Presentation.Bastions
                     nameof(state));
             }
 
-            if (moduleState == null)
+            bool emptyMatches = state.EmptyCompartment.HasValue && moduleState == null;
+            if (moduleState == null && !emptyMatches)
             {
                 throw new ArgumentNullException(
                     nameof(moduleState));
             }
 
-            bool landingMatches = state.LadderLanding.HasValue &&
+            bool landingMatches = moduleState != null && state.LadderLanding.HasValue &&
                 state.LadderLanding.Value.ShaftModuleId == moduleState.ModuleId &&
                 moduleState.Type == ModuleType.CargoShaft &&
                 state.LadderLanding.Value.Deck >= moduleState.Position.Deck &&
                 state.LadderLanding.Value.Deck < moduleState.Position.Deck + moduleState.Size.Height;
-            if (state.CurrentModuleId != moduleState.ModuleId && !landingMatches)
+            if (!emptyMatches && state.CurrentModuleId != moduleState.ModuleId && !landingMatches)
             {
                 throw new ArgumentException(
                     "Brigade snapshot does not belong " +
@@ -247,7 +248,14 @@ namespace BastionMarch.Presentation.Bastions
                     "to another brigade.");
             }
 
-            if (landingMatches)
+            if (emptyMatches)
+            {
+                if (_state == null || !Nullable.Equals(_state.EmptyCompartment, state.EmptyCompartment) ||
+                    state.IsDisbanded || state.CurrentPersonnel <= 0)
+                    FinishVisualMovement();
+                VisualDeck = state.EmptyCompartment.Value.Deck;
+            }
+            else if (landingMatches)
             {
                 // A new address (including a different deck of the same
                 // shaft) invalidates playback; an identical snapshot does not.
@@ -315,7 +323,13 @@ namespace BastionMarch.Presentation.Bastions
             float scale = height / bounds.size.y;
             transform.localScale = new Vector3(scale, scale, 1f);
             _footToPivot = -bounds.min.y * scale;
-            if (_state.LadderLanding.HasValue)
+            if (_state.EmptyCompartment.HasValue)
+            {
+                var cell = _state.EmptyCompartment.Value;
+                FloorSlotLocal = _layout.GetBrigadeFloorSlotLocal(cell, new GridSize(1, 1),
+                    cell.Deck, SlotIndex, SlotCount);
+            }
+            else if (_state.LadderLanding.HasValue)
             {
                 var landing = _state.LadderLanding.Value;
                 var cell = new GridPosition(_moduleState.Position.X, landing.Deck);
@@ -387,6 +401,21 @@ namespace BastionMarch.Presentation.Bastions
             _crossingCargoCorridor = true;
             _corridorMinX = _layout.GetCellBottomLeftLocal(step.Entry.ShaftCell).x;
             _corridorMaxX = _corridorMinX + _layout.CellWidth;
+            BeginVisualMovement(path);
+        }
+
+        internal void PlayResolvedCompartmentMovement(Vector3 fromFeet, CompartmentPhaseStep step)
+        {
+            if (!isActiveAndEnabled ||
+                !BrigadeFloorPath.TryBuildCompartment(_layout, step, fromFeet, FloorSlotLocal, out var path))
+                return;
+
+            _crossingCargoCorridor = step.ShaftModuleId.HasValue;
+            if (_crossingCargoCorridor)
+            {
+                _corridorMinX = _layout.GetCellBottomLeftLocal(step.PathCells[1]).x;
+                _corridorMaxX = _corridorMinX + _layout.CellWidth;
+            }
             BeginVisualMovement(path);
         }
 

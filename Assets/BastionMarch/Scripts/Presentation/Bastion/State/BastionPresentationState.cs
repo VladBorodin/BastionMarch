@@ -58,6 +58,10 @@ namespace BastionMarch.Presentation.Bastions.State
         public bool HasCompartmentSnapshot { get; }
         public IReadOnlyList<BastionCompartment> Compartments { get; }
         public int CompartmentCount => Compartments.Count;
+        public IReadOnlyList<CompartmentDoorPresentationState> CompartmentDoors { get; }
+        private readonly Dictionary<Guid, CompartmentDoorPresentationState> _compartmentDoorsById = new();
+        public bool TryGetCompartmentDoor(Guid doorId, out CompartmentDoorPresentationState door) =>
+            _compartmentDoorsById.TryGetValue(doorId, out door);
         private readonly Dictionary<GridPosition, BastionCompartment> _compartmentsByCell = new();
 
         /// <summary>
@@ -174,7 +178,8 @@ namespace BastionMarch.Presentation.Bastions.State
             IEnumerable<ShieldPresentationState> shields = null,
             IEnumerable<PassagePresentationState> cargoShaftCorridors = null,
             IEnumerable<PassagePresentationState> cargoShaftLadders = null,
-            IEnumerable<BastionCompartment> compartments = null)
+            IEnumerable<BastionCompartment> compartments = null,
+            IEnumerable<CompartmentDoorPresentationState> compartmentDoors = null)
         {
             if (bastionId == Guid.Empty)
             {
@@ -409,6 +414,26 @@ namespace BastionMarch.Presentation.Bastions.State
                     throw new ArgumentException("Partition boundaries contain a duplicate.", nameof(partitionBoundaries));
             }
             PartitionBoundaries = new ReadOnlyCollection<GridBoundarySegment>(partitionArray);
+
+            var doorArray = compartmentDoors == null ? Array.Empty<CompartmentDoorPresentationState>() :
+                compartmentDoors.ToArray();
+            ValidateNoNullItems(doorArray, nameof(compartmentDoors));
+            ValidateUniqueIds(doorArray.Select(door => door.DoorId),
+                "Compartment doors contain duplicate ids.", nameof(compartmentDoors));
+            var doorBoundaries = new HashSet<GridBoundarySegment>(passageArray.Select(passage => passage.Boundary));
+            foreach (var door in doorArray)
+            {
+                if (!HasCompartmentSnapshot || !door.Boundary.IsHorizontalPassage ||
+                    !uniquePartitions.Contains(door.Boundary) || !doorBoundaries.Add(door.Boundary) ||
+                    !_compartmentsByCell.TryGetValue(door.SourceCell, out var from) ||
+                    !_compartmentsByCell.TryGetValue(door.TargetCell, out var to) ||
+                    from.RequiresDeckAwareTraversal || to.RequiresDeckAwareTraversal ||
+                    (from.ModuleId.HasValue && from.ModuleId == to.ModuleId))
+                    throw new ArgumentException("Compartment door must occupy a unique ordinary internal partition.",
+                        nameof(compartmentDoors));
+                _compartmentDoorsById.Add(door.DoorId, door);
+            }
+            CompartmentDoors = Array.AsReadOnly(doorArray);
 
             var attachmentArray = exteriorAttachments == null
                 ? Array.Empty<ExteriorAttachmentPresentationState>() : exteriorAttachments.ToArray();

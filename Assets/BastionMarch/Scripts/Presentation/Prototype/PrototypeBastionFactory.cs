@@ -106,6 +106,7 @@ namespace BastionMarch.Presentation.Prototype
                 installedModules);
 
             InstallPrototypeDriveAccess(bastion, drives);
+            InstallPrototypeMaintenanceDoors(bastion, drives);
             InstallPrototypeExteriorAttachments(bastion);
             InstallPrototypeSocketBinding(bastion, installedModules[0]);
             ConfigurePrototypeHullProtection(bastion);
@@ -192,6 +193,22 @@ namespace BastionMarch.Presentation.Prototype
                 if (!result.IsSuccess)
                     throw new InvalidOperationException("Prototype drive access ladder could not be installed.");
                 result.Passage.SetState(ModulePassageState.Open);
+            }
+        }
+
+        private static void InstallPrototypeMaintenanceDoors(Bastion bastion, IReadOnlyList<ModuleInstance> drives)
+        {
+            // Exactly two internal service doors to the adjacent empty drive
+            // deck cells. No automatic doors across unrelated partitions.
+            foreach (var drive in drives)
+            {
+                var cell = drive.Position;
+                int direction = cell.X < PrototypeCargoShaftColumn ? -1 : 1;
+                var empty = new GridPosition(cell.X + direction, cell.Deck);
+                if (!bastion.TryGetCompartment(empty, out var compartment) || !compartment.IsEmpty ||
+                    !bastion.TryInstallCompartmentDoor(cell, empty,
+                        ModulePassageTraversalMode.Bidirectional, out _))
+                    throw new InvalidOperationException("Prototype drive maintenance door could not be installed.");
             }
         }
 

@@ -44,8 +44,8 @@ namespace BastionMarch.Presentation.Bastions
             float toFloor = layout.GetCellBottomLeftLocal(exit.ShaftCell).y;
             if (Mathf.Abs(fromFeet.y - fromFloor) > Epsilon ||
                 Mathf.Abs(toFeet.y - toFloor) > Epsilon ||
-                (step.From.ModuleId.HasValue && !entry.SideBoundary.HasValue) ||
-                (step.To.ModuleId.HasValue && !exit.SideBoundary.HasValue))
+                (!step.From.LadderLanding.HasValue && !entry.SideBoundary.HasValue) ||
+                (!step.To.LadderLanding.HasValue && !exit.SideBoundary.HasValue))
                 return false;
 
             float ladderX = GetCargoLadderX(layout, entry.ShaftCell, entry.Address.Side);
@@ -56,15 +56,48 @@ namespace BastionMarch.Presentation.Bastions
                     path.Add(point);
             }
 
-            if (step.From.ModuleId.HasValue)
+            if (!step.From.LadderLanding.HasValue)
                 Add(new Vector3(layout.GetBoundaryCenterLocal(entry.SideBoundary.Value).x, fromFloor, 0f));
             Add(new Vector3(ladderX, fromFloor, 0f));
             if (step.IsClimb)
                 Add(new Vector3(ladderX, toFloor, 0f));
-            if (step.To.ModuleId.HasValue)
+            if (!step.To.LadderLanding.HasValue)
                 Add(new Vector3(layout.GetBoundaryCenterLocal(exit.SideBoundary.Value).x, toFloor, 0f));
             Add(toFeet);
 
+            if (path.Count < 2)
+                return false;
+            points = path.ToArray();
+            return true;
+        }
+
+        internal static bool TryBuildCompartment(BastionGridLayout layout, CompartmentPhaseStep step,
+            Vector3 fromFeet, Vector3 toFeet, out Vector3[] points)
+        {
+            points = Array.Empty<Vector3>();
+            if (layout == null || step == null || step.PathCells.Count != (step.ShaftModuleId.HasValue ? 3 : 2))
+                return false;
+            float floor = layout.GetCellBottomLeftLocal(step.PathCells[0]).y;
+            if (Mathf.Abs(fromFeet.y - floor) > Epsilon || Mathf.Abs(toFeet.y - floor) > Epsilon)
+                return false;
+
+            var path = new List<Vector3> { fromFeet };
+            void Add(Vector3 point)
+            {
+                if (Vector3.Distance(path[path.Count - 1], point) > Epsilon)
+                    path.Add(point);
+            }
+
+            for (int i = 1; i < step.PathCells.Count; i++)
+            {
+                var a = step.PathCells[i - 1];
+                var b = step.PathCells[i];
+                if (a.Deck != b.Deck || Math.Abs((long)a.X - b.X) != 1L)
+                    return false;
+                var boundary = new GridBoundarySegment(a, b);
+                Add(new Vector3(layout.GetBoundaryCenterLocal(boundary).x, floor, 0f));
+            }
+            Add(toFeet);
             if (path.Count < 2)
                 return false;
             points = path.ToArray();

@@ -57,14 +57,20 @@ namespace BastionMarch.Presentation.Bastions
             // openings do not cut holes. Merge any overlapping configured intervals
             // before drawing their complement, in canonical offset order.
             var openings = state.Passages.ToLookup(passage => passage.Boundary);
+            var compartmentDoors = new HashSet<GridBoundarySegment>(state.CompartmentDoors.Select(door => door.Boundary));
             var segments = new List<(GridBoundarySegment Boundary, decimal Start, decimal End)>();
             int visibleBoundaries = 0;
 
             foreach (var boundary in state.PartitionBoundaries)
             {
                 int initialCount = segments.Count;
-                foreach (var interval in PartitionBoundaryIntervals.Solid(openings[boundary]))
-                    segments.Add((boundary, interval.Start, interval.End));
+                // A structural door occupies a floor-level visual aperture.
+                // Its routing/visual state does not establish an armor breach.
+                if (compartmentDoors.Contains(boundary))
+                    segments.Add((boundary, CompartmentDoorPresentationState.ApertureEnd, 1m));
+                else
+                    foreach (var interval in PartitionBoundaryIntervals.Solid(openings[boundary]))
+                        segments.Add((boundary, interval.Start, interval.End));
                 if (segments.Count != initialCount)
                     visibleBoundaries++;
             }
