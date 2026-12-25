@@ -27,7 +27,7 @@ namespace BastionMarch.Simulation.Bastions
             Exit = exit ?? throw new ArgumentNullException(nameof(exit));
             if (!Matches(from, entry) || !Matches(to, exit) || from.Equals(to))
                 throw new ArgumentException("Step positions must match distinct endpoints of the ladder.");
-            if (entry.Address.Equals(exit.Address) && from.ModuleId.HasValue == to.ModuleId.HasValue)
+            if (entry.Address.Equals(exit.Address) && from.LadderLanding.HasValue == to.LadderLanding.HasValue)
                 throw new ArgumentException("Same-deck access must connect a room and its landing.");
 
             From = from;
@@ -38,12 +38,12 @@ namespace BastionMarch.Simulation.Bastions
                     : new CargoShaftLadderSection(exit, entry);
 
             var cells = new List<GridPosition>();
-            if (from.ModuleId.HasValue)
+            if (!from.LadderLanding.HasValue)
                 cells.Add(entry.AdjacentCell);
             cells.Add(entry.ShaftCell);
             if (IsClimb)
                 cells.Add(exit.ShaftCell);
-            if (to.ModuleId.HasValue)
+            if (!to.LadderLanding.HasValue)
                 cells.Add(exit.AdjacentCell);
             PathCells = cells.AsReadOnly();
         }
@@ -51,7 +51,9 @@ namespace BastionMarch.Simulation.Bastions
         internal static bool Matches(BrigadeTraversalPosition position, CargoShaftLanding landing) =>
             position.IsValid && (position.LadderLanding.HasValue
                 ? position.LadderLanding.Value.Equals(landing.Address)
-                : landing.SupportsModuleOnlyEndpoint && position.ModuleId == landing.AdjacentModuleId);
+                : position.EmptyCompartment.HasValue
+                    ? landing.HasEmptyCompartmentEndpoint && position.EmptyCompartment.Value.Equals(landing.AdjacentCell)
+                    : landing.SupportsModuleOnlyEndpoint && position.ModuleId == landing.AdjacentModuleId);
     }
 
     /// <summary>
@@ -102,6 +104,16 @@ namespace BastionMarch.Simulation.Bastions
         {
             if (bastion == null)
                 throw new ArgumentNullException(nameof(bastion));
+            // The owned ladder scheduler still accepts only rooms and landings.
+            route = null;
+            if (from.EmptyCompartment.HasValue || to.EmptyCompartment.HasValue)
+                return false;
+            return TryFindCore(bastion, shaftModuleId, side, from, to, out route);
+        }
+
+        private static bool TryFindCore(Bastion bastion, Guid shaftModuleId, CargoShaftSide side,
+            BrigadeTraversalPosition from, BrigadeTraversalPosition to, out CargoShaftLadderPhaseRoute route)
+        {
             route = null;
             if (shaftModuleId == Guid.Empty || !Enum.IsDefined(typeof(CargoShaftSide), side) ||
                 !from.IsValid || !to.IsValid)
@@ -183,7 +195,7 @@ namespace BastionMarch.Simulation.Bastions
             int delta = exit.Address.Deck - entry.Address.Deck;
             if (delta == 0)
             {
-                if (from.ModuleId.HasValue == to.ModuleId.HasValue)
+                if (from.LadderLanding.HasValue == to.LadderLanding.HasValue)
                     return false;
             }
             else
@@ -239,7 +251,7 @@ namespace BastionMarch.Simulation.Bastions
                 throw new ArgumentNullException(nameof(bastion));
             if (step == null)
                 return false;
-            if (!TryFind(bastion, step.Entry.Address.ShaftModuleId, step.Entry.Address.Side,
+            if (!TryFindCore(bastion, step.Entry.Address.ShaftModuleId, step.Entry.Address.Side,
                     step.From, step.To, out var route) || route.PhaseCount != 1)
                 return false;
 

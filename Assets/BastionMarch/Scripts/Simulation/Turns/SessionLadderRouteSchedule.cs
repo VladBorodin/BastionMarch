@@ -59,6 +59,8 @@ namespace BastionMarch.Simulation.Turns
         {
             plan = null;
             if (candidate == null || candidate.PhaseCount == 0 ||
+                candidate.Steps.Any(step => step.CompartmentStep != null ||
+                    step.From.EmptyCompartment.HasValue || step.To.EmptyCompartment.HasValue) ||
                 !CanStart(bastion, cycle, draft, brigadeId, startActionPhase, out var source) ||
                 !source.Equals(candidate.Source))
                 return false;

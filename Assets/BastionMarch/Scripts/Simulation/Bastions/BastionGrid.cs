@@ -26,6 +26,92 @@ namespace BastionMarch.Simulation.Bastions
         private readonly Dictionary<Guid, ModuleInstance>
             _modulesById = new();
 
+        private readonly Dictionary<Guid, CompartmentDoor> _compartmentDoorsById = new();
+        private readonly Dictionary<GridBoundarySegment, CompartmentDoor> _compartmentDoorsByBoundary = new();
+
+        public IReadOnlyCollection<CompartmentDoor> CompartmentDoors =>
+            _compartmentDoorsById.Values.OrderBy(door => door.Boundary.CellA.Deck)
+                .ThenBy(door => door.Boundary.CellA.X).ThenBy(door => door.Id).ToArray();
+
+        public bool TryGetCompartmentDoor(Guid doorId, out CompartmentDoor door) =>
+            _compartmentDoorsById.TryGetValue(doorId, out door);
+
+        public bool TryGetCompartmentDoorAtBoundary(GridBoundarySegment boundary, out CompartmentDoor door) =>
+            _compartmentDoorsByBoundary.TryGetValue(boundary, out door);
+
+        public bool TryAddCompartmentDoor(GridPosition source, GridPosition target,
+            ModulePassageTraversalMode mode, out CompartmentDoor door)
+        {
+            if (!Enum.IsDefined(typeof(ModulePassageTraversalMode), mode))
+                throw new ArgumentOutOfRangeException(nameof(mode));
+            door = null;
+            if (source.Deck != target.Deck || Math.Abs((long)source.X - target.X) != 1L ||
+                !IsCompartmentDoorPartition(source, target) ||
+                !TryGetCompartmentRoutePosition(source, out var from) ||
+                !TryGetCompartmentRoutePosition(target, out var to) ||
+                (!from.EmptyCompartment.HasValue && !to.EmptyCompartment.HasValue))
+                return false;
+
+            var boundary = new GridBoundarySegment(source, target);
+            if (_compartmentDoorsByBoundary.ContainsKey(boundary) || _passagesByBoundary.ContainsKey(boundary))
+                return false;
+
+            door = new CompartmentDoor(source, target, mode);
+            _compartmentDoorsById.Add(door.Id, door);
+            _compartmentDoorsByBoundary.Add(boundary, door);
+            return true;
+        }
+
+        public bool TryRemoveCompartmentDoor(Guid doorId, out CompartmentDoor door)
+        {
+            if (!_compartmentDoorsById.TryGetValue(doorId, out door))
+                return false;
+            _compartmentDoorsById.Remove(doorId);
+            _compartmentDoorsByBoundary.Remove(door.Boundary);
+            return true;
+        }
+
+        internal bool TryGetCompartmentRoutePosition(GridPosition cell, out BrigadeTraversalPosition position)
+        {
+            position = default;
+            if (!IsHullCell(cell))
+                return false;
+            if (!_modulesByCell.TryGetValue(cell, out var module))
+            {
+                position = BrigadeTraversalPosition.InEmptyCompartment(cell);
+                return true;
+            }
+
+            // As with shaft access, a module-only position cannot select a
+            // particular deck inside a tall module. Never guess its elevation.
+            if (module.Definition.RequiresDeckAwareTraversal || module.Definition.Size.Height != 1)
+                return false;
+            position = BrigadeTraversalPosition.InModule(module.Id);
+            return true;
+        }
+
+        private bool IsCompartmentDoorPartition(GridPosition source, GridPosition target)
+        {
+            if (!IsHullCell(source) || !IsHullCell(target))
+                return false;
+
+            _modulesByCell.TryGetValue(source, out var first);
+            _modulesByCell.TryGetValue(target, out var second);
+            return (first == null || !first.Definition.RequiresDeckAwareTraversal) &&
+                (second == null || !second.Definition.RequiresDeckAwareTraversal) &&
+                (first == null || second == null || first.Id != second.Id);
+        }
+
+        private void RefreshCompartmentDoors()
+        {
+            // A cell-addressed door survives ordinary equipment replacement.
+            // If construction removes its partition or replaces a side with
+            // shaft geometry, the installed door is removed, never resurrected.
+            foreach (var door in _compartmentDoorsById.Values.Where(door =>
+                !IsCompartmentDoorPartition(door.SourceCell, door.TargetCell)).ToArray())
+                TryRemoveCompartmentDoor(door.Id, out _);
+        }
+
         // Separate routing-only links. Physical passage counts, boundary
         // lookup, armor and opening ownership never include these links.
         private readonly Dictionary<Guid, ModulePassage> _cargoCorridorsById = new();
@@ -219,6 +305,7 @@ namespace BastionMarch.Simulation.Bastions
                 _modulesByCell.Add(cell, module);
             }
 
+            RefreshCompartmentDoors();
             RefreshCargoShaftRoutes();
             return ModulePlacementResult.Success(module);
         }
@@ -403,6 +490,7 @@ namespace BastionMarch.Simulation.Bastions
             }
 
             _modulesById.Remove(moduleId);
+            RefreshCompartmentDoors();
             RefreshCargoShaftRoutes();
 
             return true;
@@ -570,8 +658,8 @@ namespace BastionMarch.Simulation.Bastions
                         .PassageTypeIncompatibleWithBoundary);
             }
 
-            if (_passagesByBoundary.ContainsKey(
-                    boundary))
+            if (_passagesByBoundary.ContainsKey(boundary) ||
+                _compartmentDoorsByBoundary.ContainsKey(boundary))
             {
                 return ModulePassagePlacementResult.Failure(
                     ModulePassagePlacementFailureReason

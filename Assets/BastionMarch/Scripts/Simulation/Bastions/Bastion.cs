@@ -458,6 +458,30 @@ namespace BastionMarch.Simulation.Bastions
                 out removedModule);
         }
 
+        public IReadOnlyCollection<CompartmentDoor> CompartmentDoors => _grid.CompartmentDoors;
+
+        public bool TryInstallCompartmentDoor(GridPosition source, GridPosition target,
+            ModulePassageTraversalMode mode, out CompartmentDoor door)
+        {
+            door = null;
+            return _turnSessionOwner == null && _grid.TryAddCompartmentDoor(source, target, mode, out door);
+        }
+
+        public bool TryGetCompartmentDoor(Guid doorId, out CompartmentDoor door) =>
+            _grid.TryGetCompartmentDoor(doorId, out door);
+
+        public bool TryGetCompartmentDoorAtBoundary(GridBoundarySegment boundary, out CompartmentDoor door) =>
+            _grid.TryGetCompartmentDoorAtBoundary(boundary, out door);
+
+        public bool TryRemoveCompartmentDoor(Guid doorId, out CompartmentDoor door)
+        {
+            door = null;
+            return _turnSessionOwner == null && _grid.TryRemoveCompartmentDoor(doorId, out door);
+        }
+
+        internal bool TryGetCompartmentRoutePosition(GridPosition cell, out BrigadeTraversalPosition position) =>
+            _grid.TryGetCompartmentRoutePosition(cell, out position);
+
         public long CompartmentCount => _grid.CompartmentCount;
 
         public bool TryGetCompartment(GridPosition cell, out BastionCompartment compartment) =>
@@ -964,7 +988,8 @@ namespace BastionMarch.Simulation.Bastions
 
             // Landing casualties and battle-space transfers are not yet
             // modelled. Never permit this order to create a battle-only refuge.
-            if (_managedByBattle || _turnSessionOwner == null)
+            if (_managedByBattle || _turnSessionOwner == null ||
+                step.From.EmptyCompartment.HasValue || step.To.EmptyCompartment.HasValue)
                 return Result(BrigadeMoveFailureReason.PassageTraversalRejected);
             if (!_crewPlacement.TryGetBrigade(brigadeId, out var brigade))
                 return Result(BrigadeMoveFailureReason.BrigadeNotFound);

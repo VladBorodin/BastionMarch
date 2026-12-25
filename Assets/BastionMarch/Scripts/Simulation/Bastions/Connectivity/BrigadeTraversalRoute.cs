@@ -6,7 +6,7 @@ namespace BastionMarch.Simulation.Bastions
 {
     /// <summary>
     /// Exactly one proposed phase using an existing module passage or an
-    /// addressed ladder step. Neither variant commits or reserves a phase.
+    /// addressed ladder step or a cell-addressed compartment step. No variant commits a phase.
     /// </summary>
     public sealed class BrigadeTraversalRouteStep
     {
@@ -14,6 +14,7 @@ namespace BastionMarch.Simulation.Bastions
         public BrigadeTraversalPosition To { get; }
         public ModuleRouteStep ModuleStep { get; }
         public CargoShaftLadderPhaseStep LadderStep { get; }
+        public CompartmentPhaseStep CompartmentStep { get; }
 
         internal BrigadeTraversalRouteStep(ModuleTraversalEdge edge)
         {
@@ -25,6 +26,13 @@ namespace BastionMarch.Simulation.Bastions
         internal BrigadeTraversalRouteStep(CargoShaftLadderPhaseStep step)
         {
             LadderStep = step ?? throw new ArgumentNullException(nameof(step));
+            From = step.From;
+            To = step.To;
+        }
+
+        internal BrigadeTraversalRouteStep(CompartmentPhaseStep step)
+        {
+            CompartmentStep = step ?? throw new ArgumentNullException(nameof(step));
             From = step.From;
             To = step.To;
         }
@@ -70,7 +78,20 @@ namespace BastionMarch.Simulation.Bastions
     public static class BrigadeTraversalRouteFinder
     {
         public static bool TryFind(Bastion bastion, BrigadeTraversalPosition from,
-            BrigadeTraversalPosition to, out BrigadeTraversalRoute route)
+            BrigadeTraversalPosition to, out BrigadeTraversalRoute route) =>
+            TryFindCore(bastion, from, to, false, out route);
+
+        /// <summary>
+        /// Candidate-only graph including real empty compartments. Until
+        /// cell-addressed crew placement and execution exist, player commands
+        /// continue to use TryFind with the legacy executable positions.
+        /// </summary>
+        public static bool TryFindWithCompartments(Bastion bastion, BrigadeTraversalPosition from,
+            BrigadeTraversalPosition to, out BrigadeTraversalRoute route) =>
+            TryFindCore(bastion, from, to, true, out route);
+
+        private static bool TryFindCore(Bastion bastion, BrigadeTraversalPosition from,
+            BrigadeTraversalPosition to, bool includeCompartments, out BrigadeTraversalRoute route)
         {
             if (bastion == null)
                 throw new ArgumentNullException(nameof(bastion));
@@ -78,7 +99,7 @@ namespace BastionMarch.Simulation.Bastions
             if (!from.IsValid || !to.IsValid)
                 return false;
 
-            var outgoing = CaptureGraph(bastion);
+            var outgoing = CaptureGraph(bastion, includeCompartments);
             if (!outgoing.ContainsKey(from) || !outgoing.ContainsKey(to))
                 return false;
 
@@ -122,13 +143,16 @@ namespace BastionMarch.Simulation.Bastions
             if (step.LadderStep != null)
                 return CargoShaftLadderPhaseRouter.IsStepCurrent(bastion, step.LadderStep);
 
+            if (step.CompartmentStep != null)
+                return step.CompartmentStep.IsCurrent(bastion);
+
             var module = step.ModuleStep;
             return bastion.TryGetPassage(module.PassageId, out var passage) &&
                 passage.Type == module.PassageType && passage.Boundary.Equals(module.Boundary) &&
                 bastion.AssessPassageTraversal(module.PassageId, module.FromModuleId, module.ToModuleId).IsAllowed;
         }
 
-        private static Dictionary<BrigadeTraversalPosition, List<BrigadeTraversalRouteStep>> CaptureGraph(Bastion bastion)
+        private static Dictionary<BrigadeTraversalPosition, List<BrigadeTraversalRouteStep>> CaptureGraph(Bastion bastion, bool includeCompartments)
         {
             var outgoing = bastion.Modules
                 .Where(module => !module.Definition.RequiresDeckAwareTraversal)
@@ -153,6 +177,31 @@ namespace BastionMarch.Simulation.Bastions
                     outgoing[step.From].Add(step);
             }
 
+            if (includeCompartments)
+            {
+                foreach (var compartment in bastion.CaptureCompartments().Where(item => item.IsEmpty))
+                    outgoing.Add(BrigadeTraversalPosition.InEmptyCompartment(compartment.Cell),
+                        new List<BrigadeTraversalRouteStep>());
+
+                foreach (var door in bastion.CompartmentDoors)
+                {
+                    if (CompartmentPhaseStep.TryCreateDoor(bastion, door, door.SourceCell, door.TargetCell,
+                            out var forward))
+                        outgoing[forward.From].Add(new BrigadeTraversalRouteStep(forward));
+                    if (CompartmentPhaseStep.TryCreateDoor(bastion, door, door.TargetCell, door.SourceCell,
+                            out var reverse))
+                        outgoing[reverse.From].Add(new BrigadeTraversalRouteStep(reverse));
+                }
+
+                foreach (var deck in decks)
+                {
+                    if (CompartmentPhaseStep.TryCreateCorridor(bastion, deck, true, out var forward))
+                        outgoing[forward.From].Add(new BrigadeTraversalRouteStep(forward));
+                    if (CompartmentPhaseStep.TryCreateCorridor(bastion, deck, false, out var reverse))
+                        outgoing[reverse.From].Add(new BrigadeTraversalRouteStep(reverse));
+                }
+            }
+
             void AddLadderStep(BrigadeTraversalPosition from, BrigadeTraversalPosition to,
                 CargoShaftLanding entry, CargoShaftLanding exit)
             {
@@ -164,7 +213,7 @@ namespace BastionMarch.Simulation.Bastions
             {
                 foreach (var landing in new[] { deck.LeftLanding, deck.RightLanding })
                 {
-                    var positions = PositionsAt(landing);
+                    var positions = PositionsAt(landing, includeCompartments);
                     if (positions.Length == 2)
                     {
                         AddLadderStep(positions[0], positions[1], landing, landing);
@@ -176,8 +225,8 @@ namespace BastionMarch.Simulation.Bastions
             {
                 // Access and exit may be included in the adjacent-deck
                 // phase, just as in an explicitly addressed ladder route.
-                foreach (var lower in PositionsAt(section.Lower))
-                foreach (var upper in PositionsAt(section.Upper))
+                foreach (var lower in PositionsAt(section.Lower, includeCompartments))
+                foreach (var upper in PositionsAt(section.Upper, includeCompartments))
                 {
                     AddLadderStep(lower, upper, section.Lower, section.Upper);
                     AddLadderStep(upper, lower, section.Upper, section.Lower);
@@ -189,20 +238,24 @@ namespace BastionMarch.Simulation.Bastions
             foreach (var position in outgoing.Keys.ToArray())
             {
                 outgoing[position] = outgoing[position]
-                    .OrderBy(step => step.ModuleStep == null ? 1 : 0)
-                    .ThenBy(step => step.To.ModuleId ?? step.To.LadderLanding.Value.ShaftModuleId)
-                    .ThenBy(step => step.To.LadderLanding?.Deck ?? -1)
+                    .OrderBy(step => step.ModuleStep != null ? 0 : step.CompartmentStep != null ? 1 : 2)
+                    .ThenBy(step => step.To.ModuleId ?? step.To.LadderLanding?.ShaftModuleId ?? Guid.Empty)
+                    .ThenBy(step => step.To.EmptyCompartment?.Deck ?? step.To.LadderLanding?.Deck ?? -1)
+                    .ThenBy(step => step.To.EmptyCompartment?.X ?? -1)
                     .ThenBy(step => step.To.LadderLanding?.Side ?? CargoShaftSide.Left)
-                    .ThenBy(step => step.ModuleStep?.PassageId ?? step.LadderStep.Entry.Address.ShaftModuleId)
+                    .ThenBy(step => step.ModuleStep?.PassageId ?? step.CompartmentStep?.DoorId ??
+                        step.CompartmentStep?.ShaftModuleId ?? step.LadderStep?.Entry.Address.ShaftModuleId ?? Guid.Empty)
                     .ThenBy(step => step.LadderStep?.Entry.Address.Side ?? CargoShaftSide.Left)
                     .ToList();
             }
             return outgoing;
         }
 
-        private static BrigadeTraversalPosition[] PositionsAt(CargoShaftLanding landing)
+        private static BrigadeTraversalPosition[] PositionsAt(CargoShaftLanding landing, bool includeCompartments)
         {
             var position = BrigadeTraversalPosition.OnLadder(landing.Address);
+            if (includeCompartments && landing.HasEmptyCompartmentEndpoint)
+                return new[] { position, BrigadeTraversalPosition.InEmptyCompartment(landing.AdjacentCell) };
             return landing.SupportsModuleOnlyEndpoint
                 ? new[] { position, BrigadeTraversalPosition.InModule(landing.AdjacentModuleId.Value) }
                 : new[] { position };
