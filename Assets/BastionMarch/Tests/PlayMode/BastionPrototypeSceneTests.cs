@@ -3665,16 +3665,23 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(view.TryGetBrigadeView(brigadeId, out var mover), Is.True);
             Vector3 origin = mover.SlotCenterLocal;
             Vector3 scale = mover.transform.localScale;
+            var renderer = mover.GetComponent<SpriteRenderer>();
+            var waitingColor = renderer.color;
+            Assert.That(mover.VisualActivity, Is.EqualTo(BrigadeVisualActivity.Waiting));
             Assert.That(mover.IsAnimatingMovement, Is.False);
             Assert.That(planning.TryPlanSelectedMove().IsSuccess, Is.True);
             Assert.That(planning.TrySelectExampleMove(), Is.False);
             Assert.That(bootstrap.TurnSession.Draft.OrderCount, Is.EqualTo(1));
             Assert.That(planning.ConfirmCurrentPlan().IsSuccess, Is.True);
             Assert.That(mover.IsAnimatingMovement, Is.False);
+            Assert.That(mover.VisualActivity, Is.EqualTo(BrigadeVisualActivity.Waiting));
+            Assert.That(renderer.color, Is.EqualTo(waitingColor));
 
             Assert.That(planning.ResolveActivePhase().CommittedOrderCount, Is.EqualTo(1));
             Assert.That(mover.State.CurrentModuleId, Is.EqualTo(targetId));
             Assert.That(mover.IsAnimatingMovement, Is.True);
+            Assert.That(mover.VisualActivity, Is.EqualTo(BrigadeVisualActivity.Moving));
+            Assert.That(renderer.color, Is.Not.EqualTo(waitingColor));
             Assert.That(mover.transform.localPosition, Is.EqualTo(origin));
             Assert.That(mover.transform.localScale, Is.EqualTo(scale));
             Vector3 destination = mover.SlotCenterLocal;
@@ -3695,6 +3702,8 @@ namespace BastionMarch.Presentation.PlayModeTests
 
             Assert.That(observedIntermediate, Is.True, "Movement must be visible over real frames.");
             Assert.That(mover.IsAnimatingMovement, Is.False);
+            Assert.That(mover.VisualActivity, Is.EqualTo(BrigadeVisualActivity.Waiting));
+            Assert.That(renderer.color, Is.EqualTo(waitingColor));
             Assert.That(mover.transform.localPosition, Is.EqualTo(destination));
             Assert.That(bootstrap.Bastion.TryGetBrigadeLocation(brigadeId, out var module), Is.True);
             Assert.That(module.Id, Is.EqualTo(targetId));

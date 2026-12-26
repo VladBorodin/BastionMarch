@@ -217,6 +217,20 @@ namespace BastionMarch.Presentation.Bastions
             return floor;
         }
 
+        /// <summary>
+        /// Temporary technical work stance inside the same horizontal slot on the
+        /// already known deck. It does not assert an equipment or navigation point.
+        /// A future visual recipe can provide explicit station coordinates.
+        /// </summary>
+        public Vector3 GetBrigadeWorkFloorSlotLocal(GridPosition modulePosition, GridSize size,
+            int deck, int slotIndex, int slotCount)
+        {
+            Vector3 floor = GetBrigadeFloorSlotLocal(modulePosition, size, deck, slotIndex, slotCount);
+            float slotWidth = size.Width * _cellWidth / slotCount;
+            floor.x += Mathf.Min(slotWidth * 0.20f, _cellWidth * 0.18f);
+            return floor;
+        }
+
         private static void ValidateSlotGridArguments(
             int slotCount,
             int maxColumns)

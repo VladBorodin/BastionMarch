@@ -771,6 +771,26 @@ MonoBehaviour:
     m_Key: planning.traversal_route_preview
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482134
+    m_Key: enum.BrigadeVisualActivity.Waiting
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482135
+    m_Key: enum.BrigadeVisualActivity.Moving
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482136
+    m_Key: enum.BrigadeVisualActivity.Working
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482137
+    m_Key: enum.BrigadeVisualActivity.WorkSuspended
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482138
+    m_Key: enum.BrigadeVisualActivity.Unavailable
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

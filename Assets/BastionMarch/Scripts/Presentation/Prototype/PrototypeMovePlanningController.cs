@@ -599,6 +599,7 @@ namespace BastionMarch.Presentation.Prototype
             GUILayout.Space(8);
             GUILayout.Label(BastionTexts.Ui(UiTextKeys.BrigadeLabel));
 
+            var brigadeViewSource = _presenter.GetComponent<BastionView>();
             foreach (TurnBrigadeParticipant participant in
                      _session.Cycle.ActiveBrigades)
             {
@@ -618,10 +619,14 @@ namespace BastionMarch.Presentation.Prototype
                     ? BastionTexts.EnumLabel(brigade.Type)
                     : brigade.Nickname;
 
-                if (GUILayout.Button(marker + BastionTexts.Ui(
-                        UiTextKeys.BrigadeButton,
-                        brigade.Number,
-                        nickname)))
+                string label = marker + BastionTexts.Ui(UiTextKeys.BrigadeButton,
+                    brigade.Number, nickname);
+                if (brigadeViewSource != null &&
+                    brigadeViewSource.TryGetBrigadeView(brigade.Id, out var brigadeView) &&
+                    brigadeView.IsBound)
+                    label += " | " + BastionTexts.EnumLabel(brigadeView.VisualActivity);
+
+                if (GUILayout.Button(label))
                 {
                     SelectBrigade(brigade.Id);
                 }

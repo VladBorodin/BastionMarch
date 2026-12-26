@@ -7,6 +7,16 @@ using UnityEngine;
 
 namespace BastionMarch.Presentation.Bastions
 {
+    /// <summary>Visual state only, not a phase order or combat result.</summary>
+    public enum BrigadeVisualActivity
+    {
+        Waiting,
+        Moving,
+        Working,
+        WorkSuspended,
+        Unavailable
+    }
+
     /// <summary>
     /// Техническое визуальное представление бригады.
     ///
@@ -60,6 +70,12 @@ namespace BastionMarch.Presentation.Bastions
                 0.85f,
                 0.35f,
                 1f);
+
+        [SerializeField]
+        private Color _movingColor = new Color(0.35f, 0.75f, 1f, 1f);
+
+        [SerializeField]
+        private Color _workSuspendedColor = new Color(1f, 0.65f, 0.22f, 1f);
 
         [SerializeField]
         private Color _noPersonnelColor =
@@ -122,6 +138,21 @@ namespace BastionMarch.Presentation.Bastions
 
         public BrigadePresentationState State =>
             _state;
+
+        public BrigadeVisualActivity VisualActivity
+        {
+            get
+            {
+                if (_state == null || _state.IsDisbanded || _state.CurrentPersonnel <= 0)
+                    return BrigadeVisualActivity.Unavailable;
+                if (IsAnimatingMovement)
+                    return BrigadeVisualActivity.Moving;
+                if (!_state.IsWorking)
+                    return BrigadeVisualActivity.Waiting;
+                return _state.CanPerformAssignedWork
+                    ? BrigadeVisualActivity.Working : BrigadeVisualActivity.WorkSuspended;
+            }
+        }
 
         public ModulePresentationState ModuleState =>
             _moduleState;
@@ -248,6 +279,11 @@ namespace BastionMarch.Presentation.Bastions
                     "to another brigade.");
             }
 
+            // The final committed state can invalidate an in-flight visual even
+            // when the brigade's module and floor slot have not changed.
+            if (state.IsDisbanded || state.CurrentPersonnel <= 0)
+                FinishVisualMovement();
+
             if (emptyMatches)
             {
                 if (_state == null || !Nullable.Equals(_state.EmptyCompartment, state.EmptyCompartment) ||
@@ -339,8 +375,16 @@ namespace BastionMarch.Presentation.Bastions
                 FloorSlotLocal = floor;
             }
             else
-                FloorSlotLocal = _layout.GetBrigadeFloorSlotLocal(_moduleState.Position,
-                    _moduleState.Size, VisualDeck, SlotIndex, SlotCount);
+            {
+                // Both active and suspended assignments keep their station.
+                // Neither a pending order nor an empty cell/ladder invents a job.
+                bool assigned = _state.IsWorking && !_state.IsDisbanded && _state.CurrentPersonnel > 0;
+                FloorSlotLocal = assigned
+                    ? _layout.GetBrigadeWorkFloorSlotLocal(_moduleState.Position,
+                        _moduleState.Size, VisualDeck, SlotIndex, SlotCount)
+                    : _layout.GetBrigadeFloorSlotLocal(_moduleState.Position,
+                        _moduleState.Size, VisualDeck, SlotIndex, SlotCount);
+            }
             Vector3 destination = FloorSlotLocal + Vector3.up * _footToPivot;
 
             // A repeated snapshot keeps the current animation. A changed
@@ -476,9 +520,9 @@ namespace BastionMarch.Presentation.Bastions
             _elevatorPlayback = null;
             _crossingCargoCorridor = false;
             transform.localPosition = SlotCenterLocal;
+            IsAnimatingMovement = false;
             if (IsBound)
                 ApplyMovementColor();
-            IsAnimatingMovement = false;
             _movementFeet = Array.Empty<Vector3>();
         }
 
@@ -540,9 +584,17 @@ namespace BastionMarch.Presentation.Bastions
                 return _noPersonnelColor;
             }
 
-            return _state.IsWorking
-                ? _workingColor
-                : _idleColor;
+            switch (VisualActivity)
+            {
+                case BrigadeVisualActivity.Moving:
+                    return _movingColor;
+                case BrigadeVisualActivity.Working:
+                    return _workingColor;
+                case BrigadeVisualActivity.WorkSuspended:
+                    return _workSuspendedColor;
+                default:
+                    return _idleColor;
+            }
         }
 
         private void ResolveReferences()

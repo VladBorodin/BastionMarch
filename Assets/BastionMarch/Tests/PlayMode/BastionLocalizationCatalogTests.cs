@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using BastionMarch.Presentation.Localization;
+using BastionMarch.Presentation.Bastions;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Combat;
 using BastionMarch.Simulation.Crew;
@@ -29,6 +30,7 @@ namespace BastionMarch.Presentation.PlayModeTests
                 {
                     Assert.That(BastionTexts.TrySetLanguage(code), Is.True);
                     CheckEnum<BrigadeType>();
+                    CheckEnum<BrigadeVisualActivity>();
                     CheckEnum<ModuleType>();
                     CheckEnum<ModuleCategory>();
                     CheckEnum<ModuleTechnicalState>();
@@ -79,6 +81,8 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Assert.That(BastionTexts.Ui(UiTextKeys.EmptyCompartment), Is.EqualTo("Пустой отсек"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.TraversalRoutePreview, 3), Is.EqualTo("Маршрут: фаз — 3"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.DebugSelectModule), Is.EqualTo("Выберите модуль"));
+                Assert.That(BastionTexts.EnumLabel(BrigadeVisualActivity.WorkSuspended),
+                    Is.EqualTo("Работа приостановлена"));
 
                 Assert.That(BastionTexts.TrySetLanguage("en"), Is.True);
                 Assert.That(BastionTexts.ModuleName(ModuleLocalizationKeys.TrackedDriveMotorName), Is.EqualTo("Tracked drive motor"));
@@ -91,6 +95,8 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Assert.That(BastionTexts.Ui(UiTextKeys.LadderRoutesCancelled, 2), Is.EqualTo("Routes cancelled: 2"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.EmptyCompartment), Is.EqualTo("Empty compartment"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.TraversalRoutePreview, 3), Is.EqualTo("Route: 3 phases"));
+                Assert.That(BastionTexts.EnumLabel(BrigadeVisualActivity.WorkSuspended),
+                    Is.EqualTo("Work paused"));
                 Assert.That(BastionTexts.ModuleName(
                     ModuleLocalizationKeys.StandardRepairBayName),
                     Is.EqualTo("Repair bay"));

@@ -167,6 +167,31 @@ namespace BastionMarch.Presentation.PlayModeTests
             }
         }
 
+        [TestCase(1, 1, 1)]
+        [TestCase(2, 2, 3)]
+        [TestCase(2, 2, 32)]
+        public void TechnicalWorkPositionsStayOnTheKnownDeckAndInsideEachSlot(
+            int width, int height, int slotCount)
+        {
+            var layout = CreateLayout();
+            var position = new GridPosition(2, 1);
+            var size = new GridSize(width, height);
+            int deck = position.Deck + height - 1;
+            var floor = layout.GetCellBottomLeftLocal(new GridPosition(position.X, deck));
+            float slotWidth = layout.CellWidth * width / slotCount;
+            for (int i = 0; i < slotCount; i++)
+            {
+                var idle = layout.GetBrigadeFloorSlotLocal(position, size, deck, i, slotCount);
+                var work = layout.GetBrigadeWorkFloorSlotLocal(position, size, deck, i, slotCount);
+                Assert.That(work.y, Is.EqualTo(floor.y));
+                Assert.That(work.z, Is.EqualTo(floor.z));
+                Assert.That(work.x, Is.GreaterThan(idle.x));
+                Assert.That(work.x, Is.LessThan(floor.x + (i + 1) * slotWidth));
+                Assert.That(layout.GetBrigadeWorkFloorSlotLocal(position, size, deck, i, slotCount),
+                    Is.EqualTo(work));
+            }
+        }
+
         [Test]
         public void DoorPathFollowsFloorAndRejectsUnknownInternalClimb()
         {
@@ -270,6 +295,10 @@ namespace BastionMarch.Presentation.PlayModeTests
 
             Color idleColor =
                 renderer.color;
+            var idleFeet = brigadeView.CurrentFeetLocal;
+            var scale = brigadeView.transform.localScale;
+            var sprite = renderer.sprite;
+            Assert.That(brigadeView.VisualActivity, Is.EqualTo(BrigadeVisualActivity.Waiting));
 
             BrigadePresentationState workingState =
                 CreateBrigadeState(
@@ -298,6 +327,79 @@ namespace BastionMarch.Presentation.PlayModeTests
                 renderer.color,
                 Is.Not.EqualTo(
                     idleColor));
+            Assert.That(brigadeView.VisualActivity, Is.EqualTo(BrigadeVisualActivity.Working));
+            Assert.That(Vector3.Distance(brigadeView.CurrentFeetLocal, layout.GetBrigadeWorkFloorSlotLocal(
+                moduleState.Position, moduleState.Size, moduleState.Position.Deck, 0, 1)), Is.LessThan(0.001f));
+            Assert.That(brigadeView.CurrentFeetLocal, Is.Not.EqualTo(idleFeet));
+            Assert.That(brigadeView.CurrentFeetLocal.y, Is.EqualTo(idleFeet.y).Within(0.001f));
+            Assert.That(brigadeView.IsAnimatingMovement, Is.False);
+            brigadeView.ApplyState(idleState, moduleState, 0, 1);
+            Assert.That(brigadeView.CurrentFeetLocal, Is.EqualTo(idleFeet));
+            Assert.That(brigadeView.transform.localScale, Is.EqualTo(scale));
+            Assert.That(renderer.sprite, Is.SameAs(sprite));
+            Assert.That(renderer.color, Is.EqualTo(idleColor));
+        }
+
+        [Test]
+        public void WorkAssignmentStaysAtStationWhenRoutineWorkIsSuspended()
+        {
+            var bastion = new Bastion("work presentation", 2, 2);
+            var definition = InitialModuleDefinitions.CreateCatalog().GetRequired(ModuleDefinitionIds.SmallMachineRoom);
+            var placement = bastion.TryInstallModule(definition, new GridPosition(0, 1));
+            Assert.That(placement.IsSuccess, Is.True);
+            var module = placement.Module;
+            var brigade = new Brigade(7, BrigadeType.Mechanic, 3, 3, experience: 20, morale: 80, fatigue: 0);
+            Assert.That(bastion.TryAddBrigade(brigade), Is.True);
+            Assert.That(bastion.TryDeployBrigadeToModule(brigade.Id, module.Id).IsSuccess, Is.True);
+            Assert.That(bastion.TryStartBrigadeWork(brigade.Id).IsSuccess, Is.True);
+
+            var view = CreateBrigadeView();
+            var layout = CreateLayout();
+            var initial = BastionPresentationStateFactory.CaptureBrigade(bastion, brigade);
+            Assert.That(initial.IsWorking && initial.CanPerformAssignedWork, Is.True);
+            view.Bind(initial, BastionPresentationStateFactory.CaptureModule(module), layout, 0, 1);
+            var station = view.CurrentFeetLocal;
+            var renderer = view.GetComponent<SpriteRenderer>();
+            var workingColor = renderer.color;
+
+            void AssertPaused()
+            {
+                var snapshot = BastionPresentationStateFactory.CaptureBrigade(bastion, brigade);
+                Assert.That(snapshot.IsWorking, Is.True, "Suspension must keep the actual assignment.");
+                Assert.That(snapshot.CanPerformAssignedWork, Is.False);
+                view.ApplyState(snapshot, BastionPresentationStateFactory.CaptureModule(module), 0, 1);
+                Assert.That(view.VisualActivity, Is.EqualTo(BrigadeVisualActivity.WorkSuspended));
+                Assert.That(view.CurrentFeetLocal, Is.EqualTo(station));
+                Assert.That(view.VisualDeck, Is.EqualTo(module.Position.Deck));
+                Assert.That(view.IsAnimatingMovement, Is.False);
+                Assert.That(renderer.color, Is.Not.EqualTo(workingColor));
+                Assert.That(module.WorkingBrigadeIds, Does.Contain(brigade.Id));
+                Assert.That(initial.CanPerformAssignedWork, Is.True, "Prior snapshots must not change.");
+            }
+
+            module.SetControlState(ModuleControlState.Contested);
+            AssertPaused();
+            module.SetControlState(ModuleControlState.Friendly);
+            module.ApplyDamage(module.Definition.MaxDurability);
+            AssertPaused();
+            module.RestoreDurability(module.Definition.MaxDurability);
+            var resumed = BastionPresentationStateFactory.CaptureBrigade(bastion, brigade);
+            Assert.That(resumed.CanPerformAssignedWork, Is.True);
+            view.ApplyState(resumed, BastionPresentationStateFactory.CaptureModule(module), 0, 1);
+            Assert.That(view.VisualActivity, Is.EqualTo(BrigadeVisualActivity.Working));
+            Assert.That(view.CurrentFeetLocal, Is.EqualTo(station));
+            Assert.That(renderer.color, Is.EqualTo(workingColor));
+
+            brigade.ApplyWounds(0, 3);
+            AssertPaused();
+            Assert.That(bastion.TryStopBrigadeWork(brigade.Id).IsSuccess, Is.True);
+            var stopped = BastionPresentationStateFactory.CaptureBrigade(bastion, brigade);
+            Assert.That(stopped.IsWorking || stopped.CanPerformAssignedWork, Is.False);
+            view.ApplyState(stopped, BastionPresentationStateFactory.CaptureModule(module), 0, 1);
+            Assert.That(view.VisualActivity, Is.EqualTo(BrigadeVisualActivity.Waiting));
+            Assert.That(Vector3.Distance(view.CurrentFeetLocal, layout.GetBrigadeFloorSlotLocal(
+                module.Position, module.Definition.Size, module.Position.Deck, 0, 1)), Is.LessThan(0.001f));
+            Assert.That(module.WorkingBrigadeIds, Is.Empty);
         }
 
         [TestCase(CargoShaftSide.Left)]
@@ -336,6 +438,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(landingState.CurrentModuleId.HasValue || landingState.IsWorking, Is.False);
             Assert.That(shaftState.OccupyingBrigadeCount, Is.Zero);
             view.ApplyState(landingState, shaftState, 0, 1);
+            Assert.That(view.VisualActivity, Is.EqualTo(BrigadeVisualActivity.Waiting));
             Assert.That(view.VisualDeck, Is.EqualTo(1));
             float direction = side == CargoShaftSide.Left ? -1f : 1f;
             Vector3 expected = layout.GetCellBottomLeftLocal(new GridPosition(1, 1)) +
@@ -394,6 +497,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             var view = CreateBrigadeView();
             view.Bind(state, null, layout, 0, 2);
             Assert.That(view.IsBound, Is.True);
+            Assert.That(view.VisualActivity, Is.EqualTo(BrigadeVisualActivity.Waiting));
             Assert.That(view.ModuleState, Is.Null);
             Assert.That(view.VisualDeck, Is.EqualTo(empty.Deck));
             var floor = layout.GetCellBottomLeftLocal(empty);

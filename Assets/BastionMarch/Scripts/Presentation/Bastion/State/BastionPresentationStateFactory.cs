@@ -6,6 +6,7 @@ using BastionMarch.Simulation.Combat;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Modules.Features;
 using BastionMarch.Simulation.Crew;
+using BastionMarch.Simulation.Turns.Activities;
 
 namespace BastionMarch.Presentation.Bastions.State
 {
@@ -307,7 +308,9 @@ namespace BastionMarch.Presentation.Bastions.State
                 isWorking:
                     isWorking,
                 ladderLanding: position.LadderLanding,
-                emptyCompartment: position.EmptyCompartment);
+                emptyCompartment: position.EmptyCompartment,
+                canPerformAssignedWork: isWorking &&
+                    ModuleWorkActivityResolver.Resolve(bastion, brigade.Id) != null);
         }
     }
 }

@@ -46,7 +46,12 @@ namespace BastionMarch.Presentation.Bastions.State
         public bool IsDeployed =>
             CurrentModuleId.HasValue || LadderLanding.HasValue || EmptyCompartment.HasValue;
 
+        /// <summary>Committed assignment, even when routine work is suspended.</summary>
         public bool IsWorking { get; }
+
+        /// <summary>Whether the existing assignment can currently resolve routine work.
+        /// Not evidence of a work tick having executed this phase.</summary>
+        public bool CanPerformAssignedWork { get; }
 
         public BrigadePresentationState(
             Guid brigadeId,
@@ -64,7 +69,8 @@ namespace BastionMarch.Presentation.Bastions.State
             Guid? currentModuleId,
             bool isWorking,
             CargoShaftLandingAddress? ladderLanding = null,
-            GridPosition? emptyCompartment = null)
+            GridPosition? emptyCompartment = null,
+            bool? canPerformAssignedWork = null)
         {
             if (brigadeId == Guid.Empty)
             {
@@ -148,6 +154,11 @@ namespace BastionMarch.Presentation.Bastions.State
                     nameof(isWorking));
             }
 
+            bool liveAssignment = isWorking && !isDisbanded && currentPersonnel > 0;
+            if (canPerformAssignedWork == true && !liveAssignment)
+                throw new ArgumentException("Available work requires a living assigned brigade.",
+                    nameof(canPerformAssignedWork));
+
             BrigadeId = brigadeId;
             Number = number;
             Type = type;
@@ -179,6 +190,9 @@ namespace BastionMarch.Presentation.Bastions.State
 
             IsWorking =
                 isWorking;
+            // Keep manually constructed legacy snapshots compatible. The factory
+            // always supplies the authoritative resolver result explicitly.
+            CanPerformAssignedWork = liveAssignment && (canPerformAssignedWork ?? true);
         }
 
         private static void ValidatePercent(

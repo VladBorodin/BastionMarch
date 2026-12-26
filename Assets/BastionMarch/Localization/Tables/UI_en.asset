@@ -798,6 +798,26 @@ MonoBehaviour:
     m_Localized: "Route: {0} phases"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482134
+    m_Localized: "Waiting"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482135
+    m_Localized: "Moving"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482136
+    m_Localized: "At work"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482137
+    m_Localized: "Work paused"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482138
+    m_Localized: "Unavailable"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:
