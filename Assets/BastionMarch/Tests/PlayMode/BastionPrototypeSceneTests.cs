@@ -3609,6 +3609,9 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(outside.Activity, Is.EqualTo(BrigadeVisualActivity.NotInInterior));
             Assert.That(outside.CanSelect, Is.False);
             Assert.That(view.TryGetBrigadeView(offDeck.Id, out _), Is.False);
+            var input = Object.FindAnyObjectByType<PrototypeBrigadeSelectionInput>();
+            Assert.That(input.TrySetRosterHover(offDeck.Id), Is.False);
+            Assert.That(input.TrySetRosterHover(brigade.Id), Is.True);
 
             // No live personnel are drawn, but the registered brigade is still
             // displayed as unavailable and its previous immutable row is unchanged.
@@ -3622,6 +3625,9 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(unavailable.CanSelect, Is.False);
             Assert.That(planning.CanSelectBrigade(brigade.Id), Is.False);
             Assert.That(view.TryGetBrigadeView(brigade.Id, out _), Is.False);
+            Assert.That(input.RosterHoveredBrigadeId, Is.Null);
+            Assert.That(input.CaptureBrigadeHighlights(UnityEngine.Camera.main)
+                .Any(item => item.BrigadeId == brigade.Id), Is.False);
             Assert.That(original.gameObject.activeSelf, Is.False);
             Assert.That(PrototypeBrigadeSelectionInput.GetScreenRect(UnityEngine.Camera.main, original), Is.Null);
             Assert.That(injured.State.CurrentPersonnel, Is.EqualTo(3));
@@ -3772,6 +3778,14 @@ namespace BastionMarch.Presentation.PlayModeTests
             var movingRow = planning.CaptureBrigadeRoster().Single(item => item.State.BrigadeId == brigadeId);
             Assert.That(movingRow.Activity, Is.EqualTo(BrigadeVisualActivity.Moving));
             Assert.That(movingRow.CanSelect, Is.False, "The roster remains read-only during resolution.");
+            var hintInput = Object.FindAnyObjectByType<PrototypeBrigadeSelectionInput>();
+            Object.FindAnyObjectByType<PrototypeCameraController>().FitBastionToScreen();
+            Assert.That(hintInput.TrySetRosterHover(brigadeId), Is.True);
+            var inResolution = hintInput.CaptureBrigadeHighlights(UnityEngine.Camera.main).Single();
+            Assert.That(inResolution.BrigadeId, Is.EqualTo(brigadeId));
+            Assert.That(inResolution.IsHovered, Is.True);
+            Assert.That(inResolution.IsSelected, Is.False);
+            Assert.That(hintInput.TrySetRosterHover(null), Is.True);
             Assert.That(mover.transform.localPosition, Is.EqualTo(origin));
             Assert.That(mover.transform.localScale, Is.EqualTo(scale));
             Vector3 destination = mover.SlotCenterLocal;
@@ -3990,6 +4004,82 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(background.All(part => part.enabled), Is.True);
             Assert.That(bastion.PassageCount, Is.EqualTo(1));
             Assert.That(mover.CurrentFeetLocal.y, Is.EqualTo(layout.DeckHeight).Within(0.001f));
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator BrigadeRosterHoverAndOptionalSelectionHintsDoNotChangeCommandsOrSprites()
+        {
+            var bootstrap = Object.FindAnyObjectByType<BastionPrototypeBootstrap>();
+            var planning = Object.FindAnyObjectByType<PrototypeMovePlanningController>();
+            var input = Object.FindAnyObjectByType<PrototypeBrigadeSelectionInput>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var routes = Object.FindAnyObjectByType<PrototypeRouteController>();
+            var camera = UnityEngine.Camera.main;
+            Object.FindAnyObjectByType<PrototypeCameraController>().FitBastionToScreen();
+            var mover = view.BrigadeViews.Single(item => item.State.Number == 2);
+            var other = view.BrigadeViews.Single(item => item.State.Number == 3);
+            Rect moverBounds = PrototypeBrigadeSelectionInput.GetScreenRect(camera, mover).Value;
+            Rect otherBounds = PrototypeBrigadeSelectionInput.GetScreenRect(camera, other).Value;
+            var colors = view.BrigadeViews.ToDictionary(item => item.BrigadeId,
+                item => item.GetComponent<SpriteRenderer>().color);
+
+            Assert.That(input.BrigadeHighlightsEnabled, Is.True);
+            Assert.That(input.TrySelectAtScreenPoint(camera, moverBounds.center), Is.True);
+            Assert.That(input.TrySetRosterHover(null), Is.True);
+            Assert.That(input.CaptureBrigadeHighlights(camera).Single().BrigadeId, Is.EqualTo(mover.BrigadeId));
+            var targetBefore = planning.CommandTargetPosition;
+            var routeBefore = routes.CurrentRoute;
+            var draftBefore = bootstrap.TurnSession.Draft.OrderCount;
+
+            // Hovering another row never changes selection or command previews.
+            Assert.That(input.TrySetRosterHover(other.BrigadeId), Is.True);
+            var hints = input.CaptureBrigadeHighlights(camera);
+            Assert.That(hints.Count, Is.EqualTo(2));
+            Assert.That(hints.Single(item => item.BrigadeId == mover.BrigadeId).IsSelected, Is.True);
+            var hovered = hints.Single(item => item.BrigadeId == other.BrigadeId);
+            Assert.That(hovered.IsHovered, Is.True);
+            Assert.That(hovered.IsSelected, Is.False);
+            Assert.That(hovered.ScreenBounds, Is.EqualTo(otherBounds));
+            CollectionAssert.AreEqual(new[] { mover.BrigadeId }, planning.SelectedBrigadeIds);
+
+            Assert.That(input.TrySetRosterHover(mover.BrigadeId), Is.True);
+            var combined = input.CaptureBrigadeHighlights(camera).Single();
+            Assert.That(combined.IsHovered && combined.IsSelected, Is.True);
+            Assert.That(input.TrySetRosterHover(null), Is.True);
+            Assert.That(input.CaptureBrigadeHighlights(camera).Single().IsHovered, Is.False);
+            Assert.That(planning.CommandTargetPosition, Is.EqualTo(targetBefore));
+            Assert.That(ReferenceEquals(routes.CurrentRoute, routeBefore), Is.True);
+            Assert.That(bootstrap.TurnSession.Draft.OrderCount, Is.EqualTo(draftBefore));
+
+            Assert.That(input.TrySetRosterHover(other.BrigadeId), Is.True);
+            input.SetBrigadeHighlightsEnabled(false);
+            Assert.That(input.CaptureBrigadeHighlights(camera), Is.Empty);
+            Assert.That(input.RosterHoveredBrigadeId, Is.Null);
+            Assert.That(input.TrySetRosterHover(other.BrigadeId), Is.False);
+            CollectionAssert.AreEqual(new[] { mover.BrigadeId }, planning.SelectedBrigadeIds);
+            Assert.That(planning.CommandTargetPosition, Is.EqualTo(targetBefore));
+            Assert.That(ReferenceEquals(routes.CurrentRoute, routeBefore), Is.True);
+
+            // Turning off presentation aids does not turn off LMB or multi-selection.
+            Assert.That(input.TrySelectAtScreenPoint(camera, otherBounds.center), Is.True);
+            CollectionAssert.AreEqual(new[] { other.BrigadeId }, planning.SelectedBrigadeIds);
+            Assert.That(planning.SelectBrigades(new[] { mover.BrigadeId, other.BrigadeId }), Is.True);
+            Assert.That(input.CaptureBrigadeHighlights(camera), Is.Empty);
+            input.SetBrigadeHighlightsEnabled(true);
+            Assert.That(input.RosterHoveredBrigadeId, Is.Null);
+            var group = input.CaptureBrigadeHighlights(camera);
+            CollectionAssert.AreEquivalent(new[] { mover.BrigadeId, other.BrigadeId },
+                group.Select(item => item.BrigadeId));
+            Assert.That(group.All(item => item.IsSelected && !item.IsHovered), Is.True);
+
+            Assert.That(input.TrySetRosterHover(Guid.NewGuid()), Is.False);
+            Assert.That(input.RosterHoveredBrigadeId, Is.Null);
+            Assert.That(planning.SelectBrigades(Array.Empty<Guid>()), Is.True);
+            Assert.That(input.CaptureBrigadeHighlights(camera), Is.Empty);
+            Assert.That(bootstrap.TurnSession.Draft.OrderCount, Is.EqualTo(draftBefore));
+            foreach (var brigade in view.BrigadeViews)
+                Assert.That(brigade.GetComponent<SpriteRenderer>().color, Is.EqualTo(colors[brigade.BrigadeId]));
             yield return null;
         }
 

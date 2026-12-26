@@ -87,6 +87,7 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Assert.That(BastionTexts.EnumLabel(BrigadeVisualActivity.NoWorkCapablePersonnel),
                     Is.EqualTo("Нет работоспособных"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.BrigadeRosterPersonnel, 4, 6), Is.EqualTo("Состав: 4/6"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BrigadeHighlights), Is.EqualTo("Подсветка бригад"));
 
                 Assert.That(BastionTexts.TrySetLanguage("en"), Is.True);
                 Assert.That(BastionTexts.ModuleName(ModuleLocalizationKeys.TrackedDriveMotorName), Is.EqualTo("Tracked drive motor"));
@@ -105,6 +106,7 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Assert.That(BastionTexts.EnumLabel(BrigadeVisualActivity.NoWorkCapablePersonnel),
                     Is.EqualTo("No work-capable crew"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.BrigadeRosterPersonnel, 4, 6), Is.EqualTo("Crew: 4/6"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BrigadeHighlights), Is.EqualTo("Brigade highlights"));
                 Assert.That(BastionTexts.ModuleName(
                     ModuleLocalizationKeys.StandardRepairBayName),
                     Is.EqualTo("Repair bay"));

@@ -807,6 +807,10 @@ MonoBehaviour:
     m_Key: planning.brigade_roster_injuries
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482143
+    m_Key: planning.brigade_highlights
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

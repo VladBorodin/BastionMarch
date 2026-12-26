@@ -525,10 +525,14 @@ namespace BastionMarch.Presentation.Prototype
                 State.HealthyPersonnel, State.LightlyWoundedPersonnel, State.SeverelyWoundedPersonnel);
         }
 
+        internal bool OwnsCurrentPresentation(BastionPresentationState snapshot) =>
+            _session != null && snapshot != null &&
+            ReferenceEquals(snapshot, _presenter?.CurrentState) && snapshot.BastionId == _session.Bastion.Id;
+
         public IReadOnlyList<BrigadeRosterEntry> CaptureBrigadeRoster()
         {
             var snapshot = _presenter?.CurrentState;
-            if (_session == null || snapshot == null || snapshot.BastionId != _session.Bastion.Id)
+            if (!OwnsCurrentPresentation(snapshot))
                 return Array.Empty<BrigadeRosterEntry>();
 
             var view = _presenter.GetComponent<BastionView>();
@@ -541,14 +545,17 @@ namespace BastionMarch.Presentation.Prototype
                 }).ToArray());
         }
 
-        private void DrawBrigadeRoster()
+        private Guid? DrawBrigadeRoster()
         {
+            Guid? hover = null;
+            bool repaint = Event.current.type == EventType.Repaint;
             GUILayout.Space(8);
             GUILayout.Label(BastionTexts.Ui(UiTextKeys.BrigadeLabel));
             var wrappedLabel = new GUIStyle(GUI.skin.label) { wordWrap = true };
             var wrappedButton = new GUIStyle(GUI.skin.button) { wordWrap = true };
             foreach (var entry in CaptureBrigadeRoster())
             {
+                GUILayout.BeginVertical();
                 string marker = entry.State.HasVisibleRepresentative &&
                     _selectedBrigadeIds.Contains(entry.State.BrigadeId) ? "> " : string.Empty;
                 string heading = marker + entry.Title;
@@ -590,8 +597,37 @@ namespace BastionMarch.Presentation.Prototype
 
                 if (entry.State.LightlyWoundedPersonnel > 0 || entry.State.SeverelyWoundedPersonnel > 0)
                     GUILayout.Label(entry.InjuryLabel, wrappedLabel);
+                GUILayout.EndVertical();
+
+                // The whole row is a preview target, including status/wounds,
+                // but only its existing button can actually select the brigade.
+                if (repaint && entry.State.HasVisibleRepresentative &&
+                    GUILayoutUtility.GetLastRect().Contains(Event.current.mousePosition))
+                    hover = entry.State.BrigadeId;
                 GUILayout.Space(4);
             }
+            return hover;
+        }
+
+        // Finish the scroll view before accepting a row hit. A row outside
+        // the clipped viewport (e.g. behind the panel after scrolling) is
+        // never hoverable. The two pointer positions are in their own GUI scopes.
+        private static void FinishPlanningPanel(PrototypeBrigadeSelectionInput input,
+            bool repaint, bool pointerInPanel, Guid? hovered)
+        {
+            GUILayout.EndScrollView();
+            if (repaint && input != null)
+            {
+                Rect viewport = GUILayoutUtility.GetLastRect();
+                input.TrySetRosterHover(pointerInPanel && viewport.Contains(Event.current.mousePosition)
+                    ? hovered : null);
+            }
+            GUILayout.EndArea();
+        }
+
+        private void OnDisable()
+        {
+            GetComponent<PrototypeBrigadeSelectionInput>()?.TrySetRosterHover(null);
         }
 
         // Shared with camera framing so the right-side planning panel does not
@@ -604,19 +640,22 @@ namespace BastionMarch.Presentation.Prototype
 
         private void OnGUI()
         {
+            var brigadeInput = GetComponent<PrototypeBrigadeSelectionInput>();
             if (_session == null || !BastionTexts.IsReady)
             {
+                brigadeInput?.TrySetRosterHover(null);
                 return;
             }
+            bool repaint = Event.current.type == EventType.Repaint;
 
             float panelWidth = PanelWidth(Screen.width);
             float x = Mathf.Max(0f, Screen.width - panelWidth - 10f);
             float panelHeight = Mathf.Clamp(
                 Screen.height - 20f, 200f, 610f);
 
-            GUILayout.BeginArea(
-                new Rect(x, 10f, panelWidth, panelHeight),
-                GUI.skin.box);
+            var panelRect = new Rect(x, 10f, panelWidth, panelHeight);
+            bool pointerInPanel = panelRect.Contains(Event.current.mousePosition);
+            GUILayout.BeginArea(panelRect, GUI.skin.box);
 
             _scrollPosition = GUILayout.BeginScrollView(_scrollPosition);
 
@@ -642,7 +681,15 @@ namespace BastionMarch.Presentation.Prototype
 
             if (GUILayout.Button(BastionTexts.Ui(UiTextKeys.FitCamera)))
                 FindAnyObjectByType<PrototypeCameraController>()?.FitBastionToScreen();
-            
+
+            if (brigadeInput != null)
+            {
+                bool enabled = GUILayout.Toggle(brigadeInput.BrigadeHighlightsEnabled,
+                    BastionTexts.Ui(UiTextKeys.BrigadeHighlights));
+                if (enabled != brigadeInput.BrigadeHighlightsEnabled)
+                    brigadeInput.SetBrigadeHighlightsEnabled(enabled);
+            }
+
             if (_session.Cycle.Stage != TurnStage.Planning)
             {
                 if (_session.Cycle.Stage == TurnStage.ActionResolution)
@@ -673,7 +720,7 @@ namespace BastionMarch.Presentation.Prototype
                     }
                 }
 
-                DrawBrigadeRoster();
+                Guid? hovered = DrawBrigadeRoster();
                 GUILayout.Space(8);
                 GUILayout.Label(LastStatus);
 
@@ -681,8 +728,7 @@ namespace BastionMarch.Presentation.Prototype
                 _turnPlanView?.DrawJournal();
                 _turnPlanView?.DrawTimeline();
 
-                GUILayout.EndScrollView();
-                GUILayout.EndArea();
+                FinishPlanningPanel(brigadeInput, repaint, pointerInPanel, hovered);
                 return;
             }
 
@@ -691,7 +737,7 @@ namespace BastionMarch.Presentation.Prototype
                 GUILayout.Button(BastionTexts.Ui(UiTextKeys.SelectExampleMove)))
                 TrySelectExampleMove();
 
-            DrawBrigadeRoster();
+            Guid? planningHover = DrawBrigadeRoster();
 
             GUILayout.Space(8);
             GUILayout.Label(BastionTexts.Ui(UiTextKeys.ActionPhaseLabel));
@@ -761,8 +807,7 @@ namespace BastionMarch.Presentation.Prototype
             GUILayout.Space(12);
             _turnPlanView?.DrawTimeline();
 
-            GUILayout.EndScrollView();
-            GUILayout.EndArea();
+            FinishPlanningPanel(brigadeInput, repaint, pointerInPanel, planningHover);
         }
     }
 }

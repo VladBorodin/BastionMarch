@@ -834,6 +834,10 @@ MonoBehaviour:
     m_Localized: "Healthy: {0}; light wounds: {1}; severe: {2}"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482143
+    m_Localized: "Brigade highlights"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

@@ -36,6 +36,19 @@ namespace BastionMarch.Presentation.Prototype
         private int _contextPhase;
         private float _contextOpenedAt;
         private Vector2 _contextAnchor;
+        private Guid? _rosterHoverId;
+        private Guid? _rosterHoverBastionId;
+
+        // Local display preference only; never a planning/selection permission.
+        public bool BrigadeHighlightsEnabled { get; private set; } = true;
+        public Guid? RosterHoveredBrigadeId =>
+            isActiveAndEnabled && BrigadeHighlightsEnabled && HasCurrentView &&
+            _rosterHoverBastionId == _view.State.BastionId && _rosterHoverId.HasValue &&
+            TryGetVisibleBrigade(_rosterHoverId.Value, out _) ? _rosterHoverId : null;
+
+        private bool HasCurrentView => _planning != null && _planning.isActiveAndEnabled &&
+            _view != null && _view.isActiveAndEnabled && _view.IsBound &&
+            _planning.OwnsCurrentPresentation(_view.State);
 
         public BrigadeTraversalPosition? ContextTargetPosition => _contextTarget;
         public Guid? ContextTargetId => _contextTarget?.ModuleId;
@@ -47,6 +60,92 @@ namespace BastionMarch.Presentation.Prototype
             _view = view ?? throw new ArgumentNullException(nameof(view));
             _gestureActive = false;
             CloseContextMenu();
+            ClearRosterHover();
+        }
+
+        public void SetBrigadeHighlightsEnabled(bool enabled)
+        {
+            BrigadeHighlightsEnabled = enabled;
+            if (!enabled)
+                ClearRosterHover();
+        }
+
+        /// <summary>
+        /// Preview a visible roster row. This is intentionally independent of
+        /// selection, route previews, phase permissions, and command submission.
+        /// Null (including a pointer leaving the visible list) clears the hint.
+        /// </summary>
+        public bool TrySetRosterHover(Guid? brigadeId)
+        {
+            ClearRosterHover();
+            if (!brigadeId.HasValue)
+                return true;
+            if (!isActiveAndEnabled || !BrigadeHighlightsEnabled ||
+                !HasCurrentView || !TryGetVisibleBrigade(brigadeId.Value, out _))
+                return false;
+            _rosterHoverId = brigadeId;
+            _rosterHoverBastionId = _view.State.BastionId;
+            return true;
+        }
+
+        private void ClearRosterHover()
+        {
+            _rosterHoverId = null;
+            _rosterHoverBastionId = null;
+        }
+
+        private bool TryGetVisibleBrigade(Guid brigadeId, out BrigadeView brigade)
+        {
+            brigade = null;
+            if (_view == null || !_view.IsBound ||
+                !_view.State.TryGetBrigade(brigadeId, out var state) || !state.HasVisibleRepresentative ||
+                !_view.TryGetBrigadeView(brigadeId, out brigade) || brigade == null ||
+                !brigade.isActiveAndEnabled || !brigade.IsBound || !ReferenceEquals(brigade.State, state))
+                return false;
+            var renderer = brigade.GetComponent<SpriteRenderer>();
+            return renderer != null && renderer.enabled;
+        }
+
+        public readonly struct BrigadeHighlight
+        {
+            public Guid BrigadeId { get; }
+            public Rect ScreenBounds { get; }
+            public bool IsSelected { get; }
+            public bool IsHovered { get; }
+
+            internal BrigadeHighlight(Guid brigadeId, Rect screenBounds, bool selected, bool hovered)
+            {
+                BrigadeId = brigadeId;
+                ScreenBounds = screenBounds;
+                IsSelected = selected;
+                IsHovered = hovered;
+            }
+        }
+
+        /// <summary>One deduplicated annotation per actual on-screen sprite.
+        /// The roster may still be inspected during resolution; issuing orders
+        /// and persistent selection marks remain planning-only.</summary>
+        public IReadOnlyList<BrigadeHighlight> CaptureBrigadeHighlights(UnityEngine.Camera camera)
+        {
+            if (camera == null || !isActiveAndEnabled || !BrigadeHighlightsEnabled || !HasCurrentView)
+                return Array.Empty<BrigadeHighlight>();
+            Guid? hovered = RosterHoveredBrigadeId;
+            var world = WorldArea(camera);
+            var results = new List<BrigadeHighlight>();
+            foreach (var state in _view.State.Brigades)
+            {
+                bool selected = _planning.IsPlanning &&
+                    _planning.SelectedBrigadeIds.Contains(state.BrigadeId) &&
+                    _planning.CanSelectBrigade(state.BrigadeId);
+                bool isHovered = hovered == state.BrigadeId;
+                if ((!selected && !isHovered) || !TryGetVisibleBrigade(state.BrigadeId, out var brigade))
+                    continue;
+                Rect? bounds = GetScreenRect(camera, brigade);
+                if (!bounds.HasValue || !world.Overlaps(bounds.Value))
+                    continue;
+                results.Add(new BrigadeHighlight(state.BrigadeId, bounds.Value, selected, isHovered));
+            }
+            return results.AsReadOnly();
         }
 
         public bool TrySelectAtScreenPoint(UnityEngine.Camera camera, Vector2 point)
@@ -282,6 +381,13 @@ namespace BastionMarch.Presentation.Prototype
         {
             _gestureActive = false;
             CloseContextMenu();
+            ClearRosterHover();
+        }
+
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            if (!hasFocus)
+                ClearRosterHover();
         }
 
         private bool IsPointerBlocked(UnityEngine.Camera camera, Vector2 point)
@@ -347,13 +453,13 @@ namespace BastionMarch.Presentation.Prototype
 
         private void OnGUI()
         {
-            if (_planning == null || !_planning.IsPlanning || _view == null || UnityEngine.Camera.main == null)
+            if (!HasCurrentView || UnityEngine.Camera.main == null)
                 return;
 
             UnityEngine.Camera camera = UnityEngine.Camera.main;
             if (Event.current.type == EventType.Repaint)
                 DrawSelection(camera);
-            if (ContextSelectionIsCurrent() && BastionTexts.IsReady)
+            if (_planning.IsPlanning && ContextSelectionIsCurrent() && BastionTexts.IsReady)
                 DrawContextMenu(camera);
         }
 
@@ -364,22 +470,28 @@ namespace BastionMarch.Presentation.Prototype
             Color previous = GUI.color;
             try
             {
-                if (_planning.CommandTargetPosition?.EmptyCompartment is GridPosition cell &&
+                if (_planning.IsPlanning &&
+                    _planning.CommandTargetPosition?.EmptyCompartment is GridPosition cell &&
                     TryGetCompartmentScreenRect(camera, cell, out var targetBounds))
                     DrawOutline(OffsetToGroup(GuiRect(targetBounds), area),
                         new Color(1f, 0.82f, 0.18f), 1.5f);
 
-                foreach (var brigade in SelectableViews())
+                foreach (var highlight in CaptureBrigadeHighlights(camera))
                 {
-                    if (!_planning.SelectedBrigadeIds.Contains(brigade.BrigadeId))
-                        continue;
-                    Rect? bounds = GetScreenRect(camera, brigade);
-                    if (bounds.HasValue)
-                        DrawOutline(OffsetToGroup(GuiRect(Expand(bounds.Value, 3f)), area),
-                            new Color(0.35f, 0.9f, 1f), 1.5f);
+                    // Neutral, short brackets, never a body tint or filled
+                    // status overlay. A hovered selection is drawn only once.
+                    Rect rect = OffsetToGroup(GuiRect(Expand(highlight.ScreenBounds,
+                        highlight.IsHovered ? 5f : 3f)), area);
+                    DrawCornerBrackets(rect, highlight.IsHovered
+                        ? new Color(0.98f, 0.98f, 0.94f, 1f)
+                        : new Color(0.76f, 0.80f, 0.82f, 0.86f),
+                        highlight.IsHovered ? 2f : 1.25f);
                 }
 
-                if (_gestureActive && (_currentPoint - _pressPoint).sqrMagnitude >= DragThresholdPixels * DragThresholdPixels)
+                // The transient marquee is a direct input gesture, not a
+                // persistent brigade highlight; keep its feedback independent.
+                if (_planning.IsPlanning && _gestureActive &&
+                    (_currentPoint - _pressPoint).sqrMagnitude >= DragThresholdPixels * DragThresholdPixels)
                 {
                     Rect frame = OffsetToGroup(GuiRect(MakeRect(_pressPoint, _currentPoint)), area);
                     GUI.color = new Color(0.35f, 0.9f, 1f, 0.13f);
@@ -457,6 +569,23 @@ namespace BastionMarch.Presentation.Prototype
 
         private static Rect OffsetToGroup(Rect rectangle, Rect group) =>
             new Rect(rectangle.x - group.x, rectangle.y - group.y, rectangle.width, rectangle.height);
+
+        private static void DrawCornerBrackets(Rect rectangle, Color color, float thickness)
+        {
+            GUI.color = color;
+            float w = Mathf.Min(rectangle.width * 0.30f, 9f);
+            float h = Mathf.Min(rectangle.height * 0.25f, 9f);
+            foreach (float x in new[] { rectangle.xMin, rectangle.xMax - w })
+            {
+                GUI.DrawTexture(new Rect(x, rectangle.yMin, w, thickness), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(x, rectangle.yMax - thickness, w, thickness), Texture2D.whiteTexture);
+            }
+            foreach (float x in new[] { rectangle.xMin, rectangle.xMax - thickness })
+            {
+                GUI.DrawTexture(new Rect(x, rectangle.yMin, thickness, h), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(x, rectangle.yMax - h, thickness, h), Texture2D.whiteTexture);
+            }
+        }
 
         private static void DrawOutline(Rect rectangle, Color color, float thickness)
         {

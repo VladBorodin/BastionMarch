@@ -18,6 +18,7 @@ namespace BastionMarch.Presentation.Localization
         public const string TurnHeader = "planning.turn_header";
         public const string PlanningTitle = "planning.title";
         public const string BrigadeLabel = "planning.brigade_label";
+        public const string BrigadeHighlights = "planning.brigade_highlights";
         public const string BrigadeButton = "planning.brigade_button";
         public const string BrigadeRosterPersonnel = "planning.brigade_roster_personnel";
         public const string BrigadeRosterInjuries = "planning.brigade_roster_injuries";
