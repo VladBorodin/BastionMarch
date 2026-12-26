@@ -1,0 +1,86 @@
+using System;
+using BastionMarch.Simulation.Combat;
+using UnityEngine;
+
+namespace BastionMarch.Presentation.Battle
+{
+    /// <summary>
+    /// Technical sprite view for an explicitly supplied owned external
+    /// participant. The root is anchored at the center of the lower edge;
+    /// the sprite is fitted to the envelope regardless of its pivot.
+    /// Parent coordinates must use the caller's common battle-space scale.
+    /// No module layout, Collider, movement or target-selection logic.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class ExternalParticipantView : MonoBehaviour
+    {
+        private SpriteRenderer _body;
+
+        public OwnedExternalParticipantState State { get; private set; }
+        public bool IsBound => State != null;
+
+        public void Render(OwnedExternalParticipantState state, Sprite sprite, float unityUnitsPerBattleUnit)
+        {
+            if (state == null)
+                throw new ArgumentNullException(nameof(state));
+            if (sprite == null)
+                throw new ArgumentNullException(nameof(sprite));
+            if (!IsFinitePositive(unityUnitsPerBattleUnit))
+                throw new ArgumentOutOfRangeException(nameof(unityUnitsPerBattleUnit));
+
+            var bounds = sprite.bounds;
+            if (!IsFinitePositive(bounds.size.x) || !IsFinitePositive(bounds.size.y))
+                throw new ArgumentException("Sprite requires nonzero finite bounds.", nameof(sprite));
+
+            // Validate the entire projection before changing the current view.
+            float x = ToSceneUnits(state.Position.X, unityUnitsPerBattleUnit);
+            float y = ToSceneUnits(state.Position.Y, unityUnitsPerBattleUnit);
+            float width = ToSceneUnits(state.Width, unityUnitsPerBattleUnit);
+            float height = ToSceneUnits(state.Height, unityUnitsPerBattleUnit);
+            float scaleX = width / bounds.size.x;
+            float scaleY = height / bounds.size.y;
+            float signedScaleX = state.Facing == BattleFacing.Left ? -scaleX : scaleX;
+            float offsetX = -bounds.center.x * signedScaleX;
+            float offsetY = -bounds.min.y * scaleY;
+
+            if (!IsFinitePositive(scaleX) || !IsFinitePositive(scaleY) ||
+                !IsFinite(offsetX) || !IsFinite(offsetY))
+                throw new ArgumentOutOfRangeException(nameof(unityUnitsPerBattleUnit), "Sprite projection exceeds scene precision.");
+
+            if (_body == null)
+            {
+                var body = new GameObject("External participant body");
+                body.transform.SetParent(transform, false);
+                _body = body.AddComponent<SpriteRenderer>();
+            }
+
+            transform.localPosition = new Vector3(x, y, transform.localPosition.z);
+            _body.sprite = sprite;
+            _body.transform.localPosition = new Vector3(offsetX, offsetY, 0f);
+            _body.transform.localScale = new Vector3(signedScaleX, scaleY, 1f);
+            _body.enabled = true;
+            State = state;
+        }
+
+        public void Clear()
+        {
+            State = null;
+            if (_body != null)
+            {
+                _body.enabled = false;
+                _body.sprite = null;
+            }
+        }
+
+        private static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
+        private static bool IsFinitePositive(float value) => IsFinite(value) && value > 0f;
+
+        private static float ToSceneUnits(decimal value, float scale)
+        {
+            float result = (float)((double)value * scale);
+            if (!IsFinite(result))
+                throw new ArgumentOutOfRangeException(nameof(scale), "Battle coordinate exceeds scene precision.");
+            return result;
+        }
+    }
+}
