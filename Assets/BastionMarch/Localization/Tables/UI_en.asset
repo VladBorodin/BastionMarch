@@ -47,7 +47,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 2172813709317
-    m_Localized: 'Brigade:'
+    m_Localized: "Brigades:"
     m_Metadata:
       m_Items: []
   - m_Id: 2172813709318
@@ -816,6 +816,22 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 8028773371482138
     m_Localized: "Unavailable"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482139
+    m_Localized: "Outside interior"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482140
+    m_Localized: "No work-capable crew"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482141
+    m_Localized: "Crew: {0}/{1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482142
+    m_Localized: "Healthy: {0}; light wounds: {1}; severe: {2}"
     m_Metadata:
       m_Items: []
   references:

@@ -325,8 +325,8 @@ namespace BastionMarch.Presentation.PlayModeTests
 
             Assert.That(
                 renderer.color,
-                Is.Not.EqualTo(
-                    idleColor));
+                Is.EqualTo(
+                    idleColor), "A work status must not tint the person in the cutaway.");
             Assert.That(brigadeView.VisualActivity, Is.EqualTo(BrigadeVisualActivity.Working));
             Assert.That(Vector3.Distance(brigadeView.CurrentFeetLocal, layout.GetBrigadeWorkFloorSlotLocal(
                 moduleState.Position, moduleState.Size, moduleState.Position.Deck, 0, 1)), Is.LessThan(0.001f));
@@ -372,7 +372,8 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Assert.That(view.CurrentFeetLocal, Is.EqualTo(station));
                 Assert.That(view.VisualDeck, Is.EqualTo(module.Position.Deck));
                 Assert.That(view.IsAnimatingMovement, Is.False);
-                Assert.That(renderer.color, Is.Not.EqualTo(workingColor));
+                Assert.That(renderer.color, Is.EqualTo(workingColor),
+                    "Work suspension belongs in the roster, not the sprite.");
                 Assert.That(module.WorkingBrigadeIds, Does.Contain(brigade.Id));
                 Assert.That(initial.CanPerformAssignedWork, Is.True, "Prior snapshots must not change.");
             }
@@ -396,10 +397,33 @@ namespace BastionMarch.Presentation.PlayModeTests
             var stopped = BastionPresentationStateFactory.CaptureBrigade(bastion, brigade);
             Assert.That(stopped.IsWorking || stopped.CanPerformAssignedWork, Is.False);
             view.ApplyState(stopped, BastionPresentationStateFactory.CaptureModule(module), 0, 1);
-            Assert.That(view.VisualActivity, Is.EqualTo(BrigadeVisualActivity.Waiting));
+            Assert.That(view.VisualActivity, Is.EqualTo(BrigadeVisualActivity.NoWorkCapablePersonnel));
+            Assert.That(stopped.SeverelyWoundedPersonnel, Is.EqualTo(3));
+            Assert.That(stopped.WorkCapablePersonnel, Is.Zero);
+            Assert.That(renderer.enabled, Is.True, "Living wounded personnel remain represented.");
+            Assert.That(renderer.color, Is.EqualTo(workingColor));
             Assert.That(Vector3.Distance(view.CurrentFeetLocal, layout.GetBrigadeFloorSlotLocal(
                 module.Position, module.Definition.Size, module.Position.Deck, 0, 1)), Is.LessThan(0.001f));
             Assert.That(module.WorkingBrigadeIds, Is.Empty);
+        }
+
+        [Test]
+        public void AggregateInjurySnapshotValidatesCountsWithoutInventingLosses()
+        {
+            var id = Guid.NewGuid();
+            Assert.Throws<ArgumentOutOfRangeException>(() => CreateBrigadeState(id, false,
+                lightlyWoundedPersonnel: -1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => CreateBrigadeState(id, false,
+                severelyWoundedPersonnel: -1));
+            Assert.Throws<ArgumentException>(() => CreateBrigadeState(id, false,
+                lightlyWoundedPersonnel: 3, severelyWoundedPersonnel: 3));
+
+            var snapshot = CreateBrigadeState(id, false, lightlyWoundedPersonnel: 2, severelyWoundedPersonnel: 1);
+            Assert.That(snapshot.CurrentPersonnel, Is.EqualTo(5));
+            Assert.That(snapshot.HealthyPersonnel, Is.EqualTo(2));
+            Assert.That(snapshot.WorkCapablePersonnel, Is.EqualTo(4));
+            Assert.That(snapshot.VacantPersonnelSlots, Is.EqualTo(1));
+            Assert.That(snapshot.GetVisualActivity(), Is.EqualTo(BrigadeVisualActivity.Waiting));
         }
 
         [TestCase(CargoShaftSide.Left)]
@@ -582,7 +606,9 @@ namespace BastionMarch.Presentation.PlayModeTests
             CreateBrigadeState(
                 Guid moduleId,
                 bool isWorking,
-                Guid? brigadeId = null)
+                Guid? brigadeId = null,
+                int lightlyWoundedPersonnel = 0,
+                int severelyWoundedPersonnel = 0)
         {
             return new BrigadePresentationState(
                 brigadeId:
@@ -612,7 +638,9 @@ namespace BastionMarch.Presentation.PlayModeTests
                 currentModuleId:
                     moduleId,
                 isWorking:
-                    isWorking);
+                    isWorking,
+                lightlyWoundedPersonnel: lightlyWoundedPersonnel,
+                severelyWoundedPersonnel: severelyWoundedPersonnel);
         }
     }
 }

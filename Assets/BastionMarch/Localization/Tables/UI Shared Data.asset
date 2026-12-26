@@ -791,6 +791,22 @@ MonoBehaviour:
     m_Key: enum.BrigadeVisualActivity.Unavailable
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482139
+    m_Key: enum.BrigadeVisualActivity.NotInInterior
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482140
+    m_Key: enum.BrigadeVisualActivity.NoWorkCapablePersonnel
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482141
+    m_Key: planning.brigade_roster_personnel
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482142
+    m_Key: planning.brigade_roster_injuries
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

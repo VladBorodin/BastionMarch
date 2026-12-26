@@ -14,7 +14,9 @@ namespace BastionMarch.Presentation.Bastions
         Moving,
         Working,
         WorkSuspended,
-        Unavailable
+        Unavailable,
+        NotInInterior,
+        NoWorkCapablePersonnel
     }
 
     /// <summary>
@@ -53,45 +55,12 @@ namespace BastionMarch.Presentation.Bastions
         [Min(0.01f)]
         private float _movementAnimationDuration = 1.5f;
 
-        [Header("Prototype colors")]
+        [Header("Technical representative")]
 
+        [Tooltip("Fixed tint for the technical silhouette only. Never depends on brigade activity.")]
+        [UnityEngine.Serialization.FormerlySerializedAs("_idleColor")]
         [SerializeField]
-        private Color _idleColor =
-            new Color(
-                0.72f,
-                0.75f,
-                0.80f,
-                1f);
-
-        [SerializeField]
-        private Color _workingColor =
-            new Color(
-                0.25f,
-                0.85f,
-                0.35f,
-                1f);
-
-        [SerializeField]
-        private Color _movingColor = new Color(0.35f, 0.75f, 1f, 1f);
-
-        [SerializeField]
-        private Color _workSuspendedColor = new Color(1f, 0.65f, 0.22f, 1f);
-
-        [SerializeField]
-        private Color _noPersonnelColor =
-            new Color(
-                0.85f,
-                0.22f,
-                0.18f,
-                1f);
-
-        [SerializeField]
-        private Color _disbandedColor =
-            new Color(
-                0.18f,
-                0.18f,
-                0.20f,
-                0.65f);
+        private Color _technicalTint = new Color(0.72f, 0.75f, 0.80f, 1f);
 
         private BrigadePresentationState _state;
 
@@ -115,7 +84,7 @@ namespace BastionMarch.Presentation.Bastions
         {
             _showCargoShaftCutaway = showCutaway;
             if (IsBound)
-                ApplyMovementColor();
+                ApplyRepresentativeVisibility();
         }
 
         // Presentation chooses a deck only from the footprint / last proven
@@ -139,20 +108,8 @@ namespace BastionMarch.Presentation.Bastions
         public BrigadePresentationState State =>
             _state;
 
-        public BrigadeVisualActivity VisualActivity
-        {
-            get
-            {
-                if (_state == null || _state.IsDisbanded || _state.CurrentPersonnel <= 0)
-                    return BrigadeVisualActivity.Unavailable;
-                if (IsAnimatingMovement)
-                    return BrigadeVisualActivity.Moving;
-                if (!_state.IsWorking)
-                    return BrigadeVisualActivity.Waiting;
-                return _state.CanPerformAssignedWork
-                    ? BrigadeVisualActivity.Working : BrigadeVisualActivity.WorkSuspended;
-            }
-        }
+        public BrigadeVisualActivity VisualActivity =>
+            _state?.GetVisualActivity(IsAnimatingMovement) ?? BrigadeVisualActivity.Unavailable;
 
         public ModulePresentationState ModuleState =>
             _moduleState;
@@ -396,7 +353,7 @@ namespace BastionMarch.Presentation.Bastions
             }
             SlotCenterLocal = destination;
 
-            ApplyMovementColor();
+            ApplyRepresentativeVisibility();
 
             _bodyRenderer.sortingOrder =
                 _sortingOrder;
@@ -508,7 +465,7 @@ namespace BastionMarch.Presentation.Bastions
         private void SetVisualFeet(Vector3 feet)
         {
             transform.localPosition = feet + Vector3.up * _footToPivot;
-            ApplyMovementColor();
+            ApplyRepresentativeVisibility();
             if (_elevatorPlayback != null)
                 _elevatorPlayback.UpdateElevatorPlayback(BrigadeId, feet.y);
         }
@@ -522,7 +479,7 @@ namespace BastionMarch.Presentation.Bastions
             transform.localPosition = SlotCenterLocal;
             IsAnimatingMovement = false;
             if (IsBound)
-                ApplyMovementColor();
+                ApplyRepresentativeVisibility();
             _movementFeet = Array.Empty<Vector3>();
         }
 
@@ -556,11 +513,15 @@ namespace BastionMarch.Presentation.Bastions
 
         private void OnDestroy() => ReleaseRuntimeRepresentative();
 
-        private void ApplyMovementColor()
+        private void ApplyRepresentativeVisibility()
         {
             if (_bodyRenderer == null || _state == null)
                 return;
-            Color color = GetCurrentColor();
+
+            _bodyRenderer.enabled = _state.HasVisibleRepresentative;
+            // Keep authored sprite colors. The fixed, neutral tint is only
+            // for the temporary silhouette, never a work/health indicator.
+            Color color = _representativeSprite != null ? Color.white : _technicalTint;
             float x = transform.localPosition.x;
             // The committed destination may be a landing while the moving
             // representative is still in a room (or vice versa).
@@ -570,31 +531,6 @@ namespace BastionMarch.Presentation.Bastions
             if (_showCargoShaftCutaway && insideShaft)
                 color.a *= 0.4f;
             _bodyRenderer.color = color;
-        }
-
-        private Color GetCurrentColor()
-        {
-            if (_state.IsDisbanded)
-            {
-                return _disbandedColor;
-            }
-
-            if (_state.CurrentPersonnel <= 0)
-            {
-                return _noPersonnelColor;
-            }
-
-            switch (VisualActivity)
-            {
-                case BrigadeVisualActivity.Moving:
-                    return _movingColor;
-                case BrigadeVisualActivity.Working:
-                    return _workingColor;
-                case BrigadeVisualActivity.WorkSuspended:
-                    return _workSuspendedColor;
-                default:
-                    return _idleColor;
-            }
         }
 
         private void ResolveReferences()

@@ -3409,7 +3409,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             BrigadePresentationState[] deployedBrigades =
                 presenter.CurrentState.Brigades
                     .Where(brigade =>
-                        brigade.IsDeployed)
+                        brigade.HasVisibleRepresentative)
                     .ToArray();
 
             Assert.That(
@@ -3538,8 +3538,94 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Is.False);
             Assert.That(afterView.GetComponent<SpriteRenderer>(), Is.SameAs(renderer));
             Assert.That(renderer.sprite, Is.SameAs(representative));
-            Assert.That(renderer.color, Is.Not.EqualTo(workingColor));
+            Assert.That(renderer.color, Is.EqualTo(workingColor));
+            Assert.That(afterView.VisualActivity, Is.EqualTo(BrigadeVisualActivity.Waiting));
 
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator RosterKeepsRealInjuriesAndUnavailableBrigadesWithoutTintingOrInventingRepresentatives()
+        {
+            yield return PresentationTestWait.Localization();
+            var bootstrap = Object.FindAnyObjectByType<BastionPrototypeBootstrap>();
+            var presenter = Object.FindAnyObjectByType<BastionPresenter>();
+            var view = Object.FindAnyObjectByType<BastionView>();
+            var planning = Object.FindAnyObjectByType<PrototypeMovePlanningController>();
+            var brigade = bootstrap.Bastion.Brigades.Single(item => item.Number == 2);
+            var initial = planning.CaptureBrigadeRoster().Single(item => item.State.BrigadeId == brigade.Id);
+            Assert.That(initial.CanSelect, Is.True);
+            Assert.That(initial.Activity, Is.EqualTo(BrigadeVisualActivity.Waiting));
+            Assert.That(initial.State.CurrentPersonnel, Is.EqualTo(4));
+            Assert.That(initial.State.MaximumUsefulPersonnel, Is.EqualTo(6));
+            Assert.That(initial.State.VacantPersonnelSlots, Is.EqualTo(2), "Understrength is not a casualty history.");
+            Assert.That(initial.State.HealthyPersonnel, Is.EqualTo(4));
+            Assert.That(view.TryGetBrigadeView(brigade.Id, out var original), Is.True);
+            var renderer = original.GetComponent<SpriteRenderer>();
+            var tint = renderer.color;
+            var sprite = renderer.sprite;
+            var scale = original.transform.localScale;
+
+            brigade.ApplyWounds(1, 1);
+            Assert.That(brigade.ApplyCasualties(1), Is.EqualTo(1));
+            presenter.RefreshPresentation();
+
+            var injured = planning.CaptureBrigadeRoster().Single(item => item.State.BrigadeId == brigade.Id);
+            Assert.That(injured.State.CurrentPersonnel, Is.EqualTo(3));
+            Assert.That(injured.State.LightlyWoundedPersonnel, Is.EqualTo(1));
+            Assert.That(injured.State.SeverelyWoundedPersonnel, Is.EqualTo(1));
+            Assert.That(injured.State.HealthyPersonnel, Is.EqualTo(1));
+            Assert.That(injured.State.WorkCapablePersonnel, Is.EqualTo(2));
+            Assert.That(injured.State.VacantPersonnelSlots, Is.EqualTo(3));
+            Assert.That(injured.CanSelect, Is.True);
+            Assert.That(initial.State.CurrentPersonnel, Is.EqualTo(4));
+            Assert.That(initial.State.LightlyWoundedPersonnel + initial.State.SeverelyWoundedPersonnel, Is.Zero);
+            Assert.That(view.TryGetBrigadeView(brigade.Id, out var same), Is.True);
+            Assert.That(same, Is.SameAs(original));
+            Assert.That(renderer.color, Is.EqualTo(tint));
+            Assert.That(renderer.sprite, Is.SameAs(sprite));
+            Assert.That(original.transform.localScale, Is.EqualTo(scale));
+
+            string language = PresentationTestWait.CaptureLanguage();
+            try
+            {
+                Assert.That(BastionTexts.TrySetLanguage("ru"), Is.True);
+                Assert.That(injured.PersonnelLabel, Is.EqualTo("Состав: 3/6"));
+                Assert.That(injured.InjuryLabel, Is.EqualTo("Здоровы: 1; лёгкие: 1; тяжёлые: 1"));
+                Assert.That(BastionTexts.TrySetLanguage("en"), Is.True);
+                Assert.That(injured.PersonnelLabel, Is.EqualTo("Crew: 3/6"));
+                Assert.That(injured.InjuryLabel, Is.EqualTo("Healthy: 1; light wounds: 1; severe: 1"));
+            }
+            finally
+            {
+                PresentationTestWait.RestoreLanguage(language);
+            }
+
+            // Registered but not deployed: show the record without a fabricated body.
+            var offDeck = new Brigade(99, BrigadeType.Recruit, 3, 3, experience: 20, morale: 80, fatigue: 0);
+            Assert.That(bootstrap.Bastion.TryAddBrigade(offDeck), Is.True);
+            presenter.RefreshPresentation();
+            var outside = planning.CaptureBrigadeRoster().Single(item => item.State.BrigadeId == offDeck.Id);
+            Assert.That(outside.Activity, Is.EqualTo(BrigadeVisualActivity.NotInInterior));
+            Assert.That(outside.CanSelect, Is.False);
+            Assert.That(view.TryGetBrigadeView(offDeck.Id, out _), Is.False);
+
+            // No live personnel are drawn, but the registered brigade is still
+            // displayed as unavailable and its previous immutable row is unchanged.
+            Assert.That(brigade.ApplyCasualties(brigade.CurrentPersonnel), Is.EqualTo(3));
+            presenter.RefreshPresentation();
+            var unavailable = planning.CaptureBrigadeRoster().Single(item => item.State.BrigadeId == brigade.Id);
+            Assert.That(unavailable.State.CurrentPersonnel, Is.Zero);
+            Assert.That(unavailable.State.HealthyPersonnel, Is.Zero);
+            Assert.That(unavailable.State.LightlyWoundedPersonnel + unavailable.State.SeverelyWoundedPersonnel, Is.Zero);
+            Assert.That(unavailable.Activity, Is.EqualTo(BrigadeVisualActivity.Unavailable));
+            Assert.That(unavailable.CanSelect, Is.False);
+            Assert.That(planning.CanSelectBrigade(brigade.Id), Is.False);
+            Assert.That(view.TryGetBrigadeView(brigade.Id, out _), Is.False);
+            Assert.That(original.gameObject.activeSelf, Is.False);
+            Assert.That(PrototypeBrigadeSelectionInput.GetScreenRect(UnityEngine.Camera.main, original), Is.Null);
+            Assert.That(injured.State.CurrentPersonnel, Is.EqualTo(3));
+            Assert.That(injured.State.SeverelyWoundedPersonnel, Is.EqualTo(1));
             yield return null;
         }
 
@@ -3681,7 +3767,11 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(mover.State.CurrentModuleId, Is.EqualTo(targetId));
             Assert.That(mover.IsAnimatingMovement, Is.True);
             Assert.That(mover.VisualActivity, Is.EqualTo(BrigadeVisualActivity.Moving));
-            Assert.That(renderer.color, Is.Not.EqualTo(waitingColor));
+            Assert.That(renderer.color, Is.EqualTo(waitingColor),
+                "Actual movement is visible through position, not a status tint.");
+            var movingRow = planning.CaptureBrigadeRoster().Single(item => item.State.BrigadeId == brigadeId);
+            Assert.That(movingRow.Activity, Is.EqualTo(BrigadeVisualActivity.Moving));
+            Assert.That(movingRow.CanSelect, Is.False, "The roster remains read-only during resolution.");
             Assert.That(mover.transform.localPosition, Is.EqualTo(origin));
             Assert.That(mover.transform.localScale, Is.EqualTo(scale));
             Vector3 destination = mover.SlotCenterLocal;
@@ -3704,6 +3794,8 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(mover.IsAnimatingMovement, Is.False);
             Assert.That(mover.VisualActivity, Is.EqualTo(BrigadeVisualActivity.Waiting));
             Assert.That(renderer.color, Is.EqualTo(waitingColor));
+            Assert.That(planning.CaptureBrigadeRoster().Single(item => item.State.BrigadeId == brigadeId).Activity,
+                Is.EqualTo(BrigadeVisualActivity.Waiting));
             Assert.That(mover.transform.localPosition, Is.EqualTo(destination));
             Assert.That(bootstrap.Bastion.TryGetBrigadeLocation(brigadeId, out var module), Is.True);
             Assert.That(module.Id, Is.EqualTo(targetId));

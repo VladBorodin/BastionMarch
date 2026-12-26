@@ -437,7 +437,7 @@ namespace BastionMarch.Presentation.Bastions
         {
             BrigadePresentationState[] deployedBrigades =
                 state.Brigades
-                    .Where(brigade => brigade.IsDeployed)
+                    .Where(brigade => brigade.HasVisibleRepresentative)
                     .ToArray();
 
             var incomingBrigadeIds =
@@ -700,6 +700,9 @@ namespace BastionMarch.Presentation.Bastions
 
                 if (brigadeView != null)
                 {
+                    // Hide immediately (Unity destruction is deferred), also
+                    // releasing an in-flight visual lift playback on disable.
+                    brigadeView.gameObject.SetActive(false);
                     Destroy(
                         brigadeView.gameObject);
                 }

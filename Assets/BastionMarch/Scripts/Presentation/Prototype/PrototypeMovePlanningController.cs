@@ -5,7 +5,6 @@ using BastionMarch.Presentation.Bastions;
 using BastionMarch.Presentation.Bastions.State;
 using BastionMarch.Presentation.CameraControl;
 using BastionMarch.Presentation.Localization;
-using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Turns;
@@ -199,6 +198,10 @@ namespace BastionMarch.Presentation.Prototype
         public bool SelectBrigade(Guid brigadeId) => SelectBrigades(new[] { brigadeId });
 
         public bool CanSelectBrigade(Guid brigadeId) => IsPlanning &&
+            _presenter?.CurrentState != null &&
+            _presenter.CurrentState.BastionId == _session.Bastion.Id &&
+            _presenter.CurrentState.TryGetBrigade(brigadeId, out var brigade) &&
+            brigade.HasVisibleRepresentative &&
             _session.Cycle.ActiveBrigades.Any(participant => participant.BrigadeId == brigadeId);
 
         public bool SelectBrigades(IEnumerable<Guid> brigadeIds)
@@ -500,6 +503,97 @@ namespace BastionMarch.Presentation.Prototype
             return result;
         }
 
+        public readonly struct BrigadeRosterEntry
+        {
+            public BrigadePresentationState State { get; }
+            public BrigadeVisualActivity Activity { get; }
+            public bool CanSelect { get; }
+
+            internal BrigadeRosterEntry(BrigadePresentationState state, BrigadeVisualActivity activity, bool canSelect)
+            {
+                State = state;
+                Activity = activity;
+                CanSelect = canSelect;
+            }
+
+            public string Title => BastionTexts.Ui(UiTextKeys.BrigadeButton, State.Number,
+                string.IsNullOrWhiteSpace(State.Nickname) ? BastionTexts.EnumLabel(State.Type) : State.Nickname);
+            public string StatusLabel => BastionTexts.EnumLabel(Activity);
+            public string PersonnelLabel => BastionTexts.Ui(UiTextKeys.BrigadeRosterPersonnel,
+                State.CurrentPersonnel, State.MaximumUsefulPersonnel);
+            public string InjuryLabel => BastionTexts.Ui(UiTextKeys.BrigadeRosterInjuries,
+                State.HealthyPersonnel, State.LightlyWoundedPersonnel, State.SeverelyWoundedPersonnel);
+        }
+
+        public IReadOnlyList<BrigadeRosterEntry> CaptureBrigadeRoster()
+        {
+            var snapshot = _presenter?.CurrentState;
+            if (_session == null || snapshot == null || snapshot.BastionId != _session.Bastion.Id)
+                return Array.Empty<BrigadeRosterEntry>();
+
+            var view = _presenter.GetComponent<BastionView>();
+            return Array.AsReadOnly(snapshot.Brigades.OrderBy(item => item.Number).ThenBy(item => item.BrigadeId)
+                .Select(state =>
+                {
+                    bool playing = view != null && view.TryGetBrigadeView(state.BrigadeId, out var brigadeView) &&
+                        ReferenceEquals(brigadeView.State, state) && brigadeView.IsAnimatingMovement;
+                    return new BrigadeRosterEntry(state, state.GetVisualActivity(playing), CanSelectBrigade(state.BrigadeId));
+                }).ToArray());
+        }
+
+        private void DrawBrigadeRoster()
+        {
+            GUILayout.Space(8);
+            GUILayout.Label(BastionTexts.Ui(UiTextKeys.BrigadeLabel));
+            var wrappedLabel = new GUIStyle(GUI.skin.label) { wordWrap = true };
+            var wrappedButton = new GUIStyle(GUI.skin.button) { wordWrap = true };
+            foreach (var entry in CaptureBrigadeRoster())
+            {
+                string marker = entry.State.HasVisibleRepresentative &&
+                    _selectedBrigadeIds.Contains(entry.State.BrigadeId) ? "> " : string.Empty;
+                string heading = marker + entry.Title;
+                if (entry.CanSelect)
+                {
+                    if (GUILayout.Button(heading, wrappedButton))
+                        SelectBrigade(entry.State.BrigadeId);
+                }
+                else
+                    GUILayout.Label(heading, wrappedLabel);
+
+                // Status accents belong in the command panel, never in the
+                // sprite renderer of the physical representative.
+                Color previous = GUI.contentColor;
+                try
+                {
+                    switch (entry.Activity)
+                    {
+                        case BrigadeVisualActivity.Moving:
+                            GUI.contentColor = new Color(0.55f, 0.80f, 1f);
+                            break;
+                        case BrigadeVisualActivity.Working:
+                            GUI.contentColor = new Color(0.60f, 0.86f, 0.65f);
+                            break;
+                        case BrigadeVisualActivity.WorkSuspended:
+                        case BrigadeVisualActivity.NoWorkCapablePersonnel:
+                            GUI.contentColor = new Color(1f, 0.78f, 0.44f);
+                            break;
+                        case BrigadeVisualActivity.Unavailable:
+                            GUI.contentColor = new Color(0.95f, 0.52f, 0.50f);
+                            break;
+                    }
+                    GUILayout.Label(entry.StatusLabel + " | " + entry.PersonnelLabel, wrappedLabel);
+                }
+                finally
+                {
+                    GUI.contentColor = previous;
+                }
+
+                if (entry.State.LightlyWoundedPersonnel > 0 || entry.State.SeverelyWoundedPersonnel > 0)
+                    GUILayout.Label(entry.InjuryLabel, wrappedLabel);
+                GUILayout.Space(4);
+            }
+        }
+
         // Shared with camera framing so the right-side planning panel does not
         // cover the fitted bastion. Keep narrow Game windows usable.
         internal static float PanelWidth(float screenWidth) =>
@@ -579,6 +673,7 @@ namespace BastionMarch.Presentation.Prototype
                     }
                 }
 
+                DrawBrigadeRoster();
                 GUILayout.Space(8);
                 GUILayout.Label(LastStatus);
 
@@ -596,41 +691,7 @@ namespace BastionMarch.Presentation.Prototype
                 GUILayout.Button(BastionTexts.Ui(UiTextKeys.SelectExampleMove)))
                 TrySelectExampleMove();
 
-            GUILayout.Space(8);
-            GUILayout.Label(BastionTexts.Ui(UiTextKeys.BrigadeLabel));
-
-            var brigadeViewSource = _presenter.GetComponent<BastionView>();
-            foreach (TurnBrigadeParticipant participant in
-                     _session.Cycle.ActiveBrigades)
-            {
-                if (!_session.Bastion.TryGetBrigade(
-                        participant.BrigadeId,
-                        out Brigade brigade))
-                {
-                    continue;
-                }
-
-                string marker = _selectedBrigadeIds.Contains(brigade.Id)
-                    ? "> "
-                    : string.Empty;
-
-                // Player-created nicknames are data: display them unchanged.
-                string nickname = string.IsNullOrWhiteSpace(brigade.Nickname)
-                    ? BastionTexts.EnumLabel(brigade.Type)
-                    : brigade.Nickname;
-
-                string label = marker + BastionTexts.Ui(UiTextKeys.BrigadeButton,
-                    brigade.Number, nickname);
-                if (brigadeViewSource != null &&
-                    brigadeViewSource.TryGetBrigadeView(brigade.Id, out var brigadeView) &&
-                    brigadeView.IsBound)
-                    label += " | " + BastionTexts.EnumLabel(brigadeView.VisualActivity);
-
-                if (GUILayout.Button(label))
-                {
-                    SelectBrigade(brigade.Id);
-                }
-            }
+            DrawBrigadeRoster();
 
             GUILayout.Space(8);
             GUILayout.Label(BastionTexts.Ui(UiTextKeys.ActionPhaseLabel));

@@ -83,6 +83,10 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Assert.That(BastionTexts.Ui(UiTextKeys.DebugSelectModule), Is.EqualTo("Выберите модуль"));
                 Assert.That(BastionTexts.EnumLabel(BrigadeVisualActivity.WorkSuspended),
                     Is.EqualTo("Работа приостановлена"));
+                Assert.That(BastionTexts.EnumLabel(BrigadeVisualActivity.NotInInterior), Is.EqualTo("Вне разреза"));
+                Assert.That(BastionTexts.EnumLabel(BrigadeVisualActivity.NoWorkCapablePersonnel),
+                    Is.EqualTo("Нет работоспособных"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BrigadeRosterPersonnel, 4, 6), Is.EqualTo("Состав: 4/6"));
 
                 Assert.That(BastionTexts.TrySetLanguage("en"), Is.True);
                 Assert.That(BastionTexts.ModuleName(ModuleLocalizationKeys.TrackedDriveMotorName), Is.EqualTo("Tracked drive motor"));
@@ -97,6 +101,10 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Assert.That(BastionTexts.Ui(UiTextKeys.TraversalRoutePreview, 3), Is.EqualTo("Route: 3 phases"));
                 Assert.That(BastionTexts.EnumLabel(BrigadeVisualActivity.WorkSuspended),
                     Is.EqualTo("Work paused"));
+                Assert.That(BastionTexts.EnumLabel(BrigadeVisualActivity.NotInInterior), Is.EqualTo("Outside interior"));
+                Assert.That(BastionTexts.EnumLabel(BrigadeVisualActivity.NoWorkCapablePersonnel),
+                    Is.EqualTo("No work-capable crew"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BrigadeRosterPersonnel, 4, 6), Is.EqualTo("Crew: 4/6"));
                 Assert.That(BastionTexts.ModuleName(
                     ModuleLocalizationKeys.StandardRepairBayName),
                     Is.EqualTo("Repair bay"));

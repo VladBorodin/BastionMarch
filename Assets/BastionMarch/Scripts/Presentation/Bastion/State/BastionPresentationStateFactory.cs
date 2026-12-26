@@ -310,7 +310,9 @@ namespace BastionMarch.Presentation.Bastions.State
                 ladderLanding: position.LadderLanding,
                 emptyCompartment: position.EmptyCompartment,
                 canPerformAssignedWork: isWorking &&
-                    ModuleWorkActivityResolver.Resolve(bastion, brigade.Id) != null);
+                    ModuleWorkActivityResolver.Resolve(bastion, brigade.Id) != null,
+                lightlyWoundedPersonnel: brigade.LightlyWoundedPersonnel,
+                severelyWoundedPersonnel: brigade.SeverelyWoundedPersonnel);
         }
     }
 }

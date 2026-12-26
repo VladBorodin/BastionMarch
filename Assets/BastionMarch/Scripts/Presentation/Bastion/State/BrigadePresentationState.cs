@@ -23,6 +23,15 @@ namespace BastionMarch.Presentation.Bastions.State
 
         public int MaximumUsefulPersonnel { get; }
 
+        public int LightlyWoundedPersonnel { get; }
+        public int SeverelyWoundedPersonnel { get; }
+        public int HealthyPersonnel => CurrentPersonnel - LightlyWoundedPersonnel - SeverelyWoundedPersonnel;
+        public int WorkCapablePersonnel => CurrentPersonnel - SeverelyWoundedPersonnel;
+
+        // Unfilled slots are not a cumulative death count: brigades may have
+        // been created below capacity or reinforced during earlier phases.
+        public int VacantPersonnelSlots => MaximumUsefulPersonnel - CurrentPersonnel;
+
         public int Experience { get; }
 
         public int PeakExperience { get; }
@@ -46,12 +55,32 @@ namespace BastionMarch.Presentation.Bastions.State
         public bool IsDeployed =>
             CurrentModuleId.HasValue || LadderLanding.HasValue || EmptyCompartment.HasValue;
 
+        public bool HasVisibleRepresentative =>
+            IsDeployed && !IsDisbanded && CurrentPersonnel > 0;
+
         /// <summary>Committed assignment, even when routine work is suspended.</summary>
         public bool IsWorking { get; }
 
         /// <summary>Whether the existing assignment can currently resolve routine work.
         /// Not evidence of a work tick having executed this phase.</summary>
         public bool CanPerformAssignedWork { get; }
+
+        /// <summary>Roster status. The only presentation-local input is
+        /// playback of a committed movement; an order alone is not movement.</summary>
+        public BrigadeVisualActivity GetVisualActivity(bool isPlayingMovement = false)
+        {
+            if (IsDisbanded || CurrentPersonnel <= 0)
+                return BrigadeVisualActivity.Unavailable;
+            if (!IsDeployed)
+                return BrigadeVisualActivity.NotInInterior;
+            if (isPlayingMovement)
+                return BrigadeVisualActivity.Moving;
+            if (IsWorking)
+                return CanPerformAssignedWork
+                    ? BrigadeVisualActivity.Working : BrigadeVisualActivity.WorkSuspended;
+            return WorkCapablePersonnel == 0
+                ? BrigadeVisualActivity.NoWorkCapablePersonnel : BrigadeVisualActivity.Waiting;
+        }
 
         public BrigadePresentationState(
             Guid brigadeId,
@@ -70,7 +99,9 @@ namespace BastionMarch.Presentation.Bastions.State
             bool isWorking,
             CargoShaftLandingAddress? ladderLanding = null,
             GridPosition? emptyCompartment = null,
-            bool? canPerformAssignedWork = null)
+            bool? canPerformAssignedWork = null,
+            int lightlyWoundedPersonnel = 0,
+            int severelyWoundedPersonnel = 0)
         {
             if (brigadeId == Guid.Empty)
             {
@@ -106,6 +137,13 @@ namespace BastionMarch.Presentation.Bastions.State
                 throw new ArgumentOutOfRangeException(
                     nameof(currentPersonnel));
             }
+
+            if (lightlyWoundedPersonnel < 0)
+                throw new ArgumentOutOfRangeException(nameof(lightlyWoundedPersonnel));
+            if (severelyWoundedPersonnel < 0)
+                throw new ArgumentOutOfRangeException(nameof(severelyWoundedPersonnel));
+            if ((long)lightlyWoundedPersonnel + severelyWoundedPersonnel > currentPersonnel)
+                throw new ArgumentException("Aggregate wounds exceed current personnel.");
 
             ValidatePercent(
                 experience,
@@ -154,7 +192,8 @@ namespace BastionMarch.Presentation.Bastions.State
                     nameof(isWorking));
             }
 
-            bool liveAssignment = isWorking && !isDisbanded && currentPersonnel > 0;
+            bool liveAssignment = isWorking && !isDisbanded &&
+                currentPersonnel > severelyWoundedPersonnel;
             if (canPerformAssignedWork == true && !liveAssignment)
                 throw new ArgumentException("Available work requires a living assigned brigade.",
                     nameof(canPerformAssignedWork));
@@ -168,6 +207,8 @@ namespace BastionMarch.Presentation.Bastions.State
 
             MaximumUsefulPersonnel =
                 maximumUsefulPersonnel;
+            LightlyWoundedPersonnel = lightlyWoundedPersonnel;
+            SeverelyWoundedPersonnel = severelyWoundedPersonnel;
 
             Experience = experience;
             PeakExperience = peakExperience;
