@@ -19,11 +19,13 @@ namespace BastionMarch.Presentation.Battle
         // never the authoritative BattleAimTarget.Resolve path.
         private readonly BattleIntelSnapshot _intel;
         private readonly Dictionary<Guid, ObservedBattleContactState> _byId;
+        private readonly Dictionary<Guid, ObservedBattleAreaState> _areasById;
 
         public Guid ViewingSideId { get; }
         public int ReferenceTurnNumber { get; }
         public int ReferenceActionPhase { get; }
         public IReadOnlyList<ObservedBattleContactState> Contacts { get; }
+        public IReadOnlyList<ObservedBattleAreaState> Areas { get; }
 
         private BattleIntelPresentationState(BattleIntelSnapshot intel)
         {
@@ -36,6 +38,11 @@ namespace BastionMarch.Presentation.Battle
                 ReferenceTurnNumber, ReferenceActionPhase)).ToArray();
             Contacts = Array.AsReadOnly(contacts);
             _byId = contacts.ToDictionary(contact => contact.ParticipantId);
+
+            var areas = intel.Areas.Select(area => new ObservedBattleAreaState(area,
+                ReferenceTurnNumber, ReferenceActionPhase)).ToArray();
+            Areas = Array.AsReadOnly(areas);
+            _areasById = areas.ToDictionary(area => area.AreaId);
         }
 
         /// <summary>
@@ -57,6 +64,11 @@ namespace BastionMarch.Presentation.Battle
         public bool TryGetContact(Guid participantId, out ObservedBattleContactState contact)
         {
             return _byId.TryGetValue(participantId, out contact);
+        }
+
+        public bool TryGetArea(Guid areaId, out ObservedBattleAreaState area)
+        {
+            return _areasById.TryGetValue(areaId, out area);
         }
 
         public BattleIntelAimPresentationState EstimateAim(BattleAimTarget target)

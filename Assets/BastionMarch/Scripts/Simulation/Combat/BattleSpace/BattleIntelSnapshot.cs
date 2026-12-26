@@ -12,14 +12,23 @@ namespace BastionMarch.Simulation.Combat
     public sealed class BattleIntelSnapshot
     {
         private readonly Dictionary<Guid, BattleIntelContact> _contactsById = new();
+        private readonly Dictionary<Guid, BattleIntelAreaObservation> _areasById = new();
 
         public Guid ObserverSideId { get; }
         public int TurnNumber { get; }
         public int ActionPhase { get; }
         public IReadOnlyList<BattleIntelContact> Contacts { get; }
+        public IReadOnlyList<BattleIntelAreaObservation> Areas { get; }
 
+        // Preserve the original point-contact-only contract.
         public BattleIntelSnapshot(Guid observerSideId, int turnNumber, int actionPhase,
             IEnumerable<BattleIntelContact> contacts)
+            : this(observerSideId, turnNumber, actionPhase, contacts, Array.Empty<BattleIntelAreaObservation>())
+        {
+        }
+
+        public BattleIntelSnapshot(Guid observerSideId, int turnNumber, int actionPhase,
+            IEnumerable<BattleIntelContact> contacts, IEnumerable<BattleIntelAreaObservation> areas)
         {
             if (observerSideId == Guid.Empty)
                 throw new ArgumentException("Observer side id cannot be empty.", nameof(observerSideId));
@@ -32,6 +41,9 @@ namespace BastionMarch.Simulation.Combat
 
             if (contacts == null)
                 throw new ArgumentNullException(nameof(contacts));
+
+            if (areas == null)
+                throw new ArgumentNullException(nameof(areas));
 
             ObserverSideId = observerSideId;
             TurnNumber = turnNumber;
@@ -53,11 +65,35 @@ namespace BastionMarch.Simulation.Combat
             }
 
             Contacts = Array.AsReadOnly(_contactsById.Values.OrderBy(contact => contact.ParticipantId).ToArray());
+
+            foreach (BattleIntelAreaObservation area in areas)
+            {
+                if (area == null)
+                    throw new ArgumentException("Areas cannot contain null.", nameof(areas));
+
+                if (area.ObservedTurnNumber > turnNumber ||
+                    (area.ObservedTurnNumber == turnNumber && area.ObservedActionPhase > actionPhase))
+                    throw new ArgumentException("Area observation cannot be in the future.", nameof(areas));
+
+                if (_areasById.ContainsKey(area.AreaId))
+                    throw new ArgumentException("Duplicate intel area id.", nameof(areas));
+
+                _areasById.Add(area.AreaId, area);
+            }
+
+            // Area ids and participant ids belong to independent namespaces.
+            // Overlapping bounds or ids never synthesize a point contact.
+            Areas = Array.AsReadOnly(_areasById.Values.OrderBy(area => area.AreaId).ToArray());
         }
 
         public bool TryGetContact(Guid participantId, out BattleIntelContact contact)
         {
             return _contactsById.TryGetValue(participantId, out contact);
+        }
+
+        public bool TryGetArea(Guid areaId, out BattleIntelAreaObservation area)
+        {
+            return _areasById.TryGetValue(areaId, out area);
         }
 
         public BattleIntelAimEstimate Estimate(BattleAimTarget target)
