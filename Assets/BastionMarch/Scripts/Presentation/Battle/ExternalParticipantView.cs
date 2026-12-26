@@ -19,14 +19,37 @@ namespace BastionMarch.Presentation.Battle
         public OwnedExternalParticipantState State { get; private set; }
         public bool IsBound => State != null;
 
-        public void Render(OwnedExternalParticipantState state, Sprite sprite, float unityUnitsPerBattleUnit)
+        internal readonly struct PreparedRender
+        {
+            public OwnedExternalParticipantState State { get; }
+            public Sprite Sprite { get; }
+            public Vector2 Position { get; }
+            public Vector3 BodyOffset { get; }
+            public Vector3 BodyScale { get; }
+
+            public PreparedRender(OwnedExternalParticipantState state, Sprite sprite,
+                Vector2 position, Vector3 bodyOffset, Vector3 bodyScale)
+            {
+                State = state;
+                Sprite = sprite;
+                Position = position;
+                BodyOffset = bodyOffset;
+                BodyScale = bodyScale;
+            }
+        }
+
+        public void Render(OwnedExternalParticipantState state, Sprite sprite, float unityUnitsPerBattleUnit) =>
+            ApplyPrepared(PrepareRender(state, sprite, unityUnitsPerBattleUnit));
+
+        // The roster can prepare every projection before changing any view.
+        internal static PreparedRender PrepareRender(OwnedExternalParticipantState state,
+            Sprite sprite, float unityUnitsPerBattleUnit)
         {
             if (state == null)
                 throw new ArgumentNullException(nameof(state));
             if (sprite == null)
                 throw new ArgumentNullException(nameof(sprite));
-            if (!IsFinitePositive(unityUnitsPerBattleUnit))
-                throw new ArgumentOutOfRangeException(nameof(unityUnitsPerBattleUnit));
+            ValidateScale(unityUnitsPerBattleUnit);
 
             var bounds = sprite.bounds;
             if (!IsFinitePositive(bounds.size.x) || !IsFinitePositive(bounds.size.y))
@@ -47,6 +70,12 @@ namespace BastionMarch.Presentation.Battle
                 !IsFinite(offsetX) || !IsFinite(offsetY))
                 throw new ArgumentOutOfRangeException(nameof(unityUnitsPerBattleUnit), "Sprite projection exceeds scene precision.");
 
+            return new PreparedRender(state, sprite, new Vector2(x, y),
+                new Vector3(offsetX, offsetY, 0f), new Vector3(signedScaleX, scaleY, 1f));
+        }
+
+        internal void ApplyPrepared(PreparedRender prepared)
+        {
             if (_body == null)
             {
                 var body = new GameObject("External participant body");
@@ -54,12 +83,12 @@ namespace BastionMarch.Presentation.Battle
                 _body = body.AddComponent<SpriteRenderer>();
             }
 
-            transform.localPosition = new Vector3(x, y, transform.localPosition.z);
-            _body.sprite = sprite;
-            _body.transform.localPosition = new Vector3(offsetX, offsetY, 0f);
-            _body.transform.localScale = new Vector3(signedScaleX, scaleY, 1f);
+            transform.localPosition = new Vector3(prepared.Position.x, prepared.Position.y, transform.localPosition.z);
+            _body.sprite = prepared.Sprite;
+            _body.transform.localPosition = prepared.BodyOffset;
+            _body.transform.localScale = prepared.BodyScale;
             _body.enabled = true;
-            State = state;
+            State = prepared.State;
         }
 
         public void Clear()
@@ -70,6 +99,12 @@ namespace BastionMarch.Presentation.Battle
                 _body.enabled = false;
                 _body.sprite = null;
             }
+        }
+
+        internal static void ValidateScale(float unityUnitsPerBattleUnit)
+        {
+            if (!IsFinitePositive(unityUnitsPerBattleUnit))
+                throw new ArgumentOutOfRangeException(nameof(unityUnitsPerBattleUnit));
         }
 
         private static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);

@@ -2,7 +2,7 @@
   <Project Path="BastionMarch.Simulation.EditModeTests.csproj" />
   <Project Path="BastionMarch.Simulation.csproj" />
   <Project Path="BastionMarch.Presentation.PlayModeTests.csproj" />
+  <Project Path="BastionMarch.Presentation.Editor.csproj" />
   <Project Path="BastionMarch.Presentation.csproj" />
   <Project Path="BastionMarch.Presentation.EditModeTests.csproj" />
-  <Project Path="BastionMarch.Presentation.Editor.csproj" />
 </Solution>
