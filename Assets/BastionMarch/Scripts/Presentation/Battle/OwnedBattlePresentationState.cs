@@ -75,7 +75,15 @@ namespace BastionMarch.Presentation.Battle
                     continue;
 
                 if (participant.Bastion != null)
-                    bastions.Add(new OwnedBattleBastionState(participant));
+                {
+                    if (!coordinator.TryGetLocalSession(participant.Id, out var session) ||
+                        session.Cycle.TurnNumber != time.TurnNumber || session.Cycle.Stage != time.Stage ||
+                        session.Cycle.ActionPhaseCount != time.ActionPhaseCount ||
+                        session.Cycle.CurrentActionPhase != time.CurrentActionPhase)
+                        throw new InvalidOperationException("Own local session is missing or not aligned with the battle clock.");
+
+                    bastions.Add(new OwnedBattleBastionState(participant, session));
+                }
                 else if (externalIds.Contains(participant.Id))
                     external.Add(participant);
             }

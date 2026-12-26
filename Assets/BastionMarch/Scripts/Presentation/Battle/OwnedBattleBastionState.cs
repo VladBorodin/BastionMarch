@@ -1,6 +1,7 @@
 using System;
 using BastionMarch.Presentation.Bastions.State;
 using BastionMarch.Simulation.Combat;
+using BastionMarch.Simulation.Turns;
 
 namespace BastionMarch.Presentation.Battle
 {
@@ -20,11 +21,15 @@ namespace BastionMarch.Presentation.Battle
         public bool HasGeometry => Width.HasValue;
 
         public BastionPresentationState Bastion { get; }
+        public BrigadeTaskRosterPresentationState BrigadeTasks { get; }
 
-        internal OwnedBattleBastionState(BattleParticipant participant)
+        internal OwnedBattleBastionState(BattleParticipant participant, BastionTurnSession session)
         {
             if (participant == null || participant.Bastion == null)
                 throw new ArgumentException("A bastion participant is required.", nameof(participant));
+
+            if (session == null || !ReferenceEquals(session.Bastion, participant.Bastion))
+                throw new ArgumentException("Local session does not match the bastion.", nameof(session));
 
             ParticipantId = participant.Id;
             SideId = participant.SideId;
@@ -33,6 +38,7 @@ namespace BastionMarch.Presentation.Battle
             Height = participant.Geometry?.Height;
             Facing = participant.Geometry?.Facing;
             Bastion = BastionPresentationStateFactory.Capture(participant.Bastion);
+            BrigadeTasks = BrigadeTaskRosterPresentationState.Capture(session, Bastion);
         }
     }
 }
