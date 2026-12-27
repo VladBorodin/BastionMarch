@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Linq;
 using BastionMarch.Presentation.Prototype;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Combat;
@@ -22,7 +23,9 @@ namespace BastionMarch.Presentation.Battle
     {
         KnownContact,
         SuspectedArea,
-        Unobserved
+        Unobserved,
+        KnownPartialStructure,
+        KnownFullStructure
     }
 
     /// <summary>
@@ -79,7 +82,7 @@ namespace BastionMarch.Presentation.Battle
             var own = CreateStructure(ownIsBase, owner, "technical-own", OwnPosition,
                 ownGeometry, out var ownMapping);
             var enemy = CreateStructure(opponentIsBase, opponent, "technical-opponent", OpponentPosition,
-                opponentGeometry, out _);
+                opponentGeometry, out var enemyMapping);
 
             // Explicit independent scenario participants, not newly detached
             // brigades. Their type, sprite and gameplay will be configured later.
@@ -88,7 +91,9 @@ namespace BastionMarch.Presentation.Battle
 
             // These are deliberate scenario disclosures at the initial reference
             // phase, not observations produced by inspecting a live battle.
-            var contacts = intelMode == TechnicalBattleIntelMode.KnownContact
+            bool discloseStructure = intelMode == TechnicalBattleIntelMode.KnownPartialStructure ||
+                intelMode == TechnicalBattleIntelMode.KnownFullStructure;
+            var contacts = intelMode == TechnicalBattleIntelMode.KnownContact || discloseStructure
                 ? new[] { new BattleIntelContact(enemy.Id, OpponentPosition, 1, 1, opponentGeometry) }
                 : Array.Empty<BattleIntelContact>();
             var areas = intelMode == TechnicalBattleIntelMode.SuspectedArea
@@ -97,7 +102,14 @@ namespace BastionMarch.Presentation.Battle
                     1, 1, BattleIntelAreaSource.Reconnaissance) }
                 : Array.Empty<BattleIntelAreaObservation>();
 
-            var intel = new BattleIntelSnapshot(owner, 1, 1, contacts, areas);
+            // The test scenario is the trusted producer. Only the two explicit
+            // structural modes may read enemy layout, and no dynamic enemy
+            // state or undisclosed footprint enters the returned snapshot.
+            var structures = discloseStructure
+                ? new[] { DiscloseStructure(enemyMapping, intelMode == TechnicalBattleIntelMode.KnownFullStructure) }
+                : Array.Empty<BattleIntelStructureObservation>();
+            var intel = new BattleIntelSnapshot(owner, 1, 1, contacts, areas,
+                Array.Empty<BattleIntelThreatObservation>(), Array.Empty<BattleIntelCombatEventObservation>(), structures);
             var coordinator = new BattleTurnCoordinator(
                 new BattleSpace(new[] { own, enemy, ownExternal, enemyExternal }),
                 InitialBrigadeWorkProfiles.CreateCatalog(), PhaseCount, randomSeed: 0UL);
@@ -110,6 +122,37 @@ namespace BastionMarch.Presentation.Battle
             var owned = OwnedBattlePresentationState.Capture(_coordinator, _viewingSideId, _ownExternalIds);
             var intel = BattleIntelPresentationState.Capture(_viewingSideId, _initialIntel);
             return new TechnicalBattleScenarioSnapshot(owned, intel, _ownGridLayouts, _ownExternalVisualProfiles);
+        }
+
+        private static BattleIntelStructureObservation DiscloseStructure(BastionBattleGridMapping mapping, bool full)
+        {
+            var structure = mapping.Participant.Bastion;
+            var modules = structure.Modules.OrderBy(module => module.Position.Deck).ThenBy(module => module.Position.X);
+            var disclosedModules = (full ? modules.AsEnumerable() : modules.Take(1))
+                .Select(module => new BattleIntelModuleFootprint(module.Position, module.Definition.Size, module.Definition.Id))
+                .ToArray();
+
+            var compartments = structure.CaptureCompartments();
+            var empty = compartments.Where(cell => cell.IsEmpty).Select(cell => cell.Cell)
+                .OrderBy(cell => cell.Deck).ThenBy(cell => cell.X);
+            var disclosedEmpty = (full ? empty.AsEnumerable() : empty.Take(1)).ToArray();
+            var outside = new List<GridPosition>();
+            if (full)
+            {
+                var hull = new HashSet<GridPosition>(compartments.Select(cell => cell.Cell));
+                for (int deck = 0; deck < structure.DeckCount; deck++)
+                    for (int x = 0; x < structure.Width; x++)
+                    {
+                        var cell = new GridPosition(x, deck);
+                        if (!hull.Contains(cell))
+                            outside.Add(cell);
+                    }
+            }
+
+            var plan = new BattleIntelStructurePlan(structure.Width, structure.DeckCount, mapping.CellWidth,
+                mapping.DeckHeight, mapping.LocalGridOrigin, disclosedModules, disclosedEmpty, outside);
+            return BattleIntelStructureObservation.FromBattle(mapping.Participant.Id, plan,
+                BattleIntelStructureSource.ScenarioDisclosure, 1, 1);
         }
 
         private static BattleGeometry GeometryFor(bool stationaryBase, BattleFacing facing) =>

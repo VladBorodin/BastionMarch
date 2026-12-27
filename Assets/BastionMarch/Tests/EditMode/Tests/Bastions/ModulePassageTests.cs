@@ -179,6 +179,29 @@ namespace BastionMarch.Simulation.EditModeTests.Bastions
                         .PassageTypeIncompatibleWithBoundary));
         }
 
+        [TestCase(ModulePassageType.Ladder)]
+        [TestCase(ModulePassageType.Stairway)]
+        public void VerticalAccessRequiresTwoAdjacentDifferentDecks(ModulePassageType type)
+        {
+            var lower = PlaceSmall(0, 0);
+            var sameDeck = PlaceSmall(1, 0);
+            var upper = PlaceSmall(0, 1);
+
+            var horizontal = _grid.TryAddPassage(lower.Id, sameDeck.Id, GetOnlyBoundary(lower, sameDeck),
+                type, ModulePassageTraversalMode.Bidirectional);
+            Assert.That(horizontal.IsSuccess, Is.False);
+            Assert.That(horizontal.FailureReason,
+                Is.EqualTo(ModulePassagePlacementFailureReason.PassageTypeIncompatibleWithBoundary));
+
+            var vertical = _grid.TryAddPassage(lower.Id, upper.Id, GetOnlyBoundary(lower, upper),
+                type, ModulePassageTraversalMode.Bidirectional);
+            Assert.That(vertical.IsSuccess, Is.True);
+            Assert.That(vertical.Passage.Boundary.CellA.Deck, Is.EqualTo(0));
+            Assert.That(vertical.Passage.Boundary.CellB.Deck, Is.EqualTo(1));
+            Assert.That(vertical.Passage.ConnectsModule(lower.Id), Is.True);
+            Assert.That(vertical.Passage.ConnectsModule(upper.Id), Is.True);
+        }
+
         [Test]
         public void RejectsPassageBetweenSeparatedModules()
         {

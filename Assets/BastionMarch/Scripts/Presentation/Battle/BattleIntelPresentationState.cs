@@ -22,6 +22,7 @@ namespace BastionMarch.Presentation.Battle
         private readonly Dictionary<Guid, ObservedBattleAreaState> _areasById;
         private readonly Dictionary<Guid, ObservedBattleThreatState> _threatsById;
         private readonly Dictionary<Guid, ObservedBattleCombatEventState> _eventsById;
+        private readonly Dictionary<Guid, ObservedBattleStructureState> _structuresById;
 
         public Guid ViewingSideId { get; }
         public int ReferenceTurnNumber { get; }
@@ -30,6 +31,7 @@ namespace BastionMarch.Presentation.Battle
         public IReadOnlyList<ObservedBattleAreaState> Areas { get; }
         public IReadOnlyList<ObservedBattleThreatState> Threats { get; }
         public IReadOnlyList<ObservedBattleCombatEventState> CombatEvents { get; }
+        public IReadOnlyList<ObservedBattleStructureState> Structures { get; }
 
         private BattleIntelPresentationState(BattleIntelSnapshot intel)
         {
@@ -57,6 +59,11 @@ namespace BastionMarch.Presentation.Battle
                 ReferenceTurnNumber, ReferenceActionPhase)).ToArray();
             CombatEvents = Array.AsReadOnly(events);
             _eventsById = events.ToDictionary(observation => observation.EventId);
+
+            var structures = intel.Structures.Select(observation => new ObservedBattleStructureState(observation,
+                ReferenceTurnNumber, ReferenceActionPhase)).ToArray();
+            Structures = Array.AsReadOnly(structures);
+            _structuresById = structures.ToDictionary(item => item.ParticipantId);
         }
 
         /// <summary>
@@ -74,6 +81,9 @@ namespace BastionMarch.Presentation.Battle
 
             return new BattleIntelPresentationState(intel);
         }
+
+        public bool TryGetStructure(Guid participantId, out ObservedBattleStructureState structure) =>
+            _structuresById.TryGetValue(participantId, out structure);
 
         public bool TryGetContact(Guid participantId, out ObservedBattleContactState contact)
         {

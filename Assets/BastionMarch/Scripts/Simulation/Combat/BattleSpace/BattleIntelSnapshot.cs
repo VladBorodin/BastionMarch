@@ -15,6 +15,7 @@ namespace BastionMarch.Simulation.Combat
         private readonly Dictionary<Guid, BattleIntelAreaObservation> _areasById = new();
         private readonly Dictionary<Guid, BattleIntelThreatObservation> _threatsById = new();
         private readonly Dictionary<Guid, BattleIntelCombatEventObservation> _eventsById = new();
+        private readonly Dictionary<Guid, BattleIntelStructureObservation> _structuresById = new();
 
         public Guid ObserverSideId { get; }
         public int TurnNumber { get; }
@@ -23,6 +24,7 @@ namespace BastionMarch.Simulation.Combat
         public IReadOnlyList<BattleIntelAreaObservation> Areas { get; }
         public IReadOnlyList<BattleIntelThreatObservation> Threats { get; }
         public IReadOnlyList<BattleIntelCombatEventObservation> CombatEvents { get; }
+        public IReadOnlyList<BattleIntelStructureObservation> Structures { get; }
 
         // Preserve the original point-contact-only contract.
         public BattleIntelSnapshot(Guid observerSideId, int turnNumber, int actionPhase,
@@ -41,6 +43,15 @@ namespace BastionMarch.Simulation.Combat
         public BattleIntelSnapshot(Guid observerSideId, int turnNumber, int actionPhase,
             IEnumerable<BattleIntelContact> contacts, IEnumerable<BattleIntelAreaObservation> areas,
             IEnumerable<BattleIntelThreatObservation> threats, IEnumerable<BattleIntelCombatEventObservation> combatEvents)
+            : this(observerSideId, turnNumber, actionPhase, contacts, areas, threats, combatEvents,
+                Array.Empty<BattleIntelStructureObservation>())
+        {
+        }
+
+        public BattleIntelSnapshot(Guid observerSideId, int turnNumber, int actionPhase,
+            IEnumerable<BattleIntelContact> contacts, IEnumerable<BattleIntelAreaObservation> areas,
+            IEnumerable<BattleIntelThreatObservation> threats, IEnumerable<BattleIntelCombatEventObservation> combatEvents,
+            IEnumerable<BattleIntelStructureObservation> structures)
         {
             if (observerSideId == Guid.Empty)
                 throw new ArgumentException("Observer side id cannot be empty.", nameof(observerSideId));
@@ -62,6 +73,9 @@ namespace BastionMarch.Simulation.Combat
 
             if (combatEvents == null)
                 throw new ArgumentNullException(nameof(combatEvents));
+            if (structures == null)
+                throw new ArgumentNullException(nameof(structures));
+
 
             ObserverSideId = observerSideId;
             TurnNumber = turnNumber;
@@ -132,7 +146,27 @@ namespace BastionMarch.Simulation.Combat
             Threats = Array.AsReadOnly(_threatsById.Values.OrderBy(threat => threat.TrackId).ToArray());
             CombatEvents = Array.AsReadOnly(_eventsById.Values.OrderBy(observation => observation.ObservedTurnNumber)
                 .ThenBy(observation => observation.ObservedActionPhase).ThenBy(observation => observation.EventId).ToArray());
+
+            foreach (var structure in structures)
+            {
+                if (structure == null)
+                    throw new ArgumentException("Structure observations cannot contain null.", nameof(structures));
+                if (structure.ObservedTurnNumber.HasValue &&
+                    (structure.ObservedTurnNumber.Value > turnNumber ||
+                     (structure.ObservedTurnNumber.Value == turnNumber && structure.ObservedActionPhase.Value > actionPhase)))
+                    throw new ArgumentException("Structure observation cannot be in the future.", nameof(structures));
+                if (_structuresById.ContainsKey(structure.ParticipantId))
+                    throw new ArgumentException("Duplicate disclosed structure participant id.", nameof(structures));
+
+                _structuresById.Add(structure.ParticipantId, structure);
+            }
+            // A structural report is neither a spatial contact nor evidence of
+            // present occupancy. The producer selects/merges knowledge, not View.
+            Structures = Array.AsReadOnly(_structuresById.Values.OrderBy(item => item.ParticipantId).ToArray());
         }
+
+        public bool TryGetStructure(Guid participantId, out BattleIntelStructureObservation structure) =>
+            _structuresById.TryGetValue(participantId, out structure);
 
         public bool TryGetContact(Guid participantId, out BattleIntelContact contact)
         {
