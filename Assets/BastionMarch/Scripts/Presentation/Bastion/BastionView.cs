@@ -140,7 +140,9 @@ namespace BastionMarch.Presentation.Bastions
 
         private void Reset()
         {
-            ResolveReferences();
+            // Editor construction can precede serialized prefab assignment.
+            // Awake and Render still require the complete binding.
+            ResolveReferences(requireComplete: false);
         }
 
         private void Awake()
@@ -778,7 +780,7 @@ namespace BastionMarch.Presentation.Bastions
                 moduleView);
         }
 
-        private void ResolveReferences()
+        private void ResolveReferences(bool requireComplete = true)
         {
             if (_layout == null)
             {
@@ -814,6 +816,9 @@ namespace BastionMarch.Presentation.Bastions
                     FindDirectChild(
                         "BrigadeContainer");
             }
+
+            if (!requireComplete)
+                return;
 
             if (_layout == null)
             {
