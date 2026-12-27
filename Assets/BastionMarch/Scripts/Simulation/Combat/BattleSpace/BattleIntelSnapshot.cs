@@ -13,12 +13,16 @@ namespace BastionMarch.Simulation.Combat
     {
         private readonly Dictionary<Guid, BattleIntelContact> _contactsById = new();
         private readonly Dictionary<Guid, BattleIntelAreaObservation> _areasById = new();
+        private readonly Dictionary<Guid, BattleIntelThreatObservation> _threatsById = new();
+        private readonly Dictionary<Guid, BattleIntelCombatEventObservation> _eventsById = new();
 
         public Guid ObserverSideId { get; }
         public int TurnNumber { get; }
         public int ActionPhase { get; }
         public IReadOnlyList<BattleIntelContact> Contacts { get; }
         public IReadOnlyList<BattleIntelAreaObservation> Areas { get; }
+        public IReadOnlyList<BattleIntelThreatObservation> Threats { get; }
+        public IReadOnlyList<BattleIntelCombatEventObservation> CombatEvents { get; }
 
         // Preserve the original point-contact-only contract.
         public BattleIntelSnapshot(Guid observerSideId, int turnNumber, int actionPhase,
@@ -29,6 +33,14 @@ namespace BastionMarch.Simulation.Combat
 
         public BattleIntelSnapshot(Guid observerSideId, int turnNumber, int actionPhase,
             IEnumerable<BattleIntelContact> contacts, IEnumerable<BattleIntelAreaObservation> areas)
+            : this(observerSideId, turnNumber, actionPhase, contacts, areas,
+                Array.Empty<BattleIntelThreatObservation>(), Array.Empty<BattleIntelCombatEventObservation>())
+        {
+        }
+
+        public BattleIntelSnapshot(Guid observerSideId, int turnNumber, int actionPhase,
+            IEnumerable<BattleIntelContact> contacts, IEnumerable<BattleIntelAreaObservation> areas,
+            IEnumerable<BattleIntelThreatObservation> threats, IEnumerable<BattleIntelCombatEventObservation> combatEvents)
         {
             if (observerSideId == Guid.Empty)
                 throw new ArgumentException("Observer side id cannot be empty.", nameof(observerSideId));
@@ -44,6 +56,12 @@ namespace BastionMarch.Simulation.Combat
 
             if (areas == null)
                 throw new ArgumentNullException(nameof(areas));
+
+            if (threats == null)
+                throw new ArgumentNullException(nameof(threats));
+
+            if (combatEvents == null)
+                throw new ArgumentNullException(nameof(combatEvents));
 
             ObserverSideId = observerSideId;
             TurnNumber = turnNumber;
@@ -84,6 +102,36 @@ namespace BastionMarch.Simulation.Combat
             // Area ids and participant ids belong to independent namespaces.
             // Overlapping bounds or ids never synthesize a point contact.
             Areas = Array.AsReadOnly(_areasById.Values.OrderBy(area => area.AreaId).ToArray());
+
+            foreach (var threat in threats)
+            {
+                if (threat == null)
+                    throw new ArgumentException("Threat observations cannot contain null.", nameof(threats));
+                if (threat.ObservedTurnNumber > turnNumber ||
+                    (threat.ObservedTurnNumber == turnNumber && threat.ObservedActionPhase > actionPhase))
+                    throw new ArgumentException("Threat observation cannot be in the future.", nameof(threats));
+                if (_threatsById.ContainsKey(threat.TrackId))
+                    throw new ArgumentException("Duplicate threat track id.", nameof(threats));
+
+                _threatsById.Add(threat.TrackId, threat);
+            }
+
+            foreach (var observation in combatEvents)
+            {
+                if (observation == null)
+                    throw new ArgumentException("Combat event observations cannot contain null.", nameof(combatEvents));
+                if (observation.ObservedTurnNumber > turnNumber ||
+                    (observation.ObservedTurnNumber == turnNumber && observation.ObservedActionPhase > actionPhase))
+                    throw new ArgumentException("Combat event observation cannot be in the future.", nameof(combatEvents));
+                if (_eventsById.ContainsKey(observation.EventId))
+                    throw new ArgumentException("Duplicate combat event report id.", nameof(combatEvents));
+
+                _eventsById.Add(observation.EventId, observation);
+            }
+
+            Threats = Array.AsReadOnly(_threatsById.Values.OrderBy(threat => threat.TrackId).ToArray());
+            CombatEvents = Array.AsReadOnly(_eventsById.Values.OrderBy(observation => observation.ObservedTurnNumber)
+                .ThenBy(observation => observation.ObservedActionPhase).ThenBy(observation => observation.EventId).ToArray());
         }
 
         public bool TryGetContact(Guid participantId, out BattleIntelContact contact)
@@ -94,6 +142,16 @@ namespace BastionMarch.Simulation.Combat
         public bool TryGetArea(Guid areaId, out BattleIntelAreaObservation area)
         {
             return _areasById.TryGetValue(areaId, out area);
+        }
+
+        public bool TryGetThreat(Guid trackId, out BattleIntelThreatObservation threat)
+        {
+            return _threatsById.TryGetValue(trackId, out threat);
+        }
+
+        public bool TryGetCombatEvent(Guid eventId, out BattleIntelCombatEventObservation observation)
+        {
+            return _eventsById.TryGetValue(eventId, out observation);
         }
 
         public BattleIntelAimEstimate Estimate(BattleAimTarget target)

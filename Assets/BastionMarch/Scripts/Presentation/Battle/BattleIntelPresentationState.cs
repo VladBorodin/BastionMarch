@@ -20,12 +20,16 @@ namespace BastionMarch.Presentation.Battle
         private readonly BattleIntelSnapshot _intel;
         private readonly Dictionary<Guid, ObservedBattleContactState> _byId;
         private readonly Dictionary<Guid, ObservedBattleAreaState> _areasById;
+        private readonly Dictionary<Guid, ObservedBattleThreatState> _threatsById;
+        private readonly Dictionary<Guid, ObservedBattleCombatEventState> _eventsById;
 
         public Guid ViewingSideId { get; }
         public int ReferenceTurnNumber { get; }
         public int ReferenceActionPhase { get; }
         public IReadOnlyList<ObservedBattleContactState> Contacts { get; }
         public IReadOnlyList<ObservedBattleAreaState> Areas { get; }
+        public IReadOnlyList<ObservedBattleThreatState> Threats { get; }
+        public IReadOnlyList<ObservedBattleCombatEventState> CombatEvents { get; }
 
         private BattleIntelPresentationState(BattleIntelSnapshot intel)
         {
@@ -43,6 +47,16 @@ namespace BastionMarch.Presentation.Battle
                 ReferenceTurnNumber, ReferenceActionPhase)).ToArray();
             Areas = Array.AsReadOnly(areas);
             _areasById = areas.ToDictionary(area => area.AreaId);
+
+            var threats = intel.Threats.Select(threat => new ObservedBattleThreatState(threat,
+                ReferenceTurnNumber, ReferenceActionPhase)).ToArray();
+            Threats = Array.AsReadOnly(threats);
+            _threatsById = threats.ToDictionary(threat => threat.TrackId);
+
+            var events = intel.CombatEvents.Select(observation => new ObservedBattleCombatEventState(observation,
+                ReferenceTurnNumber, ReferenceActionPhase)).ToArray();
+            CombatEvents = Array.AsReadOnly(events);
+            _eventsById = events.ToDictionary(observation => observation.EventId);
         }
 
         /// <summary>
@@ -69,6 +83,16 @@ namespace BastionMarch.Presentation.Battle
         public bool TryGetArea(Guid areaId, out ObservedBattleAreaState area)
         {
             return _areasById.TryGetValue(areaId, out area);
+        }
+
+        public bool TryGetThreat(Guid trackId, out ObservedBattleThreatState threat)
+        {
+            return _threatsById.TryGetValue(trackId, out threat);
+        }
+
+        public bool TryGetCombatEvent(Guid eventId, out ObservedBattleCombatEventState observation)
+        {
+            return _eventsById.TryGetValue(eventId, out observation);
         }
 
         public BattleIntelAimPresentationState EstimateAim(BattleAimTarget target)
