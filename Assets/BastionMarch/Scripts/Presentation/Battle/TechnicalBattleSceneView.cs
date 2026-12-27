@@ -4,6 +4,7 @@ using BastionMarch.Presentation.Bastions;
 using BastionMarch.Simulation.Combat;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.EventSystems;
 using UnityCamera = UnityEngine.Camera;
 
 namespace BastionMarch.Presentation.Battle
@@ -29,7 +30,13 @@ namespace BastionMarch.Presentation.Battle
         private Material _outlineMaterial;
         private ObservedBattleStructureView _structureView;
         private TechnicalBattleCameraRig _cameraRig;
-        public TechnicalBattleIntelOutline? FocusedObservation { get; private set; }
+        private readonly TechnicalBattleObservationSelection _selection = new();
+        private BattleSceneCoordinateProjection _projection;
+        private TechnicalBattleCameraFrame _ownFrame;
+        private LineRenderer _inspectionMarker;
+        public TechnicalBattleIntelOutline? FocusedObservation => _selection.Selected;
+        public IReadOnlyList<TechnicalBattleIntelOutline> AvailableObservations => _selection.Available;
+        public BattlePosition? InspectedAreaPoint => _selection.InspectedAreaPoint;
         public UnityCamera OwnCamera => _battleCamera;
         public UnityCamera TargetCamera => _cameraRig?.TargetCamera;
         public TechnicalBattleScenarioSnapshot State { get; private set; }
@@ -68,21 +75,8 @@ namespace BastionMarch.Presentation.Battle
                 sprites.Add(external.ParticipantId, _externalLightSprite);
             }
 
-            var outlines = TechnicalBattleSceneGeometry.GetIntelOutlines(state.Intel);
-            bool hasFocus = TechnicalBattleCameraFrame.TryChooseObservedFrame(outlines, projection,
-                FocusedObservation, out var focus, out var targetFrame);
-            TechnicalBattleIntelOutline? focusedObservation = hasFocus ? focus : (TechnicalBattleIntelOutline?)null;
             if (_cameraRig == null)
                 _cameraRig = new TechnicalBattleCameraRig(_battleCamera, transform);
-            if (outlines.Count > 0 && _outlineMaterial == null)
-            {
-                Shader shader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
-                if (shader == null)
-                    shader = Shader.Find("Sprites/Default");
-                if (shader == null)
-                    throw new InvalidOperationException("Technical intel outline shader is unavailable.");
-                _outlineMaterial = new Material(shader) { name = "Technical battle intel outlines" };
-            }
 
             _ownView.transform.localPosition = gridPosition;
             _ownView.transform.localRotation = Quaternion.identity;
@@ -92,32 +86,136 @@ namespace BastionMarch.Presentation.Battle
             ResetPlane(_externalView.transform);
             _externalView.Render(state.Owned.ExternalRoster, sprites, _unityUnitsPerBattleUnit);
 
+            _selection.Reconcile(state.Intel, projection);
+            RenderIntel(state, projection, ownFrame);
+            _projection = projection;
+            _ownFrame = ownFrame;
+            State = state;
+        }
+
+        private void RenderIntel(TechnicalBattleScenarioSnapshot state,
+            BattleSceneCoordinateProjection projection, TechnicalBattleCameraFrame ownFrame)
+        {
+            var focus = _selection.Selected;
+            TechnicalBattleCameraFrame targetFrame = default;
+            if (focus.HasValue &&
+                !TechnicalBattleCameraFrame.TryCreate(focus.Value.Bounds, projection, out targetFrame))
+                throw new InvalidOperationException("The selected disclosed frame is no longer projectable.");
+
+            if (_selection.Available.Count > 0 && _outlineMaterial == null)
+            {
+                Shader shader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
+                if (shader == null)
+                    shader = Shader.Find("Sprites/Default");
+                if (shader == null)
+                    throw new InvalidOperationException("Technical intel outline shader is unavailable.");
+                _outlineMaterial = new Material(shader) { name = "Technical battle intel outlines" };
+            }
+
             ResetPlane(_intelRoot);
             ClearOutlines();
-            foreach (var outline in outlines)
-                if ((!_splitView || (hasFocus && TechnicalBattleCameraFrame.SameObservation(focus, outline))) &&
-                    TechnicalBattleCameraFrame.TryCreate(outline.Bounds, projection, out _))
+            foreach (var outline in _selection.Available)
+                if (!_splitView || (focus.HasValue &&
+                    TechnicalBattleCameraFrame.SameObservation(focus.Value, outline)))
                     DrawOutline(outline, projection);
 
-            // The previously generated scene needs no serialized changes.
-            // The independent cutaway consumes the same side-scoped intel
-            // as the exterior contact and never receives the actual enemy.
             if (_structureView == null)
                 _structureView = _intelRoot.GetComponent<ObservedBattleStructureView>();
             if (_structureView == null)
                 _structureView = _intelRoot.gameObject.AddComponent<ObservedBattleStructureView>();
             if (!_splitView)
                 _structureView.Render(state.Intel, projection);
-            else if (hasFocus && !focus.IsArea)
-                _structureView.Render(state.Intel, projection, focus.ObservationId);
+            else if (focus.HasValue && !focus.Value.IsArea)
+                _structureView.Render(state.Intel, projection, focus.Value.ObservationId);
             else
                 _structureView.Clear();
 
             _cameraRig.SetPresentationLayers(_ownView.transform, _externalView.transform, _intelRoot);
-            _cameraRig.Configure(_splitView, own.ParticipantId, ownFrame, focusedObservation,
-                targetFrame, _unityUnitsPerBattleUnit);
-            FocusedObservation = focusedObservation;
-            State = state;
+            _cameraRig.Configure(_splitView, state.Owned.Bastions[0].ParticipantId, ownFrame,
+                focus, targetFrame, _unityUnitsPerBattleUnit);
+            RenderInspectionMarker(projection);
+        }
+
+        // Future target list widgets can select only an explicitly disclosed
+        // drawable observation, with the kind kept separate from the id.
+        public bool TrySelectObservation(Guid observationId, bool isArea)
+        {
+            if (State == null || _cameraRig == null || !_cameraRig.IsSplit)
+                return false;
+            var old = _selection.Selected;
+            if (!_selection.TrySelect(observationId, isArea))
+                return false;
+            if (!old.HasValue || !TechnicalBattleCameraFrame.SameObservation(old.Value, _selection.Selected.Value))
+                RenderIntel(State, _projection, _ownFrame);
+            return true;
+        }
+
+        public bool TryCycleObservation(int direction)
+        {
+            if (State == null || _cameraRig == null || !_cameraRig.IsSplit || !_selection.TryCycle(direction))
+                return false;
+            // Do not re-render the own grid, advance the scenario, or
+            // recreate the coordinator just to inspect another observation.
+            RenderIntel(State, _projection, _ownFrame);
+            return true;
+        }
+
+        public bool TryInspectAreaAtScreen(Vector2 screenPoint)
+        {
+            if (State == null || _cameraRig == null || !_cameraRig.IsSplit ||
+                !_projection.TryScreenToBattle(_cameraRig.TargetCamera, screenPoint, out var battlePoint) ||
+                !_selection.TryInspectArea(battlePoint))
+                return false;
+            RenderInspectionMarker(_projection);
+            return true;
+        }
+
+        public void ClearAreaInspection()
+        {
+            _selection.ClearInspection();
+            ClearInspectionMarker();
+        }
+
+        private void RenderInspectionMarker(BattleSceneCoordinateProjection projection)
+        {
+            ClearInspectionMarker();
+            if (!_splitView || !_selection.Selected.HasValue || !_selection.Selected.Value.IsArea ||
+                !_selection.InspectedAreaPoint.HasValue ||
+                !projection.TryBattleToScene(_selection.InspectedAreaPoint.Value, out var point) ||
+                !TechnicalBattleCameraFrame.TryCreate(_selection.Selected.Value.Bounds, projection, out var frame))
+                return;
+
+            // Small neutral ring denotes an inspected point, not a confirmed
+            // enemy, weapon reticle, or order. It lives only on the intel layer.
+            float radius = Mathf.Min(0.35f * _unityUnitsPerBattleUnit,
+                Mathf.Min(frame.HalfSize.x, frame.HalfSize.y) * 0.14f);
+            var child = new GameObject("Inspected area point");
+            child.transform.SetParent(_intelRoot, false);
+            child.layer = _intelRoot.gameObject.layer;
+            _inspectionMarker = child.AddComponent<LineRenderer>();
+            _inspectionMarker.useWorldSpace = false;
+            _inspectionMarker.positionCount = 12;
+            _inspectionMarker.loop = true;
+            for (int i = 0; i < 12; i++)
+            {
+                float angle = 2f * Mathf.PI * i / 12;
+                _inspectionMarker.SetPosition(i, point + new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f) * radius);
+            }
+            _inspectionMarker.widthMultiplier = Mathf.Min(0.08f * _unityUnitsPerBattleUnit, radius * 0.2f);
+            _inspectionMarker.startColor = _inspectionMarker.endColor = new Color(0.95f, 0.84f, 0.58f, 0.9f);
+            _inspectionMarker.sharedMaterial = _outlineMaterial;
+            _inspectionMarker.sortingOrder = 6;
+            _inspectionMarker.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _inspectionMarker.receiveShadows = false;
+        }
+
+        private void ClearInspectionMarker()
+        {
+            if (_inspectionMarker == null)
+                return;
+            _inspectionMarker.enabled = false;
+            Destroy(_inspectionMarker.gameObject);
+            _inspectionMarker = null;
         }
 
         private static void ResetPlane(Transform root)
@@ -170,12 +268,37 @@ namespace BastionMarch.Presentation.Battle
             if (mouse == null)
                 return;
             Vector2 point = mouse.position.ReadValue();
+            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
+                return;
             float scroll = mouse.scroll.ReadValue().y;
             if (scroll != 0f)
                 _cameraRig.TryZoomAt(point, scroll > 0f ? 0.85f : 1f / 0.85f);
             var keyboard = Keyboard.current;
             if (keyboard != null && keyboard.fKey.wasPressedThisFrame)
                 _cameraRig.TryResetAt(point);
+
+            if (!_cameraRig.TargetCamera.pixelRect.Contains(point))
+                return;
+            if (keyboard != null)
+            {
+                if (keyboard.pageUpKey.wasPressedThisFrame)
+                {
+                    TryCycleObservation(-1);
+                    return;
+                }
+                if (keyboard.pageDownKey.wasPressedThisFrame)
+                {
+                    TryCycleObservation(1);
+                    return;
+                }
+                if (keyboard.escapeKey.wasPressedThisFrame)
+                {
+                    ClearAreaInspection();
+                    return;
+                }
+            }
+            if (mouse.leftButton.wasPressedThisFrame)
+                TryInspectAreaAtScreen(point);
         }
 
         private void ClearOutlines()
@@ -193,6 +316,7 @@ namespace BastionMarch.Presentation.Battle
         private void OnDestroy()
         {
             _cameraRig?.Dispose();
+            ClearInspectionMarker();
             ClearOutlines();
             if (_outlineMaterial != null)
                 Destroy(_outlineMaterial);

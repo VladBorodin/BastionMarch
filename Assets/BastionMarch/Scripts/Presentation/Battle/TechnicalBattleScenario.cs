@@ -25,7 +25,8 @@ namespace BastionMarch.Presentation.Battle
         SuspectedArea,
         Unobserved,
         KnownPartialStructure,
-        KnownFullStructure
+        KnownFullStructure,
+        MixedObservations
     }
 
     /// <summary>
@@ -91,18 +92,23 @@ namespace BastionMarch.Presentation.Battle
 
             // These are deliberate scenario disclosures at the initial reference
             // phase, not observations produced by inspecting a live battle.
+            bool mixed = intelMode == TechnicalBattleIntelMode.MixedObservations;
             bool discloseStructure = intelMode == TechnicalBattleIntelMode.KnownPartialStructure ||
-                intelMode == TechnicalBattleIntelMode.KnownFullStructure;
-            var contacts = intelMode == TechnicalBattleIntelMode.KnownContact || discloseStructure
-                ? new[] { new BattleIntelContact(enemy.Id, OpponentPosition, 1, 1, opponentGeometry) }
-                : Array.Empty<BattleIntelContact>();
-            var areas = intelMode == TechnicalBattleIntelMode.SuspectedArea
+                intelMode == TechnicalBattleIntelMode.KnownFullStructure || mixed;
+            var contacts = new List<BattleIntelContact>();
+            if (intelMode == TechnicalBattleIntelMode.KnownContact || discloseStructure)
+                contacts.Add(new BattleIntelContact(enemy.Id, OpponentPosition, 1, 1, opponentGeometry));
+            if (mixed)
+                contacts.Add(new BattleIntelContact(enemyExternal.Id, enemyExternal.Position, 1, 1, enemyExternal.Geometry));
+            // An independent area observation, not an id or predicted
+            // position of another participant. Existing modes are unchanged.
+            var areas = intelMode == TechnicalBattleIntelMode.SuspectedArea || mixed
                 ? new[] { new BattleIntelAreaObservation(Guid.NewGuid(),
                     new BattleBounds(new BattlePosition(25m, 0m), new BattlePosition(70m, 15m)),
                     1, 1, BattleIntelAreaSource.Reconnaissance) }
                 : Array.Empty<BattleIntelAreaObservation>();
 
-            // The test scenario is the trusted producer. Only the two explicit
+            // The test scenario is the trusted producer. Only explicit
             // structural modes may read enemy layout, and no dynamic enemy
             // state or undisclosed footprint enters the returned snapshot.
             var structures = discloseStructure
