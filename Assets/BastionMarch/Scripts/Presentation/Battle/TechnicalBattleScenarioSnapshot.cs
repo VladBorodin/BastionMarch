@@ -1,0 +1,51 @@
+using System;
+using System.Collections.Generic;
+using BastionMarch.Simulation.Combat;
+
+namespace BastionMarch.Presentation.Battle
+{
+    /// <summary>
+    /// Explicit grid-to-envelope configuration for one own structure.
+    /// No live BastionBattleGridMapping, participant or module is retained.
+    /// </summary>
+    public sealed class TechnicalBattleGridLayout
+    {
+        public Guid ParticipantId { get; }
+        public decimal CellWidth { get; }
+        public decimal DeckHeight { get; }
+        public BattlePosition LocalGridOrigin { get; }
+        public BattleBounds LocalGridBounds { get; }
+
+        internal TechnicalBattleGridLayout(BastionBattleGridMapping mapping)
+        {
+            ParticipantId = mapping.Participant.Id;
+            CellWidth = mapping.CellWidth;
+            DeckHeight = mapping.DeckHeight;
+            LocalGridOrigin = mapping.LocalGridOrigin;
+            LocalGridBounds = mapping.LocalGridBounds;
+        }
+    }
+
+    /// <summary>
+    /// Only the read models allowed into the technical battle presentation.
+    /// The external profile mapping is explicitly supplied by the scenario;
+    /// absent grids do not imply an infantry/vehicle classification.
+    /// </summary>
+    public sealed class TechnicalBattleScenarioSnapshot
+    {
+        public OwnedBattlePresentationState Owned { get; }
+        public BattleIntelPresentationState Intel { get; }
+        public IReadOnlyList<TechnicalBattleGridLayout> OwnGridLayouts { get; }
+        public IReadOnlyDictionary<Guid, string> OwnExternalVisualProfiles { get; }
+
+        internal TechnicalBattleScenarioSnapshot(OwnedBattlePresentationState owned,
+            BattleIntelPresentationState intel, IReadOnlyList<TechnicalBattleGridLayout> ownGridLayouts,
+            IReadOnlyDictionary<Guid, string> ownExternalVisualProfiles)
+        {
+            Owned = owned;
+            Intel = intel;
+            OwnGridLayouts = ownGridLayouts;
+            OwnExternalVisualProfiles = ownExternalVisualProfiles;
+        }
+    }
+}

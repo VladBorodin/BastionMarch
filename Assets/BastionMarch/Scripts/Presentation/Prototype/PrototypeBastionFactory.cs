@@ -25,14 +25,18 @@ namespace BastionMarch.Presentation.Prototype
         private const int PrototypeFirstCrewDeck = 1;
         private const int PrototypeCargoShaftColumn = PrototypeWidth / 2;
 
-        public static Bastion Create()
+        public static Bastion Create() => Create("presentation-prototype");
+
+        // A second independent instance for the technical battle scenario.
+        // The standalone prototype retains its original name and construction.
+        public static Bastion Create(string name)
         {
             ModuleDefinitionCatalog catalog =
                 InitialModuleDefinitions.CreateCatalog();
 
             var bastion =
                 new Bastion(
-                    name: "presentation-prototype",
+                    name: name,
                     width: PrototypeWidth,
                     deckCount: PrototypeDeckCount);
 
