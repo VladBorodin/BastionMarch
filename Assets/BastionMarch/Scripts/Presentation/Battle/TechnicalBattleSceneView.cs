@@ -15,7 +15,7 @@ namespace BastionMarch.Presentation.Battle
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class TechnicalBattleSceneView : MonoBehaviour, ITechnicalBattleHudSource, ITechnicalBattleBrigadeHudSource,
-        ITechnicalBattleDiagnosticHudSource
+        ITechnicalBattleDiagnosticHudSource, ITechnicalBattleWeaponHudSource
     {
         [SerializeField] private BastionView _ownView;
         [SerializeField] private BastionGridLayout _ownLayout;
@@ -115,14 +115,66 @@ namespace BastionMarch.Presentation.Battle
 
         public bool TrySetRosterVisible(bool visible)
         {
-            if (_cameraRig == null || !_cameraRig.TrySetReservedOwnBottomFraction(
-                visible ? TechnicalBattleHud.RosterFraction : 0f))
+            if ((visible && _weaponRosterVisible) || _cameraRig == null ||
+                !_cameraRig.TrySetReservedOwnBottomFraction(
+                    visible || _weaponRosterVisible ? TechnicalBattleHud.RosterFraction : 0f))
                 return false;
             _rosterVisible = visible;
             if (!visible)
                 _brigadeSelection.TrySetRouteVisible(false);
             RefreshBrigadeOverlays();
             return true;
+        }
+
+        private readonly TechnicalBattleWeaponSelection _weaponSelection = new();
+        private bool _weaponRosterVisible;
+        private LineRenderer _weaponSelectionMarker;
+        public OwnedWeaponPresentationState SelectedWeapon => _weaponSelection.Selected;
+        public string SelectedAmmunitionId => _weaponSelection.SelectedAmmunitionId;
+
+        public bool TrySelectWeapon(Guid moduleId, string mountKey)
+        {
+            if (!_weaponRosterVisible || !_weaponSelection.TrySelect(moduleId, mountKey))
+                return false;
+            RefreshWeaponOverlay();
+            return true;
+        }
+
+        public bool TrySetWeaponRosterVisible(bool visible)
+        {
+            if ((visible && _rosterVisible) || _cameraRig == null ||
+                !_cameraRig.TrySetReservedOwnBottomFraction(
+                    visible || _rosterVisible ? TechnicalBattleHud.RosterFraction : 0f))
+                return false;
+            _weaponRosterVisible = visible;
+            if (!visible)
+                _weaponSelection.Clear();
+            RefreshWeaponOverlay();
+            return true;
+        }
+
+        private void RefreshWeaponOverlay()
+        {
+            if (_weaponSelectionMarker != null)
+                _weaponSelectionMarker.enabled = false;
+            if (!_weaponRosterVisible || SelectedWeapon == null || OwnBastion == null ||
+                !OwnBastion.Bastion.TryGetModule(SelectedWeapon.ModuleId, out var module))
+                return;
+
+            // Mark the own module, not an invented exterior launch anchor.
+            if (_weaponSelectionMarker == null)
+                _weaponSelectionMarker = CreateBrigadeOverlay("Selected weapon module", 36, 0.035f,
+                    new Color(0.65f, 0.95f, 1f, 1f));
+            var center = _ownLayout.GetModuleCenterLocal(module.Position, module.Size);
+            var half = _ownLayout.GetModuleSizeLocal(module.Size) * 0.45f;
+            SetOverlayPoints(_weaponSelectionMarker, new[]
+            {
+                center + new Vector3(-half.x, -half.y, 0f),
+                center + new Vector3(half.x, -half.y, 0f),
+                center + new Vector3(half.x, half.y, 0f),
+                center + new Vector3(-half.x, half.y, 0f),
+                center + new Vector3(-half.x, -half.y, 0f)
+            });
         }
 
         private void RefreshBrigadeOverlays()
@@ -250,12 +302,16 @@ namespace BastionMarch.Presentation.Battle
             _ownFrame = ownFrame;
             State = state;
             _brigadeSelection.Reconcile(own.BrigadeTasks);
+            _weaponSelection.Reconcile(own.WeaponRoster);
             if (!_splitView)
             {
                 _rosterVisible = false;
+                _weaponRosterVisible = false;
+                _weaponSelection.Clear();
                 _brigadeSelection.TrySetRouteVisible(false);
             }
             RefreshBrigadeOverlays();
+            RefreshWeaponOverlay();
             RefreshDiagnostics();
         }
 

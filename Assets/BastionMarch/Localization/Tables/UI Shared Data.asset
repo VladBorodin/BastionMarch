@@ -895,6 +895,62 @@ MonoBehaviour:
     m_Key: battle.diagnostic_no_data
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482165
+    m_Key: battle.show_weapons
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482166
+    m_Key: battle.hide_weapons
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482167
+    m_Key: battle.no_weapons
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482168
+    m_Key: battle.select_weapon
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482169
+    m_Key: battle.weapon_energy
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482170
+    m_Key: battle.weapon_no_resource
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482171
+    m_Key: battle.weapon_empty_magazine
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482172
+    m_Key: battle.weapon_ammo_unavailable
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482173
+    m_Key: battle.weapon_rounds_per_action
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482174
+    m_Key: enum.WeaponMountStage.Idle
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482175
+    m_Key: enum.WeaponMountStage.Preparing
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482176
+    m_Key: enum.WeaponMountStage.Aiming
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482177
+    m_Key: enum.WeaponMountStage.ReadyToFire
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482178
+    m_Key: enum.WeaponMountStage.Recovering
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

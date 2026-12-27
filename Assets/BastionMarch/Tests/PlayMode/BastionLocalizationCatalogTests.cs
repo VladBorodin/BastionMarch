@@ -41,6 +41,7 @@ namespace BastionMarch.Presentation.PlayModeTests
                     CheckEnum<ModulePassageTraversalFailureReason>();
                     CheckEnum<BrigadeMoveFailureReason>();
                     CheckEnum<OrderPhaseAssessmentFailureReason>();
+                    CheckEnum<WeaponMountStage>();
                     CheckEnum<WeaponMountPreparationFailureReason>();
                     CheckEnum<WeaponMountReloadFailureReason>();
                 }
@@ -60,6 +61,9 @@ namespace BastionMarch.Presentation.PlayModeTests
             try
             {
                 Assert.That(BastionTexts.TrySetLanguage("ru"), Is.True);
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleShowWeapons), Is.EqualTo("Орудия"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleWeaponEmptyMagazine), Is.EqualTo("Нет заряженного боеприпаса"));
+                Assert.That(BastionTexts.ModuleName("module.technical.weapon_platform.name"), Is.EqualTo("Техническая оружейная платформа"));
                 Assert.That(BastionTexts.ModuleName(ModuleLocalizationKeys.TrackedDriveMotorName), Is.EqualTo("Двигатель гусеничной ходовой"));
                 Assert.That(BastionTexts.EnumLabel(ModuleType.CargoShaft), Is.EqualTo("Грузовая шахта"));
                 Assert.That(BastionTexts.ModuleName(ModuleLocalizationKeys.CargoShaftName), Is.EqualTo("Грузовая шахта"));
@@ -111,6 +115,9 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Assert.That(BastionTexts.Ui(UiTextKeys.BattleDiagnosticNoData), Is.EqualTo("Нет данных"));
 
                 Assert.That(BastionTexts.TrySetLanguage("en"), Is.True);
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleShowWeapons), Is.EqualTo("Weapons"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleWeaponEmptyMagazine), Is.EqualTo("No loaded ammunition"));
+                Assert.That(BastionTexts.ModuleName("module.technical.weapon_platform.name"), Is.EqualTo("Technical weapon platform"));
                 Assert.That(BastionTexts.ModuleName(ModuleLocalizationKeys.TrackedDriveMotorName), Is.EqualTo("Tracked drive motor"));
                 Assert.That(BastionTexts.EnumLabel(ModuleType.CargoShaft), Is.EqualTo("Cargo shaft"));
                 Assert.That(BastionTexts.ModuleName(ModuleLocalizationKeys.CargoShaftName), Is.EqualTo("Cargo shaft"));

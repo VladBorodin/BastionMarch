@@ -4,9 +4,11 @@ using System.Linq;
 using BastionMarch.Presentation.Battle;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Combat;
+using BastionMarch.Simulation.Combat.Resources;
 using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Modules.Catalog;
+using BastionMarch.Simulation.Modules.Features;
 using BastionMarch.Simulation.Turns;
 using NUnit.Framework;
 
@@ -159,6 +161,91 @@ namespace BastionMarch.Presentation.PlayModeTests
                 OwnedBattlePresentationState.Capture(battle, Guid.Empty, Array.Empty<Guid>()));
             Assert.Throws<ArgumentNullException>(() =>
                 OwnedBattlePresentationState.Capture(battle, observer, null));
+        }
+
+        [Test]
+        public void WeaponRosterKeepsExactOwnMountIdentityAndLoadedAmmunitionAcrossCaptures()
+        {
+            var owner = Guid.NewGuid();
+            var own = new Bastion("Own", 2, 1);
+            var foreign = new Bastion("Foreign", 2, 1);
+            var magazine = new WeaponMagazineDefinition("test.round", "test.feed", 4, 2);
+            var mountDefinition = new WeaponMountFeatureDefinition("main", "test.weapon",
+                WeaponDeliveryMode.DirectProjectile, 0, 1, 1, 1, 0, 0, magazine: magazine);
+            var definition = new ModuleDefinition("test.weapon", "test.weapon.name", ModuleCategory.Combat,
+                ModuleType.WeaponPlatform, new GridSize(1, 1), 0, 0, 100, 60, 25, 0, 0, 0,
+                new CrewRequirement(0, 0, 0), new IModuleFeatureDefinition[] { mountDefinition });
+            ModuleInstance Install(Bastion structure, int x)
+            {
+                var placement = structure.TryInstallModule(definition, new GridPosition(x, 0));
+                Assert.That(placement.IsSuccess, Is.True);
+                return placement.Module;
+            }
+            var firstModule = Install(own, 0);
+            var secondModule = Install(own, 1);
+            var enemyModule = Install(foreign, 0);
+            Assert.That(firstModule.TryGetWeaponMount("main", out var live), Is.True);
+            var shell = new AmmunitionDefinition("test.a", "test.round", 1m, 1, 0);
+            var package = new AmmoPackageDefinition("test.box", shell, 4, 4, 4, 0, "test.feed");
+            Assert.That(live.Magazine.TryInstallFullPackage(package), Is.True);
+            var battle = Create(2,
+                BattleParticipant.FromBastion(own, owner, new BattlePosition(0m, 0m)),
+                BattleParticipant.FromBastion(foreign, Guid.NewGuid(), new BattlePosition(100m, 0m)));
+            var clock = battle.CurrentTime;
+            OwnedWeaponRosterPresentationState Capture() =>
+                OwnedBattlePresentationState.Capture(battle, owner, new[] { foreign.Id }).Bastions.Single().WeaponRoster;
+
+            var before = Capture();
+            Assert.That(before.Weapons.Select(item => item.ModuleId), Is.EqualTo(new[] { firstModule.Id, secondModule.Id }));
+            Assert.That(before.TryGetWeapon(enemyModule.Id, "main", out _), Is.False);
+            Assert.That(before.TryGetWeapon(firstModule.Id, "MAIN", out _), Is.False);
+            Assert.Throws<NotSupportedException>(() => ((IList<OwnedWeaponPresentationState>)before.Weapons).Clear());
+            var selection = new TechnicalBattleWeaponSelection();
+            selection.Reconcile(before);
+            Assert.That(selection.TrySelect(firstModule.Id, "main"), Is.True);
+            Assert.That(selection.SelectedAmmunitionId, Is.EqualTo("test.a"));
+            Assert.That(selection.TrySelect(enemyModule.Id, "main"), Is.False);
+            Assert.That(selection.Selected.ModuleId, Is.EqualTo(firstModule.Id));
+            Assert.That(selection.TrySelect(secondModule.Id, "main"), Is.True);
+            Assert.That(selection.Selected.HasMagazine, Is.True);
+            Assert.That(selection.SelectedAmmunitionId, Is.Null);
+            Assert.That(selection.TrySelect(firstModule.Id, "main"), Is.True);
+
+            // Explicit domain fixture mutation, not a side effect of capture or selection.
+            Assert.That(live.Magazine.TryConsumeRounds(3), Is.True);
+            Assert.That(live.TryBeginPreparation(), Is.True);
+            var depleted = Capture();
+            selection.Reconcile(depleted);
+            Assert.That(selection.Selected.ModuleId, Is.EqualTo(firstModule.Id));
+            Assert.That(selection.Selected.LoadedAmmunitionId, Is.EqualTo("test.a"));
+            Assert.That(selection.Selected.RemainingRounds, Is.EqualTo(1));
+            Assert.That(selection.Selected.Stage, Is.EqualTo(WeaponMountStage.Preparing));
+            Assert.That(selection.SelectedAmmunitionId, Is.Null);
+            Assert.That(before.Weapons[0].RemainingRounds, Is.EqualTo(4));
+            Assert.That(before.Weapons[0].Stage, Is.EqualTo(WeaponMountStage.Idle));
+
+            // Compatibility of the feed alone is not delivery-mode compatibility.
+            Assert.That(live.Magazine.TryConsumeRounds(1), Is.True);
+            var incompatible = new AmmunitionDefinition("test.b", "test.round", 1m, 1, 0,
+                new WeaponDeliveryProfile(WeaponDeliveryMode.BallisticProjectile, 100m, 10m));
+            Assert.That(live.Magazine.TryInstallFullPackage(
+                new AmmoPackageDefinition("test.box-b", incompatible, 4, 4, 4, 0, "test.feed")), Is.True);
+            selection.Reconcile(Capture());
+            Assert.That(selection.Selected.LoadedAmmunitionId, Is.EqualTo("test.b"));
+            Assert.That(selection.Selected.HasAmmunitionForDefaultAction, Is.False);
+            Assert.That(selection.SelectedAmmunitionId, Is.Null);
+            Assert.That(live.Magazine.RemainingRounds, Is.EqualTo(4));
+            Assert.That(live.RecordedShotCount, Is.Zero);
+            Assert.That(battle.CurrentTime, Is.SameAs(clock));
+
+            Assert.That(own.TryRemoveModule(firstModule.Id, out _), Is.True);
+            selection.Reconcile(Capture());
+            Assert.That(selection.Selected, Is.Null);
+            Assert.That(selection.TrySelect(firstModule.Id, "main"), Is.False);
+            Assert.That(selection.TrySelect(secondModule.Id, "main"), Is.True);
+            selection.Reconcile(null);
+            Assert.That(selection.Selected, Is.Null);
+            Assert.That(selection.TrySelect(secondModule.Id, "main"), Is.False);
         }
 
         private static void AssertPhase(OwnedBattlePresentationState state, int turn,

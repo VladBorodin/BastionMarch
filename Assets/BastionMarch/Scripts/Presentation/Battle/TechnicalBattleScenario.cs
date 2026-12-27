@@ -69,7 +69,13 @@ namespace BastionMarch.Presentation.Battle
             TechnicalBattleScenarioKind kind = TechnicalBattleScenarioKind.BastionDuel,
             TechnicalBattleIntelMode intelMode = TechnicalBattleIntelMode.KnownContact,
             bool demoBrigadeRoute = false) =>
-            CreateCore(kind, intelMode, 0, demoBrigadeRoute ? 1 : 0);
+            CreateCore(kind, intelMode, 0, demoBrigadeRoute ? 1 : 0, false);
+
+        public static TechnicalBattleScenario CreateWeaponSelectionScenario(
+            TechnicalBattleScenarioKind kind = TechnicalBattleScenarioKind.BastionDuel,
+            TechnicalBattleIntelMode intelMode = TechnicalBattleIntelMode.KnownContact,
+            bool demoBrigadeRoute = false) =>
+            CreateCore(kind, intelMode, 0, demoBrigadeRoute ? 1 : 0, true);
 
         /// <summary>
         /// Deliberate regression fixture: a busy own mobile hull, a partial
@@ -77,10 +83,10 @@ namespace BastionMarch.Presentation.Battle
         /// real routes near the end of the own roster. Never a campaign generator.
         /// </summary>
         public static TechnicalBattleScenario CreateRosterStressScenario() =>
-            CreateCore(TechnicalBattleScenarioKind.AssaultBase, TechnicalBattleIntelMode.MixedObservations, 23, 3);
+            CreateCore(TechnicalBattleScenarioKind.AssaultBase, TechnicalBattleIntelMode.MixedObservations, 23, 3, false);
 
         private static TechnicalBattleScenario CreateCore(TechnicalBattleScenarioKind kind,
-            TechnicalBattleIntelMode intelMode, int additionalBrigades, int demoRoutes)
+            TechnicalBattleIntelMode intelMode, int additionalBrigades, int demoRoutes, bool demoWeapons)
         {
             if (!Enum.IsDefined(typeof(TechnicalBattleScenarioKind), kind))
                 throw new ArgumentOutOfRangeException(nameof(kind));
@@ -98,6 +104,9 @@ namespace BastionMarch.Presentation.Battle
                 ownGeometry, out var ownMapping);
             var enemy = CreateStructure(opponentIsBase, opponent, "technical-opponent", OpponentPosition,
                 opponentGeometry, out var enemyMapping);
+
+            if (demoWeapons)
+                TechnicalBattleWeaponFixture.Install(own.Bastion);
 
             if (additionalBrigades != 0)
                 PopulateStressRoster(own.Bastion, additionalBrigades);

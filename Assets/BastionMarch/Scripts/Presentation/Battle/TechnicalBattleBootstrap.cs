@@ -17,13 +17,18 @@ namespace BastionMarch.Presentation.Battle
         [SerializeField, Tooltip("Register one real test route in the mobile own structure (optional).")]
         private bool _demoBrigadeRoute;
 
+        [SerializeField, Tooltip("Include real installed technical weapon selection fixtures.")]
+        private bool _demoWeapons = true;
+
         private TechnicalBattleScenario _scenario;
 
         private void Start()
         {
             if (_sceneView == null)
                 throw new InvalidOperationException("Technical battle bootstrap requires its scene view.");
-            _scenario = TechnicalBattleScenario.Create(_scenarioKind, _intelMode, _demoBrigadeRoute);
+            _scenario = _demoWeapons
+                ? TechnicalBattleScenario.CreateWeaponSelectionScenario(_scenarioKind, _intelMode, _demoBrigadeRoute)
+                : TechnicalBattleScenario.Create(_scenarioKind, _intelMode, _demoBrigadeRoute);
             _sceneView.Render(_scenario.Capture());
             if (_sceneView.SupportsTargetPane)
                 TechnicalBattleHud.Attach(_sceneView.transform, _sceneView);

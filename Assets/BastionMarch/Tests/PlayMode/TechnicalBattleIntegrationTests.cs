@@ -234,6 +234,83 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [UnityTest]
+        public IEnumerator WeaponRosterSelectsOnlyActualLoadedAmmunitionAndSharesOwnPanel()
+        {
+            var scenario = TechnicalBattleScenario.CreateWeaponSelectionScenario(
+                TechnicalBattleScenarioKind.AssaultBase, TechnicalBattleIntelMode.MixedObservations);
+            var state = scenario.Capture();
+            Render(state);
+            yield return null;
+            var weapons = state.Owned.Bastions.Single().WeaponRoster.Weapons;
+            int loaded = Enumerable.Range(0, weapons.Count).Single(i => weapons[i].HasAmmunitionForDefaultAction);
+            int empty = Enumerable.Range(0, weapons.Count).Single(i => weapons[i].HasMagazine && weapons[i].LoadedAmmunitionId == null);
+            int energy = Enumerable.Range(0, weapons.Count).Single(i => !weapons[i].HasMagazine);
+            Assert.That(ActiveLines(_own.transform, "Selected weapon module"), Is.Empty);
+            Rect targetRect = _view.TargetCamera.rect;
+            Click("Toggle weapon roster");
+            yield return null;
+            Assert.That(_view.OwnCamera.rect.yMin, Is.EqualTo(TechnicalBattleHud.RosterFraction));
+            Assert.That(_view.TargetCamera.rect, Is.EqualTo(targetRect));
+            AssertOwnFits();
+            Click("Weapon row " + (loaded + 1));
+            yield return null;
+            Assert.That(_view.SelectedWeapon.ModuleId, Is.EqualTo(weapons[loaded].ModuleId));
+            Assert.That(_view.SelectedWeapon.MountKey, Is.EqualTo(weapons[loaded].MountKey));
+            Assert.That(_view.SelectedAmmunitionId, Is.EqualTo(weapons[loaded].LoadedAmmunitionId));
+            var marker = ActiveLines(_own.transform, "Selected weapon module").Single();
+            Assert.That(marker.gameObject.layer, Is.EqualTo(LayerMask.NameToLayer(TechnicalBattleCameraRig.OwnLayerName)));
+            Assert.That(ActiveLines(_intel, "Selected weapon module"), Is.Empty);
+            Assert.That(ButtonNamed("Weapon row 4").gameObject.activeSelf, Is.False);
+            Assert.That(ButtonNamed("Next weapon page").interactable, Is.False);
+            Assert.That(_view.TrySelectWeapon(Guid.NewGuid(), weapons[loaded].MountKey), Is.False);
+
+            Click("Next observation");
+            Assert.That(_view.SelectedAmmunitionId, Is.EqualTo(weapons[loaded].LoadedAmmunitionId));
+            Click("Toggle target pane");
+            yield return null;
+            Assert.That(_view.OwnCamera.rect.width, Is.EqualTo(1f));
+            Click("Weapon row " + (empty + 1));
+            yield return null;
+            Assert.That(_view.SelectedWeapon.ModuleId, Is.EqualTo(weapons[empty].ModuleId));
+            Assert.That(_view.SelectedAmmunitionId, Is.Null);
+            Assert.That(ActiveLines(_own.transform, "Selected weapon module").Single(), Is.SameAs(marker));
+            Click("Weapon row " + (energy + 1));
+            yield return null;
+            Assert.That(_view.SelectedWeapon.HasMagazine, Is.False);
+            Assert.That(_view.SelectedAmmunitionId, Is.Null);
+
+            var after = scenario.Capture();
+            AssertNoOrderMutation(state, after);
+            Assert.That(after.Owned.Bastions.Single().WeaponRoster.Weapons.Select(item =>
+                (item.ModuleId, item.MountKey, item.LoadedAmmunitionId, item.RemainingRounds, item.Stage, item.RecordedShotCount)),
+                Is.EqualTo(weapons.Select(item =>
+                (item.ModuleId, item.MountKey, item.LoadedAmmunitionId, item.RemainingRounds, item.Stage, item.RecordedShotCount))));
+            Render(after);
+            Assert.That(_view.SelectedWeapon.MountKey, Is.EqualTo(weapons[energy].MountKey));
+
+            Click("Toggle brigade roster");
+            yield return null;
+            Assert.That(_view.SelectedWeapon, Is.Null);
+            Assert.That(marker.enabled, Is.False);
+            Assert.That(ButtonNamed("Weapon row 1").gameObject.activeInHierarchy, Is.False);
+            Assert.That(ButtonNamed("Brigade row 1").gameObject.activeInHierarchy, Is.True);
+            Assert.That(_view.OwnCamera.rect.yMin, Is.EqualTo(TechnicalBattleHud.RosterFraction));
+            Click("Toggle weapon roster");
+            yield return null;
+            Assert.That(ButtonNamed("Brigade row 1").gameObject.activeInHierarchy, Is.False);
+            Click("Weapon row " + (loaded + 1));
+            Render(TechnicalBattleScenario.Create(TechnicalBattleScenarioKind.DefendBase).Capture());
+            yield return null;
+            Assert.That(_view.SelectedWeapon, Is.Null);
+            Assert.That(ActiveLines(_own.transform, "Selected weapon module"), Is.Empty);
+            Assert.That(ButtonNamed("Weapon row 1").gameObject.activeSelf, Is.False);
+            Assert.That(_view.TrySelectWeapon(weapons[loaded].ModuleId, weapons[loaded].MountKey), Is.False);
+            Click("Toggle weapon roster");
+            yield return null;
+            Assert.That(_view.OwnCamera.rect.yMin, Is.Zero);
+        }
+
+        [UnityTest]
         public IEnumerator BusyRosterOnlyDrawsSelectedRegisteredRouteAcrossRealHudAndPaneChanges()
         {
             var scenario = TechnicalBattleScenario.CreateRosterStressScenario();

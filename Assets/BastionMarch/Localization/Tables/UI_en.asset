@@ -922,6 +922,62 @@ MonoBehaviour:
     m_Localized: "No data"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482165
+    m_Localized: "Weapons"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482166
+    m_Localized: "Hide weapons"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482167
+    m_Localized: "No installed weapons"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482168
+    m_Localized: "Select a weapon"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482169
+    m_Localized: "Energy/action"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482170
+    m_Localized: "Resource not configured"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482171
+    m_Localized: "No loaded ammunition"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482172
+    m_Localized: "Ammunition unavailable"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482173
+    m_Localized: "Rounds/action"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482174
+    m_Localized: "Idle"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482175
+    m_Localized: "Preparing"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482176
+    m_Localized: "Aiming"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482177
+    m_Localized: "Prepared"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482178
+    m_Localized: "Recovering"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

@@ -41,6 +41,15 @@ namespace BastionMarch.Presentation.Battle
         bool TrySetDiagnosticMode(TechnicalBattleDiagnosticMode mode);
     }
 
+    /// <summary>Own installed weapon facts and selection, never an action request.</summary>
+    public interface ITechnicalBattleWeaponHudSource
+    {
+        OwnedBattleBastionState OwnBastion { get; }
+        OwnedWeaponPresentationState SelectedWeapon { get; }
+        bool TrySelectWeapon(Guid moduleId, string mountKey);
+        bool TrySetWeaponRosterVisible(bool visible);
+    }
+
     /// <summary>
     /// Temporary compact UGUI toolbar for the technical battle scene.
     /// No OnGUI, true enemy object, order authority, or serialized scene edit.
@@ -60,6 +69,20 @@ namespace BastionMarch.Presentation.Battle
             TechnicalBattleDiagnosticMode.PartitionProtection,
             TechnicalBattleDiagnosticMode.Control
         };
+        private ITechnicalBattleWeaponHudSource _weapons;
+        private RectTransform _weaponPanel;
+        private Text _weaponToggleText, _weaponPageLabel, _weaponDetail;
+        private Button _weaponPreviousPage, _weaponNextPage;
+        private readonly Button[] _weaponRows = new Button[RowsPerPage];
+        private readonly Text[] _weaponRowLabels = new Text[RowsPerPage];
+        private readonly OwnedWeaponPresentationState[] _shownWeapons = new OwnedWeaponPresentationState[RowsPerPage];
+        private bool _weaponsOpen;
+        private int _weaponPage;
+        private int _lastWeaponPage = -1;
+        private OwnedWeaponRosterPresentationState _lastWeapons;
+        private OwnedWeaponPresentationState _lastSelectedWeapon;
+        private bool _lastWeaponsWide;
+        private string _lastWeaponLocale;
         private ITechnicalBattleDiagnosticHudSource _diagnostics;
         private Text _diagnosticText;
         private Button _resetDiagnostic;
@@ -163,10 +186,13 @@ namespace BastionMarch.Presentation.Battle
 
             _brigades = source as ITechnicalBattleBrigadeHudSource;
             _diagnostics = source as ITechnicalBattleDiagnosticHudSource;
+            _weapons = source as ITechnicalBattleWeaponHudSource;
             if (_brigades != null)
                 BuildRoster();
             if (_diagnostics != null)
                 BuildDiagnostics();
+            if (_weapons != null)
+                BuildWeapons();
 
             // Reuse a scene EventSystem. The generated TechnicalBattle scene
             // has none, so create one owned by this runtime HUD if necessary.
@@ -241,9 +267,10 @@ namespace BastionMarch.Presentation.Battle
 
         private void BuildRoster()
         {
-            _turn.rectTransform.anchorMax = new Vector2(_diagnostics == null ? 0.26f : 0.12f, 0.9f);
-            MakeButton("Toggle brigade roster", _diagnostics == null ? 0.27f : 0.13f,
-                _diagnostics == null ? 0.49f : 0.255f, "Brigades",
+            _turn.rectTransform.anchorMax = new Vector2(_weapons != null ? 0.085f :
+                (_diagnostics == null ? 0.26f : 0.12f), 0.9f);
+            MakeButton("Toggle brigade roster", _weapons != null ? 0.09f : (_diagnostics == null ? 0.27f : 0.13f),
+                _weapons != null ? 0.185f : (_diagnostics == null ? 0.49f : 0.255f), "Brigades",
                 () => SetRosterOpen(!_rosterOpen), out _rosterToggleText);
             _roster = MakeRect("Own brigade roster", _canvasRoot.transform, 0f, 0f, 0.5f, RosterFraction);
             _roster.gameObject.AddComponent<Image>().color = new Color(0.075f, 0.095f, 0.12f, 1f);
@@ -276,7 +303,7 @@ namespace BastionMarch.Presentation.Battle
         {
             if (_brigades == null)
                 _turn.rectTransform.anchorMax = new Vector2(0.25f, 0.9f);
-            MakeButton("Cycle diagnostic mode", 0.26f, 0.45f, string.Empty, () =>
+            MakeButton("Cycle diagnostic mode", _weapons != null ? 0.30f : 0.26f, 0.45f, string.Empty, () =>
             {
                 int index = Array.IndexOf(DiagnosticModes, _diagnostics.DiagnosticMode);
                 _diagnostics.TrySetDiagnosticMode(DiagnosticModes[(index + 1) % DiagnosticModes.Length]);
@@ -287,6 +314,133 @@ namespace BastionMarch.Presentation.Battle
                 _diagnostics.TrySetDiagnosticMode(TechnicalBattleDiagnosticMode.Normal);
                 RefreshDiagnostics();
             }, out _);
+        }
+
+        private void BuildWeapons()
+        {
+            if (_brigades == null)
+                _turn.rectTransform.anchorMax = new Vector2(0.185f, 0.9f);
+            MakeButton("Toggle weapon roster", 0.19f, _diagnostics == null ? 0.49f : 0.295f,
+                "Weapons", () => SetWeaponsOpen(!_weaponsOpen), out _weaponToggleText);
+            _weaponPanel = MakeRect("Own weapon roster", _canvasRoot.transform, 0f, 0f, 0.5f, RosterFraction);
+            _weaponPanel.gameObject.AddComponent<Image>().color = new Color(0.075f, 0.095f, 0.12f, 1f);
+            _weaponPreviousPage = MakeButton("Previous weapon page", _weaponPanel, 0.02f, 0.79f, 0.12f, 0.97f,
+                "<", () => { _weaponPage--; RefreshWeapons(); }, out _);
+            _weaponNextPage = MakeButton("Next weapon page", _weaponPanel, 0.25f, 0.79f, 0.35f, 0.97f,
+                ">", () => { _weaponPage++; RefreshWeapons(); }, out _);
+            _weaponPageLabel = MakeText("Weapon page", _weaponPanel, 0.12f, 0.79f, 0.25f, 0.97f, TextAnchor.MiddleCenter);
+            for (int i = 0; i < RowsPerPage; i++)
+            {
+                int row = i;
+                float top = 0.77f - i * 0.135f;
+                _weaponRows[i] = MakeButton("Weapon row " + (i + 1), _weaponPanel,
+                    0.02f, top - 0.12f, 0.98f, top, string.Empty, () =>
+                    {
+                        var displayed = _shownWeapons[row];
+                        if (displayed != null)
+                            _weapons.TrySelectWeapon(displayed.ModuleId, displayed.MountKey);
+                        RefreshWeapons();
+                    }, out _weaponRowLabels[i]);
+                _weaponRowLabels[i].alignment = TextAnchor.MiddleLeft;
+            }
+            _weaponDetail = MakeText("Selected weapon detail", _weaponPanel, 0.02f, 0.01f, 0.98f, 0.22f,
+                TextAnchor.MiddleLeft);
+            _weaponPanel.gameObject.SetActive(false);
+        }
+
+        private void SetWeaponsOpen(bool open)
+        {
+            if (open)
+                CloseRoster();
+            if (_weapons == null || !_weapons.TrySetWeaponRosterVisible(open))
+                return;
+            _weaponsOpen = open;
+            _lastWeaponPage = -1;
+            _weaponPanel.gameObject.SetActive(open);
+            RefreshWeapons();
+        }
+
+        private void CloseWeapons()
+        {
+            if (!_weaponsOpen)
+                return;
+            if (_weapons != null && !(_weapons is UnityEngine.Object owner && owner == null))
+                _weapons.TrySetWeaponRosterVisible(false);
+            _weaponsOpen = false;
+            _lastWeaponPage = -1;
+            _weaponPanel.gameObject.SetActive(false);
+        }
+
+        private void RefreshWeapons()
+        {
+            if (_weapons == null)
+                return;
+            bool ready = BastionTexts.IsReady;
+            string locale = ready ? BastionTexts.CurrentLanguageCode : null;
+            _weaponToggleText.text = _weaponsOpen
+                ? Label(ready, UiTextKeys.BattleHideWeapons, "Hide weapons")
+                : Label(ready, UiTextKeys.BattleShowWeapons, "Weapons");
+            if (!_weaponsOpen)
+                return;
+
+            var roster = _weapons.OwnBastion?.WeaponRoster;
+            var selected = _weapons.SelectedWeapon;
+            if (_lastWeapons?.BastionId != roster?.BastionId)
+                _weaponPage = 0;
+            int count = roster?.Weapons.Count ?? 0;
+            int pages = Mathf.Max(1, (count + RowsPerPage - 1) / RowsPerPage);
+            _weaponPage = Mathf.Clamp(_weaponPage, 0, pages - 1);
+            bool wide = !_source.IsTargetPaneVisible;
+            if (ReferenceEquals(_lastWeapons, roster) && ReferenceEquals(_lastSelectedWeapon, selected) &&
+                _lastWeaponPage == _weaponPage && _lastWeaponsWide == wide && _lastWeaponLocale == locale)
+                return;
+            _lastWeapons = roster;
+            _lastSelectedWeapon = selected;
+            _lastWeaponPage = _weaponPage;
+            _lastWeaponsWide = wide;
+            _lastWeaponLocale = locale;
+            _weaponPanel.anchorMax = new Vector2(wide ? 1f : 0.5f, RosterFraction);
+            _weaponPageLabel.text = (_weaponPage + 1) + "/" + pages;
+            _weaponPreviousPage.interactable = _weaponPage > 0;
+            _weaponNextPage.interactable = _weaponPage + 1 < pages;
+            string Ammo(OwnedWeaponPresentationState weapon)
+            {
+                if (!weapon.HasMagazine)
+                    return weapon.EnergyPerShot > 0
+                        ? Label(ready, UiTextKeys.BattleWeaponEnergy, "Energy") + ": " + weapon.EnergyPerShot
+                        : Label(ready, UiTextKeys.BattleWeaponNoResource, "Resource not configured");
+                if (weapon.LoadedAmmunitionId == null)
+                    return Label(ready, UiTextKeys.BattleWeaponEmptyMagazine, "No loaded ammunition");
+                return weapon.LoadedAmmunitionId + "  " + weapon.RemainingRounds + "/" + weapon.CapacityRounds +
+                    (weapon.HasAmmunitionForDefaultAction ? "" :
+                        " | " + Label(ready, UiTextKeys.BattleWeaponAmmoUnavailable, "Ammunition unavailable"));
+            }
+
+            for (int i = 0; i < RowsPerPage; i++)
+            {
+                int index = _weaponPage * RowsPerPage + i;
+                var weapon = index < count ? roster.Weapons[index] : null;
+                _shownWeapons[i] = weapon;
+                _weaponRows[i].gameObject.SetActive(weapon != null);
+                if (weapon == null)
+                    continue;
+                string stage = ready ? BastionTexts.EnumLabel(weapon.Stage) : weapon.Stage.ToString();
+                _weaponRowLabels[i].text = (ReferenceEquals(weapon, selected) ? "› " : "  ") +
+                    weapon.WeaponTypeId + " [" + weapon.Position.X + "," + weapon.Position.Deck + "] " +
+                    " | " + stage + " | " + Ammo(weapon);
+            }
+            if (selected == null)
+            {
+                _weaponDetail.text = count == 0 ? Label(ready, UiTextKeys.BattleNoWeapons, "No installed weapons")
+                    : Label(ready, UiTextKeys.BattleSelectWeapon, "Select a weapon");
+                return;
+            }
+            string condition = ready ? BastionTexts.EnumLabel(selected.ModuleCondition) : selected.ModuleCondition.ToString();
+            string control = ready ? BastionTexts.EnumLabel(selected.ModuleControl) : selected.ModuleControl.ToString();
+            _weaponDetail.text = selected.MountKey + " | " + condition + " | " + control + "\n" +
+                Ammo(selected) + (selected.HasMagazine
+                    ? " | " + Label(ready, UiTextKeys.BattleWeaponRoundsPerAction, "Rounds/action") + ": " +
+                        selected.DefaultRoundsPerAction : "");
         }
 
         private void RefreshDiagnostics()
@@ -352,6 +506,8 @@ namespace BastionMarch.Presentation.Battle
 
         private void SetRosterOpen(bool open)
         {
+            if (open)
+                CloseWeapons();
             if (_brigades == null || !_brigades.TrySetRosterVisible(open))
                 return;
             _rosterOpen = open;
@@ -490,6 +646,7 @@ namespace BastionMarch.Presentation.Battle
             if (!_source.SupportsTargetPane)
             {
                 CloseRoster();
+                CloseWeapons();
                 ResetDiagnostics();
                 _bar.gameObject.SetActive(false);
                 return;
@@ -501,6 +658,7 @@ namespace BastionMarch.Presentation.Battle
             }
 
             RefreshRoster();
+            RefreshWeapons();
             RefreshDiagnostics();
             var observations = _source.AvailableObservations;
             var focus = _source.FocusedObservation;
@@ -554,6 +712,7 @@ namespace BastionMarch.Presentation.Battle
         private void OnDisable()
         {
             CloseRoster();
+            CloseWeapons();
             ResetDiagnostics();
             if (_canvasRoot != null)
                 _canvasRoot.SetActive(false);

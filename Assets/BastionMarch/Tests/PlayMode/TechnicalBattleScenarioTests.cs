@@ -58,6 +58,29 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(state.Intel.CombatEvents, Is.Empty);
         }
 
+        [TestCase(TechnicalBattleScenarioKind.BastionDuel)]
+        [TestCase(TechnicalBattleScenarioKind.AssaultBase)]
+        [TestCase(TechnicalBattleScenarioKind.DefendBase)]
+        public void ExplicitWeaponFixtureHasLoadedEmptyAndEnergyMountsWithoutForeignRoster(TechnicalBattleScenarioKind kind)
+        {
+            Assert.That(TechnicalBattleScenario.Create(kind).Capture().Owned.Bastions.Single().WeaponRoster.Weapons,
+                Is.Empty);
+            var state = TechnicalBattleScenario.CreateWeaponSelectionScenario(kind,
+                TechnicalBattleIntelMode.Unobserved).Capture();
+            var own = state.Owned.Bastions.Single();
+            var weapons = own.WeaponRoster.Weapons;
+            Assert.That(weapons.Count, Is.EqualTo(3));
+            Assert.That(weapons.Select(item => item.ModuleId).Distinct().Count(), Is.EqualTo(2));
+            Assert.That(weapons.Count(item => item.HasAmmunitionForDefaultAction), Is.EqualTo(1));
+            Assert.That(weapons.Count(item => item.HasMagazine && item.LoadedAmmunitionId == null), Is.EqualTo(1));
+            var energy = weapons.Single(item => !item.HasMagazine);
+            Assert.That(energy.EnergyPerShot, Is.GreaterThan(0));
+            Assert.That(energy.RemainingRounds, Is.Null);
+            Assert.That(weapons.All(item => own.Bastion.TryGetModule(item.ModuleId, out _)), Is.True);
+            Assert.That(state.Intel.Contacts, Is.Empty);
+            Assert.That(state.Owned.Phase.Stage, Is.EqualTo(TurnStage.Planning));
+        }
+
         [Test]
         public void GridMappingIsExplicitAndIncludesClearanceForExteriorTracks()
         {

@@ -51,6 +51,10 @@ MonoBehaviour:
     m_Key: module.tracked_drive.name
     m_Metadata:
       m_Items: []
+  - m_Id: 1246279372805
+    m_Key: module.technical.weapon_platform.name
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:
