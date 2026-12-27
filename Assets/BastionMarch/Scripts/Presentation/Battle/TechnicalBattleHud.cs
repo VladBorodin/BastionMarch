@@ -22,6 +22,17 @@ namespace BastionMarch.Presentation.Battle
         bool TrySetHudTopFraction(float fraction);
     }
 
+    /// <summary>Own task snapshots and local display controls, not orders.</summary>
+    public interface ITechnicalBattleBrigadeHudSource
+    {
+        OwnedBattleBastionState OwnBastion { get; }
+        Guid? SelectedBrigadeId { get; }
+        bool IsBrigadeRouteVisible { get; }
+        bool TrySelectBrigade(Guid brigadeId);
+        bool TrySetBrigadeRouteVisible(bool visible);
+        bool TrySetRosterVisible(bool visible);
+    }
+
     /// <summary>
     /// Temporary compact UGUI toolbar for the technical battle scene.
     /// No OnGUI, true enemy object, order authority, or serialized scene edit.
@@ -30,6 +41,28 @@ namespace BastionMarch.Presentation.Battle
     public sealed class TechnicalBattleHud : MonoBehaviour
     {
         public const float HeaderFraction = 0.085f;
+        public const float RosterFraction = 0.34f;
+        private const int RowsPerPage = 4;
+        private ITechnicalBattleBrigadeHudSource _brigades;
+        private RectTransform _roster;
+        private Text _rosterToggleText;
+        private Text _pageLabel;
+        private Text _taskDetail;
+        private Text _routeToggleText;
+        private Button _routeToggle;
+        private Button _previousPage;
+        private Button _nextPage;
+        private readonly Button[] _brigadeRows = new Button[RowsPerPage];
+        private readonly Text[] _brigadeRowLabels = new Text[RowsPerPage];
+        private readonly Guid?[] _brigadeRowIds = new Guid?[RowsPerPage];
+        private bool _rosterOpen;
+        private int _page;
+        private OwnedBattleBastionState _lastOwnBastion;
+        private Guid? _lastSelectedBrigade;
+        private int _lastPage = -1;
+        private bool _lastRouteVisible;
+        private bool _lastRosterWide;
+        private string _lastRosterLocale;
         private ITechnicalBattleHudSource _source;
         private GameObject _canvasRoot;
         public Canvas OverlayCanvas { get; private set; }
@@ -105,6 +138,10 @@ namespace BastionMarch.Presentation.Battle
             _toggle = MakeButton("Toggle target pane", 0.85f, 0.99f, string.Empty,
                 () => { _source.TrySetTargetPaneVisible(!_source.IsTargetPaneVisible); Refresh(); }, out _toggleText);
 
+            _brigades = source as ITechnicalBattleBrigadeHudSource;
+            if (_brigades != null)
+                BuildRoster();
+
             // Reuse a scene EventSystem. The generated TechnicalBattle scene
             // has none, so create one owned by this runtime HUD if necessary.
             if (EventSystem.current == null)
@@ -153,7 +190,13 @@ namespace BastionMarch.Presentation.Battle
         private Button MakeButton(string name, float left, float right, string caption,
             UnityEngine.Events.UnityAction click, out Text label)
         {
-            var rect = MakeRect(name, _bar, left, 0.13f, right, 0.87f);
+            return MakeButton(name, _bar, left, 0.13f, right, 0.87f, caption, click, out label);
+        }
+
+        private Button MakeButton(string name, RectTransform parent, float left, float bottom,
+            float right, float top, string caption, UnityEngine.Events.UnityAction click, out Text label)
+        {
+            var rect = MakeRect(name, parent, left, bottom, right, top);
             var image = rect.gameObject.AddComponent<Image>();
             var button = rect.gameObject.AddComponent<Button>();
             button.targetGraphic = image;
@@ -170,6 +213,169 @@ namespace BastionMarch.Presentation.Battle
             return button;
         }
 
+        private void BuildRoster()
+        {
+            _turn.rectTransform.anchorMax = new Vector2(0.26f, 0.9f);
+            MakeButton("Toggle brigade roster", 0.27f, 0.49f, "Brigades",
+                () => SetRosterOpen(!_rosterOpen), out _rosterToggleText);
+            _roster = MakeRect("Own brigade roster", _canvasRoot.transform, 0f, 0f, 0.5f, RosterFraction);
+            _roster.gameObject.AddComponent<Image>().color = new Color(0.075f, 0.095f, 0.12f, 1f);
+            _previousPage = MakeButton("Previous brigade page", _roster, 0.02f, 0.79f, 0.12f, 0.97f,
+                "<", () => { _page--; RefreshRoster(); }, out _);
+            _nextPage = MakeButton("Next brigade page", _roster, 0.25f, 0.79f, 0.35f, 0.97f,
+                ">", () => { _page++; RefreshRoster(); }, out _);
+            _pageLabel = MakeText("Brigade page", _roster, 0.12f, 0.79f, 0.25f, 0.97f, TextAnchor.MiddleCenter);
+            _routeToggle = MakeButton("Toggle selected route", _roster, 0.53f, 0.79f, 0.98f, 0.97f,
+                "Show route", () =>
+                {
+                    _brigades.TrySetBrigadeRouteVisible(!_brigades.IsBrigadeRouteVisible);
+                    RefreshRoster();
+                }, out _routeToggleText);
+            for (int i = 0; i < RowsPerPage; i++)
+            {
+                int row = i;
+                float top = 0.77f - i * 0.135f;
+                _brigadeRows[i] = MakeButton("Brigade row " + (i + 1), _roster,
+                    0.02f, top - 0.12f, 0.98f, top, string.Empty, () => SelectRosterRow(row),
+                    out _brigadeRowLabels[i]);
+                _brigadeRowLabels[i].alignment = TextAnchor.MiddleLeft;
+            }
+            _taskDetail = MakeText("Selected brigade task", _roster, 0.02f, 0.01f, 0.98f, 0.22f,
+                TextAnchor.MiddleLeft);
+            _roster.gameObject.SetActive(false);
+        }
+
+        private void SetRosterOpen(bool open)
+        {
+            if (_brigades == null || !_brigades.TrySetRosterVisible(open))
+                return;
+            _rosterOpen = open;
+            _lastPage = -1;
+            _roster.gameObject.SetActive(open);
+            RefreshRoster();
+        }
+
+        private void SelectRosterRow(int row)
+        {
+            // Select the identity that was actually displayed, not the
+            // latest occupant of a row after a new boundary snapshot.
+            if (_brigadeRowIds[row].HasValue)
+                _brigades.TrySelectBrigade(_brigadeRowIds[row].Value);
+            RefreshRoster();
+        }
+
+        private void RefreshRoster()
+        {
+            if (_brigades == null)
+                return;
+            bool ready = BastionTexts.IsReady;
+            string locale = ready ? BastionTexts.CurrentLanguageCode : null;
+            _rosterToggleText.text = _rosterOpen
+                ? Label(ready, UiTextKeys.BattleHideBrigades, "Hide brigades")
+                : Label(ready, UiTextKeys.BattleShowBrigades, "Brigades");
+            if (!_rosterOpen)
+                return;
+
+            var own = _brigades.OwnBastion;
+            var tasks = own?.BrigadeTasks.Tasks;
+            int count = tasks?.Count ?? 0;
+            int pages = Mathf.Max(1, (count + RowsPerPage - 1) / RowsPerPage);
+            _page = Mathf.Clamp(_page, 0, pages - 1);
+            Guid? selectedId = _brigades.SelectedBrigadeId;
+            bool routeVisible = _brigades.IsBrigadeRouteVisible;
+            bool wide = !_source.IsTargetPaneVisible;
+            if (ReferenceEquals(_lastOwnBastion, own) && _lastSelectedBrigade == selectedId &&
+                _lastPage == _page && _lastRouteVisible == routeVisible && _lastRosterWide == wide &&
+                _lastRosterLocale == locale)
+                return;
+            _lastOwnBastion = own;
+            _lastSelectedBrigade = selectedId;
+            _lastPage = _page;
+            _lastRouteVisible = routeVisible;
+            _lastRosterWide = wide;
+            _lastRosterLocale = locale;
+            _roster.anchorMax = new Vector2(wide ? 1f : 0.5f, RosterFraction);
+            _pageLabel.text = (_page + 1) + "/" + pages;
+            _previousPage.interactable = _page > 0;
+            _nextPage.interactable = _page + 1 < pages;
+            for (int i = 0; i < RowsPerPage; i++)
+            {
+                int index = _page * RowsPerPage + i;
+                _brigadeRowIds[i] = index < count ? tasks[index].BrigadeId : (Guid?)null;
+                _brigadeRows[i].gameObject.SetActive(index < count);
+                if (index >= count)
+                    continue;
+                var task = tasks[index];
+                var brigade = task.Brigade;
+                string name = string.IsNullOrWhiteSpace(brigade.Nickname)
+                    ? (ready ? BastionTexts.EnumLabel(brigade.Type) : brigade.Type.ToString()) : brigade.Nickname;
+                string title = ready ? BastionTexts.Ui(UiTextKeys.BrigadeButton, brigade.Number, name)
+                    : "#" + brigade.Number + " " + name;
+                string activity = ready ? BastionTexts.EnumLabel(brigade.GetVisualActivity())
+                    : brigade.GetVisualActivity().ToString();
+                _brigadeRowLabels[i].text = (selectedId == task.BrigadeId ? "› " : "  ") +
+                    title + "  |  " + brigade.CurrentPersonnel + "/" + brigade.MaximumUsefulPersonnel +
+                    "  |  " + activity;
+            }
+            BrigadeTaskPresentationState selected = null;
+            if (selectedId.HasValue && own != null)
+                own.BrigadeTasks.TryGetTask(selectedId.Value, out selected);
+            _routeToggle.interactable = selected?.RouteForDisplay != null;
+            _routeToggleText.text = routeVisible
+                ? Label(ready, UiTextKeys.BattleHideRoute, "Hide route")
+                : Label(ready, UiTextKeys.BattleShowRoute, "Show route");
+            if (selected == null)
+            {
+                _taskDetail.text = count == 0 ? Label(ready, UiTextKeys.BattleNoBrigades, "No brigades")
+                    : Label(ready, UiTextKeys.SelectBrigade, "Select a brigade");
+                return;
+            }
+            string route = selected.RouteForDisplay != null
+                ? Label(ready, UiTextKeys.BattleRemainingSteps, "Remaining steps") + ": " +
+                    selected.RouteForDisplay.UnexecutedStepCount
+                : Label(ready, UiTextKeys.BattleNoRoute, "No registered route");
+            string work = string.Empty;
+            if (selected.AssignedWorkModuleId.HasValue &&
+                own.Bastion.TryGetModule(selected.AssignedWorkModuleId.Value, out var module))
+                work = " | " + (ready ? BastionTexts.ModuleName(module.NameLocalizationKey) : module.NameLocalizationKey);
+            string targetLabel = string.Empty;
+            if (selected.RouteForDisplay != null)
+            {
+                var target = selected.RouteForDisplay.Target;
+                if (target.ModuleId.HasValue && own.Bastion.TryGetModule(target.ModuleId.Value, out var destination))
+                    targetLabel = ready ? BastionTexts.Ui(UiTextKeys.TargetModule,
+                        BastionTexts.ModuleName(destination.NameLocalizationKey),
+                        destination.Position.X, destination.Position.Deck) : destination.NameLocalizationKey;
+                else if (target.EmptyCompartment.HasValue)
+                {
+                    var cell = target.EmptyCompartment.Value;
+                    targetLabel = ready ? BastionTexts.Ui(UiTextKeys.TargetModule,
+                        BastionTexts.Ui(UiTextKeys.EmptyCompartment), cell.X, cell.Deck) : cell.ToString();
+                }
+                else if (target.LadderLanding.HasValue &&
+                    own.Bastion.TryGetModule(target.LadderLanding.Value.ShaftModuleId, out var shaft))
+                    targetLabel = ready ? BastionTexts.Ui(UiTextKeys.TargetModule,
+                        BastionTexts.ModuleName(shaft.NameLocalizationKey), shaft.Position.X,
+                        target.LadderLanding.Value.Deck) : shaft.NameLocalizationKey;
+            }
+            _taskDetail.text = "#" + selected.Brigade.Number + "  " + route + "  |  " +
+                Label(ready, UiTextKeys.BattleScheduledActions, "Scheduled actions") + ": " +
+                selected.ScheduledActions.Count + work +
+                (string.IsNullOrEmpty(targetLabel) ? string.Empty : "\n" + targetLabel);
+        }
+
+        private void CloseRoster()
+        {
+            if (_rosterOpen)
+            {
+                if (_brigades != null && !(_brigades is UnityEngine.Object owner && owner == null))
+                    _brigades.TrySetRosterVisible(false);
+                _rosterOpen = false;
+                _lastPage = -1;
+                _roster.gameObject.SetActive(false);
+            }
+        }
+
         private void Update() => Refresh();
 
         public void Refresh()
@@ -178,6 +384,7 @@ namespace BastionMarch.Presentation.Battle
                 return;
             if (!_source.SupportsTargetPane)
             {
+                CloseRoster();
                 _bar.gameObject.SetActive(false);
                 return;
             }
@@ -187,6 +394,7 @@ namespace BastionMarch.Presentation.Battle
                 _source.TrySetHudTopFraction(HeaderFraction);
             }
 
+            RefreshRoster();
             var observations = _source.AvailableObservations;
             var focus = _source.FocusedObservation;
             int index = -1;
@@ -238,6 +446,7 @@ namespace BastionMarch.Presentation.Battle
 
         private void OnDisable()
         {
+            CloseRoster();
             if (_canvasRoot != null)
                 _canvasRoot.SetActive(false);
             if (_source != null && !(_source is UnityEngine.Object owner && owner == null))

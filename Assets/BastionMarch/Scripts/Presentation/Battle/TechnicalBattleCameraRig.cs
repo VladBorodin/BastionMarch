@@ -38,6 +38,7 @@ namespace BastionMarch.Presentation.Battle
         private bool _split;
         private bool _targetPaneVisible = true;
         private float _reservedTopFraction;
+        private float _reservedOwnBottomFraction;
         private bool _disposed;
 
         public UnityCamera OwnCamera => _ownCamera;
@@ -96,6 +97,8 @@ namespace BastionMarch.Presentation.Battle
             _targetFrame = targetFrame;
             _scale = scale;
             _split = split;
+            if (!split)
+                _reservedOwnBottomFraction = 0f;
             _configured = true;
 
             ApplyLayout();
@@ -128,6 +131,19 @@ namespace BastionMarch.Presentation.Battle
             return true;
         }
 
+        public bool TrySetReservedOwnBottomFraction(float fraction)
+        {
+            if (_disposed || !IsSplit || !(fraction >= 0f && fraction <= 0.5f))
+                return false;
+            if (_reservedOwnBottomFraction != fraction)
+            {
+                _reservedOwnBottomFraction = fraction;
+                ApplyLayout();
+                Refresh();
+            }
+            return true;
+        }
+
         private void ApplyLayout()
         {
             // Default is shared scene context (the global 2D light). The
@@ -139,7 +155,8 @@ namespace BastionMarch.Presentation.Battle
             {
                 EnsureTargetCamera();
                 float height = 1f - _reservedTopFraction;
-                _ownCamera.rect = new Rect(0f, 0f, _targetPaneVisible ? 0.5f : 1f, height);
+                _ownCamera.rect = new Rect(0f, _reservedOwnBottomFraction,
+                    _targetPaneVisible ? 0.5f : 1f, height - _reservedOwnBottomFraction);
                 _targetCamera.rect = new Rect(0.5f, 0f, 0.5f, height);
                 _ownCamera.cullingMask = shared | ownMask;
                 _targetCamera.cullingMask = shared | intelMask;

@@ -1,6 +1,9 @@
 using System;
 using System.Linq;
 using BastionMarch.Presentation.Battle;
+using BastionMarch.Presentation.Bastions;
+using BastionMarch.Presentation.Bastions.State;
+using UnityEngine;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Combat;
 using BastionMarch.Simulation.Crew;
@@ -74,6 +77,37 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(planned.ScheduledActions.Single().ReservedPhases, Is.EqualTo(new[] { 1 }));
             Assert.That(Task(draft, worker).AssignedWorkModuleId, Is.EqualTo(station.Id));
 
+            var selection = new TechnicalBattleBrigadeSelection();
+            selection.Reconcile(draft);
+            Assert.That(selection.TrySetRouteVisible(true), Is.False);
+            Assert.That(selection.TrySelect(Guid.NewGuid()), Is.False);
+            Assert.That(selection.TrySelect(mover.Id), Is.True);
+            Assert.That(selection.RouteVisible, Is.False);
+            Assert.That(selection.TrySetRouteVisible(true), Is.True);
+            Assert.That(selection.TrySelect(worker.Id), Is.True);
+            Assert.That(selection.RouteVisible, Is.False);
+            Assert.That(selection.TrySetRouteVisible(true), Is.False);
+            Assert.That(selection.TrySelect(mover.Id), Is.True);
+            Assert.That(selection.TrySetRouteVisible(true), Is.True);
+
+            var grid = new GameObject("Registered route geometry");
+            try
+            {
+                var layout = grid.AddComponent<BastionGridLayout>();
+                Assert.That(TechnicalBattleRegisteredRouteGeometry.TryBuild(
+                    BastionPresentationStateFactory.Capture(bastion), layout, planned, out var points), Is.True);
+                Assert.That(points.First(), Is.EqualTo(layout.GetModuleCenterLocal(first.Position, first.Definition.Size)));
+                Assert.That(points.Last(), Is.EqualTo(layout.GetModuleCenterLocal(target.Position, target.Definition.Size)));
+                Assert.That(points, Does.Contain(layout.GetModuleCenterLocal(middle.Position, middle.Definition.Size)));
+                Assert.That(TechnicalBattleRegisteredRouteGeometry.TryBuild(
+                    BastionPresentationStateFactory.Capture(bastion), layout, Task(draft, worker), out var absent), Is.False);
+                Assert.That(absent, Is.Empty);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(grid);
+            }
+
             Assert.That(battle.TryConfirmPlanning(battle.CurrentTime, out _), Is.True);
             Assert.That(Task(Capture(), mover).ScheduledActions.Single().IsConfirmed, Is.True);
             Assert.That(battle.TryResolvePhase(battle.CurrentTime, Array.Empty<BattleMoveRequest>()).IsSuccess, Is.True);
@@ -97,6 +131,9 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(completed.ModuleRoute.Status, Is.EqualTo(BrigadeRouteProgressStatus.Completed));
             Assert.That(completed.ModuleRoute.CompletedStepCount, Is.EqualTo(2));
             Assert.That(completed.RouteForDisplay, Is.Null);
+            selection.Reconcile(Capture());
+            Assert.That(selection.SelectedId, Is.EqualTo(mover.Id));
+            Assert.That(selection.RouteVisible, Is.False);
             Assert.That(completed.ModuleRoute.RemainingPath, Is.Empty);
             Assert.That(completed.ScheduledActions, Is.Empty);
         }
@@ -162,6 +199,21 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(midway.ActualPosition, Is.EqualTo(BrigadeTraversalPosition.InEmptyCompartment(secondCell)));
             Assert.That(midway.RouteForDisplay.CompletedStepCount, Is.EqualTo(1));
             Assert.That(midway.RouteForDisplay.RemainingPath.Single().CompartmentDoorId, Is.EqualTo(secondDoor.Id));
+            var grid = new GameObject("Compartment route geometry");
+            try
+            {
+                var layout = grid.AddComponent<BastionGridLayout>();
+                var current = BastionPresentationStateFactory.Capture(bastion);
+                Assert.That(TechnicalBattleRegisteredRouteGeometry.TryBuild(current, layout, initial, out var stale), Is.False);
+                Assert.That(stale, Is.Empty);
+                Assert.That(TechnicalBattleRegisteredRouteGeometry.TryBuild(current, layout, midway, out var points), Is.True);
+                Assert.That(points.First(), Is.EqualTo(layout.GetCellCenterLocal(secondCell)));
+                Assert.That(points.Last(), Is.EqualTo(layout.GetCellCenterLocal(targetCell)));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(grid);
+            }
 
             Assert.That(session.TryCancelTraversalRoute(brigade.Id), Is.True);
             var cancelled = Task(BrigadeTaskRosterPresentationState.Capture(session), brigade);
@@ -210,6 +262,21 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(task.RouteForDisplay.RemainingPath.Last().LadderExit, Is.EqualTo(route.Steps.Last().Exit.Address));
             Assert.That(task.RouteForDisplay.RemainingPath.First().PathCells, Is.EqualTo(route.Steps.First().PathCells));
             Assert.That(task.ScheduledActions.Count, Is.EqualTo(Math.Min(2, route.PhaseCount)));
+            var grid = new GameObject("Ladder registered route geometry");
+            try
+            {
+                var layout = grid.AddComponent<BastionGridLayout>();
+                Assert.That(TechnicalBattleRegisteredRouteGeometry.TryBuild(
+                    BastionPresentationStateFactory.Capture(bastion), layout, task, out var points), Is.True);
+                var cell = new GridPosition(shaft.Position.X, 2);
+                var expected = layout.GetCellCenterLocal(cell);
+                expected.x -= 0.32f * layout.CellWidth;
+                Assert.That(points.Last(), Is.EqualTo(expected));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(grid);
+            }
         }
 
         private static BrigadeTaskPresentationState Task(BrigadeTaskRosterPresentationState state, Brigade brigade)

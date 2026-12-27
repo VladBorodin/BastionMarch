@@ -14,7 +14,7 @@ namespace BastionMarch.Presentation.Battle
     /// entity, prototype presenter, local turn session or order input belongs here.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class TechnicalBattleSceneView : MonoBehaviour, ITechnicalBattleHudSource
+    public sealed class TechnicalBattleSceneView : MonoBehaviour, ITechnicalBattleHudSource, ITechnicalBattleBrigadeHudSource
     {
         [SerializeField] private BastionView _ownView;
         [SerializeField] private BastionGridLayout _ownLayout;
@@ -43,6 +43,113 @@ namespace BastionMarch.Presentation.Battle
         public UnityCamera OwnCamera => _battleCamera;
         public UnityCamera TargetCamera => _cameraRig?.TargetCamera;
         public TechnicalBattleScenarioSnapshot State { get; private set; }
+        private readonly TechnicalBattleBrigadeSelection _brigadeSelection = new();
+        private LineRenderer _registeredRoute;
+        private LineRenderer _brigadeSelectionMarker;
+        private Material _brigadeOverlayMaterial;
+        private bool _rosterVisible;
+        public OwnedBattleBastionState OwnBastion => State?.Owned.Bastions[0];
+        public Guid? SelectedBrigadeId => _brigadeSelection.SelectedId;
+        public bool IsBrigadeRouteVisible => _brigadeSelection.RouteVisible;
+
+        public bool TrySelectBrigade(Guid brigadeId)
+        {
+            if (!_brigadeSelection.TrySelect(brigadeId))
+                return false;
+            RefreshBrigadeOverlays();
+            return true;
+        }
+
+        public bool TrySetBrigadeRouteVisible(bool visible)
+        {
+            if (visible && !_rosterVisible)
+                return false;
+            if (!_brigadeSelection.TrySetRouteVisible(visible))
+                return false;
+            RefreshBrigadeOverlays();
+            return true;
+        }
+
+        public bool TrySetRosterVisible(bool visible)
+        {
+            if (_cameraRig == null || !_cameraRig.TrySetReservedOwnBottomFraction(
+                visible ? TechnicalBattleHud.RosterFraction : 0f))
+                return false;
+            _rosterVisible = visible;
+            if (!visible)
+                _brigadeSelection.TrySetRouteVisible(false);
+            RefreshBrigadeOverlays();
+            return true;
+        }
+
+        private void RefreshBrigadeOverlays()
+        {
+            if (_registeredRoute != null)
+                _registeredRoute.enabled = false;
+            if (_brigadeSelectionMarker != null)
+                _brigadeSelectionMarker.enabled = false;
+            if (!_rosterVisible || OwnBastion == null || !_brigadeSelection.SelectedId.HasValue)
+                return;
+
+            if (_ownView.TryGetBrigadeView(_brigadeSelection.SelectedId.Value, out var brigade) &&
+                brigade != null && brigade.gameObject.activeInHierarchy)
+            {
+                if (_brigadeSelectionMarker == null)
+                    _brigadeSelectionMarker = CreateBrigadeOverlay("Selected brigade", 36, 0.025f,
+                        new Color(0.65f, 0.95f, 1f, 1f));
+                var feet = _ownLayout.transform.InverseTransformPoint(
+                    brigade.transform.parent.TransformPoint(brigade.CurrentFeetLocal));
+                float radius = 0.13f * _ownLayout.CellWidth;
+                var points = new Vector3[25];
+                for (int i = 0; i < points.Length; i++)
+                {
+                    float angle = 2f * Mathf.PI * i / (points.Length - 1);
+                    points[i] = feet + new Vector3(radius * Mathf.Cos(angle),
+                        radius * 0.30f * Mathf.Sin(angle), 0f);
+                }
+                SetOverlayPoints(_brigadeSelectionMarker, points);
+            }
+
+            if (_brigadeSelection.RouteVisible &&
+                TechnicalBattleRegisteredRouteGeometry.TryBuild(OwnBastion.Bastion, _ownLayout,
+                    _brigadeSelection.SelectedTask, out var route))
+            {
+                if (_registeredRoute == null)
+                    _registeredRoute = CreateBrigadeOverlay("Selected registered route", 35, 0.035f,
+                        new Color(0.65f, 0.95f, 1f, 0.9f));
+                SetOverlayPoints(_registeredRoute, route);
+            }
+        }
+
+        private LineRenderer CreateBrigadeOverlay(string name, int order, float width, Color color)
+        {
+            if (_brigadeOverlayMaterial == null)
+            {
+                Shader shader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
+                if (shader == null)
+                    shader = Shader.Find("Sprites/Default");
+                if (shader == null)
+                    throw new InvalidOperationException("Technical brigade overlay shader is unavailable.");
+                _brigadeOverlayMaterial = new Material(shader) { name = "Technical brigade overlays" };
+            }
+            var child = new GameObject(name);
+            child.transform.SetParent(_ownLayout.transform, false);
+            child.layer = _ownLayout.gameObject.layer;
+            var line = child.AddComponent<LineRenderer>();
+            line.useWorldSpace = false;
+            line.sharedMaterial = _brigadeOverlayMaterial;
+            line.sortingOrder = order;
+            line.startWidth = line.endWidth = width;
+            line.startColor = line.endColor = color;
+            return line;
+        }
+
+        private static void SetOverlayPoints(LineRenderer line, Vector3[] points)
+        {
+            line.positionCount = points.Length;
+            line.SetPositions(points);
+            line.enabled = true;
+        }
 
         public void Render(TechnicalBattleScenarioSnapshot state)
         {
@@ -94,6 +201,13 @@ namespace BastionMarch.Presentation.Battle
             _projection = projection;
             _ownFrame = ownFrame;
             State = state;
+            _brigadeSelection.Reconcile(own.BrigadeTasks);
+            if (!_splitView)
+            {
+                _rosterVisible = false;
+                _brigadeSelection.TrySetRouteVisible(false);
+            }
+            RefreshBrigadeOverlays();
         }
 
         private void RenderIntel(TechnicalBattleScenarioSnapshot state,
@@ -325,6 +439,8 @@ namespace BastionMarch.Presentation.Battle
         private void OnDestroy()
         {
             _cameraRig?.Dispose();
+            if (_brigadeOverlayMaterial != null)
+                Destroy(_brigadeOverlayMaterial);
             ClearInspectionMarker();
             ClearOutlines();
             if (_outlineMaterial != null)

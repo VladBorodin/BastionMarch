@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using BastionMarch.Presentation.Prototype;
+using BastionMarch.Presentation.Bastions.State;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Combat;
 using BastionMarch.Simulation.Crew;
@@ -66,7 +67,8 @@ namespace BastionMarch.Presentation.Battle
 
         public static TechnicalBattleScenario Create(
             TechnicalBattleScenarioKind kind = TechnicalBattleScenarioKind.BastionDuel,
-            TechnicalBattleIntelMode intelMode = TechnicalBattleIntelMode.KnownContact)
+            TechnicalBattleIntelMode intelMode = TechnicalBattleIntelMode.KnownContact,
+            bool demoBrigadeRoute = false)
         {
             if (!Enum.IsDefined(typeof(TechnicalBattleScenarioKind), kind))
                 throw new ArgumentOutOfRangeException(nameof(kind));
@@ -119,6 +121,33 @@ namespace BastionMarch.Presentation.Battle
             var coordinator = new BattleTurnCoordinator(
                 new BattleSpace(new[] { own, enemy, ownExternal, enemyExternal }),
                 InitialBrigadeWorkProfiles.CreateCatalog(), PhaseCount, randomSeed: 0UL);
+
+            // Optional technical fixture, not an order issued by the HUD.
+            // Use the owning battle's real planning API; never fabricate a path.
+            if (demoBrigadeRoute && !ownIsBase)
+            {
+                if (!coordinator.TryGetLocalSession(own.Id, out var session))
+                    throw new InvalidOperationException("Technical own session is unavailable.");
+                var snapshot = BastionPresentationStateFactory.Capture(session.Bastion);
+                bool planned = false;
+                foreach (var brigade in snapshot.Brigades.Where(item => item.CurrentModuleId.HasValue &&
+                    item.HasVisibleRepresentative && !item.IsWorking).OrderBy(item => item.Number))
+                {
+                    foreach (var target in snapshot.Modules.OrderBy(item => item.Position.Deck).ThenBy(item => item.Position.X))
+                    {
+                        if (target.ModuleId != brigade.CurrentModuleId.Value &&
+                            session.TryPlanRoute(brigade.BrigadeId, target.ModuleId, 1).IsSuccess)
+                        {
+                            planned = true;
+                            break;
+                        }
+                    }
+                    if (planned)
+                        break;
+                }
+                if (!planned)
+                    throw new InvalidOperationException("No ordinary registered route in the technical mobile fixture.");
+            }
 
             return new TechnicalBattleScenario(coordinator, owner, ownExternal, intel, ownMapping);
         }

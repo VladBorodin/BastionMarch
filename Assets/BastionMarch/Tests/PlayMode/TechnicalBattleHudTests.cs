@@ -16,7 +16,7 @@ namespace BastionMarch.Presentation.PlayModeTests
 {
     public sealed class TechnicalBattleHudTests
     {
-        private sealed class HudSource : ITechnicalBattleHudSource
+        private sealed class HudSource : ITechnicalBattleHudSource, ITechnicalBattleBrigadeHudSource
         {
             private readonly TechnicalBattleObservationSelection _selection = new();
             public int TurnNumber => 1;
@@ -26,9 +26,26 @@ namespace BastionMarch.Presentation.PlayModeTests
             public IReadOnlyList<TechnicalBattleIntelOutline> AvailableObservations => _selection.Available;
             public TechnicalBattleIntelOutline? FocusedObservation => _selection.Selected;
 
-            public HudSource(TechnicalBattleIntelMode mode)
+            private readonly TechnicalBattleBrigadeSelection _brigades = new();
+            public OwnedBattleBastionState OwnBastion { get; }
+            public Guid? SelectedBrigadeId => _brigades.SelectedId;
+            public bool IsBrigadeRouteVisible => _brigades.RouteVisible;
+            public bool RosterVisible { get; private set; }
+            public bool TrySelectBrigade(Guid id) => _brigades.TrySelect(id);
+            public bool TrySetBrigadeRouteVisible(bool visible) => _brigades.TrySetRouteVisible(visible);
+            public bool TrySetRosterVisible(bool visible)
             {
-                var state = TechnicalBattleScenario.Create(TechnicalBattleScenarioKind.AssaultBase, mode).Capture();
+                RosterVisible = visible;
+                if (!visible)
+                    _brigades.TrySetRouteVisible(false);
+                return true;
+            }
+
+            public HudSource(TechnicalBattleIntelMode mode, bool demoBrigadeRoute = false)
+            {
+                var state = TechnicalBattleScenario.Create(TechnicalBattleScenarioKind.AssaultBase, mode, demoBrigadeRoute).Capture();
+                OwnBastion = state.Owned.Bastions.Single();
+                _brigades.Reconcile(OwnBastion.BrigadeTasks);
                 _selection.Reconcile(state.Intel, new BattleSceneCoordinateProjection(default, Vector3.zero, 1f));
             }
 
@@ -156,6 +173,45 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [UnityTest]
+        public IEnumerator RosterSelectionAndRouteToggleUseRealButtonsAndClearWhenClosed()
+        {
+            var root = new GameObject("Technical brigade HUD test");
+            try
+            {
+                var source = new HudSource(TechnicalBattleIntelMode.MixedObservations, true);
+                var hud = TechnicalBattleHud.Attach(root.transform, source);
+                yield return null;
+                var toggle = ButtonNamed(hud, "Toggle brigade roster");
+                var route = ButtonNamed(hud, "Toggle selected route");
+                Assert.That(route.gameObject.activeInHierarchy, Is.False);
+                ClickThroughUi(toggle);
+                yield return null;
+                Assert.That(source.RosterVisible, Is.True);
+                Assert.That(route.interactable, Is.False);
+                var tasks = source.OwnBastion.BrigadeTasks.Tasks;
+                int index = Enumerable.Range(0, tasks.Count).Single(i => tasks[i].RouteForDisplay != null);
+                for (int page = 0; page < index / 4; page++)
+                    ClickThroughUi(ButtonNamed(hud, "Next brigade page"));
+                var row = ButtonNamed(hud, "Brigade row " + (index % 4 + 1));
+                ClickThroughUi(row);
+                Assert.That(source.SelectedBrigadeId, Is.EqualTo(tasks[index].BrigadeId));
+                Assert.That(source.IsBrigadeRouteVisible, Is.False);
+                Assert.That(route.interactable, Is.True);
+                ClickThroughUi(route);
+                Assert.That(source.IsBrigadeRouteVisible, Is.True);
+                ClickThroughUi(toggle);
+                Assert.That(source.RosterVisible, Is.False);
+                Assert.That(source.IsBrigadeRouteVisible, Is.False);
+                Assert.That(source.SelectedBrigadeId, Is.EqualTo(tasks[index].BrigadeId));
+            }
+            finally
+            {
+                Object.Destroy(root);
+            }
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator CollapsedPaneKeepsOwnOnlyCameraMaskZoomAndSharedFrame()
         {
             var root = new GameObject("Collapsible camera test");
@@ -179,6 +235,11 @@ namespace BastionMarch.Presentation.PlayModeTests
                 float height = 1f - TechnicalBattleHud.HeaderFraction;
                 Assert.That(camera.rect, Is.EqualTo(new Rect(0f, 0f, 0.5f, height)));
                 Assert.That(rig.TargetCamera.rect, Is.EqualTo(new Rect(0.5f, 0f, 0.5f, height)));
+                Assert.That(rig.TrySetReservedOwnBottomFraction(TechnicalBattleHud.RosterFraction), Is.True);
+                Assert.That(camera.rect, Is.EqualTo(new Rect(0f, TechnicalBattleHud.RosterFraction,
+                    0.5f, height - TechnicalBattleHud.RosterFraction)));
+                Assert.That(rig.TargetCamera.rect, Is.EqualTo(new Rect(0.5f, 0f, 0.5f, height)));
+                Assert.That(rig.TrySetReservedOwnBottomFraction(0f), Is.True);
                 Assert.That(rig.TryZoomAt(camera.pixelRect.center, 0.8f), Is.True);
                 Assert.That(rig.TryZoomAt(rig.TargetCamera.pixelRect.center, 0.6f), Is.True);
                 int ownBit = 1 << LayerMask.NameToLayer(TechnicalBattleCameraRig.OwnLayerName);

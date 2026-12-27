@@ -22,6 +22,14 @@ namespace BastionMarch.Presentation.Localization
         public const string BattleNoObservations = "battle.no_observations";
         public const string BattleShowTargets = "battle.show_targets";
         public const string BattleHideTargets = "battle.hide_targets";
+        public const string BattleShowBrigades = "battle.show_brigades";
+        public const string BattleHideBrigades = "battle.hide_brigades";
+        public const string BattleShowRoute = "battle.show_route";
+        public const string BattleHideRoute = "battle.hide_route";
+        public const string BattleNoBrigades = "battle.no_brigades";
+        public const string BattleRemainingSteps = "battle.remaining_steps";
+        public const string BattleNoRoute = "battle.no_route";
+        public const string BattleScheduledActions = "battle.scheduled_actions";
         public const string PlanningTitle = "planning.title";
         public const string BrigadeLabel = "planning.brigade_label";
         public const string BrigadeHighlights = "planning.brigade_highlights";

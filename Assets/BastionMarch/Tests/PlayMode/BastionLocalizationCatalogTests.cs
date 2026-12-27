@@ -94,6 +94,14 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Assert.That(BastionTexts.Ui(UiTextKeys.BattleNoObservations), Is.EqualTo("Нет наблюдений"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.BattleShowTargets), Is.EqualTo("Показать цели"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.BattleHideTargets), Is.EqualTo("Скрыть цели"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleShowBrigades), Is.EqualTo("Бригады"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleHideBrigades), Is.EqualTo("Скрыть бригады"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleShowRoute), Is.EqualTo("Показать маршрут"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleHideRoute), Is.EqualTo("Скрыть маршрут"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleNoBrigades), Is.EqualTo("Нет бригад"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleRemainingSteps), Is.EqualTo("Осталось шагов"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleNoRoute), Is.EqualTo("Нет зарегистрированного маршрута"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleScheduledActions), Is.EqualTo("Запланировано действий"));
 
                 Assert.That(BastionTexts.TrySetLanguage("en"), Is.True);
                 Assert.That(BastionTexts.ModuleName(ModuleLocalizationKeys.TrackedDriveMotorName), Is.EqualTo("Tracked drive motor"));
@@ -119,6 +127,14 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Assert.That(BastionTexts.Ui(UiTextKeys.BattleNoObservations), Is.EqualTo("No observations"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.BattleShowTargets), Is.EqualTo("Show targets"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.BattleHideTargets), Is.EqualTo("Hide targets"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleShowBrigades), Is.EqualTo("Brigades"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleHideBrigades), Is.EqualTo("Hide brigades"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleShowRoute), Is.EqualTo("Show route"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleHideRoute), Is.EqualTo("Hide route"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleNoBrigades), Is.EqualTo("No brigades"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleRemainingSteps), Is.EqualTo("Remaining steps"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleNoRoute), Is.EqualTo("No registered route"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleScheduledActions), Is.EqualTo("Scheduled actions"));
                 Assert.That(BastionTexts.ModuleName(
                     ModuleLocalizationKeys.StandardRepairBayName),
                     Is.EqualTo("Repair bay"));

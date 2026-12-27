@@ -835,6 +835,38 @@ MonoBehaviour:
     m_Key: battle.hide_targets
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482150
+    m_Key: battle.show_brigades
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482151
+    m_Key: battle.hide_brigades
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482152
+    m_Key: battle.show_route
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482153
+    m_Key: battle.hide_route
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482154
+    m_Key: battle.no_brigades
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482155
+    m_Key: battle.remaining_steps
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482156
+    m_Key: battle.no_route
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482157
+    m_Key: battle.scheduled_actions
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

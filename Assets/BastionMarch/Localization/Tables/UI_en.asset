@@ -862,6 +862,38 @@ MonoBehaviour:
     m_Localized: "Hide targets"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482150
+    m_Localized: "Brigades"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482151
+    m_Localized: "Hide brigades"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482152
+    m_Localized: "Show route"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482153
+    m_Localized: "Hide route"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482154
+    m_Localized: "No brigades"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482155
+    m_Localized: "Remaining steps"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482156
+    m_Localized: "No registered route"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482157
+    m_Localized: "Scheduled actions"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:
