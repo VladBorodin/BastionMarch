@@ -43,7 +43,8 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(selection.CanAimAtPoint, Is.True);
             Assert.That(selection.CanAimAtContact, Is.False);
             Assert.That(selection.TrySetMode(BattleAimKind.ParticipantLocalPoint), Is.False);
-            Assert.That(selection.TrySetMode(BattleAimKind.WorldArea), Is.False);
+            Assert.That(selection.TrySetMode(BattleAimKind.WorldArea), Is.True);
+            Assert.That(selection.TrySetMode(BattleAimKind.WorldPoint), Is.True);
             var point = new BattlePosition(43.125m, -1.75m);
             Assert.That(selection.TrySetPoint(point), Is.True);
             Assert.That(selection.Draft.SourceParticipantId, Is.EqualTo(own.ParticipantId));
@@ -149,12 +150,57 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [Test]
-        public void AreaOnlyMountIsNotGivenAnUnsupportedPointIntent()
+        public void WorldAreaIntentStaysFixedAcrossDisclosureAndMountSwitchClearsIt()
+        {
+            var own = Own();
+            var weapon = own.WeaponRoster.Weapons.First();
+            var selection = new TechnicalBattleAimSelection();
+            var noIntel = Intel(own.SideId, 1, Array.Empty<BattleIntelContact>());
+            selection.Reconcile(own, weapon, noIntel, null);
+            Assert.That(selection.CanAimAtArea, Is.True);
+            Assert.That(selection.TrySetMode(BattleAimKind.WorldArea), Is.True);
+            Assert.That(selection.TrySetPoint(default), Is.False);
+            Assert.That(selection.TrySetArea(default), Is.False);
+            var bounds = new BattleBounds(new BattlePosition(13.125m, -5m), new BattlePosition(19m, 4m));
+            Assert.That(selection.TrySetArea(bounds), Is.True);
+            var original = selection.Draft;
+            Assert.That(original.Target.Kind, Is.EqualTo(BattleAimKind.WorldArea));
+            Assert.That(original.Target.ParticipantId, Is.Null);
+            Assert.That(original.Target.Point, Is.Null);
+            Assert.That(original.Estimate.Observation, Is.Null);
+            Assert.That(original.Estimate.Status, Is.EqualTo(BattleIntelAimStatus.WorldIntent));
+            Assert.That(original.Estimate.BattleArea.Value.Min, Is.EqualTo(bounds.Min));
+            Assert.That(original.Estimate.BattleArea.Value.Max, Is.EqualTo(bounds.Max));
+            Assert.That(selection.TrySetArea(default), Is.False);
+            Assert.That(selection.Draft, Is.SameAs(original));
+
+            Guid id = Guid.NewGuid();
+            var known = Intel(own.SideId, 2, new[] { Contact(id, 15m, 2) });
+            selection.Reconcile(own, weapon, known, Focus(known, id));
+            Assert.That(selection.Draft.Target.HasSameIntent(original.Target), Is.True);
+            Assert.That(selection.Draft.Estimate.Observation, Is.Null);
+            var lost = Intel(own.SideId, 3, Array.Empty<BattleIntelContact>());
+            selection.Reconcile(own, weapon, lost, null);
+            Assert.That(selection.Draft.Target.HasSameIntent(original.Target), Is.True);
+            Assert.That(selection.TrySetMode(BattleAimKind.WorldPoint), Is.True);
+            Assert.That(selection.Draft, Is.Null);
+            Assert.That(selection.TrySetArea(bounds), Is.False);
+
+            Assert.That(selection.TrySetMode(BattleAimKind.WorldArea), Is.True);
+            Assert.That(selection.TrySetArea(bounds), Is.True);
+            selection.Reconcile(own, own.WeaponRoster.Weapons.Skip(1).First(), lost, null);
+            Assert.That(selection.Draft, Is.Null);
+            Assert.That(selection.Mode, Is.EqualTo(BattleAimKind.WorldPoint));
+        }
+
+        [TestCase(WeaponAimModes.Area)]
+        [TestCase(WeaponAimModes.Point)]
+        public void SingleModeMountRejectsUnsupportedIntention(WeaponAimModes modes)
         {
             Guid side = Guid.NewGuid();
             var bastion = new Bastion("Area only", 2, 1);
             var mount = new WeaponMountFeatureDefinition("area", "test.area", WeaponDeliveryMode.BallisticProjectile,
-                0, 0, 0, 0, 0, 0, aimModes: WeaponAimModes.Area);
+                0, 0, 0, 0, 0, 0, aimModes: modes);
             var definition = new ModuleDefinition("test.area", "test.area.name", ModuleCategory.Combat,
                 ModuleType.WeaponPlatform, new GridSize(1, 1), 0, 0, 100, 60, 25, 0, 0, 0,
                 new CrewRequirement(0, 0, 0), new IModuleFeatureDefinition[] { mount });
@@ -166,9 +212,19 @@ namespace BastionMarch.Presentation.PlayModeTests
             var selection = new TechnicalBattleAimSelection();
             var intel = Intel(side, 1, Array.Empty<BattleIntelContact>());
             selection.Reconcile(own, own.WeaponRoster.Weapons.Single(), intel, null);
-            Assert.That(selection.CanAimAtPoint, Is.False);
-            Assert.That(selection.TrySetMode(BattleAimKind.WorldPoint), Is.False);
-            Assert.That(selection.TrySetPoint(new BattlePosition(50m, 4m)), Is.False);
+            bool areaOnly = modes == WeaponAimModes.Area;
+            var bounds = new BattleBounds(new BattlePosition(50m, 4m), new BattlePosition(54m, 6m));
+            Assert.That(selection.CanAimAtArea, Is.EqualTo(areaOnly));
+            Assert.That(selection.CanAimAtPoint, Is.EqualTo(!areaOnly));
+            Assert.That(selection.Mode, Is.EqualTo(areaOnly ? BattleAimKind.WorldArea : BattleAimKind.WorldPoint));
+            Assert.That(selection.TrySetMode(BattleAimKind.WorldPoint), Is.EqualTo(!areaOnly));
+            Assert.That(selection.TrySetMode(BattleAimKind.WorldArea), Is.EqualTo(areaOnly));
+            Assert.That(selection.TrySetArea(bounds), Is.EqualTo(areaOnly));
+            Assert.That(selection.TrySetPoint(new BattlePosition(50m, 4m)), Is.EqualTo(!areaOnly));
+            Assert.That(selection.Draft.Target.Kind, Is.EqualTo(selection.Mode));
+            selection.Reconcile(own, own.WeaponRoster.Weapons.Single(), intel, null);
+            Assert.That(selection.Draft, Is.Not.Null);
+            selection.Reconcile(own, null, intel, null);
             Assert.That(selection.Draft, Is.Null);
         }
     }

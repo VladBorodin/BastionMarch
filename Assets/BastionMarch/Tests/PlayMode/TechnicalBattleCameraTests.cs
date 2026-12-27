@@ -198,7 +198,39 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Assert.That(rig.TargetZoom, Is.EqualTo(1f));
                 Assert.That(rig.HasTargetFrame, Is.False);
                 Assert.That(target.transform.position, Is.EqualTo(new Vector3(0f, 0f, -100f)));
-                Assert.That(rig.TryZoomAt(right, 0.8f), Is.False);
+                Assert.That(rig.TryZoomAt(right, 0.8f), Is.True);
+                Assert.That(target.orthographicSize, Is.EqualTo(8f).Within(0.001f));
+                var beforePan = camera.transform.position;
+                var to = right + new Vector2(target.pixelRect.width * 0.2f, target.pixelRect.height * 0.1f);
+                Assert.That(rig.TryPanTarget(left, to), Is.False);
+                Assert.That(rig.TryPanTarget(right, left), Is.False);
+                Assert.That(rig.TryPanTarget(right, to), Is.True);
+                var panned = target.transform.position;
+                Assert.That(panned.x, Is.LessThan(0f));
+                Assert.That(panned.y, Is.EqualTo(-1.6f).Within(0.01f));
+                Assert.That(camera.transform.position, Is.EqualTo(beforePan));
+                rig.Refresh();
+                rig.Configure(true, ownId, ownFrame, null, default, 1f);
+                Assert.That(target.transform.position, Is.EqualTo(panned));
+                Assert.That(rig.TargetZoom, Is.EqualTo(0.8f));
+                Assert.That(rig.TrySetTargetPaneVisible(false), Is.True);
+                Assert.That(rig.TryPanTarget(right, to), Is.False);
+                Assert.That(rig.TrySetTargetPaneVisible(true), Is.True);
+                Assert.That(target.transform.position, Is.EqualTo(panned));
+                Assert.That(rig.TryResetAt(right), Is.True);
+                Assert.That(target.transform.position, Is.EqualTo(new Vector3(0f, 0f, -100f)));
+                Assert.That(target.orthographicSize, Is.EqualTo(10f));
+
+                // Explicit observation selection re-frames, not tracking
+                // the manually selected empty region or hidden geometry.
+                rig.Configure(true, ownId, ownFrame, focus, targetFrame, 1f);
+                Assert.That(target.transform.position, Is.EqualTo(new Vector3(45f, 3f, -100f)));
+                Assert.That(rig.TryPanTarget(right, to), Is.True);
+                panned = target.transform.position;
+                rig.Configure(true, ownId, ownFrame, focus, targetFrame, 1f);
+                Assert.That(target.transform.position, Is.EqualTo(panned));
+                rig.Configure(true, Guid.NewGuid(), ownFrame, focus, targetFrame, 1f);
+                Assert.That(target.transform.position, Is.EqualTo(new Vector3(45f, 3f, -100f)));
 
                 rig.Configure(false, ownId, ownFrame, null, default, 1f);
                 Assert.That(target.enabled, Is.False);

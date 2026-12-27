@@ -27,7 +27,7 @@ namespace BastionMarch.Presentation.Battle
     }
 
     /// <summary>
-    /// A point draft for exactly one selected own mount. World points never
+    /// An aim draft for exactly one selected own mount. World intentions never
     /// follow contacts. Local points must be explicitly requested against
     /// the focused, current disclosed envelope, not a module or collider.
     /// </summary>
@@ -42,6 +42,8 @@ namespace BastionMarch.Presentation.Battle
         public TechnicalBattleAimDraft Draft { get; private set; }
         public bool CanAimAtPoint => _weapon != null &&
             (_weapon.AimModes & WeaponAimModes.Point) != 0;
+        public bool CanAimAtArea => _weapon != null &&
+            (_weapon.AimModes & WeaponAimModes.Area) != 0;
         public bool CanAimAtContact => CanAimAtPoint && TryGetFocusedContact(out _);
 
         public void Reconcile(OwnedBattleBastionState own, OwnedWeaponPresentationState selected,
@@ -60,15 +62,9 @@ namespace BastionMarch.Presentation.Battle
             _intel = intel;
             _focus = focus;
 
-            if (!sameSource || !CanAimAtPoint)
-            {
-                Reset();
-                return;
-            }
-
             // Do not turn a lost or stale local contact into a new target.
-            // A new world intention always requires another explicit click.
-            if (Mode == BattleAimKind.ParticipantLocalPoint && !CanAimAtContact)
+            // A new world intention always requires another explicit gesture.
+            if (!sameSource || !Supports(Mode))
             {
                 Reset();
                 return;
@@ -90,9 +86,7 @@ namespace BastionMarch.Presentation.Battle
 
         public bool TrySetMode(BattleAimKind mode)
         {
-            if (!CanAimAtPoint ||
-                (mode != BattleAimKind.WorldPoint && mode != BattleAimKind.ParticipantLocalPoint) ||
-                (mode == BattleAimKind.ParticipantLocalPoint && !CanAimAtContact))
+            if (!Supports(mode))
                 return false;
             if (mode != Mode)
             {
@@ -109,19 +103,36 @@ namespace BastionMarch.Presentation.Battle
             if (Mode == BattleAimKind.WorldPoint)
                 return TryPublish(BattleAimTarget.AtWorldPoint(point));
 
-            if (!TryGetFocusedContact(out var contact) ||
+            if (Mode != BattleAimKind.ParticipantLocalPoint ||
+                !TryGetFocusedContact(out var contact) ||
                 !BattleParticipantCoordinateProjection.TryCreate(contact, out var projection) ||
                 !projection.TryBattleToLocal(point, out var localPoint))
                 return false;
             return TryPublish(BattleAimTarget.AtParticipant(contact.ParticipantId, localPoint));
         }
 
+        public bool TrySetArea(BattleBounds area)
+        {
+            if (Mode != BattleAimKind.WorldArea || !CanAimAtArea || _intel == null ||
+                area.Max.X <= area.Min.X || area.Max.Y <= area.Min.Y)
+                return false;
+            return TryPublish(BattleAimTarget.AtWorldArea(area));
+        }
+
         public void Clear() => Draft = null;
+
+        private bool Supports(BattleAimKind mode) => mode switch
+        {
+            BattleAimKind.WorldPoint => CanAimAtPoint,
+            BattleAimKind.ParticipantLocalPoint => CanAimAtContact,
+            BattleAimKind.WorldArea => CanAimAtArea,
+            _ => false
+        };
 
         private void Reset()
         {
             Clear();
-            Mode = BattleAimKind.WorldPoint;
+            Mode = !CanAimAtPoint && CanAimAtArea ? BattleAimKind.WorldArea : BattleAimKind.WorldPoint;
         }
 
         private bool TryGetFocusedContact(out ObservedBattleContactState contact)
@@ -135,7 +146,7 @@ namespace BastionMarch.Presentation.Battle
         private bool TryPublish(BattleAimTarget target)
         {
             var estimate = _intel.EstimateAim(target);
-            if (!estimate.BattlePoint.HasValue ||
+            if ((target.Kind == BattleAimKind.WorldArea ? !estimate.BattleArea.HasValue : !estimate.BattlePoint.HasValue) ||
                 (target.Kind == BattleAimKind.ParticipantLocalPoint &&
                     estimate.Status != BattleIntelAimStatus.CurrentObservation))
                 return false;

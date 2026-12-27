@@ -1010,6 +1010,18 @@ MonoBehaviour:
     m_Localized: "Click a point in the right pane"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482187
+    m_Localized: "Area"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482188
+    m_Localized: "Unconfirmed area"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482189
+    m_Localized: "Drag LMB in the right pane"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

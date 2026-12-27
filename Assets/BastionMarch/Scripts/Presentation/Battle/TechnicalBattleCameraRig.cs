@@ -33,6 +33,8 @@ namespace BastionMarch.Presentation.Battle
         private TechnicalBattleCameraFrame _ownFrame;
         private TechnicalBattleCameraFrame _targetFrame;
         private float _scale;
+        private Vector2? _manualTargetCenter;
+        private float _manualTargetBaseSize;
         private bool _configured;
         private bool _split;
         private bool _targetPaneVisible = true;
@@ -86,9 +88,10 @@ namespace BastionMarch.Presentation.Battle
             if (_disposed) throw new ObjectDisposedException(nameof(TechnicalBattleCameraRig));
             if (!_configured || _ownId != ownId)
                 OwnZoom = 1f;
-            if (!_focus.HasValue || !focus.HasValue ||
-                !TechnicalBattleCameraFrame.SameObservation(_focus.Value, focus.Value))
-                TargetZoom = 1f;
+            bool sameFocus = _focus.HasValue == focus.HasValue &&
+                (!_focus.HasValue || TechnicalBattleCameraFrame.SameObservation(_focus.Value, focus.Value));
+            if (!_configured || _ownId != ownId || !sameFocus || _split != split || _scale != scale)
+                ResetTargetFrame();
 
             _ownId = ownId;
             _focus = focus;
@@ -204,7 +207,7 @@ namespace BastionMarch.Presentation.Battle
             if (!TryGetPane(screenPoint, out bool own))
                 return false;
             if (own) OwnZoom = 1f;
-            else TargetZoom = 1f;
+            else ResetTargetFrame();
             Refresh();
             return true;
         }
@@ -219,9 +222,38 @@ namespace BastionMarch.Presentation.Battle
                 own = true;
                 return true;
             }
-            // No target geometry means a neutral empty pane, not a frame
-            // around the true enemy or its previous position.
-            return IsTargetPaneVisible && _focus.HasValue && _targetCamera.pixelRect.Contains(point);
+            // The empty right pane is equally navigable. It starts at the
+            // neutral origin, never at the unseen enemy.
+            return IsTargetPaneVisible && _targetCamera.pixelRect.Contains(point);
+        }
+
+        // Screen drag represents world translation, not a change of focus.
+        // Require both endpoints inside the visible right camera.
+        public bool TryPanTarget(Vector2 from, Vector2 to)
+        {
+            if (_disposed || !IsTargetPaneVisible ||
+                !_targetCamera.pixelRect.Contains(from) || !_targetCamera.pixelRect.Contains(to) ||
+                _targetCamera.pixelHeight <= 0)
+                return false;
+            if (from == to)
+                return true;
+
+            float unitsPerPixel = 2f * _targetCamera.orthographicSize / _targetCamera.pixelHeight;
+            Vector2 center = (Vector2)_targetCamera.transform.position + (from - to) * unitsPerPixel;
+            if (float.IsNaN(center.x) || float.IsInfinity(center.x) ||
+                float.IsNaN(center.y) || float.IsInfinity(center.y))
+                return false;
+            _manualTargetBaseSize = _targetCamera.orthographicSize / TargetZoom;
+            _manualTargetCenter = center;
+            Refresh();
+            return true;
+        }
+
+        private void ResetTargetFrame()
+        {
+            TargetZoom = 1f;
+            _manualTargetCenter = null;
+            _manualTargetBaseSize = 0f;
         }
 
         public void Refresh()
@@ -240,12 +272,17 @@ namespace BastionMarch.Presentation.Battle
             ApplyFrame(_ownCamera, _ownFrame, OwnZoom);
             if (!IsTargetPaneVisible)
                 return;
-            if (_focus.HasValue)
+            if (_manualTargetCenter.HasValue)
+            {
+                Aspect(_targetCamera);
+                Apply(_targetCamera, _manualTargetCenter.Value, _manualTargetBaseSize * TargetZoom);
+            }
+            else if (_focus.HasValue)
                 ApplyFrame(_targetCamera, _targetFrame, TargetZoom);
             else
             {
                 Aspect(_targetCamera);
-                Apply(_targetCamera, Vector2.zero, 10f * _scale);
+                Apply(_targetCamera, Vector2.zero, 10f * _scale * TargetZoom);
             }
         }
 

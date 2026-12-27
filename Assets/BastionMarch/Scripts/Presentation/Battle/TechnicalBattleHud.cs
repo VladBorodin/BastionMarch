@@ -58,6 +58,7 @@ namespace BastionMarch.Presentation.Battle
         TechnicalBattleAimDraft AimDraft { get; }
         bool CanAimAtPoint { get; }
         bool CanAimAtContact { get; }
+        bool CanAimAtArea { get; }
         bool TrySetAimMode(BattleAimKind mode);
         void ClearAim();
     }
@@ -83,11 +84,11 @@ namespace BastionMarch.Presentation.Battle
         };
         private ITechnicalBattleWeaponHudSource _weapons;
         private ITechnicalBattleAimHudSource _aim;
-        private Button _aimWorld, _aimContact, _aimClear;
-        private Text _aimWorldText, _aimContactText, _aimClearText;
+        private Button _aimWorld, _aimContact, _aimArea, _aimClear;
+        private Text _aimWorldText, _aimContactText, _aimAreaText, _aimClearText;
         private TechnicalBattleAimDraft _lastAimDraft;
         private BattleAimKind? _lastAimMode;
-        private bool _lastCanAimAtPoint, _lastCanAimAtContact;
+        private bool _lastCanAimAtPoint, _lastCanAimAtContact, _lastCanAimAtArea;
         private RectTransform _weaponPanel;
         private Text _weaponToggleText, _weaponPageLabel, _weaponDetail;
         private Button _weaponPreviousPage, _weaponNextPage;
@@ -350,11 +351,13 @@ namespace BastionMarch.Presentation.Battle
             _weaponPageLabel = MakeText("Weapon page", _weaponPanel, 0.12f, 0.79f, 0.25f, 0.97f, TextAnchor.MiddleCenter);
             if (_aim != null)
             {
-                _aimWorld = MakeButton("Aim at world point", _weaponPanel, 0.36f, 0.79f, 0.56f, 0.97f,
+                _aimWorld = MakeButton("Aim at world point", _weaponPanel, 0.36f, 0.79f, 0.49f, 0.97f,
                     "World", () => { _aim.TrySetAimMode(BattleAimKind.WorldPoint); RefreshWeapons(); }, out _aimWorldText);
-                _aimContact = MakeButton("Aim at contact point", _weaponPanel, 0.57f, 0.79f, 0.80f, 0.97f,
+                _aimContact = MakeButton("Aim at contact point", _weaponPanel, 0.50f, 0.79f, 0.67f, 0.97f,
                     "Contact", () => { _aim.TrySetAimMode(BattleAimKind.ParticipantLocalPoint); RefreshWeapons(); }, out _aimContactText);
-                _aimClear = MakeButton("Clear aim point", _weaponPanel, 0.81f, 0.79f, 0.98f, 0.97f,
+                _aimArea = MakeButton("Aim at world area", _weaponPanel, 0.68f, 0.79f, 0.85f, 0.97f,
+                    "Area", () => { _aim.TrySetAimMode(BattleAimKind.WorldArea); RefreshWeapons(); }, out _aimAreaText);
+                _aimClear = MakeButton("Clear aim point", _weaponPanel, 0.86f, 0.79f, 0.98f, 0.97f,
                     "Clear", () => { _aim.ClearAim(); RefreshWeapons(); }, out _aimClearText);
             }
             for (int i = 0; i < RowsPerPage; i++)
@@ -423,24 +426,29 @@ namespace BastionMarch.Presentation.Battle
             var mode = _aim?.AimMode;
             bool canPoint = _aim?.CanAimAtPoint == true;
             bool canContact = _aim?.CanAimAtContact == true;
+            bool canArea = _aim?.CanAimAtArea == true;
             if (ReferenceEquals(_lastWeapons, roster) && ReferenceEquals(_lastSelectedWeapon, selected) &&
                 _lastWeaponPage == _weaponPage && _lastWeaponsWide == wide && _lastWeaponLocale == locale &&
                 ReferenceEquals(_lastAimDraft, draft) && _lastAimMode == mode &&
-                _lastCanAimAtPoint == canPoint && _lastCanAimAtContact == canContact)
+                _lastCanAimAtPoint == canPoint && _lastCanAimAtContact == canContact && _lastCanAimAtArea == canArea)
                 return;
             _lastAimDraft = draft;
             _lastAimMode = mode;
             _lastCanAimAtPoint = canPoint;
             _lastCanAimAtContact = canContact;
+            _lastCanAimAtArea = canArea;
             if (_aim != null)
             {
                 _aimWorld.interactable = canPoint;
                 _aimContact.interactable = canContact;
+                _aimArea.interactable = canArea;
                 _aimClear.interactable = draft != null;
                 _aimWorldText.text = (mode == BattleAimKind.WorldPoint ? "› " : "") +
                     Label(ready, UiTextKeys.BattleAimWorld, "World");
                 _aimContactText.text = (mode == BattleAimKind.ParticipantLocalPoint ? "› " : "") +
                     Label(ready, UiTextKeys.BattleAimContact, "Contact");
+                _aimAreaText.text = (mode == BattleAimKind.WorldArea ? "› " : "") +
+                    Label(ready, UiTextKeys.BattleAimArea, "Area");
                 _aimClearText.text = Label(ready, UiTextKeys.BattleAimClear, "Clear");
             }
             _lastWeapons = roster;
@@ -501,8 +509,17 @@ namespace BastionMarch.Presentation.Battle
                     if (draft.Target.Kind == BattleAimKind.ParticipantLocalPoint)
                         aimText += " | " + Label(ready, UiTextKeys.BattleAimContact, "Contact");
                 }
+                else if (draft != null && draft.Estimate.BattleArea.HasValue)
+                {
+                    var bounds = draft.Estimate.BattleArea.Value;
+                    aimText = Label(ready, UiTextKeys.BattleAimAreaDraft, "Unconfirmed area") + " [" +
+                        bounds.Min.X.ToString("0.#") + ", " + bounds.Min.Y.ToString("0.#") + "] – [" +
+                        bounds.Max.X.ToString("0.#") + ", " + bounds.Max.Y.ToString("0.#") + "]";
+                }
                 else if (wide)
                     aimText = Label(ready, UiTextKeys.BattleAimShowTarget, "Show targets to aim");
+                else if (mode == BattleAimKind.WorldArea && canArea)
+                    aimText = Label(ready, UiTextKeys.BattleAimDragArea, "Drag LMB in the right pane");
                 else if (!canPoint)
                     aimText = Label(ready, UiTextKeys.BattleAimPointUnavailable, "Point aim unavailable");
                 else if (mode == BattleAimKind.ParticipantLocalPoint)

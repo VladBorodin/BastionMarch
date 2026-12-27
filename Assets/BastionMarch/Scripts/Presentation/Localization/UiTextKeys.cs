@@ -54,6 +54,9 @@ namespace BastionMarch.Presentation.Localization
         public const string BattleAimPointUnavailable = "battle.aim_point_unavailable";
         public const string BattleAimClickContact = "battle.aim_click_contact";
         public const string BattleAimClickWorld = "battle.aim_click_world";
+        public const string BattleAimArea = "battle.aim_area";
+        public const string BattleAimAreaDraft = "battle.aim_area_draft";
+        public const string BattleAimDragArea = "battle.aim_drag_area";
         public const string PlanningTitle = "planning.title";
         public const string BrigadeLabel = "planning.brigade_label";
         public const string BrigadeHighlights = "planning.brigade_highlights";

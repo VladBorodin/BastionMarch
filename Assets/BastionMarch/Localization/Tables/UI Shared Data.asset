@@ -983,6 +983,18 @@ MonoBehaviour:
     m_Key: battle.aim_click_world
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482187
+    m_Key: battle.aim_area
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482188
+    m_Key: battle.aim_area_draft
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482189
+    m_Key: battle.aim_drag_area
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

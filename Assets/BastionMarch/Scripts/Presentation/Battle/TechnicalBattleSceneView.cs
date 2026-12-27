@@ -158,15 +158,27 @@ namespace BastionMarch.Presentation.Battle
 
         private readonly TechnicalBattleAimSelection _aimSelection = new();
         private LineRenderer _aimMarker;
+        private const float MinimumAreaDragPixels = 6f;
+        private bool _areaDragging;
+        private Vector2 _areaStartScreen;
+        private BattlePosition _areaStartBattle;
+        private BattleBounds? _areaPreview;
+        private Rect _areaCameraRect;
+        private Vector3 _areaCameraPosition;
+        private float _areaCameraSize;
+        private bool _targetPanning;
+        private Vector2 _panPreviousScreen;
         public BattleAimKind AimMode => _aimSelection.Mode;
         public TechnicalBattleAimDraft AimDraft => _aimSelection.Draft;
         public bool CanAimAtPoint => IsTargetPaneVisible && _aimSelection.CanAimAtPoint;
         public bool CanAimAtContact => IsTargetPaneVisible && _aimSelection.CanAimAtContact;
+        public bool CanAimAtArea => IsTargetPaneVisible && _aimSelection.CanAimAtArea;
 
         public bool TrySetAimMode(BattleAimKind mode)
         {
             if (!IsTargetPaneVisible || !_aimSelection.TrySetMode(mode))
                 return false;
+            CancelAreaDrag();
             RenderAimMarker();
             return true;
         }
@@ -178,6 +190,7 @@ namespace BastionMarch.Presentation.Battle
             if (!CanAimAtPoint || !_projection.TryBattleToScene(point, out _) ||
                 !_aimSelection.TrySetPoint(point))
                 return false;
+            CancelAreaDrag();
             ClearAreaInspection();
             RenderAimMarker();
             return true;
@@ -190,14 +203,110 @@ namespace BastionMarch.Presentation.Battle
                 TrySetAimPoint(point);
         }
 
+        public bool TrySetAimArea(BattleBounds area)
+        {
+            if (!CanAimAtArea || !TryProjectArea(area, out _, out _) || !_aimSelection.TrySetArea(area))
+                return false;
+            CancelAreaDrag();
+            ClearAreaInspection();
+            RenderAimMarker();
+            return true;
+        }
+
+        private bool TryProjectArea(BattleBounds area, out Vector3 min, out Vector3 max)
+        {
+            min = max = default;
+            return _projection != null && _projection.TryBattleToScene(area.Min, out min) &&
+                _projection.TryBattleToScene(area.Max, out max) &&
+                max.x > min.x && max.y > min.y;
+        }
+
+        private bool IsTargetPointer(Vector2 screen) =>
+            IsTargetPaneVisible && TargetCamera.pixelRect.Contains(screen) &&
+            _inputGate.AllowsWorldPointer(screen, Application.isFocused);
+
+        public bool TryPanTarget(Vector2 from, Vector2 to)
+        {
+            if (!IsTargetPointer(from) || !IsTargetPointer(to) || !_cameraRig.TryPanTarget(from, to))
+                return false;
+            CancelAreaDrag();
+            RenderAimMarker();
+            return true;
+        }
+
+        public bool TryBeginAimAreaAtScreen(Vector2 screen)
+        {
+            CancelAreaDrag();
+            if (!CanAimAtArea || AimMode != BattleAimKind.WorldArea || !IsTargetPointer(screen) ||
+                !_projection.TryScreenToBattle(TargetCamera, screen, out _areaStartBattle))
+                return false;
+            _areaDragging = true;
+            _areaStartScreen = screen;
+            _areaCameraRect = TargetCamera.pixelRect;
+            _areaCameraPosition = TargetCamera.transform.position;
+            _areaCameraSize = TargetCamera.orthographicSize;
+            return true;
+        }
+
+        public bool TryUpdateAimAreaAtScreen(Vector2 screen)
+        {
+            if (!_areaDragging)
+                return false;
+            if (!CanAimAtArea || AimMode != BattleAimKind.WorldArea || !IsTargetPointer(screen) ||
+                TargetCamera.pixelRect != _areaCameraRect ||
+                TargetCamera.transform.position != _areaCameraPosition ||
+                TargetCamera.orthographicSize != _areaCameraSize ||
+                !_projection.TryScreenToBattle(TargetCamera, screen, out var end))
+            {
+                CancelAreaDrag();
+                return false;
+            }
+
+            _areaPreview = null;
+            // Do not turn a click or one-dimensional drag into a manufactured area.
+            if (Mathf.Abs(screen.x - _areaStartScreen.x) >= MinimumAreaDragPixels &&
+                Mathf.Abs(screen.y - _areaStartScreen.y) >= MinimumAreaDragPixels &&
+                end.X != _areaStartBattle.X && end.Y != _areaStartBattle.Y)
+            {
+                var bounds = new BattleBounds(
+                    new BattlePosition(Math.Min(_areaStartBattle.X, end.X), Math.Min(_areaStartBattle.Y, end.Y)),
+                    new BattlePosition(Math.Max(_areaStartBattle.X, end.X), Math.Max(_areaStartBattle.Y, end.Y)));
+                if (TryProjectArea(bounds, out _, out _))
+                    _areaPreview = bounds;
+            }
+            RenderAimMarker();
+            return true;
+        }
+
+        public bool TryEndAimAreaAtScreen(Vector2 screen)
+        {
+            if (!TryUpdateAimAreaAtScreen(screen))
+                return false;
+            var bounds = _areaPreview;
+            CancelAreaDrag();
+            return bounds.HasValue && TrySetAimArea(bounds.Value);
+        }
+
+        private void CancelAreaDrag()
+        {
+            bool redraw = _areaDragging;
+            _areaDragging = false;
+            _areaPreview = null;
+            if (redraw)
+                RenderAimMarker();
+        }
+
         public void ClearAim()
         {
+            CancelAreaDrag();
             _aimSelection.Clear();
             RenderAimMarker();
         }
 
         private void RefreshAim()
         {
+            CancelAreaDrag();
+            _targetPanning = false;
             _aimSelection.Reconcile(OwnBastion, _weaponRosterVisible ? SelectedWeapon : null,
                 State?.Intel, _selection.Selected);
             RenderAimMarker();
@@ -207,9 +316,21 @@ namespace BastionMarch.Presentation.Battle
         {
             if (_aimMarker != null)
                 _aimMarker.enabled = false;
-            if (!IsTargetPaneVisible || AimDraft?.Estimate.BattlePoint == null ||
+            if (!IsTargetPaneVisible || _projection == null)
+                return;
+
+            var area = _areaPreview ?? AimDraft?.Estimate.BattleArea;
+            Vector3 min = default, max = default, center = default;
+            if (area.HasValue)
+            {
+                // Let the right camera clip the rectangle, even if its center
+                // or all of its corners are outside the current viewport.
+                if (!TryProjectArea(area.Value, out min, out max))
+                    return;
+            }
+            else if (AimDraft?.Estimate.BattlePoint == null ||
                 !_projection.TryBattleToScreen(TargetCamera, AimDraft.Estimate.BattlePoint.Value, out _) ||
-                !_projection.TryBattleToScene(AimDraft.Estimate.BattlePoint.Value, out var center))
+                !_projection.TryBattleToScene(AimDraft.Estimate.BattlePoint.Value, out center))
                 return;
 
             if (_aimMarker == null)
@@ -233,11 +354,23 @@ namespace BastionMarch.Presentation.Battle
             float radius = Mathf.Max(0.01f, 18f * TargetCamera.orthographicSize /
                 Mathf.Max(1f, TargetCamera.pixelHeight));
             _aimMarker.startWidth = _aimMarker.endWidth = radius * 0.16f;
-            _aimMarker.startColor = _aimMarker.endColor = new Color(0.65f, 0.95f, 1f, 0.95f);
-            _aimMarker.SetPosition(0, center + Vector3.up * radius);
-            _aimMarker.SetPosition(1, center + Vector3.right * radius);
-            _aimMarker.SetPosition(2, center + Vector3.down * radius);
-            _aimMarker.SetPosition(3, center + Vector3.left * radius);
+            _aimMarker.startColor = _aimMarker.endColor = new Color(0.65f, 0.95f, 1f,
+                _areaPreview.HasValue ? 0.55f : 0.95f);
+            _aimMarker.gameObject.name = area.HasValue ? "Aim intention area" : "Aim intention point";
+            if (area.HasValue)
+            {
+                _aimMarker.SetPosition(0, min);
+                _aimMarker.SetPosition(1, new Vector3(max.x, min.y, min.z));
+                _aimMarker.SetPosition(2, max);
+                _aimMarker.SetPosition(3, new Vector3(min.x, max.y, min.z));
+            }
+            else
+            {
+                _aimMarker.SetPosition(0, center + Vector3.up * radius);
+                _aimMarker.SetPosition(1, center + Vector3.right * radius);
+                _aimMarker.SetPosition(2, center + Vector3.down * radius);
+                _aimMarker.SetPosition(3, center + Vector3.left * radius);
+            }
             _aimMarker.enabled = true;
         }
 
@@ -495,6 +628,8 @@ namespace BastionMarch.Presentation.Battle
         {
             if (State == null || _cameraRig == null || !_cameraRig.TrySetTargetPaneVisible(visible))
                 return false;
+            CancelAreaDrag();
+            _targetPanning = false;
             RenderAimMarker();
             return true;
         }
@@ -599,19 +734,38 @@ namespace BastionMarch.Presentation.Battle
 
             var mouse = Mouse.current;
             if (mouse == null)
+            {
+                CancelAreaDrag();
+                _targetPanning = false;
                 return;
+            }
             Vector2 point = mouse.position.ReadValue();
             if (!_inputGate.AllowsWorldPointer(point, Application.isFocused))
+            {
+                CancelAreaDrag();
+                _targetPanning = false;
                 return;
+            }
             float scroll = mouse.scroll.ReadValue().y;
             if (scroll != 0f && _cameraRig.TryZoomAt(point, scroll > 0f ? 0.85f : 1f / 0.85f))
+            {
+                CancelAreaDrag();
                 RenderAimMarker();
+            }
             var keyboard = _inputGate.HasUiKeyboardCapture ? null : Keyboard.current;
             if (keyboard != null && keyboard.fKey.wasPressedThisFrame && _cameraRig.TryResetAt(point))
+            {
+                CancelAreaDrag();
+                _targetPanning = false;
                 RenderAimMarker();
+            }
 
-            if (!IsTargetPaneVisible || !_cameraRig.TargetCamera.pixelRect.Contains(point))
+            if (!IsTargetPointer(point))
+            {
+                CancelAreaDrag();
+                _targetPanning = false;
                 return;
+            }
             if (keyboard != null)
             {
                 if (keyboard.pageUpKey.wasPressedThisFrame)
@@ -626,6 +780,7 @@ namespace BastionMarch.Presentation.Battle
                 }
                 if (keyboard.escapeKey.wasPressedThisFrame)
                 {
+                    _targetPanning = false;
                     if (SelectedWeapon != null)
                         ClearAim();
                     else
@@ -633,13 +788,60 @@ namespace BastionMarch.Presentation.Battle
                     return;
                 }
             }
+
+            if (mouse.middleButton.wasPressedThisFrame)
+            {
+                CancelAreaDrag();
+                _targetPanning = true;
+                _panPreviousScreen = point;
+            }
+            if (mouse.middleButton.isPressed)
+            {
+                if (_targetPanning && !TryPanTarget(_panPreviousScreen, point))
+                    _targetPanning = false;
+                _panPreviousScreen = point;
+                return;
+            }
+            if (_targetPanning && mouse.middleButton.wasReleasedThisFrame)
+            {
+                TryPanTarget(_panPreviousScreen, point);
+                _targetPanning = false;
+                return;
+            }
+            _targetPanning = false;
+            if (_areaDragging)
+            {
+                if (mouse.leftButton.wasReleasedThisFrame)
+                    TryEndAimAreaAtScreen(point);
+                else if (mouse.leftButton.isPressed)
+                    TryUpdateAimAreaAtScreen(point);
+                else
+                    CancelAreaDrag();
+                return;
+            }
             if (mouse.leftButton.wasPressedThisFrame)
             {
-                if (SelectedWeapon != null)
-                    TryAimAtScreen(point);
-                else
+                if (SelectedWeapon == null)
                     TryInspectAreaAtScreen(point);
+                else if (AimMode == BattleAimKind.WorldArea)
+                    TryBeginAimAreaAtScreen(point);
+                else
+                    TryAimAtScreen(point);
             }
+        }
+
+        private void OnApplicationFocus(bool focused)
+        {
+            if (!focused)
+                CancelPointerGestures();
+        }
+
+        private void OnDisable() => CancelPointerGestures();
+
+        private void CancelPointerGestures()
+        {
+            CancelAreaDrag();
+            _targetPanning = false;
         }
 
         private void ClearOutlines()

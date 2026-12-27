@@ -363,6 +363,106 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [UnityTest]
+        public IEnumerator UnobservedRightPanePansAndAcceptsOnlyAnExplicitWorldArea()
+        {
+            var scenario = TechnicalBattleScenario.CreateWeaponSelectionScenario(
+                TechnicalBattleScenarioKind.BastionDuel, TechnicalBattleIntelMode.Unobserved);
+            var snapshot = scenario.Capture();
+            Render(snapshot);
+            yield return null;
+            Click("Toggle weapon roster");
+            yield return null;
+            Click("Weapon row 1");
+            yield return null;
+            Assert.That(ButtonNamed("Aim at world area").interactable, Is.True);
+            Click("Aim at world area");
+            Assert.That(_view.AimMode, Is.EqualTo(BattleAimKind.WorldArea));
+            Assert.That(_view.AimDraft, Is.Null);
+            Assert.That(_view.TrySetAimPoint(default), Is.False);
+            Assert.That(_view.TrySetAimArea(default), Is.False);
+
+            var target = _view.TargetCamera;
+            var rect = target.pixelRect;
+            var center = rect.center;
+            var ownCenter = _view.OwnCamera.transform.position;
+            var panEnd = center + new Vector2(rect.width * 0.30f, rect.height * 0.15f);
+            Assert.That(_view.TryPanTarget(_view.OwnCamera.pixelRect.center, center), Is.False);
+            Assert.That(_view.TryPanTarget(center, ScreenCenter(ButtonNamed("Aim at world area"))), Is.False);
+            bool focused = Application.isFocused;
+            Assert.That(_view.TryPanTarget(center, panEnd), Is.EqualTo(focused));
+            var pannedPosition = target.transform.position;
+            Assert.That(_view.OwnCamera.transform.position, Is.EqualTo(ownCenter));
+            Assert.That(_view.AvailableObservations, Is.Empty);
+
+            // Reverse both axes to verify canonical world bounds. The two
+            // points are well inside the right viewport, not on HUD controls.
+            var start = center + new Vector2(rect.width * 0.20f, rect.height * 0.20f);
+            var end = center - new Vector2(rect.width * 0.20f, rect.height * 0.20f);
+            var projection = new BattleSceneCoordinateProjection(default, Vector3.zero, 1f);
+            Assert.That(projection.TryScreenToBattle(target, start, out var max), Is.True);
+            Assert.That(projection.TryScreenToBattle(target, end, out var min), Is.True);
+            var bounds = new BattleBounds(min, max);
+            Assert.That(_view.TryBeginAimAreaAtScreen(_view.OwnCamera.pixelRect.center), Is.False);
+            Assert.That(_view.TryBeginAimAreaAtScreen(ScreenCenter(ButtonNamed("Aim at world area"))), Is.False);
+            Assert.That(_view.TryBeginAimAreaAtScreen(start), Is.EqualTo(focused));
+            if (focused)
+            {
+                Assert.That(_view.TryUpdateAimAreaAtScreen(end), Is.True);
+                Assert.That(_view.AimDraft, Is.Null, "Dragging previews rather than commits an intention.");
+                Assert.That(ActiveLines(_intel, "Aim intention area").Count(), Is.EqualTo(1));
+                Assert.That(_view.TryEndAimAreaAtScreen(end), Is.True);
+                Assert.That(_view.TryBeginAimAreaAtScreen(start), Is.True);
+                Assert.That(_view.TryEndAimAreaAtScreen(start), Is.False);
+                Assert.That(_view.TryBeginAimAreaAtScreen(start), Is.True);
+                Assert.That(_view.TryEndAimAreaAtScreen(_view.OwnCamera.pixelRect.center), Is.False);
+                Assert.That(_view.TryEndAimAreaAtScreen(end), Is.False);
+            }
+            else
+            {
+                Assert.That(_view.TryEndAimAreaAtScreen(end), Is.False);
+                Assert.That(_view.TrySetAimArea(bounds), Is.True);
+            }
+
+            var draft = _view.AimDraft;
+            Assert.That(draft.Target.ParticipantId, Is.Null);
+            Assert.That(draft.Target.Area.Value.Min, Is.EqualTo(bounds.Min));
+            Assert.That(draft.Target.Area.Value.Max, Is.EqualTo(bounds.Max));
+            Assert.That(draft.Estimate.Observation, Is.Null);
+            Assert.That(draft.Estimate.Status, Is.EqualTo(BattleIntelAimStatus.WorldIntent));
+            var marker = ActiveLines(_intel, "Aim intention area").Single();
+            Assert.That(marker.positionCount, Is.EqualTo(4));
+            Assert.That(marker.loop, Is.True);
+            Assert.That(marker.gameObject.layer, Is.EqualTo(LayerMask.NameToLayer(TechnicalBattleCameraRig.IntelLayerName)));
+            Assert.That(marker.GetComponent<Collider2D>(), Is.Null);
+            Assert.That(projection.TryBattleToScene(bounds.Min, out var sceneMin), Is.True);
+            Assert.That(projection.TryBattleToScene(bounds.Max, out var sceneMax), Is.True);
+            Assert.That(marker.GetPosition(0), Is.EqualTo(sceneMin));
+            Assert.That(marker.GetPosition(2), Is.EqualTo(sceneMax));
+
+            Click("Toggle target pane");
+            Assert.That(marker.enabled, Is.False);
+            Assert.That(_view.TrySetAimArea(bounds), Is.False);
+            Assert.That(_view.AimDraft, Is.SameAs(draft));
+            Click("Toggle target pane");
+            Assert.That(marker.enabled, Is.True);
+            Assert.That(target.transform.position, Is.EqualTo(pannedPosition));
+
+            var next = scenario.Capture();
+            AssertNoOrderMutation(snapshot, next);
+            Render(next);
+            Assert.That(_view.AimDraft.Target.HasSameIntent(draft.Target), Is.True);
+            Assert.That(target.transform.position, Is.EqualTo(pannedPosition));
+            Assert.That(_view.State.Intel.Contacts, Is.Empty);
+            Assert.That(_view.State.Intel.Areas, Is.Empty);
+            Assert.That(_view.AvailableObservations, Is.Empty);
+
+            Click("Aim at world point");
+            Assert.That(_view.AimDraft, Is.Null);
+            Assert.That(marker.enabled, Is.False);
+            Assert.That(_view.TrySetAimArea(bounds), Is.False);
+        }
+
+        [UnityTest]
         public IEnumerator WeaponRosterSelectsOnlyActualLoadedAmmunitionAndSharesOwnPanel()
         {
             var scenario = TechnicalBattleScenario.CreateWeaponSelectionScenario(
