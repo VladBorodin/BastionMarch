@@ -4,6 +4,17 @@ using BastionMarch.Simulation.Bastions;
 namespace BastionMarch.Simulation.Combat
 {
     /// <summary>
+    /// Structural role in the battle space, not terrain, unit class,
+    /// operational readiness or information disclosed to the enemy.
+    /// </summary>
+    public enum BattleParticipantKind
+    {
+        ExternalObject,
+        MobileBastion,
+        StationaryBase
+    }
+
+    /// <summary>
     /// Immutable spatial state and identity of a battle participant.
     /// A participant can refer to an existing Bastion, but a module grid is optional.
     /// Movement publishes a new spatial instance with the same identity and domain reference.
@@ -11,6 +22,7 @@ namespace BastionMarch.Simulation.Combat
     public sealed class BattleParticipant
     {
         public Guid Id { get; }
+        public BattleParticipantKind Kind { get; }
         public Guid SideId { get; }
         public string Name { get; }
         public BattlePosition Position { get; }
@@ -20,16 +32,17 @@ namespace BastionMarch.Simulation.Combat
         public BattleMovementLimits MovementLimits { get; }
 
         public BattleParticipant(Guid id, Guid sideId, string name, BattlePosition position)
-            : this(id, sideId, name, position, null, null)
+            : this(id, sideId, name, position, BattleParticipantKind.ExternalObject, null, null)
         {
         }
 
         public BattleParticipant(Guid id, Guid sideId, string name, BattlePosition position, BattleGeometry geometry)
-            : this(id, sideId, name, position, null, geometry ?? throw new ArgumentNullException(nameof(geometry)))
+            : this(id, sideId, name, position, BattleParticipantKind.ExternalObject, null, geometry ?? throw new ArgumentNullException(nameof(geometry)))
         {
         }
 
-        private BattleParticipant(Guid id, Guid sideId, string name, BattlePosition position, Bastion bastion, BattleGeometry geometry, BattleMovementLimits movementLimits = null)
+        private BattleParticipant(Guid id, Guid sideId, string name, BattlePosition position,
+            BattleParticipantKind kind, Bastion bastion, BattleGeometry geometry, BattleMovementLimits movementLimits = null)
         {
             if (id == Guid.Empty)
                 throw new ArgumentException("Participant id cannot be empty.", nameof(id));
@@ -41,6 +54,7 @@ namespace BastionMarch.Simulation.Combat
                 throw new ArgumentException("Participant name cannot be empty.", nameof(name));
 
             Id = id;
+            Kind = kind;
             SideId = sideId;
             Name = name;
             Position = position;
@@ -54,7 +68,7 @@ namespace BastionMarch.Simulation.Combat
             if (bastion == null)
                 throw new ArgumentNullException(nameof(bastion));
 
-            return new BattleParticipant(bastion.Id, sideId, bastion.Name, position, bastion, null);
+            return new BattleParticipant(bastion.Id, sideId, bastion.Name, position, BattleParticipantKind.MobileBastion, bastion, null);
         }
 
         public static BattleParticipant FromBastion(Bastion bastion, Guid sideId, BattlePosition position, BattleGeometry geometry)
@@ -65,7 +79,25 @@ namespace BastionMarch.Simulation.Combat
             if (geometry == null)
                 throw new ArgumentNullException(nameof(geometry));
 
-            return new BattleParticipant(bastion.Id, sideId, bastion.Name, position, bastion, geometry);
+            return new BattleParticipant(bastion.Id, sideId, bastion.Name, position, BattleParticipantKind.MobileBastion, bastion, geometry);
+        }
+
+        /// <summary>
+        /// A stationary grid structure uses the same module, power, crew,
+        /// protection and local-session model as a bastion. No movement
+        /// capability can be enabled by replacing its scenario limits.
+        /// Its construction/module catalog is a separate rule set.
+        /// </summary>
+        public static BattleParticipant FromStationaryBase(Bastion structure, Guid sideId,
+            BattlePosition position, BattleGeometry geometry)
+        {
+            if (structure == null)
+                throw new ArgumentNullException(nameof(structure));
+            if (geometry == null)
+                throw new ArgumentNullException(nameof(geometry));
+
+            return new BattleParticipant(structure.Id, sideId, structure.Name, position,
+                BattleParticipantKind.StationaryBase, structure, geometry, new BattleMovementLimits(0m, 0m, 0m));
         }
 
         public BattleParticipant WithMovementLimits(BattleMovementLimits limits)
@@ -74,12 +106,19 @@ namespace BastionMarch.Simulation.Combat
                 throw new ArgumentNullException(nameof(limits));
 
             RequireGeometry();
-            return new BattleParticipant(Id, SideId, Name, Position, Bastion, Geometry, limits);
+            if (Kind == BattleParticipantKind.StationaryBase &&
+                (limits.MaxForward != 0m || limits.MaxReverse != 0m || limits.MaxVertical != 0m))
+                throw new InvalidOperationException("A stationary base cannot acquire movement limits.");
+
+            return new BattleParticipant(Id, SideId, Name, Position, Kind, Bastion, Geometry, limits);
         }
 
         internal BattleParticipant WithPosition(BattlePosition position)
         {
-            return new BattleParticipant(Id, SideId, Name, position, Bastion, Geometry, MovementLimits);
+            if (Kind == BattleParticipantKind.StationaryBase && position != Position)
+                throw new InvalidOperationException("A stationary base cannot change its battle position.");
+
+            return new BattleParticipant(Id, SideId, Name, position, Kind, Bastion, Geometry, MovementLimits);
         }
 
         public BattlePosition ToBattlePosition(BattlePosition localPoint)
