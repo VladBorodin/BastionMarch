@@ -25,6 +25,7 @@ namespace BastionMarch.Presentation.Battle
 
         private readonly List<LineRenderer> _outlines = new();
         private Material _outlineMaterial;
+        private ObservedBattleStructureView _structureView;
         public TechnicalBattleScenarioSnapshot State { get; private set; }
 
         public void Render(TechnicalBattleScenarioSnapshot state)
@@ -80,6 +81,15 @@ namespace BastionMarch.Presentation.Battle
             ClearOutlines();
             foreach (var outline in outlines)
                 DrawOutline(outline, projection);
+
+            // The previously generated scene needs no serialized changes.
+            // The independent cutaway consumes the same side-scoped intel
+            // as the exterior contact and never receives the actual enemy.
+            if (_structureView == null)
+                _structureView = _intelRoot.GetComponent<ObservedBattleStructureView>();
+            if (_structureView == null)
+                _structureView = _intelRoot.gameObject.AddComponent<ObservedBattleStructureView>();
+            _structureView.Render(state.Intel, projection);
 
             State = state;
             FitArena();
