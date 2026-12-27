@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BastionMarch.Presentation.Localization;
+using BastionMarch.Simulation.Combat;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
@@ -50,6 +51,17 @@ namespace BastionMarch.Presentation.Battle
         bool TrySetWeaponRosterVisible(bool visible);
     }
 
+    /// <summary>Unconfirmed point selection; no combat execution contract.</summary>
+    public interface ITechnicalBattleAimHudSource
+    {
+        BattleAimKind AimMode { get; }
+        TechnicalBattleAimDraft AimDraft { get; }
+        bool CanAimAtPoint { get; }
+        bool CanAimAtContact { get; }
+        bool TrySetAimMode(BattleAimKind mode);
+        void ClearAim();
+    }
+
     /// <summary>
     /// Temporary compact UGUI toolbar for the technical battle scene.
     /// No OnGUI, true enemy object, order authority, or serialized scene edit.
@@ -70,6 +82,12 @@ namespace BastionMarch.Presentation.Battle
             TechnicalBattleDiagnosticMode.Control
         };
         private ITechnicalBattleWeaponHudSource _weapons;
+        private ITechnicalBattleAimHudSource _aim;
+        private Button _aimWorld, _aimContact, _aimClear;
+        private Text _aimWorldText, _aimContactText, _aimClearText;
+        private TechnicalBattleAimDraft _lastAimDraft;
+        private BattleAimKind? _lastAimMode;
+        private bool _lastCanAimAtPoint, _lastCanAimAtContact;
         private RectTransform _weaponPanel;
         private Text _weaponToggleText, _weaponPageLabel, _weaponDetail;
         private Button _weaponPreviousPage, _weaponNextPage;
@@ -187,6 +205,7 @@ namespace BastionMarch.Presentation.Battle
             _brigades = source as ITechnicalBattleBrigadeHudSource;
             _diagnostics = source as ITechnicalBattleDiagnosticHudSource;
             _weapons = source as ITechnicalBattleWeaponHudSource;
+            _aim = source as ITechnicalBattleAimHudSource;
             if (_brigades != null)
                 BuildRoster();
             if (_diagnostics != null)
@@ -329,6 +348,15 @@ namespace BastionMarch.Presentation.Battle
             _weaponNextPage = MakeButton("Next weapon page", _weaponPanel, 0.25f, 0.79f, 0.35f, 0.97f,
                 ">", () => { _weaponPage++; RefreshWeapons(); }, out _);
             _weaponPageLabel = MakeText("Weapon page", _weaponPanel, 0.12f, 0.79f, 0.25f, 0.97f, TextAnchor.MiddleCenter);
+            if (_aim != null)
+            {
+                _aimWorld = MakeButton("Aim at world point", _weaponPanel, 0.36f, 0.79f, 0.56f, 0.97f,
+                    "World", () => { _aim.TrySetAimMode(BattleAimKind.WorldPoint); RefreshWeapons(); }, out _aimWorldText);
+                _aimContact = MakeButton("Aim at contact point", _weaponPanel, 0.57f, 0.79f, 0.80f, 0.97f,
+                    "Contact", () => { _aim.TrySetAimMode(BattleAimKind.ParticipantLocalPoint); RefreshWeapons(); }, out _aimContactText);
+                _aimClear = MakeButton("Clear aim point", _weaponPanel, 0.81f, 0.79f, 0.98f, 0.97f,
+                    "Clear", () => { _aim.ClearAim(); RefreshWeapons(); }, out _aimClearText);
+            }
             for (int i = 0; i < RowsPerPage; i++)
             {
                 int row = i;
@@ -391,9 +419,30 @@ namespace BastionMarch.Presentation.Battle
             int pages = Mathf.Max(1, (count + RowsPerPage - 1) / RowsPerPage);
             _weaponPage = Mathf.Clamp(_weaponPage, 0, pages - 1);
             bool wide = !_source.IsTargetPaneVisible;
+            var draft = _aim?.AimDraft;
+            var mode = _aim?.AimMode;
+            bool canPoint = _aim?.CanAimAtPoint == true;
+            bool canContact = _aim?.CanAimAtContact == true;
             if (ReferenceEquals(_lastWeapons, roster) && ReferenceEquals(_lastSelectedWeapon, selected) &&
-                _lastWeaponPage == _weaponPage && _lastWeaponsWide == wide && _lastWeaponLocale == locale)
+                _lastWeaponPage == _weaponPage && _lastWeaponsWide == wide && _lastWeaponLocale == locale &&
+                ReferenceEquals(_lastAimDraft, draft) && _lastAimMode == mode &&
+                _lastCanAimAtPoint == canPoint && _lastCanAimAtContact == canContact)
                 return;
+            _lastAimDraft = draft;
+            _lastAimMode = mode;
+            _lastCanAimAtPoint = canPoint;
+            _lastCanAimAtContact = canContact;
+            if (_aim != null)
+            {
+                _aimWorld.interactable = canPoint;
+                _aimContact.interactable = canContact;
+                _aimClear.interactable = draft != null;
+                _aimWorldText.text = (mode == BattleAimKind.WorldPoint ? "› " : "") +
+                    Label(ready, UiTextKeys.BattleAimWorld, "World");
+                _aimContactText.text = (mode == BattleAimKind.ParticipantLocalPoint ? "› " : "") +
+                    Label(ready, UiTextKeys.BattleAimContact, "Contact");
+                _aimClearText.text = Label(ready, UiTextKeys.BattleAimClear, "Clear");
+            }
             _lastWeapons = roster;
             _lastSelectedWeapon = selected;
             _lastWeaponPage = _weaponPage;
@@ -441,6 +490,27 @@ namespace BastionMarch.Presentation.Battle
                 Ammo(selected) + (selected.HasMagazine
                     ? " | " + Label(ready, UiTextKeys.BattleWeaponRoundsPerAction, "Rounds/action") + ": " +
                         selected.DefaultRoundsPerAction : "");
+            if (_aim != null)
+            {
+                string aimText;
+                if (draft != null && draft.Estimate.BattlePoint.HasValue)
+                {
+                    var point = draft.Estimate.BattlePoint.Value;
+                    aimText = Label(ready, UiTextKeys.BattleAimDraft, "Unconfirmed point") + " [" +
+                        point.X.ToString("0.#") + ", " + point.Y.ToString("0.#") + "]";
+                    if (draft.Target.Kind == BattleAimKind.ParticipantLocalPoint)
+                        aimText += " | " + Label(ready, UiTextKeys.BattleAimContact, "Contact");
+                }
+                else if (wide)
+                    aimText = Label(ready, UiTextKeys.BattleAimShowTarget, "Show targets to aim");
+                else if (!canPoint)
+                    aimText = Label(ready, UiTextKeys.BattleAimPointUnavailable, "Point aim unavailable");
+                else if (mode == BattleAimKind.ParticipantLocalPoint)
+                    aimText = Label(ready, UiTextKeys.BattleAimClickContact, "Click inside current contact");
+                else
+                    aimText = Label(ready, UiTextKeys.BattleAimClickWorld, "Click a point in the right pane");
+                _weaponDetail.text += "\n" + aimText;
+            }
         }
 
         private void RefreshDiagnostics()

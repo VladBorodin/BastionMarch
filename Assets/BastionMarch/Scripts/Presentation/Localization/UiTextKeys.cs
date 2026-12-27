@@ -46,6 +46,14 @@ namespace BastionMarch.Presentation.Localization
         public const string BattleWeaponEmptyMagazine = "battle.weapon_empty_magazine";
         public const string BattleWeaponAmmoUnavailable = "battle.weapon_ammo_unavailable";
         public const string BattleWeaponRoundsPerAction = "battle.weapon_rounds_per_action";
+        public const string BattleAimWorld = "battle.aim_world";
+        public const string BattleAimContact = "battle.aim_contact";
+        public const string BattleAimClear = "battle.aim_clear";
+        public const string BattleAimDraft = "battle.aim_draft";
+        public const string BattleAimShowTarget = "battle.aim_show_target";
+        public const string BattleAimPointUnavailable = "battle.aim_point_unavailable";
+        public const string BattleAimClickContact = "battle.aim_click_contact";
+        public const string BattleAimClickWorld = "battle.aim_click_world";
         public const string PlanningTitle = "planning.title";
         public const string BrigadeLabel = "planning.brigade_label";
         public const string BrigadeHighlights = "planning.brigade_highlights";

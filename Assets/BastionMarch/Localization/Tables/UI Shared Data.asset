@@ -951,6 +951,38 @@ MonoBehaviour:
     m_Key: enum.WeaponMountStage.Recovering
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482179
+    m_Key: battle.aim_world
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482180
+    m_Key: battle.aim_contact
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482181
+    m_Key: battle.aim_clear
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482182
+    m_Key: battle.aim_draft
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482183
+    m_Key: battle.aim_show_target
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482184
+    m_Key: battle.aim_point_unavailable
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482185
+    m_Key: battle.aim_click_contact
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482186
+    m_Key: battle.aim_click_world
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

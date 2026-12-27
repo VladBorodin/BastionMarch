@@ -1,0 +1,175 @@
+using System;
+using System.Linq;
+using BastionMarch.Presentation.Battle;
+using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Combat;
+using BastionMarch.Simulation.Crew;
+using BastionMarch.Simulation.Modules;
+using BastionMarch.Simulation.Modules.Features;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace BastionMarch.Presentation.PlayModeTests
+{
+    public sealed class TechnicalBattleAimSelectionTests
+    {
+        private static BattleIntelPresentationState Intel(Guid side, int turn,
+            BattleIntelContact[] contacts, params BattleIntelAreaObservation[] areas) =>
+            BattleIntelPresentationState.Capture(side, new BattleIntelSnapshot(side, turn, 1, contacts, areas));
+
+        private static BattleIntelContact Contact(Guid id, decimal x, int turn, BattleFacing facing = BattleFacing.Left,
+            decimal width = 12m) => new BattleIntelContact(id, new BattlePosition(x, 0m), turn, 1,
+                new BattleGeometry(width, 6m, facing));
+
+        private static TechnicalBattleIntelOutline? Focus(BattleIntelPresentationState intel, Guid id, bool area = false)
+        {
+            var selection = new TechnicalBattleObservationSelection();
+            selection.Reconcile(intel, new BattleSceneCoordinateProjection(default, Vector3.zero, 1f));
+            Assert.That(selection.TrySelect(id, area), Is.True);
+            return selection.Selected;
+        }
+
+        private static OwnedBattleBastionState Own() =>
+            TechnicalBattleScenario.CreateWeaponSelectionScenario().Capture().Owned.Bastions.Single();
+
+        [Test]
+        public void WorldIntentIsFreePointEvenWithoutContactAndDoesNotFollowNewObservations()
+        {
+            var own = Own();
+            var weapon = own.WeaponRoster.Weapons.Single(item => item.HasAmmunitionForDefaultAction);
+            var selection = new TechnicalBattleAimSelection();
+            var noIntel = Intel(own.SideId, 1, Array.Empty<BattleIntelContact>());
+            selection.Reconcile(own, weapon, noIntel, null);
+            Assert.That(selection.CanAimAtPoint, Is.True);
+            Assert.That(selection.CanAimAtContact, Is.False);
+            Assert.That(selection.TrySetMode(BattleAimKind.ParticipantLocalPoint), Is.False);
+            Assert.That(selection.TrySetMode(BattleAimKind.WorldArea), Is.False);
+            var point = new BattlePosition(43.125m, -1.75m);
+            Assert.That(selection.TrySetPoint(point), Is.True);
+            Assert.That(selection.Draft.SourceParticipantId, Is.EqualTo(own.ParticipantId));
+            Assert.That(selection.Draft.WeaponModuleId, Is.EqualTo(weapon.ModuleId));
+            Assert.That(selection.Draft.MountKey, Is.EqualTo(weapon.MountKey));
+            Assert.That(selection.Draft.Target.Kind, Is.EqualTo(BattleAimKind.WorldPoint));
+            Assert.That(selection.Draft.Target.ParticipantId, Is.Null);
+            Assert.That(selection.Draft.Estimate.Observation, Is.Null);
+            Assert.That(selection.Draft.Estimate.Status, Is.EqualTo(BattleIntelAimStatus.WorldIntent));
+
+            Guid id = Guid.NewGuid();
+            var nowKnown = Intel(own.SideId, 2, new[] { Contact(id, 43m, 2) });
+            selection.Reconcile(own, weapon, nowKnown, Focus(nowKnown, id));
+            Assert.That(selection.CanAimAtContact, Is.True);
+            Assert.That(selection.Draft.Target.Point, Is.EqualTo(point));
+            Assert.That(selection.Draft.Estimate.BattlePoint, Is.EqualTo(point));
+            Assert.That(selection.Draft.Estimate.Observation, Is.Null);
+            var moved = Intel(own.SideId, 3, new[] { Contact(id, 60m, 3) });
+            selection.Reconcile(own, weapon, moved, Focus(moved, id));
+            Assert.That(selection.Draft.Estimate.BattlePoint, Is.EqualTo(point));
+
+            // Identical mount keys on another module are different weapons.
+            var other = own.WeaponRoster.Weapons.Single(item => item.MountKey == weapon.MountKey &&
+                item.ModuleId != weapon.ModuleId);
+            selection.Reconcile(own, other, moved, Focus(moved, id));
+            Assert.That(selection.Draft, Is.Null);
+            Assert.That(selection.Mode, Is.EqualTo(BattleAimKind.WorldPoint));
+        }
+
+        [Test]
+        public void LocalIntentUsesDisclosedFacingAndNeverResolvesAgainstTrueWorld()
+        {
+            var own = Own();
+            var weapon = own.WeaponRoster.Weapons.First();
+            Guid id = Guid.NewGuid();
+            var intel = Intel(own.SideId, 1, new[] { Contact(id, 40m, 1) });
+            var selection = new TechnicalBattleAimSelection();
+            selection.Reconcile(own, weapon, intel, Focus(intel, id));
+            Assert.That(selection.TrySetMode(BattleAimKind.ParticipantLocalPoint), Is.True);
+            Assert.That(selection.TrySetPoint(new BattlePosition(44m, 3m)), Is.True);
+            var original = selection.Draft;
+            Assert.That(original.Target.ParticipantId, Is.EqualTo(id));
+            Assert.That(original.Target.Point, Is.EqualTo(new BattlePosition(2m, 3m)));
+            Assert.That(original.Estimate.Status, Is.EqualTo(BattleIntelAimStatus.CurrentObservation));
+            Assert.That(selection.TrySetPoint(new BattlePosition(47m, 3m)), Is.False);
+            Assert.That(selection.Draft, Is.SameAs(original));
+
+            var moved = Intel(own.SideId, 2, new[] { Contact(id, 50m, 2, BattleFacing.Right) });
+            selection.Reconcile(own, weapon, moved, Focus(moved, id));
+            Assert.That(selection.Draft.Target.HasSameIntent(original.Target), Is.True);
+            Assert.That(selection.Draft.Estimate.BattlePoint, Is.EqualTo(new BattlePosition(46m, 3m)));
+            Assert.That(original.Estimate.BattlePoint, Is.EqualTo(new BattlePosition(44m, 3m)));
+
+            var otherId = Guid.NewGuid();
+            var two = Intel(own.SideId, 2, new[] { Contact(id, 50m, 2, BattleFacing.Right),
+                Contact(otherId, 75m, 2) });
+            selection.Reconcile(own, weapon, two, Focus(two, otherId));
+            Assert.That(selection.Draft, Is.Null);
+            Assert.That(selection.Mode, Is.EqualTo(BattleAimKind.ParticipantLocalPoint));
+            selection.Reconcile(own, weapon, two, Focus(two, id));
+            Assert.That(selection.TrySetPoint(new BattlePosition(46m, 3m)), Is.True);
+
+            // A new local point must not silently track an outdated or
+            // unavailable contact. World targeting remains explicit.
+            var stale = Intel(own.SideId, 3, new[] { Contact(id, 50m, 2, BattleFacing.Right) });
+            selection.Reconcile(own, weapon, stale, Focus(stale, id));
+            Assert.That(selection.Draft, Is.Null);
+            Assert.That(selection.Mode, Is.EqualTo(BattleAimKind.WorldPoint));
+            Assert.That(selection.CanAimAtContact, Is.False);
+            Assert.That(selection.TrySetMode(BattleAimKind.ParticipantLocalPoint), Is.False);
+            Assert.That(selection.TrySetPoint(new BattlePosition(46m, 3m)), Is.True);
+            Assert.That(selection.Draft.Target.ParticipantId, Is.Null);
+        }
+
+        [Test]
+        public void AreaDoesNotBecomeContactEvenWhenRawIdentifiersCoincideAndShrunkenContactClearsDraft()
+        {
+            var own = Own();
+            var weapon = own.WeaponRoster.Weapons.First();
+            var id = Guid.NewGuid();
+            var area = new BattleIntelAreaObservation(id,
+                new BattleBounds(new BattlePosition(20m, 0m), new BattlePosition(60m, 10m)), 1, 1);
+            var intel = Intel(own.SideId, 1, new[] { Contact(id, 40m, 1) }, area);
+            var selection = new TechnicalBattleAimSelection();
+            selection.Reconcile(own, weapon, intel, Focus(intel, id, true));
+            Assert.That(selection.CanAimAtContact, Is.False);
+            Assert.That(selection.TrySetMode(BattleAimKind.ParticipantLocalPoint), Is.False);
+            Assert.That(selection.TrySetPoint(new BattlePosition(36m, 3m)), Is.True);
+            Assert.That(selection.Draft.Target.Kind, Is.EqualTo(BattleAimKind.WorldPoint));
+
+            selection.Reconcile(own, weapon, intel, Focus(intel, id));
+            Assert.That(selection.TrySetMode(BattleAimKind.ParticipantLocalPoint), Is.True);
+            Assert.That(selection.Draft, Is.Null);
+            Assert.That(selection.TrySetPoint(new BattlePosition(36m, 3m)), Is.True);
+            Assert.That(selection.Draft.Target.Point, Is.EqualTo(new BattlePosition(10m, 3m)));
+            var smaller = Intel(own.SideId, 2, new[] { Contact(id, 40m, 2, width: 5m) });
+            selection.Reconcile(own, weapon, smaller, Focus(smaller, id));
+            Assert.That(selection.Draft, Is.Null);
+            var foreignIntel = Intel(Guid.NewGuid(), 2, new[] { Contact(id, 40m, 2) });
+            selection.Reconcile(own, weapon, foreignIntel, Focus(foreignIntel, id));
+            Assert.That(selection.CanAimAtPoint, Is.False);
+            Assert.That(selection.TrySetPoint(default), Is.False);
+        }
+
+        [Test]
+        public void AreaOnlyMountIsNotGivenAnUnsupportedPointIntent()
+        {
+            Guid side = Guid.NewGuid();
+            var bastion = new Bastion("Area only", 2, 1);
+            var mount = new WeaponMountFeatureDefinition("area", "test.area", WeaponDeliveryMode.BallisticProjectile,
+                0, 0, 0, 0, 0, 0, aimModes: WeaponAimModes.Area);
+            var definition = new ModuleDefinition("test.area", "test.area.name", ModuleCategory.Combat,
+                ModuleType.WeaponPlatform, new GridSize(1, 1), 0, 0, 100, 60, 25, 0, 0, 0,
+                new CrewRequirement(0, 0, 0), new IModuleFeatureDefinition[] { mount });
+            Assert.That(bastion.TryInstallModule(definition, new GridPosition(0, 0)).IsSuccess, Is.True);
+            var participant = BattleParticipant.FromBastion(bastion, side, default);
+            var battle = new BattleTurnCoordinator(new BattleSpace(new[] { participant }),
+                InitialBrigadeWorkProfiles.CreateCatalog(), 2);
+            var own = OwnedBattlePresentationState.Capture(battle, side, Array.Empty<Guid>()).Bastions.Single();
+            var selection = new TechnicalBattleAimSelection();
+            var intel = Intel(side, 1, Array.Empty<BattleIntelContact>());
+            selection.Reconcile(own, own.WeaponRoster.Weapons.Single(), intel, null);
+            Assert.That(selection.CanAimAtPoint, Is.False);
+            Assert.That(selection.TrySetMode(BattleAimKind.WorldPoint), Is.False);
+            Assert.That(selection.TrySetPoint(new BattlePosition(50m, 4m)), Is.False);
+            Assert.That(selection.Draft, Is.Null);
+        }
+    }
+}

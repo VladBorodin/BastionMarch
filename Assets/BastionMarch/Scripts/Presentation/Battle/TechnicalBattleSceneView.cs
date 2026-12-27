@@ -15,7 +15,7 @@ namespace BastionMarch.Presentation.Battle
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class TechnicalBattleSceneView : MonoBehaviour, ITechnicalBattleHudSource, ITechnicalBattleBrigadeHudSource,
-        ITechnicalBattleDiagnosticHudSource, ITechnicalBattleWeaponHudSource
+        ITechnicalBattleDiagnosticHudSource, ITechnicalBattleWeaponHudSource, ITechnicalBattleAimHudSource
     {
         [SerializeField] private BastionView _ownView;
         [SerializeField] private BastionGridLayout _ownLayout;
@@ -136,7 +136,9 @@ namespace BastionMarch.Presentation.Battle
         {
             if (!_weaponRosterVisible || !_weaponSelection.TrySelect(moduleId, mountKey))
                 return false;
+            ClearAreaInspection();
             RefreshWeaponOverlay();
+            RefreshAim();
             return true;
         }
 
@@ -150,7 +152,93 @@ namespace BastionMarch.Presentation.Battle
             if (!visible)
                 _weaponSelection.Clear();
             RefreshWeaponOverlay();
+            RefreshAim();
             return true;
+        }
+
+        private readonly TechnicalBattleAimSelection _aimSelection = new();
+        private LineRenderer _aimMarker;
+        public BattleAimKind AimMode => _aimSelection.Mode;
+        public TechnicalBattleAimDraft AimDraft => _aimSelection.Draft;
+        public bool CanAimAtPoint => IsTargetPaneVisible && _aimSelection.CanAimAtPoint;
+        public bool CanAimAtContact => IsTargetPaneVisible && _aimSelection.CanAimAtContact;
+
+        public bool TrySetAimMode(BattleAimKind mode)
+        {
+            if (!IsTargetPaneVisible || !_aimSelection.TrySetMode(mode))
+                return false;
+            RenderAimMarker();
+            return true;
+        }
+
+        // World input and future accessibility controls share the same
+        // read-only intention entry point; no domain order is registered.
+        public bool TrySetAimPoint(BattlePosition point)
+        {
+            if (!CanAimAtPoint || !_projection.TryBattleToScene(point, out _) ||
+                !_aimSelection.TrySetPoint(point))
+                return false;
+            ClearAreaInspection();
+            RenderAimMarker();
+            return true;
+        }
+
+        public bool TryAimAtScreen(Vector2 screenPoint)
+        {
+            return CanAimAtPoint && _inputGate.AllowsWorldPointer(screenPoint, Application.isFocused) &&
+                _projection.TryScreenToBattle(TargetCamera, screenPoint, out var point) &&
+                TrySetAimPoint(point);
+        }
+
+        public void ClearAim()
+        {
+            _aimSelection.Clear();
+            RenderAimMarker();
+        }
+
+        private void RefreshAim()
+        {
+            _aimSelection.Reconcile(OwnBastion, _weaponRosterVisible ? SelectedWeapon : null,
+                State?.Intel, _selection.Selected);
+            RenderAimMarker();
+        }
+
+        private void RenderAimMarker()
+        {
+            if (_aimMarker != null)
+                _aimMarker.enabled = false;
+            if (!IsTargetPaneVisible || AimDraft?.Estimate.BattlePoint == null ||
+                !_projection.TryBattleToScreen(TargetCamera, AimDraft.Estimate.BattlePoint.Value, out _) ||
+                !_projection.TryBattleToScene(AimDraft.Estimate.BattlePoint.Value, out var center))
+                return;
+
+            if (_aimMarker == null)
+            {
+                EnsureOutlineMaterial();
+                var child = new GameObject("Aim intention point");
+                child.transform.SetParent(_intelRoot, false);
+                child.layer = _intelRoot.gameObject.layer;
+                _aimMarker = child.AddComponent<LineRenderer>();
+                _aimMarker.useWorldSpace = false;
+                _aimMarker.positionCount = 4;
+                _aimMarker.loop = true;
+                _aimMarker.sharedMaterial = _outlineMaterial;
+                _aimMarker.sortingOrder = 8;
+                _aimMarker.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                _aimMarker.receiveShadows = false;
+            }
+
+            // Constant apparent size while zooming; a neutral diamond is
+            // neither a ballistic trace nor a confirmed hit or contact.
+            float radius = Mathf.Max(0.01f, 18f * TargetCamera.orthographicSize /
+                Mathf.Max(1f, TargetCamera.pixelHeight));
+            _aimMarker.startWidth = _aimMarker.endWidth = radius * 0.16f;
+            _aimMarker.startColor = _aimMarker.endColor = new Color(0.65f, 0.95f, 1f, 0.95f);
+            _aimMarker.SetPosition(0, center + Vector3.up * radius);
+            _aimMarker.SetPosition(1, center + Vector3.right * radius);
+            _aimMarker.SetPosition(2, center + Vector3.down * radius);
+            _aimMarker.SetPosition(3, center + Vector3.left * radius);
+            _aimMarker.enabled = true;
         }
 
         private void RefreshWeaponOverlay()
@@ -312,6 +400,7 @@ namespace BastionMarch.Presentation.Battle
             }
             RefreshBrigadeOverlays();
             RefreshWeaponOverlay();
+            RefreshAim();
             RefreshDiagnostics();
         }
 
@@ -324,15 +413,8 @@ namespace BastionMarch.Presentation.Battle
                 !TechnicalBattleCameraFrame.TryCreate(focus.Value.Bounds, projection, out targetFrame))
                 throw new InvalidOperationException("The selected disclosed frame is no longer projectable.");
 
-            if (_selection.Available.Count > 0 && _outlineMaterial == null)
-            {
-                Shader shader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
-                if (shader == null)
-                    shader = Shader.Find("Sprites/Default");
-                if (shader == null)
-                    throw new InvalidOperationException("Technical intel outline shader is unavailable.");
-                _outlineMaterial = new Material(shader) { name = "Technical battle intel outlines" };
-            }
+            if (_selection.Available.Count > 0)
+                EnsureOutlineMaterial();
 
             ResetPlane(_intelRoot);
             ClearOutlines();
@@ -358,6 +440,18 @@ namespace BastionMarch.Presentation.Battle
             RenderInspectionMarker(projection);
         }
 
+        private void EnsureOutlineMaterial()
+        {
+            if (_outlineMaterial != null)
+                return;
+            Shader shader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
+            if (shader == null)
+                shader = Shader.Find("Sprites/Default");
+            if (shader == null)
+                throw new InvalidOperationException("Technical intel outline shader is unavailable.");
+            _outlineMaterial = new Material(shader) { name = "Technical battle intel outlines" };
+        }
+
         // Future target list widgets can select only an explicitly disclosed
         // drawable observation, with the kind kept separate from the id.
         public bool TrySelectObservation(Guid observationId, bool isArea)
@@ -368,7 +462,10 @@ namespace BastionMarch.Presentation.Battle
             if (!_selection.TrySelect(observationId, isArea))
                 return false;
             if (!old.HasValue || !TechnicalBattleCameraFrame.SameObservation(old.Value, _selection.Selected.Value))
+            {
                 RenderIntel(State, _projection, _ownFrame);
+                RefreshAim();
+            }
             return true;
         }
 
@@ -379,12 +476,14 @@ namespace BastionMarch.Presentation.Battle
             // Do not re-render the own grid, advance the scenario, or
             // recreate the coordinator just to inspect another observation.
             RenderIntel(State, _projection, _ownFrame);
+            RefreshAim();
             return true;
         }
 
         public bool TryInspectAreaAtScreen(Vector2 screenPoint)
         {
-            if (State == null || !IsTargetPaneVisible || !_inputGate.AllowsWorldPointer(screenPoint, Application.isFocused) ||
+            if (State == null || SelectedWeapon != null || !IsTargetPaneVisible ||
+                !_inputGate.AllowsWorldPointer(screenPoint, Application.isFocused) ||
                 !_projection.TryScreenToBattle(_cameraRig.TargetCamera, screenPoint, out var battlePoint) ||
                 !_selection.TryInspectArea(battlePoint))
                 return false;
@@ -392,8 +491,13 @@ namespace BastionMarch.Presentation.Battle
             return true;
         }
 
-        public bool TrySetTargetPaneVisible(bool visible) =>
-            State != null && _cameraRig != null && _cameraRig.TrySetTargetPaneVisible(visible);
+        public bool TrySetTargetPaneVisible(bool visible)
+        {
+            if (State == null || _cameraRig == null || !_cameraRig.TrySetTargetPaneVisible(visible))
+                return false;
+            RenderAimMarker();
+            return true;
+        }
 
         public bool TrySetHudTopFraction(float fraction) =>
             State != null && _cameraRig != null && _cameraRig.TrySetReservedTopFraction(fraction);
@@ -489,6 +593,7 @@ namespace BastionMarch.Presentation.Battle
             // Recompute the fit if the Game view changes size, retaining each
             // pane's zoom multiplier. No coordinator or camera.main lookup.
             _cameraRig.Refresh();
+            RenderAimMarker();
             if (!_cameraRig.IsSplit)
                 return;
 
@@ -499,11 +604,11 @@ namespace BastionMarch.Presentation.Battle
             if (!_inputGate.AllowsWorldPointer(point, Application.isFocused))
                 return;
             float scroll = mouse.scroll.ReadValue().y;
-            if (scroll != 0f)
-                _cameraRig.TryZoomAt(point, scroll > 0f ? 0.85f : 1f / 0.85f);
+            if (scroll != 0f && _cameraRig.TryZoomAt(point, scroll > 0f ? 0.85f : 1f / 0.85f))
+                RenderAimMarker();
             var keyboard = _inputGate.HasUiKeyboardCapture ? null : Keyboard.current;
-            if (keyboard != null && keyboard.fKey.wasPressedThisFrame)
-                _cameraRig.TryResetAt(point);
+            if (keyboard != null && keyboard.fKey.wasPressedThisFrame && _cameraRig.TryResetAt(point))
+                RenderAimMarker();
 
             if (!IsTargetPaneVisible || !_cameraRig.TargetCamera.pixelRect.Contains(point))
                 return;
@@ -521,12 +626,20 @@ namespace BastionMarch.Presentation.Battle
                 }
                 if (keyboard.escapeKey.wasPressedThisFrame)
                 {
-                    ClearAreaInspection();
+                    if (SelectedWeapon != null)
+                        ClearAim();
+                    else
+                        ClearAreaInspection();
                     return;
                 }
             }
             if (mouse.leftButton.wasPressedThisFrame)
-                TryInspectAreaAtScreen(point);
+            {
+                if (SelectedWeapon != null)
+                    TryAimAtScreen(point);
+                else
+                    TryInspectAreaAtScreen(point);
+            }
         }
 
         private void ClearOutlines()
@@ -548,6 +661,12 @@ namespace BastionMarch.Presentation.Battle
                 Destroy(_brigadeOverlayMaterial);
             ClearInspectionMarker();
             ClearOutlines();
+            if (_aimMarker != null)
+            {
+                _aimMarker.enabled = false;
+                Destroy(_aimMarker.gameObject);
+                _aimMarker = null;
+            }
             if (_outlineMaterial != null)
                 Destroy(_outlineMaterial);
         }

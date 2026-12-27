@@ -978,6 +978,38 @@ MonoBehaviour:
     m_Localized: "Recovering"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482179
+    m_Localized: "World"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482180
+    m_Localized: "Contact"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482181
+    m_Localized: "Clear"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482182
+    m_Localized: "Unconfirmed point"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482183
+    m_Localized: "Show targets to aim"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482184
+    m_Localized: "Point aim unavailable"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482185
+    m_Localized: "Click inside current contact"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482186
+    m_Localized: "Click a point in the right pane"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

@@ -234,6 +234,135 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [UnityTest]
+        public IEnumerator AimModesUseRightPaneAndOnlyDisclosedContactGeometry()
+        {
+            var scenario = TechnicalBattleScenario.CreateWeaponSelectionScenario(
+                TechnicalBattleScenarioKind.AssaultBase, TechnicalBattleIntelMode.MixedObservations);
+            var state = scenario.Capture();
+            Render(state);
+            yield return null;
+            var weapons = state.Owned.Bastions.Single().WeaponRoster.Weapons;
+            int loaded = Enumerable.Range(0, weapons.Count).Single(i => weapons[i].HasAmmunitionForDefaultAction);
+            Click("Toggle weapon roster");
+            yield return null;
+            Click("Weapon row " + (loaded + 1));
+            yield return null;
+
+            var report = state.Intel.Contacts.Single(item =>
+                state.Intel.Structures.Any(structure => structure.ParticipantId == item.ParticipantId));
+            Assert.That(_view.TrySelectObservation(report.ParticipantId, false), Is.True);
+            yield return null;
+            Assert.That(ButtonNamed("Aim at contact point").interactable, Is.True);
+            var projection = new BattleSceneCoordinateProjection(default, Vector3.zero, 1f);
+            var point = new BattlePosition(report.ObservedPosition.X, report.ObservedHeight.Value / 2m);
+            Assert.That(projection.TryBattleToScreen(_view.TargetCamera, point, out var screen), Is.True);
+            Assert.That(_view.TryAimAtScreen(_view.OwnCamera.pixelRect.center), Is.False);
+            Assert.That(_view.TryAimAtScreen(ScreenCenter(ButtonNamed("Aim at world point"))), Is.False);
+            Assert.That(_view.AimDraft, Is.Null);
+
+            // Exercise the same screen-entry method whenever the runner has
+            // application focus. Headless/other-focused Player runs must
+            // reject the pointer; use the explicit world coordinate entry
+            // after verifying the camera conversion instead.
+            bool applicationFocused = Application.isFocused;
+            Assert.That(_view.TryAimAtScreen(screen), Is.EqualTo(applicationFocused));
+            if (!applicationFocused)
+            {
+                Assert.That(projection.TryScreenToBattle(_view.TargetCamera, screen, out var converted), Is.True);
+                Assert.That(_view.TrySetAimPoint(converted), Is.True);
+            }
+            yield return null;
+            var original = _view.AimDraft;
+            Assert.That(original.Target.Kind, Is.EqualTo(BattleAimKind.WorldPoint));
+            Assert.That(original.Target.ParticipantId, Is.Null);
+            var marker = ActiveLines(_intel, "Aim intention point").Single();
+            Assert.That(marker.gameObject.layer, Is.EqualTo(LayerMask.NameToLayer(TechnicalBattleCameraRig.IntelLayerName)));
+            Assert.That(ActiveLines(_own.transform, "Aim intention point"), Is.Empty);
+            Assert.That(marker.GetComponent<Collider2D>(), Is.Null);
+            Assert.That(ButtonNamed("Clear aim point").interactable, Is.True);
+
+            Click("Toggle target pane");
+            Assert.That(_view.AimDraft, Is.SameAs(original));
+            Assert.That(marker.enabled, Is.False);
+            Assert.That(_view.TrySetAimPoint(point), Is.False);
+            Click("Toggle target pane");
+            yield return null;
+            Assert.That(ActiveLines(_intel, "Aim intention point").Single(), Is.SameAs(marker));
+            Click("Aim at contact point");
+            Assert.That(_view.AimDraft, Is.Null);
+            Assert.That(_view.AimMode, Is.EqualTo(BattleAimKind.ParticipantLocalPoint));
+            Assert.That(_view.TrySetAimPoint(point), Is.True);
+            Assert.That(_view.AimDraft.Target.ParticipantId, Is.EqualTo(report.ParticipantId));
+            Assert.That(_view.AimDraft.Target.Point,
+                Is.EqualTo(new BattlePosition(report.ObservedWidth.Value / 2m, report.ObservedHeight.Value / 2m)));
+            Assert.That(_view.AimDraft.Estimate.BattlePoint, Is.EqualTo(point));
+            Assert.That(_view.TrySetAimPoint(new BattlePosition(report.ObservedPosition.X +
+                report.ObservedWidth.Value, point.Y)), Is.False);
+            Assert.That(_view.AimDraft.Estimate.BattlePoint, Is.EqualTo(point));
+
+            var area = state.Intel.Areas.Single();
+            Assert.That(_view.TrySelectObservation(area.AreaId, true), Is.True);
+            yield return null;
+            Assert.That(_view.AimMode, Is.EqualTo(BattleAimKind.WorldPoint));
+            Assert.That(_view.AimDraft, Is.Null);
+            Assert.That(ButtonNamed("Aim at contact point").interactable, Is.False);
+            Assert.That(marker.enabled, Is.False);
+            Assert.That(_view.TrySetAimPoint(point), Is.True);
+            Assert.That(_view.AimDraft.Target.ParticipantId, Is.Null);
+            yield return null;
+            Click("Clear aim point");
+            Assert.That(_view.AimDraft, Is.Null);
+            Assert.That(marker.enabled, Is.False);
+
+            Assert.That(_view.TrySetAimPoint(point), Is.True);
+            var after = scenario.Capture();
+            AssertNoOrderMutation(state, after);
+            Assert.That(after.Owned.Bastions.Single().WeaponRoster.Weapons.Select(item =>
+                (item.ModuleId, item.MountKey, item.RemainingRounds, item.Stage, item.RecordedShotCount)),
+                Is.EqualTo(weapons.Select(item =>
+                    (item.ModuleId, item.MountKey, item.RemainingRounds, item.Stage, item.RecordedShotCount))));
+            Render(after);
+            Assert.That(_view.AimDraft.Target.Point, Is.EqualTo(point));
+            Click("Toggle brigade roster");
+            yield return null;
+            Assert.That(_view.AimDraft, Is.Null);
+            Assert.That(marker.enabled, Is.False);
+            Assert.That(_view.TrySetAimPoint(point), Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator UnobservedRightPaneAllowsWorldPointWithoutCreatingAnObservation()
+        {
+            var scenario = TechnicalBattleScenario.CreateWeaponSelectionScenario(
+                TechnicalBattleScenarioKind.BastionDuel, TechnicalBattleIntelMode.Unobserved);
+            var snapshot = scenario.Capture();
+            Render(snapshot);
+            yield return null;
+            Click("Toggle weapon roster");
+            yield return null;
+            Click("Weapon row 1");
+            yield return null;
+            Assert.That(_view.AvailableObservations, Is.Empty);
+            Assert.That(_view.FocusedObservation, Is.Null);
+            Assert.That(ButtonNamed("Aim at contact point").interactable, Is.False);
+            Assert.That(ButtonNamed("Aim at world point").interactable, Is.True);
+            var projection = new BattleSceneCoordinateProjection(default, Vector3.zero, 1f);
+            Assert.That(projection.TryScreenToBattle(_view.TargetCamera, _view.TargetCamera.pixelRect.center,
+                out var point), Is.True);
+            Assert.That(_view.TrySetAimPoint(point), Is.True);
+            Assert.That(_view.AimDraft.Estimate.Status, Is.EqualTo(BattleIntelAimStatus.WorldIntent));
+            Assert.That(_view.AimDraft.Target.ParticipantId, Is.Null);
+            Assert.That(ActiveLines(_intel).Select(line => line.name), Is.EqualTo(new[] { "Aim intention point" }));
+            Assert.That(_view.AvailableObservations, Is.Empty);
+            Assert.That(_view.State.Intel.Contacts, Is.Empty);
+
+            Render(TechnicalBattleScenario.CreateWeaponSelectionScenario(
+                TechnicalBattleScenarioKind.DefendBase, TechnicalBattleIntelMode.Unobserved).Capture());
+            Assert.That(_view.AimDraft, Is.Null);
+            Assert.That(ActiveLines(_intel), Is.Empty);
+        }
+
+        [UnityTest]
         public IEnumerator WeaponRosterSelectsOnlyActualLoadedAmmunitionAndSharesOwnPanel()
         {
             var scenario = TechnicalBattleScenario.CreateWeaponSelectionScenario(

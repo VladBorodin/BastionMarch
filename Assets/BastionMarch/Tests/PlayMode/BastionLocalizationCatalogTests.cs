@@ -61,6 +61,9 @@ namespace BastionMarch.Presentation.PlayModeTests
             try
             {
                 Assert.That(BastionTexts.TrySetLanguage("ru"), Is.True);
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleAimWorld), Is.EqualTo("Мир"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleAimContact), Is.EqualTo("Контакт"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleAimClear), Is.EqualTo("Сброс"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.BattleShowWeapons), Is.EqualTo("Орудия"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.BattleWeaponEmptyMagazine), Is.EqualTo("Нет заряженного боеприпаса"));
                 Assert.That(BastionTexts.ModuleName("module.technical.weapon_platform.name"), Is.EqualTo("Техническая оружейная платформа"));
@@ -115,6 +118,9 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Assert.That(BastionTexts.Ui(UiTextKeys.BattleDiagnosticNoData), Is.EqualTo("Нет данных"));
 
                 Assert.That(BastionTexts.TrySetLanguage("en"), Is.True);
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleAimWorld), Is.EqualTo("World"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleAimContact), Is.EqualTo("Contact"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleAimClear), Is.EqualTo("Clear"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.BattleShowWeapons), Is.EqualTo("Weapons"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.BattleWeaponEmptyMagazine), Is.EqualTo("No loaded ammunition"));
                 Assert.That(BastionTexts.ModuleName("module.technical.weapon_platform.name"), Is.EqualTo("Technical weapon platform"));
