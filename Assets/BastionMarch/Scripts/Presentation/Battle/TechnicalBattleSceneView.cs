@@ -4,7 +4,6 @@ using BastionMarch.Presentation.Bastions;
 using BastionMarch.Simulation.Combat;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.EventSystems;
 using UnityCamera = UnityEngine.Camera;
 
 namespace BastionMarch.Presentation.Battle
@@ -15,7 +14,7 @@ namespace BastionMarch.Presentation.Battle
     /// entity, prototype presenter, local turn session or order input belongs here.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class TechnicalBattleSceneView : MonoBehaviour
+    public sealed class TechnicalBattleSceneView : MonoBehaviour, ITechnicalBattleHudSource
     {
         [SerializeField] private BastionView _ownView;
         [SerializeField] private BastionGridLayout _ownLayout;
@@ -34,9 +33,13 @@ namespace BastionMarch.Presentation.Battle
         private BattleSceneCoordinateProjection _projection;
         private TechnicalBattleCameraFrame _ownFrame;
         private LineRenderer _inspectionMarker;
+        private readonly TechnicalBattleInputGate _inputGate = new();
         public TechnicalBattleIntelOutline? FocusedObservation => _selection.Selected;
         public IReadOnlyList<TechnicalBattleIntelOutline> AvailableObservations => _selection.Available;
         public BattlePosition? InspectedAreaPoint => _selection.InspectedAreaPoint;
+        public bool SupportsTargetPane => _cameraRig != null && _cameraRig.IsSplit;
+        public bool IsTargetPaneVisible => _cameraRig != null && _cameraRig.IsTargetPaneVisible;
+        public int TurnNumber => State?.Owned.Phase.TurnNumber ?? 0;
         public UnityCamera OwnCamera => _battleCamera;
         public UnityCamera TargetCamera => _cameraRig?.TargetCamera;
         public TechnicalBattleScenarioSnapshot State { get; private set; }
@@ -140,7 +143,7 @@ namespace BastionMarch.Presentation.Battle
         // drawable observation, with the kind kept separate from the id.
         public bool TrySelectObservation(Guid observationId, bool isArea)
         {
-            if (State == null || _cameraRig == null || !_cameraRig.IsSplit)
+            if (State == null || !IsTargetPaneVisible)
                 return false;
             var old = _selection.Selected;
             if (!_selection.TrySelect(observationId, isArea))
@@ -152,7 +155,7 @@ namespace BastionMarch.Presentation.Battle
 
         public bool TryCycleObservation(int direction)
         {
-            if (State == null || _cameraRig == null || !_cameraRig.IsSplit || !_selection.TryCycle(direction))
+            if (State == null || !IsTargetPaneVisible || !_selection.TryCycle(direction))
                 return false;
             // Do not re-render the own grid, advance the scenario, or
             // recreate the coordinator just to inspect another observation.
@@ -162,13 +165,19 @@ namespace BastionMarch.Presentation.Battle
 
         public bool TryInspectAreaAtScreen(Vector2 screenPoint)
         {
-            if (State == null || _cameraRig == null || !_cameraRig.IsSplit ||
+            if (State == null || !IsTargetPaneVisible || _inputGate.BlocksWorldInput(screenPoint) ||
                 !_projection.TryScreenToBattle(_cameraRig.TargetCamera, screenPoint, out var battlePoint) ||
                 !_selection.TryInspectArea(battlePoint))
                 return false;
             RenderInspectionMarker(_projection);
             return true;
         }
+
+        public bool TrySetTargetPaneVisible(bool visible) =>
+            State != null && _cameraRig != null && _cameraRig.TrySetTargetPaneVisible(visible);
+
+        public bool TrySetHudTopFraction(float fraction) =>
+            State != null && _cameraRig != null && _cameraRig.TrySetReservedTopFraction(fraction);
 
         public void ClearAreaInspection()
         {
@@ -261,14 +270,14 @@ namespace BastionMarch.Presentation.Battle
             // Recompute the fit if the Game view changes size, retaining each
             // pane's zoom multiplier. No coordinator or camera.main lookup.
             _cameraRig.Refresh();
-            if (!_cameraRig.IsSplit)
+            if (!_cameraRig.IsSplit || !Application.isFocused)
                 return;
 
             var mouse = Mouse.current;
             if (mouse == null)
                 return;
             Vector2 point = mouse.position.ReadValue();
-            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
+            if (_inputGate.BlocksWorldInput(point))
                 return;
             float scroll = mouse.scroll.ReadValue().y;
             if (scroll != 0f)
@@ -277,7 +286,7 @@ namespace BastionMarch.Presentation.Battle
             if (keyboard != null && keyboard.fKey.wasPressedThisFrame)
                 _cameraRig.TryResetAt(point);
 
-            if (!_cameraRig.TargetCamera.pixelRect.Contains(point))
+            if (!IsTargetPaneVisible || !_cameraRig.TargetCamera.pixelRect.Contains(point))
                 return;
             if (keyboard != null)
             {

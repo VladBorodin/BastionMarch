@@ -838,6 +838,30 @@ MonoBehaviour:
     m_Localized: "Brigade highlights"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482144
+    m_Localized: "Contact"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482145
+    m_Localized: "Search area"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482146
+    m_Localized: "Last known"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482147
+    m_Localized: "No observations"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482148
+    m_Localized: "Show targets"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482149
+    m_Localized: "Hide targets"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

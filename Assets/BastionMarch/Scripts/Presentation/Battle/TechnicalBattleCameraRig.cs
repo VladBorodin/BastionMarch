@@ -36,6 +36,8 @@ namespace BastionMarch.Presentation.Battle
         private float _scale;
         private bool _configured;
         private bool _split;
+        private bool _targetPaneVisible = true;
+        private float _reservedTopFraction;
         private bool _disposed;
 
         public UnityCamera OwnCamera => _ownCamera;
@@ -43,6 +45,7 @@ namespace BastionMarch.Presentation.Battle
         public float OwnZoom { get; private set; } = 1f;
         public float TargetZoom { get; private set; } = 1f;
         public bool IsSplit => _configured && _split;
+        public bool IsTargetPaneVisible => IsSplit && _targetPaneVisible;
         public bool HasTargetFrame => _focus.HasValue;
 
         public TechnicalBattleCameraRig(UnityCamera camera, Transform cameraParent)
@@ -95,19 +98,52 @@ namespace BastionMarch.Presentation.Battle
             _split = split;
             _configured = true;
 
+            ApplyLayout();
+            Refresh();
+        }
+
+        public bool TrySetTargetPaneVisible(bool visible)
+        {
+            if (_disposed || !IsSplit)
+                return false;
+            if (_targetPaneVisible != visible)
+            {
+                _targetPaneVisible = visible;
+                ApplyLayout();
+                Refresh();
+            }
+            return true;
+        }
+
+        public bool TrySetReservedTopFraction(float fraction)
+        {
+            if (_disposed || !IsSplit || !(fraction >= 0f && fraction <= 0.25f))
+                return false;
+            if (_reservedTopFraction != fraction)
+            {
+                _reservedTopFraction = fraction;
+                ApplyLayout();
+                Refresh();
+            }
+            return true;
+        }
+
+        private void ApplyLayout()
+        {
             // Default is shared scene context (the global 2D light). The
             // private presentation layers are explicitly disjoint.
             int shared = 1 << 0;
             int ownMask = 1 << _ownLayer;
             int intelMask = 1 << _intelLayer;
-            if (split)
+            if (_split)
             {
                 EnsureTargetCamera();
-                _ownCamera.rect = new Rect(0f, 0f, 0.5f, 1f);
-                _targetCamera.rect = new Rect(0.5f, 0f, 0.5f, 1f);
+                float height = 1f - _reservedTopFraction;
+                _ownCamera.rect = new Rect(0f, 0f, _targetPaneVisible ? 0.5f : 1f, height);
+                _targetCamera.rect = new Rect(0.5f, 0f, 0.5f, height);
                 _ownCamera.cullingMask = shared | ownMask;
                 _targetCamera.cullingMask = shared | intelMask;
-                _targetCamera.enabled = true;
+                _targetCamera.enabled = _targetPaneVisible;
                 _targetCamera.ResetAspect();
             }
             else
@@ -118,7 +154,6 @@ namespace BastionMarch.Presentation.Battle
                 _ownCamera.cullingMask = _originalMask | ownMask | intelMask;
             }
             _ownCamera.ResetAspect();
-            Refresh();
         }
 
         private void EnsureTargetCamera()
@@ -170,7 +205,7 @@ namespace BastionMarch.Presentation.Battle
             }
             // No target geometry means a neutral empty pane, not a frame
             // around the true enemy or its previous position.
-            return _focus.HasValue && _targetCamera.pixelRect.Contains(point);
+            return IsTargetPaneVisible && _focus.HasValue && _targetCamera.pixelRect.Contains(point);
         }
 
         public void Refresh()
@@ -187,6 +222,8 @@ namespace BastionMarch.Presentation.Battle
             }
 
             ApplyFrame(_ownCamera, _ownFrame, OwnZoom);
+            if (!IsTargetPaneVisible)
+                return;
             if (_focus.HasValue)
                 ApplyFrame(_targetCamera, _targetFrame, TargetZoom);
             else

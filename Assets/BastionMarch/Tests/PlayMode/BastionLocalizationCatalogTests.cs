@@ -88,6 +88,12 @@ namespace BastionMarch.Presentation.PlayModeTests
                     Is.EqualTo("Нет работоспособных"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.BrigadeRosterPersonnel, 4, 6), Is.EqualTo("Состав: 4/6"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.BrigadeHighlights), Is.EqualTo("Подсветка бригад"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleContact), Is.EqualTo("Контакт"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleArea), Is.EqualTo("Область поиска"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleLastKnown), Is.EqualTo("Последние сведения"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleNoObservations), Is.EqualTo("Нет наблюдений"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleShowTargets), Is.EqualTo("Показать цели"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleHideTargets), Is.EqualTo("Скрыть цели"));
 
                 Assert.That(BastionTexts.TrySetLanguage("en"), Is.True);
                 Assert.That(BastionTexts.ModuleName(ModuleLocalizationKeys.TrackedDriveMotorName), Is.EqualTo("Tracked drive motor"));
@@ -107,6 +113,12 @@ namespace BastionMarch.Presentation.PlayModeTests
                     Is.EqualTo("No work-capable crew"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.BrigadeRosterPersonnel, 4, 6), Is.EqualTo("Crew: 4/6"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.BrigadeHighlights), Is.EqualTo("Brigade highlights"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleContact), Is.EqualTo("Contact"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleArea), Is.EqualTo("Search area"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleLastKnown), Is.EqualTo("Last known"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleNoObservations), Is.EqualTo("No observations"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleShowTargets), Is.EqualTo("Show targets"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleHideTargets), Is.EqualTo("Hide targets"));
                 Assert.That(BastionTexts.ModuleName(
                     ModuleLocalizationKeys.StandardRepairBayName),
                     Is.EqualTo("Repair bay"));

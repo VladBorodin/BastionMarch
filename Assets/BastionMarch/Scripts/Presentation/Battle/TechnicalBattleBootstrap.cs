@@ -22,6 +22,8 @@ namespace BastionMarch.Presentation.Battle
                 throw new InvalidOperationException("Technical battle bootstrap requires its scene view.");
             _scenario = TechnicalBattleScenario.Create(_scenarioKind, _intelMode);
             _sceneView.Render(_scenario.Capture());
+            if (_sceneView.SupportsTargetPane)
+                TechnicalBattleHud.Attach(_sceneView.transform, _sceneView);
         }
     }
 }

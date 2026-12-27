@@ -16,6 +16,12 @@ namespace BastionMarch.Presentation.Localization
         public const string MoveAdded = "planning.move_added";
         public const string MoveRejected = "planning.move_rejected";
         public const string TurnHeader = "planning.turn_header";
+        public const string BattleContact = "battle.contact";
+        public const string BattleArea = "battle.area";
+        public const string BattleLastKnown = "battle.last_known";
+        public const string BattleNoObservations = "battle.no_observations";
+        public const string BattleShowTargets = "battle.show_targets";
+        public const string BattleHideTargets = "battle.hide_targets";
         public const string PlanningTitle = "planning.title";
         public const string BrigadeLabel = "planning.brigade_label";
         public const string BrigadeHighlights = "planning.brigade_highlights";

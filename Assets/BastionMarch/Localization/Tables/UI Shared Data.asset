@@ -811,6 +811,30 @@ MonoBehaviour:
     m_Key: planning.brigade_highlights
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482144
+    m_Key: battle.contact
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482145
+    m_Key: battle.area
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482146
+    m_Key: battle.last_known
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482147
+    m_Key: battle.no_observations
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482148
+    m_Key: battle.show_targets
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482149
+    m_Key: battle.hide_targets
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:
