@@ -68,7 +68,19 @@ namespace BastionMarch.Presentation.Battle
         public static TechnicalBattleScenario Create(
             TechnicalBattleScenarioKind kind = TechnicalBattleScenarioKind.BastionDuel,
             TechnicalBattleIntelMode intelMode = TechnicalBattleIntelMode.KnownContact,
-            bool demoBrigadeRoute = false)
+            bool demoBrigadeRoute = false) =>
+            CreateCore(kind, intelMode, 0, demoBrigadeRoute ? 1 : 0);
+
+        /// <summary>
+        /// Deliberate regression fixture: a busy own mobile hull, a partial
+        /// enemy plan, another contact and one search area. Register multiple
+        /// real routes near the end of the own roster. Never a campaign generator.
+        /// </summary>
+        public static TechnicalBattleScenario CreateRosterStressScenario() =>
+            CreateCore(TechnicalBattleScenarioKind.AssaultBase, TechnicalBattleIntelMode.MixedObservations, 23, 3);
+
+        private static TechnicalBattleScenario CreateCore(TechnicalBattleScenarioKind kind,
+            TechnicalBattleIntelMode intelMode, int additionalBrigades, int demoRoutes)
         {
             if (!Enum.IsDefined(typeof(TechnicalBattleScenarioKind), kind))
                 throw new ArgumentOutOfRangeException(nameof(kind));
@@ -86,6 +98,9 @@ namespace BastionMarch.Presentation.Battle
                 ownGeometry, out var ownMapping);
             var enemy = CreateStructure(opponentIsBase, opponent, "technical-opponent", OpponentPosition,
                 opponentGeometry, out var enemyMapping);
+
+            if (additionalBrigades != 0)
+                PopulateStressRoster(own.Bastion, additionalBrigades);
 
             // Explicit independent scenario participants, not newly detached
             // brigades. Their type, sprite and gameplay will be configured later.
@@ -124,32 +139,54 @@ namespace BastionMarch.Presentation.Battle
 
             // Optional technical fixture, not an order issued by the HUD.
             // Use the owning battle's real planning API; never fabricate a path.
-            if (demoBrigadeRoute && !ownIsBase)
+            if (demoRoutes > 0 && !ownIsBase)
             {
                 if (!coordinator.TryGetLocalSession(own.Id, out var session))
                     throw new InvalidOperationException("Technical own session is unavailable.");
                 var snapshot = BastionPresentationStateFactory.Capture(session.Bastion);
-                bool planned = false;
-                foreach (var brigade in snapshot.Brigades.Where(item => item.CurrentModuleId.HasValue &&
-                    item.HasVisibleRepresentative && !item.IsWorking).OrderBy(item => item.Number))
+                int planned = 0;
+                var candidates = snapshot.Brigades.Where(item => item.CurrentModuleId.HasValue &&
+                    item.HasVisibleRepresentative && !item.IsWorking);
+                // Keep the original one-route fixture stable; the regression
+                // fixture exercises pages beyond the first in the real HUD.
+                candidates = additionalBrigades == 0 ? candidates.OrderBy(item => item.Number) :
+                    candidates.OrderByDescending(item => item.Number);
+                foreach (var brigade in candidates)
                 {
                     foreach (var target in snapshot.Modules.OrderBy(item => item.Position.Deck).ThenBy(item => item.Position.X))
                     {
                         if (target.ModuleId != brigade.CurrentModuleId.Value &&
                             session.TryPlanRoute(brigade.BrigadeId, target.ModuleId, 1).IsSuccess)
                         {
-                            planned = true;
+                            planned++;
                             break;
                         }
                     }
-                    if (planned)
+                    if (planned == demoRoutes)
                         break;
                 }
-                if (!planned)
-                    throw new InvalidOperationException("No ordinary registered route in the technical mobile fixture.");
+                if (planned != demoRoutes)
+                    throw new InvalidOperationException("Not enough ordinary registered routes in the technical mobile fixture.");
             }
 
             return new TechnicalBattleScenario(coordinator, owner, ownExternal, intel, ownMapping);
+        }
+
+        private static void PopulateStressRoster(Bastion structure, int count)
+        {
+            var modules = structure.Modules.Where(module => !module.Definition.RequiresDeckAwareTraversal)
+                .OrderBy(module => module.Position.Deck).ThenBy(module => module.Position.X).ToArray();
+            if (modules.Length == 0)
+                throw new InvalidOperationException("Technical stress fixture has no ordinary module.");
+            int firstNumber = structure.Brigades.Max(brigade => brigade.Number) + 1;
+            for (int i = 0; i < count; i++)
+            {
+                var brigade = new Brigade(number: firstNumber + i, type: BrigadeType.Recruit,
+                    currentPersonnel: 3, maximumPersonnel: 3, experience: 20, morale: 70, fatigue: 10);
+                if (!structure.TryAddBrigade(brigade) ||
+                    !structure.TryDeployBrigadeToModule(brigade.Id, modules[i % modules.Length].Id).IsSuccess)
+                    throw new InvalidOperationException("Technical stress brigade could not be deployed.");
+            }
         }
 
         public TechnicalBattleScenarioSnapshot Capture()

@@ -1,0 +1,422 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using BastionMarch.Presentation.Bastions;
+using BastionMarch.Presentation.Battle;
+using BastionMarch.Simulation.Combat;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+using Object = UnityEngine.Object;
+using UnityCamera = UnityEngine.Camera;
+
+namespace BastionMarch.Presentation.PlayModeTests
+{
+    /// <summary>
+    /// Player-compatible integration fixture using the same serialized prefab
+    /// references as the existing prototype. No Editor API, generated scene
+    /// asset, build-settings modification, or mock HUD presentation source.
+    /// </summary>
+    public sealed class TechnicalBattleIntegrationTests
+    {
+        private Scene _scene;
+        private GameObject _root;
+        private BastionView _own;
+        private BastionGridLayout _layout;
+        private Transform _intel;
+        private OwnedExternalParticipantRosterView _external;
+        private TechnicalBattleSceneView _view;
+        private TechnicalBattleHud _hud;
+
+        private static FieldInfo Field(Component owner, string name)
+        {
+            var field = owner.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(field, Is.Not.Null, name);
+            return field;
+        }
+
+        private static void Set(Component owner, string name, object value) => Field(owner, name).SetValue(owner, value);
+
+        private static GameObject Child(Transform parent, string name)
+        {
+            var child = new GameObject(name);
+            child.transform.SetParent(parent, false);
+            return child;
+        }
+
+        [UnitySetUp]
+        public IEnumerator CreateIsolatedBattleViewFromExistingAssets()
+        {
+            var loading = SceneManager.LoadSceneAsync("BastionPrototype", LoadSceneMode.Single);
+            Assert.That(loading, Is.Not.Null);
+            yield return PresentationTestWait.Operation("Load assets for technical battle regression",
+                () => loading.isDone, () => SceneManager.GetActiveScene().name == "BastionPrototype",
+                () => "active=" + SceneManager.GetActiveScene().name);
+
+            BastionView template = null;
+            yield return PresentationTestWait.Operation("Wait for prototype view references",
+                () =>
+                {
+                    template = Object.FindAnyObjectByType<BastionView>();
+                    return template != null && template.IsBound && template.ModuleViews.Count > 0;
+                }, () => template.IsBound, () => "prototype view=" + (template != null));
+            var sprite = template.ModuleViews.SelectMany(module => module.GetComponentsInChildren<SpriteRenderer>(true))
+                .Select(renderer => renderer.sprite).FirstOrDefault(candidate => candidate != null);
+            Assert.That(sprite, Is.Not.Null, "The existing module art supplies the technical external sprite.");
+
+            Scene prototype = SceneManager.GetActiveScene();
+            _scene = SceneManager.CreateScene("TechnicalBattleRegression");
+            Assert.That(SceneManager.SetActiveScene(_scene), Is.True);
+            _root = new GameObject("TechnicalBattle regression root");
+            _root.SetActive(false);
+
+            var own = Child(_root.transform, "OwnStructure");
+            _layout = own.AddComponent<BastionGridLayout>();
+            var grid = Child(own.transform, "GridView").AddComponent<BastionGridView>();
+            Set(grid, "_layout", _layout);
+            Set(grid, "_renderPrototypeGridOnStart", false);
+            _own = own.AddComponent<BastionView>();
+            Set(_own, "_layout", _layout);
+            Set(_own, "_gridView", grid);
+            Set(_own, "_moduleContainer", Child(own.transform, "ModuleContainer").transform);
+            Set(_own, "_passageContainer", Child(own.transform, "PassageContainer").transform);
+            Set(_own, "_brigadeContainer", Child(own.transform, "BrigadeContainer").transform);
+            foreach (string field in new[] { "_moduleViewPrefab", "_layeredModuleViewPrefab",
+                "_moduleVisualCatalog", "_passageViewPrefab", "_brigadeViewPrefab" })
+            {
+                var asset = Field(template, field).GetValue(template) as Object;
+                Assert.That(asset, Is.Not.Null, field);
+                Set(_own, field, asset);
+            }
+            _external = Child(_root.transform, "OwnExternalParticipants").AddComponent<OwnedExternalParticipantRosterView>();
+            _intel = Child(_root.transform, "DisclosedIntel").transform;
+            var camera = Child(_root.transform, "BattleCamera").AddComponent<UnityCamera>();
+            camera.orthographic = true;
+            camera.transform.position = new Vector3(0f, 6f, -100f);
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            _view = _root.AddComponent<TechnicalBattleSceneView>();
+            Set(_view, "_ownView", _own);
+            Set(_view, "_ownLayout", _layout);
+            Set(_view, "_externalView", _external);
+            Set(_view, "_externalLightSprite", sprite);
+            Set(_view, "_intelRoot", _intel);
+            Set(_view, "_battleCamera", camera);
+
+            // The new stand retains references to the original prefab assets,
+            // not prototype entities, cameras, planners or its EventSystem.
+            var unload = SceneManager.UnloadSceneAsync(prototype);
+            Assert.That(unload, Is.Not.Null);
+            yield return PresentationTestWait.Operation("Unload prototype",
+                () => unload.isDone, () => !prototype.isLoaded, () => "prototype loaded=" + prototype.isLoaded);
+            _root.SetActive(true);
+        }
+
+        [UnityTearDown]
+        public IEnumerator DestroyIsolatedBattleView()
+        {
+            if (_hud != null)
+                _hud.enabled = false;
+            if (_root != null)
+                Object.Destroy(_root);
+            yield return null;
+            if (_scene.IsValid() && _scene.isLoaded)
+            {
+                // Unity cannot unload the only loaded scene. Leave an empty
+                // runtime scene rather than saving/modifying any project asset.
+                if (SceneManager.sceneCount <= 1)
+                    SceneManager.SetActiveScene(SceneManager.CreateScene("TechnicalBattleRegressionCleanup"));
+                var unload = SceneManager.UnloadSceneAsync(_scene);
+                if (unload != null)
+                    yield return unload;
+            }
+        }
+
+        private void Render(TechnicalBattleScenarioSnapshot snapshot)
+        {
+            _view.Render(snapshot);
+            _hud = TechnicalBattleHud.Attach(_root.transform, _view);
+            _hud.Refresh();
+        }
+
+        private Button ButtonNamed(string name) =>
+            _hud.OverlayCanvas.GetComponentsInChildren<Button>(true).Single(button => button.name == name);
+
+        private static Vector2 ScreenCenter(Button button)
+        {
+            var rect = (RectTransform)button.transform;
+            return RectTransformUtility.WorldToScreenPoint(null, rect.TransformPoint(rect.rect.center));
+        }
+
+        private void Click(string name)
+        {
+            var button = ButtonNamed(name);
+            Assert.That(button.gameObject.activeInHierarchy && button.interactable, Is.True, name);
+            Assert.That(EventSystem.current, Is.Not.Null);
+            Canvas.ForceUpdateCanvases();
+            var data = new PointerEventData(EventSystem.current)
+            {
+                position = ScreenCenter(button),
+                button = PointerEventData.InputButton.Left
+            };
+            var hits = new List<RaycastResult>();
+            EventSystem.current.RaycastAll(data, hits);
+            Assert.That(hits.Any(hit => hit.gameObject.GetComponentInParent<Button>() == button), Is.True, name);
+            Assert.That(ExecuteEvents.Execute(button.gameObject, data, ExecuteEvents.pointerClickHandler), Is.True, name);
+        }
+
+        private LineRenderer[] ActiveLines(Transform root, string name = null) =>
+            root.GetComponentsInChildren<LineRenderer>(true).Where(line =>
+                line.enabled && line.gameObject.activeInHierarchy && (name == null || line.name == name)).ToArray();
+
+        private static void AssertFits(UnityCamera camera, BattleBounds bounds)
+        {
+            var projection = new BattleSceneCoordinateProjection(default, Vector3.zero, 1f);
+            Assert.That(projection.TryBattleToScene(bounds.Min, out var min), Is.True);
+            Assert.That(projection.TryBattleToScene(bounds.Max, out var max), Is.True);
+            foreach (var corner in new[] { min, max, new Vector3(min.x, max.y, min.z),
+                new Vector3(max.x, min.y, min.z) })
+            {
+                var point = camera.WorldToViewportPoint(corner);
+                Assert.That(point.x, Is.InRange(0f, 1f), "Frame horizontal fit");
+                Assert.That(point.y, Is.InRange(0f, 1f), "Frame vertical fit");
+            }
+        }
+
+        private void AssertOwnFits()
+        {
+            Assert.That(BattleParticipantCoordinateProjection.TryCreate(_view.OwnBastion, out var pose), Is.True);
+            Assert.That(pose.TryGetBattleBounds(out var bounds), Is.True);
+            AssertFits(_view.OwnCamera, bounds);
+        }
+
+        private void AssertOwnRoute(BrigadeTaskPresentationState task)
+        {
+            Assert.That(_view.SelectedBrigadeId, Is.EqualTo(task.BrigadeId));
+            Assert.That(_view.IsBrigadeRouteVisible, Is.True);
+            var line = ActiveLines(_own.transform, "Selected registered route").Single();
+            Assert.That(line.gameObject.layer, Is.EqualTo(LayerMask.NameToLayer(TechnicalBattleCameraRig.OwnLayerName)));
+            Assert.That(TechnicalBattleRegisteredRouteGeometry.TryBuild(_view.OwnBastion.Bastion,
+                _layout, task, out var expected), Is.True);
+            var points = new Vector3[line.positionCount];
+            line.GetPositions(points);
+            Assert.That(points, Is.EqualTo(expected));
+            Assert.That(ActiveLines(_own.transform, "Selected brigade").Length, Is.EqualTo(1));
+            Assert.That(ActiveLines(_intel, "Selected registered route"), Is.Empty);
+        }
+
+        private static void AssertNoOrderMutation(TechnicalBattleScenarioSnapshot before, TechnicalBattleScenarioSnapshot after)
+        {
+            Assert.That(after.Owned.Phase.TurnNumber, Is.EqualTo(before.Owned.Phase.TurnNumber));
+            Assert.That(after.Owned.Phase.Stage, Is.EqualTo(before.Owned.Phase.Stage));
+            Assert.That(after.Owned.Phase.CurrentActionPhase, Is.EqualTo(before.Owned.Phase.CurrentActionPhase));
+            var original = before.Owned.Bastions.Single().BrigadeTasks.Tasks;
+            var later = after.Owned.Bastions.Single().BrigadeTasks;
+            Assert.That(later.Tasks.Count, Is.EqualTo(original.Count));
+            foreach (var task in original)
+            {
+                Assert.That(later.TryGetTask(task.BrigadeId, out var current), Is.True);
+                Assert.That(current.ActualPosition, Is.EqualTo(task.ActualPosition));
+                Assert.That(current.AssignedWorkModuleId, Is.EqualTo(task.AssignedWorkModuleId));
+                Assert.That(current.RouteForDisplay?.Target, Is.EqualTo(task.RouteForDisplay?.Target));
+                Assert.That(current.RouteForDisplay?.CompletedStepCount, Is.EqualTo(task.RouteForDisplay?.CompletedStepCount));
+                Assert.That(current.RouteForDisplay?.RemainingPath.Select(step => (step.From, step.To)),
+                    Is.EqualTo(task.RouteForDisplay?.RemainingPath.Select(step => (step.From, step.To))));
+                Assert.That(current.ScheduledActions.Select(action => (action.OrderId, action.IsConfirmed, action.CompletedPhases)),
+                    Is.EqualTo(task.ScheduledActions.Select(action => (action.OrderId, action.IsConfirmed, action.CompletedPhases))));
+                for (int i = 0; i < task.ScheduledActions.Count; i++)
+                    Assert.That(current.ScheduledActions[i].ReservedPhases, Is.EqualTo(task.ScheduledActions[i].ReservedPhases));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator BusyRosterOnlyDrawsSelectedRegisteredRouteAcrossRealHudAndPaneChanges()
+        {
+            var scenario = TechnicalBattleScenario.CreateRosterStressScenario();
+            var state = scenario.Capture();
+            Render(state);
+            yield return null;
+            var tasks = state.Owned.Bastions.Single().BrigadeTasks.Tasks;
+            Assert.That(tasks.Count, Is.EqualTo(27));
+            var routeIndices = Enumerable.Range(0, tasks.Count).Where(i => tasks[i].RouteForDisplay != null).ToArray();
+            Assert.That(routeIndices.Length, Is.EqualTo(3));
+            Assert.That(routeIndices.First(), Is.GreaterThanOrEqualTo(4));
+            Assert.That(ActiveLines(_own.transform, "Selected registered route"), Is.Empty);
+            Rect targetRect = _view.TargetCamera.rect;
+            AssertOwnFits();
+            AssertFits(_view.TargetCamera, _view.FocusedObservation.Value.Bounds);
+
+            Click("Toggle brigade roster");
+            yield return null;
+            Assert.That(_view.OwnCamera.rect.y, Is.EqualTo(TechnicalBattleHud.RosterFraction));
+            Assert.That(_view.TargetCamera.rect, Is.EqualTo(targetRect));
+            AssertOwnFits();
+            AssertFits(_view.TargetCamera, _view.FocusedObservation.Value.Bounds);
+            Assert.That(new TechnicalBattleInputGate().BlocksWorldInput(ScreenCenter(ButtonNamed("Brigade row 1"))), Is.True);
+
+            int page = 0;
+            IEnumerator SelectIndex(int index)
+            {
+                while (page < index / 4)
+                {
+                    Click("Next brigade page");
+                    page++;
+                    yield return null; // actual canvas geometry updates between user clicks
+                }
+                while (page > index / 4)
+                {
+                    Click("Previous brigade page");
+                    page--;
+                    yield return null;
+                }
+                Click("Brigade row " + (index % 4 + 1));
+                yield return null;
+                Assert.That(_view.SelectedBrigadeId, Is.EqualTo(tasks[index].BrigadeId));
+            }
+
+            yield return SelectIndex(routeIndices[0]);
+            Assert.That(ActiveLines(_own.transform, "Selected registered route"), Is.Empty);
+            Click("Toggle selected route");
+            AssertOwnRoute(tasks[routeIndices[0]]);
+            var firstLine = ActiveLines(_own.transform, "Selected registered route").Single();
+            float ownSize = _view.OwnCamera.orthographicSize;
+
+            foreach (var mode in new[] { TechnicalBattleDiagnosticMode.ModuleCondition, TechnicalBattleDiagnosticMode.Power,
+                TechnicalBattleDiagnosticMode.HullProtection, TechnicalBattleDiagnosticMode.PartitionProtection,
+                TechnicalBattleDiagnosticMode.Control, TechnicalBattleDiagnosticMode.Normal })
+            {
+                Click("Cycle diagnostic mode");
+                Assert.That(_view.DiagnosticMode, Is.EqualTo(mode));
+                Assert.That(_view.OwnCamera.orthographicSize, Is.EqualTo(ownSize));
+                AssertOwnRoute(tasks[routeIndices[0]]);
+            }
+
+            var targetBefore = _view.FocusedObservation.Value;
+            Click("Next observation");
+            Assert.That(TechnicalBattleCameraFrame.SameObservation(targetBefore, _view.FocusedObservation.Value), Is.False);
+            Assert.That(_view.OwnCamera.orthographicSize, Is.EqualTo(ownSize));
+            AssertOwnRoute(tasks[routeIndices[0]]);
+            Click("Toggle target pane");
+            Assert.That(_view.TargetCamera.enabled, Is.False);
+            Assert.That(_view.OwnCamera.rect.width, Is.EqualTo(1f));
+            AssertOwnFits();
+            AssertOwnRoute(tasks[routeIndices[0]]);
+            Click("Toggle target pane");
+            Assert.That(_view.TargetCamera.enabled, Is.True);
+            Assert.That(_view.TargetCamera.rect, Is.EqualTo(targetRect));
+            Assert.That(_view.OwnCamera.orthographicSize, Is.EqualTo(ownSize));
+
+            yield return SelectIndex(routeIndices[1]);
+            Assert.That(_view.IsBrigadeRouteVisible, Is.False);
+            Assert.That(ActiveLines(_own.transform, "Selected registered route"), Is.Empty);
+            Click("Toggle selected route");
+            AssertOwnRoute(tasks[routeIndices[1]]);
+            Assert.That(ActiveLines(_own.transform, "Selected registered route").Single(), Is.SameAs(firstLine));
+            while (page < (tasks.Count - 1) / 4)
+            {
+                Click("Next brigade page");
+                page++;
+                yield return null;
+            }
+            Assert.That(ButtonNamed("Next brigade page").interactable, Is.False);
+            Assert.That(ButtonNamed("Brigade row 4").gameObject.activeSelf, Is.False);
+            AssertOwnRoute(tasks[routeIndices[1]]);
+
+            var nextBoundary = scenario.Capture();
+            AssertNoOrderMutation(state, nextBoundary);
+            Render(nextBoundary);
+            AssertOwnRoute(tasks[routeIndices[1]]);
+            Click("Toggle brigade roster");
+            Assert.That(_view.IsBrigadeRouteVisible, Is.False);
+            Assert.That(ActiveLines(_own.transform, "Selected registered route"), Is.Empty);
+            Assert.That(ActiveLines(_own.transform, "Selected brigade"), Is.Empty);
+            Assert.That(_view.OwnCamera.rect.y, Is.Zero);
+            AssertNoOrderMutation(state, scenario.Capture());
+
+            Click("Toggle brigade roster");
+            yield return null;
+            var smallerRoster = TechnicalBattleScenario.Create(TechnicalBattleScenarioKind.DefendBase,
+                TechnicalBattleIntelMode.Unobserved).Capture();
+            Render(smallerRoster);
+            yield return null;
+            Assert.That(_view.SelectedBrigadeId, Is.Null);
+            Assert.That(ButtonNamed("Brigade row 1").gameObject.activeSelf, Is.True);
+            Assert.That(ButtonNamed("Brigade row 2").gameObject.activeSelf, Is.False);
+            Assert.That(ButtonNamed("Previous brigade page").interactable, Is.False);
+            Assert.That(ButtonNamed("Next brigade page").interactable, Is.False);
+            Assert.That(ButtonNamed("Toggle selected route").interactable, Is.False);
+            Assert.That(ActiveLines(_own.transform, "Selected registered route"), Is.Empty);
+        }
+
+        [UnityTest]
+        public IEnumerator ActualViewReplacesDisclosureAndOwnGridWithoutRetainingForeignOrStaleHitTargets()
+        {
+            var mixed = TechnicalBattleScenario.Create(TechnicalBattleScenarioKind.AssaultBase,
+                TechnicalBattleIntelMode.MixedObservations, true).Capture();
+            Render(mixed);
+            yield return null;
+            int ownLayer = LayerMask.NameToLayer(TechnicalBattleCameraRig.OwnLayerName);
+            int intelLayer = LayerMask.NameToLayer(TechnicalBattleCameraRig.IntelLayerName);
+            Assert.That(_view.OwnCamera.cullingMask & (1 << intelLayer), Is.Zero);
+            Assert.That(_view.TargetCamera.cullingMask & (1 << ownLayer), Is.Zero);
+            Assert.That(_own.GetComponentsInChildren<Renderer>().All(renderer => renderer.gameObject.layer == ownLayer), Is.True);
+            Assert.That(_external.ViewCount, Is.EqualTo(mixed.Owned.ExternalRoster.Participants.Count));
+            var report = mixed.Intel.Structures.Single();
+            var structure = _intel.GetComponent<ObservedBattleStructureView>();
+            Assert.That(_view.TrySelectObservation(report.ParticipantId, false), Is.True);
+            Assert.That(structure.Regions, Is.Not.Empty);
+            Assert.That(ActiveLines(_intel).All(line => line.gameObject.layer == intelLayer), Is.True);
+            Assert.That(_intel.GetComponentsInChildren<ModuleView>(true), Is.Empty);
+            Assert.That(_intel.GetComponentsInChildren<BrigadeView>(true), Is.Empty);
+            Assert.That(_intel.GetComponentsInChildren<Collider2D>(true), Is.Empty);
+            var area = mixed.Intel.Areas.Single();
+            Assert.That(_view.TrySelectObservation(area.AreaId, true), Is.True);
+            Assert.That(structure.Regions, Is.Empty);
+            Assert.That(ActiveLines(_intel).Length, Is.EqualTo(1)); // only disclosed area envelope
+
+            Assert.That(_view.TrySelectObservation(report.ParticipantId, false), Is.True);
+            Click("Toggle brigade roster");
+            yield return null;
+            var routed = mixed.Owned.Bastions.Single().BrigadeTasks.Tasks.Single(task => task.RouteForDisplay != null);
+            Assert.That(_view.TrySelectBrigade(routed.BrigadeId), Is.True);
+            Assert.That(_view.TrySetBrigadeRouteVisible(true), Is.True);
+            AssertOwnRoute(routed);
+            var oldModules = _own.ModuleViews.ToArray();
+            var oldPassages = _own.PassageViews.ToArray();
+            var oldBrigades = _own.BrigadeViews.ToArray();
+
+            var hiddenAssault = TechnicalBattleScenario.Create(TechnicalBattleScenarioKind.AssaultBase,
+                TechnicalBattleIntelMode.Unobserved).Capture();
+            Render(hiddenAssault);
+            Assert.That(oldModules.All(item => !item.gameObject.activeSelf), Is.True);
+            Assert.That(oldPassages.All(item => !item.gameObject.activeSelf), Is.True);
+            Assert.That(oldBrigades.All(item => !item.gameObject.activeSelf), Is.True);
+            Assert.That(_view.SelectedBrigadeId, Is.Null);
+            Assert.That(ActiveLines(_own.transform, "Selected registered route"), Is.Empty);
+            Assert.That(_view.FocusedObservation, Is.Null);
+            Assert.That(structure.Regions, Is.Empty);
+            Assert.That(ActiveLines(_intel), Is.Empty);
+            Assert.That(_view.TrySelectObservation(report.ParticipantId, false), Is.False);
+            yield return null;
+
+            var hiddenDefence = TechnicalBattleScenario.Create(TechnicalBattleScenarioKind.DefendBase,
+                TechnicalBattleIntelMode.Unobserved).Capture();
+            Render(hiddenDefence);
+            yield return null;
+            Assert.That(_own.State.BastionId, Is.EqualTo(hiddenDefence.Owned.Bastions.Single().Bastion.BastionId));
+            Assert.That(_own.ModuleViews.Count, Is.EqualTo(_own.State.ModuleCount));
+            Assert.That(_view.AvailableObservations, Is.Empty);
+            Assert.That(_view.FocusedObservation, Is.Null);
+            Assert.That(ActiveLines(_intel), Is.Empty);
+            Assert.That(_intel.GetComponentsInChildren<ModuleView>(true), Is.Empty);
+            Assert.That(_intel.GetComponentsInChildren<BrigadeView>(true), Is.Empty);
+            Assert.That(Object.FindObjectsByType<BastionView>().Length, Is.EqualTo(1));
+            Assert.That(ButtonNamed("Previous observation").interactable, Is.False);
+            Assert.That(ButtonNamed("Next brigade page").interactable, Is.False);
+        }
+    }
+}

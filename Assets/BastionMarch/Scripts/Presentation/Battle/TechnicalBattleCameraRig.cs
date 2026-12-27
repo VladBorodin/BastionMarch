@@ -15,7 +15,6 @@ namespace BastionMarch.Presentation.Battle
         public const string IntelLayerName = "TechnicalBattleIntel";
         public const float MinimumZoom = 0.35f;
         public const float MaximumZoom = 2.5f;
-        private const float Padding = 1.18f;
 
         private readonly UnityCamera _ownCamera;
         private readonly Transform _cameraParent;
@@ -252,8 +251,7 @@ namespace BastionMarch.Presentation.Battle
 
         private static void ApplyFrame(UnityCamera camera, TechnicalBattleCameraFrame frame, float zoom)
         {
-            float fit = Mathf.Max(frame.HalfSize.y, frame.HalfSize.x / Aspect(camera));
-            Apply(camera, frame.Center, Mathf.Max(0.01f, fit * Padding * zoom));
+            Apply(camera, frame.Center, frame.GetOrthographicSize(Aspect(camera), zoom));
         }
 
         private static float Aspect(UnityCamera camera)

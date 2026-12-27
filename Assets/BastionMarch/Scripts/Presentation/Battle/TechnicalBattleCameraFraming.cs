@@ -17,6 +17,16 @@ namespace BastionMarch.Presentation.Battle
             HalfSize = halfSize;
         }
 
+        /// <summary>Fit half-height for the pane aspect, independent of display resolution.</summary>
+        public float GetOrthographicSize(float viewportAspect, float zoom)
+        {
+            if (!Finite(viewportAspect) || viewportAspect <= 0f || !Finite(zoom) || zoom <= 0f ||
+                HalfSize.x <= 0f || HalfSize.y <= 0f)
+                throw new ArgumentOutOfRangeException(nameof(viewportAspect), "A valid frame, aspect and zoom are required.");
+            float fit = Mathf.Max(HalfSize.y, HalfSize.x / Mathf.Max(0.01f, viewportAspect));
+            return Mathf.Max(0.01f, fit * 1.18f * zoom);
+        }
+
         public static bool TryCreate(BattleBounds bounds, BattleSceneCoordinateProjection projection,
             out TechnicalBattleCameraFrame frame)
         {

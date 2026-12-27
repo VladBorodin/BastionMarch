@@ -665,6 +665,8 @@ namespace BastionMarch.Presentation.Bastions
 
                 if (moduleView != null)
                 {
+                    // Prevent stale hit targets before deferred Unity destruction.
+                    moduleView.gameObject.SetActive(false);
                     Destroy(
                         moduleView.gameObject);
                 }
@@ -694,6 +696,8 @@ namespace BastionMarch.Presentation.Bastions
 
                 if (passageView != null)
                 {
+                    // Prevent stale hit targets before deferred Unity destruction.
+                    passageView.gameObject.SetActive(false);
                     Destroy(
                         passageView.gameObject);
                 }
@@ -746,6 +750,7 @@ namespace BastionMarch.Presentation.Bastions
                 moduleView.Clicked -=
                     HandleModuleViewClicked;
 
+                moduleView.gameObject.SetActive(false);
                 Destroy(
                     moduleView.gameObject);
             }
@@ -764,6 +769,7 @@ namespace BastionMarch.Presentation.Bastions
                     continue;
                 }
 
+                brigadeView.gameObject.SetActive(false);
                 Destroy(
                     brigadeView.gameObject);
             }
@@ -782,6 +788,7 @@ namespace BastionMarch.Presentation.Bastions
                     continue;
                 }
 
+                passageView.gameObject.SetActive(false);
                 Destroy(
                     passageView.gameObject);
             }

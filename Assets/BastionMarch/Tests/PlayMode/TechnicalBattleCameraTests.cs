@@ -26,6 +26,44 @@ namespace BastionMarch.Presentation.PlayModeTests
             TechnicalBattleSceneGeometry.GetIntelOutlines(BattleIntelPresentationState.Capture(side,
                 new BattleIntelSnapshot(side, 1, 2, contacts, areas))).ToArray();
 
+        [TestCase(800, 600)]
+        [TestCase(1280, 720)]
+        [TestCase(1920, 1080)]
+        [TestCase(3440, 1440)]
+        [TestCase(720, 1280)]
+        public void PaneFitKeepsDisclosedBoundsAtEverySupportedAspect(int width, int height)
+        {
+            float header = TechnicalBattleHud.HeaderFraction;
+            float roster = TechnicalBattleHud.RosterFraction;
+            var bounds = new[]
+            {
+                new BattleBounds(new BattlePosition(-60m, 0m), new BattlePosition(-30m, 12m)),
+                new BattleBounds(new BattlePosition(25m, 0m), new BattlePosition(70m, 15m)),
+                new BattleBounds(new BattlePosition(30m, 0m), new BattlePosition(35m, 18m))
+            };
+            var panes = new[]
+            {
+                new Rect(0f, 0f, 0.5f, 1f - header),
+                new Rect(0.5f, 0f, 0.5f, 1f - header),
+                new Rect(0f, roster, 0.5f, 1f - header - roster),
+                new Rect(0f, 0f, 1f, 1f - header),
+                new Rect(0f, roster, 1f, 1f - header - roster)
+            };
+            foreach (var bound in bounds)
+            {
+                Assert.That(TechnicalBattleCameraFrame.TryCreate(bound, Projection(), out var frame), Is.True);
+                foreach (var pane in panes)
+                {
+                    float aspect = width * pane.width / (height * pane.height);
+                    float fit = frame.GetOrthographicSize(aspect, 1f);
+                    Assert.That(fit, Is.GreaterThan(frame.HalfSize.y));
+                    Assert.That(fit * aspect, Is.GreaterThan(frame.HalfSize.x));
+                    Assert.That(frame.GetOrthographicSize(aspect, 0.8f), Is.EqualTo(fit * 0.8f).Within(0.001f));
+                    Assert.That(frame.GetOrthographicSize(aspect, 1.5f), Is.EqualTo(fit * 1.5f).Within(0.001f));
+                }
+            }
+        }
+
         [Test]
         public void FrameSelectionUsesOnlyDrawableObservationsAndRetainsIdentityNotOldPosition()
         {
