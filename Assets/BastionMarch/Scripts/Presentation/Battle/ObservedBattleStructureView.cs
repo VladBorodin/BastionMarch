@@ -19,7 +19,8 @@ namespace BastionMarch.Presentation.Battle
         public IReadOnlyList<TechnicalBattleStructureRegion> Regions { get; private set; } =
             Array.Empty<TechnicalBattleStructureRegion>();
 
-        public void Render(BattleIntelPresentationState intel, BattleSceneCoordinateProjection sceneProjection)
+        public void Render(BattleIntelPresentationState intel, BattleSceneCoordinateProjection sceneProjection,
+            Guid? onlyParticipantId = null)
         {
             if (intel == null) throw new ArgumentNullException(nameof(intel));
             if (sceneProjection == null) throw new ArgumentNullException(nameof(sceneProjection));
@@ -28,6 +29,8 @@ namespace BastionMarch.Presentation.Battle
             var positions = new List<(Vector3 Min, Vector3 Max)>();
             foreach (var structure in intel.Structures)
             {
+                if (onlyParticipantId.HasValue && structure.ParticipantId != onlyParticipantId.Value)
+                    continue;
                 if (!ObservedBattleStructureProjection.TryCreate(intel, structure.ParticipantId, out var projection) ||
                     !TechnicalBattleStructureGeometry.TryGetRegions(projection, out var preview))
                     continue;

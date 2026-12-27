@@ -3,14 +3,15 @@ using System.Collections.Generic;
 using BastionMarch.Presentation.Bastions;
 using BastionMarch.Simulation.Combat;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityCamera = UnityEngine.Camera;
 
 namespace BastionMarch.Presentation.Battle
 {
     /// <summary>
-    /// Single-camera technical integration stand. It accepts snapshots only.
+    /// Technical integration stand with independent side panes. It accepts snapshots only.
     /// The scene root is the common zero-origin battle plane. No hidden enemy
-    /// entity, prototype presenter, local turn session or game input belongs here.
+    /// entity, prototype presenter, local turn session or order input belongs here.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class TechnicalBattleSceneView : MonoBehaviour
@@ -22,10 +23,15 @@ namespace BastionMarch.Presentation.Battle
         [SerializeField] private Transform _intelRoot;
         [SerializeField] private UnityCamera _battleCamera;
         [SerializeField, Min(0.01f)] private float _unityUnitsPerBattleUnit = 1f;
+        [SerializeField] private bool _splitView = true;
 
         private readonly List<LineRenderer> _outlines = new();
         private Material _outlineMaterial;
         private ObservedBattleStructureView _structureView;
+        private TechnicalBattleCameraRig _cameraRig;
+        public TechnicalBattleIntelOutline? FocusedObservation { get; private set; }
+        public UnityCamera OwnCamera => _battleCamera;
+        public UnityCamera TargetCamera => _cameraRig?.TargetCamera;
         public TechnicalBattleScenarioSnapshot State { get; private set; }
 
         public void Render(TechnicalBattleScenarioSnapshot state)
@@ -48,6 +54,10 @@ namespace BastionMarch.Presentation.Battle
             TechnicalBattleSceneGeometry.GetOwnGridPose(own, state.OwnGridLayouts[0], projection,
                 new Vector2(_ownLayout.CellWidth, _ownLayout.DeckHeight), _ownLayout.LocalOrigin,
                 out var gridPosition, out var gridScale);
+            if (!BattleParticipantCoordinateProjection.TryCreate(own, out var ownPose) ||
+                !ownPose.TryGetBattleBounds(out var ownBounds) ||
+                !TechnicalBattleCameraFrame.TryCreate(ownBounds, projection, out var ownFrame))
+                throw new InvalidOperationException("Cannot frame the declared own envelope.");
 
             var sprites = new Dictionary<Guid, Sprite>();
             foreach (var external in state.Owned.ExternalRoster.Participants)
@@ -59,6 +69,11 @@ namespace BastionMarch.Presentation.Battle
             }
 
             var outlines = TechnicalBattleSceneGeometry.GetIntelOutlines(state.Intel);
+            bool hasFocus = TechnicalBattleCameraFrame.TryChooseObservedFrame(outlines, projection,
+                FocusedObservation, out var focus, out var targetFrame);
+            TechnicalBattleIntelOutline? focusedObservation = hasFocus ? focus : (TechnicalBattleIntelOutline?)null;
+            if (_cameraRig == null)
+                _cameraRig = new TechnicalBattleCameraRig(_battleCamera, transform);
             if (outlines.Count > 0 && _outlineMaterial == null)
             {
                 Shader shader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
@@ -80,7 +95,9 @@ namespace BastionMarch.Presentation.Battle
             ResetPlane(_intelRoot);
             ClearOutlines();
             foreach (var outline in outlines)
-                DrawOutline(outline, projection);
+                if ((!_splitView || (hasFocus && TechnicalBattleCameraFrame.SameObservation(focus, outline))) &&
+                    TechnicalBattleCameraFrame.TryCreate(outline.Bounds, projection, out _))
+                    DrawOutline(outline, projection);
 
             // The previously generated scene needs no serialized changes.
             // The independent cutaway consumes the same side-scoped intel
@@ -89,10 +106,18 @@ namespace BastionMarch.Presentation.Battle
                 _structureView = _intelRoot.GetComponent<ObservedBattleStructureView>();
             if (_structureView == null)
                 _structureView = _intelRoot.gameObject.AddComponent<ObservedBattleStructureView>();
-            _structureView.Render(state.Intel, projection);
+            if (!_splitView)
+                _structureView.Render(state.Intel, projection);
+            else if (hasFocus && !focus.IsArea)
+                _structureView.Render(state.Intel, projection, focus.ObservationId);
+            else
+                _structureView.Clear();
 
+            _cameraRig.SetPresentationLayers(_ownView.transform, _externalView.transform, _intelRoot);
+            _cameraRig.Configure(_splitView, own.ParticipantId, ownFrame, focusedObservation,
+                targetFrame, _unityUnitsPerBattleUnit);
+            FocusedObservation = focusedObservation;
             State = state;
-            FitArena();
         }
 
         private static void ResetPlane(Transform root)
@@ -132,20 +157,25 @@ namespace BastionMarch.Presentation.Battle
 
         private void LateUpdate()
         {
-            if (State != null)
-                FitArena();
-        }
+            if (State == null || _cameraRig == null)
+                return;
 
-        private void FitArena()
-        {
-            // Fixed technical arena, identical in every disclosure mode.
-            // Framing never derives from undisclosed objects. Independent
-            // tactical cameras and player navigation are subsequent work.
-            _battleCamera.orthographic = true;
-            _battleCamera.transform.SetPositionAndRotation(
-                new Vector3(0f, 6f * _unityUnitsPerBattleUnit, -100f), Quaternion.identity);
-            _battleCamera.orthographicSize = Mathf.Max(11f,
-                74f / Mathf.Max(0.01f, _battleCamera.aspect)) * _unityUnitsPerBattleUnit;
+            // Recompute the fit if the Game view changes size, retaining each
+            // pane's zoom multiplier. No coordinator or camera.main lookup.
+            _cameraRig.Refresh();
+            if (!_cameraRig.IsSplit)
+                return;
+
+            var mouse = Mouse.current;
+            if (mouse == null)
+                return;
+            Vector2 point = mouse.position.ReadValue();
+            float scroll = mouse.scroll.ReadValue().y;
+            if (scroll != 0f)
+                _cameraRig.TryZoomAt(point, scroll > 0f ? 0.85f : 1f / 0.85f);
+            var keyboard = Keyboard.current;
+            if (keyboard != null && keyboard.fKey.wasPressedThisFrame)
+                _cameraRig.TryResetAt(point);
         }
 
         private void ClearOutlines()
@@ -162,6 +192,7 @@ namespace BastionMarch.Presentation.Battle
 
         private void OnDestroy()
         {
+            _cameraRig?.Dispose();
             ClearOutlines();
             if (_outlineMaterial != null)
                 Destroy(_outlineMaterial);
