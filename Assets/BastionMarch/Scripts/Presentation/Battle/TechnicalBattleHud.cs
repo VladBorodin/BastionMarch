@@ -33,6 +33,14 @@ namespace BastionMarch.Presentation.Battle
         bool TrySetRosterVisible(bool visible);
     }
 
+    /// <summary>Own diagnostic display selection, never an order or enemy query.</summary>
+    public interface ITechnicalBattleDiagnosticHudSource
+    {
+        TechnicalBattleDiagnosticMode DiagnosticMode { get; }
+        bool HasDiagnosticData { get; }
+        bool TrySetDiagnosticMode(TechnicalBattleDiagnosticMode mode);
+    }
+
     /// <summary>
     /// Temporary compact UGUI toolbar for the technical battle scene.
     /// No OnGUI, true enemy object, order authority, or serialized scene edit.
@@ -43,6 +51,21 @@ namespace BastionMarch.Presentation.Battle
         public const float HeaderFraction = 0.085f;
         public const float RosterFraction = 0.34f;
         private const int RowsPerPage = 4;
+        private static readonly TechnicalBattleDiagnosticMode[] DiagnosticModes =
+        {
+            TechnicalBattleDiagnosticMode.Normal,
+            TechnicalBattleDiagnosticMode.ModuleCondition,
+            TechnicalBattleDiagnosticMode.Power,
+            TechnicalBattleDiagnosticMode.HullProtection,
+            TechnicalBattleDiagnosticMode.PartitionProtection,
+            TechnicalBattleDiagnosticMode.Control
+        };
+        private ITechnicalBattleDiagnosticHudSource _diagnostics;
+        private Text _diagnosticText;
+        private Button _resetDiagnostic;
+        private TechnicalBattleDiagnosticMode? _lastDiagnosticMode;
+        private bool _lastHasDiagnosticData;
+        private string _lastDiagnosticLocale;
         private ITechnicalBattleBrigadeHudSource _brigades;
         private RectTransform _roster;
         private Text _rosterToggleText;
@@ -139,8 +162,11 @@ namespace BastionMarch.Presentation.Battle
                 () => { _source.TrySetTargetPaneVisible(!_source.IsTargetPaneVisible); Refresh(); }, out _toggleText);
 
             _brigades = source as ITechnicalBattleBrigadeHudSource;
+            _diagnostics = source as ITechnicalBattleDiagnosticHudSource;
             if (_brigades != null)
                 BuildRoster();
+            if (_diagnostics != null)
+                BuildDiagnostics();
 
             // Reuse a scene EventSystem. The generated TechnicalBattle scene
             // has none, so create one owned by this runtime HUD if necessary.
@@ -215,8 +241,9 @@ namespace BastionMarch.Presentation.Battle
 
         private void BuildRoster()
         {
-            _turn.rectTransform.anchorMax = new Vector2(0.26f, 0.9f);
-            MakeButton("Toggle brigade roster", 0.27f, 0.49f, "Brigades",
+            _turn.rectTransform.anchorMax = new Vector2(_diagnostics == null ? 0.26f : 0.12f, 0.9f);
+            MakeButton("Toggle brigade roster", _diagnostics == null ? 0.27f : 0.13f,
+                _diagnostics == null ? 0.49f : 0.255f, "Brigades",
                 () => SetRosterOpen(!_rosterOpen), out _rosterToggleText);
             _roster = MakeRect("Own brigade roster", _canvasRoot.transform, 0f, 0f, 0.5f, RosterFraction);
             _roster.gameObject.AddComponent<Image>().color = new Color(0.075f, 0.095f, 0.12f, 1f);
@@ -243,6 +270,84 @@ namespace BastionMarch.Presentation.Battle
             _taskDetail = MakeText("Selected brigade task", _roster, 0.02f, 0.01f, 0.98f, 0.22f,
                 TextAnchor.MiddleLeft);
             _roster.gameObject.SetActive(false);
+        }
+
+        private void BuildDiagnostics()
+        {
+            if (_brigades == null)
+                _turn.rectTransform.anchorMax = new Vector2(0.25f, 0.9f);
+            MakeButton("Cycle diagnostic mode", 0.26f, 0.45f, string.Empty, () =>
+            {
+                int index = Array.IndexOf(DiagnosticModes, _diagnostics.DiagnosticMode);
+                _diagnostics.TrySetDiagnosticMode(DiagnosticModes[(index + 1) % DiagnosticModes.Length]);
+                RefreshDiagnostics();
+            }, out _diagnosticText);
+            _resetDiagnostic = MakeButton("Reset diagnostics", 0.455f, 0.49f, "×", () =>
+            {
+                _diagnostics.TrySetDiagnosticMode(TechnicalBattleDiagnosticMode.Normal);
+                RefreshDiagnostics();
+            }, out _);
+        }
+
+        private void RefreshDiagnostics()
+        {
+            if (_diagnostics == null)
+                return;
+            var mode = _diagnostics.DiagnosticMode;
+            bool available = _diagnostics.HasDiagnosticData;
+            bool ready = BastionTexts.IsReady;
+            string locale = ready ? BastionTexts.CurrentLanguageCode : null;
+            if (_lastDiagnosticMode == mode && _lastHasDiagnosticData == available && _lastDiagnosticLocale == locale)
+                return;
+            _lastDiagnosticMode = mode;
+            _lastHasDiagnosticData = available;
+            _lastDiagnosticLocale = locale;
+            _resetDiagnostic.interactable = mode != TechnicalBattleDiagnosticMode.Normal;
+
+            string key;
+            string fallback;
+            switch (mode)
+            {
+                case TechnicalBattleDiagnosticMode.ModuleCondition:
+                    key = UiTextKeys.BattleDiagnosticModules;
+                    fallback = "Modules ›\nGreen OK · amber damaged · orange critical · red destroyed";
+                    break;
+                case TechnicalBattleDiagnosticMode.Power:
+                    key = UiTextKeys.BattleDiagnosticPower;
+                    fallback = "Power ›\nGreen active · amber standby · gray offline";
+                    break;
+                case TechnicalBattleDiagnosticMode.HullProtection:
+                    key = UiTextKeys.BattleDiagnosticHull;
+                    fallback = "Armor ›\nAmber damaged · red breach · green seal";
+                    break;
+                case TechnicalBattleDiagnosticMode.PartitionProtection:
+                    key = UiTextKeys.BattleDiagnosticPartitions;
+                    fallback = "Partitions ›\nAmber damaged · red breach · green isolated";
+                    break;
+                case TechnicalBattleDiagnosticMode.Control:
+                    key = UiTextKeys.BattleDiagnosticControl;
+                    fallback = "Control ›\nGreen friendly · amber contested · red occupied";
+                    break;
+                default:
+                    key = UiTextKeys.BattleDiagnosticNormal;
+                    fallback = "Normal view ›";
+                    break;
+            }
+            string description = Label(ready, key, fallback);
+            if (!available && mode != TechnicalBattleDiagnosticMode.Normal)
+            {
+                int lineBreak = description.IndexOf('\n');
+                if (lineBreak >= 0)
+                    description = description.Substring(0, lineBreak);
+                description += "\n" + Label(ready, UiTextKeys.BattleDiagnosticNoData, "No data");
+            }
+            _diagnosticText.text = description;
+        }
+
+        private void ResetDiagnostics()
+        {
+            if (_diagnostics != null && !(_diagnostics is UnityEngine.Object owner && owner == null))
+                _diagnostics.TrySetDiagnosticMode(TechnicalBattleDiagnosticMode.Normal);
         }
 
         private void SetRosterOpen(bool open)
@@ -385,6 +490,7 @@ namespace BastionMarch.Presentation.Battle
             if (!_source.SupportsTargetPane)
             {
                 CloseRoster();
+                ResetDiagnostics();
                 _bar.gameObject.SetActive(false);
                 return;
             }
@@ -395,6 +501,7 @@ namespace BastionMarch.Presentation.Battle
             }
 
             RefreshRoster();
+            RefreshDiagnostics();
             var observations = _source.AvailableObservations;
             var focus = _source.FocusedObservation;
             int index = -1;
@@ -447,6 +554,7 @@ namespace BastionMarch.Presentation.Battle
         private void OnDisable()
         {
             CloseRoster();
+            ResetDiagnostics();
             if (_canvasRoot != null)
                 _canvasRoot.SetActive(false);
             if (_source != null && !(_source is UnityEngine.Object owner && owner == null))

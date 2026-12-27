@@ -132,7 +132,11 @@ namespace BastionMarch.Presentation.Bastions
             return _lines != null && _lines.TryGet(new SegmentKey(boundary, channel, start, end, passageId, piece), out line);
         }
 
-        public void Render(BastionPresentationState state, BastionGridLayout layout)
+        public void Render(BastionPresentationState state, BastionGridLayout layout) =>
+            Render(state, layout, true);
+
+        public void Render(BastionPresentationState state, BastionGridLayout layout,
+            bool showDiagnostics)
         {
             if (state == null)
                 throw new ArgumentNullException(nameof(state));
@@ -169,7 +173,11 @@ namespace BastionMarch.Presentation.Bastions
                 }
             }
 
-            if (_glyphs.Count == 0)
+            // The ordinary view retains actual openings/covers and breach
+            // cues. Detailed armor layers and isolation glyphs are opt-in.
+            var visibleKeys = _glyphs.Keys.Where(key => showDiagnostics ||
+                key.Kind == Channel.PassageCover || key.Kind == Channel.Breach).ToArray();
+            if (visibleKeys.Length == 0)
             {
                 _lines?.Clear();
                 return;
@@ -177,7 +185,7 @@ namespace BastionMarch.Presentation.Bastions
 
             _lines ??= new TechnicalBoundaryLines<SegmentKey>(transform, 0.09f, 9, Color.white,
                 "Runtime Partition Protection Material", NameFor, Project, capVertices: 0);
-            _lines.Render(_glyphs.Keys.ToArray(), layout);
+            _lines.Render(visibleKeys, layout);
             foreach (var pair in _glyphs)
             {
                 if (!_lines.TryGet(pair.Key, out var line))

@@ -102,6 +102,13 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Assert.That(BastionTexts.Ui(UiTextKeys.BattleRemainingSteps), Is.EqualTo("Осталось шагов"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.BattleNoRoute), Is.EqualTo("Нет зарегистрированного маршрута"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.BattleScheduledActions), Is.EqualTo("Запланировано действий"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleDiagnosticNormal), Is.EqualTo("Обычный вид ›"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleDiagnosticModules), Is.EqualTo("Модули ›\nЗел. исправен · жёлт. поврежд. · оранж. критич. · красн. разрушен"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleDiagnosticPower), Is.EqualTo("Питание ›\nЗел. активен · жёлт. ожидание · сер. выключен"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleDiagnosticHull), Is.EqualTo("Броня ›\nЖёлт. поврежд. · красн. пробой · зел. герметизация"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleDiagnosticPartitions), Is.EqualTo("Переборки ›\nЖёлт. поврежд. · красн. пробой · зел. изоляция"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleDiagnosticControl), Is.EqualTo("Контроль ›\nЗел. свой · жёлт. оспаривается · красн. занят"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleDiagnosticNoData), Is.EqualTo("Нет данных"));
 
                 Assert.That(BastionTexts.TrySetLanguage("en"), Is.True);
                 Assert.That(BastionTexts.ModuleName(ModuleLocalizationKeys.TrackedDriveMotorName), Is.EqualTo("Tracked drive motor"));
@@ -135,6 +142,13 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Assert.That(BastionTexts.Ui(UiTextKeys.BattleRemainingSteps), Is.EqualTo("Remaining steps"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.BattleNoRoute), Is.EqualTo("No registered route"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.BattleScheduledActions), Is.EqualTo("Scheduled actions"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleDiagnosticNormal), Is.EqualTo("Normal view ›"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleDiagnosticModules), Is.EqualTo("Modules ›\nGreen OK · amber damaged · orange critical · red destroyed"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleDiagnosticPower), Is.EqualTo("Power ›\nGreen active · amber standby · gray offline"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleDiagnosticHull), Is.EqualTo("Armor ›\nAmber damaged · red breach · green seal"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleDiagnosticPartitions), Is.EqualTo("Partitions ›\nAmber damaged · red breach · green isolated"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleDiagnosticControl), Is.EqualTo("Control ›\nGreen friendly · amber contested · red occupied"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleDiagnosticNoData), Is.EqualTo("No data"));
                 Assert.That(BastionTexts.ModuleName(
                     ModuleLocalizationKeys.StandardRepairBayName),
                     Is.EqualTo("Repair bay"));

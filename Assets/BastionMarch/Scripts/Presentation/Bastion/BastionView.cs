@@ -96,6 +96,27 @@ namespace BastionMarch.Presentation.Bastions
                 view.SetCargoShaftCutaway(showCutaway);
         }
 
+        // The prototype retains its original diagnostic visibility. The
+        // technical battle view explicitly opts in to a single protection mode.
+        public bool ShowHullProtectionDiagnostics { get; private set; } = true;
+        public bool ShowPartitionProtectionDiagnostics { get; private set; } = true;
+
+        public void SetProtectionDiagnosticsVisibility(bool showHull, bool showPartitions)
+        {
+            if (ShowHullProtectionDiagnostics != showHull)
+            {
+                ShowHullProtectionDiagnostics = showHull;
+                if (State != null)
+                    RenderHullProtection(State);
+            }
+            if (ShowPartitionProtectionDiagnostics != showPartitions)
+            {
+                ShowPartitionProtectionDiagnostics = showPartitions;
+                if (State != null)
+                    RenderPartitionProtection(State);
+            }
+        }
+
         public IReadOnlyCollection<ModuleView> ModuleViews =>
             _moduleViewsById
                 .Values
@@ -285,7 +306,7 @@ namespace BastionMarch.Presentation.Bastions
                 root.transform.SetParent(transform, false);
                 _hullProtection = root.AddComponent<BastionHullProtectionView>();
             }
-            _hullProtection.Render(state, _layout);
+            _hullProtection.Render(state, _layout, ShowHullProtectionDiagnostics);
         }
 
         private void RenderPartitionOutline(BastionPresentationState state)
@@ -324,7 +345,7 @@ namespace BastionMarch.Presentation.Bastions
                 root.transform.SetParent(transform, false);
                 _partitionProtection = root.AddComponent<BastionPartitionProtectionView>();
             }
-            _partitionProtection.Render(state, _layout);
+            _partitionProtection.Render(state, _layout, ShowPartitionProtectionDiagnostics);
         }
 
         private void RenderShields(BastionPresentationState state)

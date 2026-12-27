@@ -30,6 +30,13 @@ namespace BastionMarch.Presentation.Localization
         public const string BattleRemainingSteps = "battle.remaining_steps";
         public const string BattleNoRoute = "battle.no_route";
         public const string BattleScheduledActions = "battle.scheduled_actions";
+        public const string BattleDiagnosticNormal = "battle.diagnostic_normal";
+        public const string BattleDiagnosticModules = "battle.diagnostic_modules";
+        public const string BattleDiagnosticPower = "battle.diagnostic_power";
+        public const string BattleDiagnosticHull = "battle.diagnostic_hull";
+        public const string BattleDiagnosticPartitions = "battle.diagnostic_partitions";
+        public const string BattleDiagnosticControl = "battle.diagnostic_control";
+        public const string BattleDiagnosticNoData = "battle.diagnostic_no_data";
         public const string PlanningTitle = "planning.title";
         public const string BrigadeLabel = "planning.brigade_label";
         public const string BrigadeHighlights = "planning.brigade_highlights";

@@ -867,6 +867,34 @@ MonoBehaviour:
     m_Key: battle.scheduled_actions
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482158
+    m_Key: battle.diagnostic_normal
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482159
+    m_Key: battle.diagnostic_modules
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482160
+    m_Key: battle.diagnostic_power
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482161
+    m_Key: battle.diagnostic_hull
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482162
+    m_Key: battle.diagnostic_partitions
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482163
+    m_Key: battle.diagnostic_control
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482164
+    m_Key: battle.diagnostic_no_data
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

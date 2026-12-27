@@ -14,6 +14,22 @@ namespace BastionMarch.Presentation.Battle
     {
         private readonly List<RaycastResult> _hits = new();
 
+        public bool AllowsWorldPointer(Vector2 screenPoint, bool applicationFocused) =>
+            applicationFocused && !BlocksWorldInput(screenPoint);
+
+        // Text editors (including UGUI and TMP) consume update-selected
+        // keyboard events. A merely selected toolbar Button does not.
+        public bool HasUiKeyboardCapture
+        {
+            get
+            {
+                var events = EventSystem.current;
+                var selected = events == null ? null : events.currentSelectedGameObject;
+                return selected != null && selected.activeInHierarchy &&
+                    ExecuteEvents.CanHandleEvent<IUpdateSelectedHandler>(selected);
+            }
+        }
+
         public bool BlocksWorldInput(Vector2 screenPoint)
         {
             var events = EventSystem.current;

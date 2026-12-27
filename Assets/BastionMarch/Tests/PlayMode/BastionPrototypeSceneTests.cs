@@ -37,6 +37,62 @@ namespace BastionMarch.Presentation.PlayModeTests
         private const string PrototypeSceneName = "BastionPrototype";
 
         [UnityTest]
+        public IEnumerator ProtectionDiagnosticsVisibilityDoesNotHideStructureOrChangeSnapshot()
+        {
+            var view = Object.FindAnyObjectByType<BastionView>();
+            Assert.That(view, Is.Not.Null);
+            var state = view.State;
+            var hull = view.GetComponentInChildren<BastionHullProtectionView>();
+            var partitions = view.GetComponentInChildren<BastionPartitionProtectionView>();
+            var outline = view.GetComponentInChildren<BastionHullOutlineView>();
+            var doors = view.GetComponentInChildren<BastionCompartmentDoorView>();
+            var shields = view.GetComponentInChildren<BastionShieldView>();
+            Assert.That(hull, Is.Not.Null);
+            Assert.That(partitions, Is.Not.Null);
+            Assert.That(outline, Is.Not.Null);
+            Assert.That(doors, Is.Not.Null);
+            Assert.That(shields, Is.Not.Null);
+            Assert.That(view.ShowHullProtectionDiagnostics, Is.True);
+            Assert.That(view.ShowPartitionProtectionDiagnostics, Is.True);
+            int hullFullCount = hull.RenderedSegmentCount;
+            int partitionFullCount = partitions.RenderedSegmentCount;
+            bool HasChannel(MonoBehaviour overlay, string channel) => overlay.GetComponentsInChildren<LineRenderer>()
+                .Any(line => line.enabled && line.name.Contains("_" + channel + "_"));
+            Assert.That(HasChannel(hull, "BaseArmor"), Is.True);
+            Assert.That(HasChannel(hull, "OpeningCover"), Is.True);
+            Assert.That(HasChannel(partitions, "BaseArmor"), Is.True);
+            Assert.That(HasChannel(partitions, "PassageCover"), Is.True);
+            try
+            {
+                view.SetProtectionDiagnosticsVisibility(false, false);
+                Assert.That(hull.RenderedSegmentCount, Is.LessThan(hullFullCount));
+                Assert.That(partitions.RenderedSegmentCount, Is.LessThan(partitionFullCount));
+                Assert.That(HasChannel(hull, "BaseArmor") || HasChannel(partitions, "BaseArmor"), Is.False);
+                Assert.That(HasChannel(hull, "OpeningCover") && HasChannel(partitions, "PassageCover"), Is.True);
+                view.Render(state);
+                Assert.That(view.State, Is.SameAs(state));
+                Assert.That(HasChannel(hull, "BaseArmor") || HasChannel(partitions, "BaseArmor"), Is.False);
+                Assert.That(outline.gameObject.activeInHierarchy && doors.gameObject.activeInHierarchy &&
+                    shields.gameObject.activeInHierarchy, Is.True);
+                view.SetProtectionDiagnosticsVisibility(true, false);
+                Assert.That(hull.RenderedSegmentCount, Is.EqualTo(hullFullCount));
+                Assert.That(HasChannel(hull, "BaseArmor"), Is.True);
+                Assert.That(HasChannel(partitions, "BaseArmor"), Is.False);
+                view.SetProtectionDiagnosticsVisibility(false, true);
+                Assert.That(HasChannel(hull, "BaseArmor"), Is.False);
+                Assert.That(HasChannel(partitions, "BaseArmor"), Is.True);
+                Assert.That(partitions.RenderedSegmentCount, Is.EqualTo(partitionFullCount));
+                Assert.That(view.State, Is.SameAs(state));
+                Assert.That(view.ModuleViews.Count, Is.EqualTo(state.ModuleCount));
+            }
+            finally
+            {
+                view.SetProtectionDiagnosticsVisibility(true, true);
+            }
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator TechnicalStandKeepsAllStructuralLayersAndHitTargetsAlignedAcrossPoses()
         {
             var presenter = Object.FindAnyObjectByType<BastionPresenter>();

@@ -894,6 +894,34 @@ MonoBehaviour:
     m_Localized: "Scheduled actions"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482158
+    m_Localized: "Normal view \u203a"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482159
+    m_Localized: "Modules \u203a\nGreen OK \u00b7 amber damaged \u00b7 orange critical \u00b7 red destroyed"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482160
+    m_Localized: "Power \u203a\nGreen active \u00b7 amber standby \u00b7 gray offline"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482161
+    m_Localized: "Armor \u203a\nAmber damaged \u00b7 red breach \u00b7 green seal"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482162
+    m_Localized: "Partitions \u203a\nAmber damaged \u00b7 red breach \u00b7 green isolated"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482163
+    m_Localized: "Control \u203a\nGreen friendly \u00b7 amber contested \u00b7 red occupied"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482164
+    m_Localized: "No data"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

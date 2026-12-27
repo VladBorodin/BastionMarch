@@ -14,7 +14,8 @@ namespace BastionMarch.Presentation.Battle
     /// entity, prototype presenter, local turn session or order input belongs here.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class TechnicalBattleSceneView : MonoBehaviour, ITechnicalBattleHudSource, ITechnicalBattleBrigadeHudSource
+    public sealed class TechnicalBattleSceneView : MonoBehaviour, ITechnicalBattleHudSource, ITechnicalBattleBrigadeHudSource,
+        ITechnicalBattleDiagnosticHudSource
     {
         [SerializeField] private BastionView _ownView;
         [SerializeField] private BastionGridLayout _ownLayout;
@@ -43,6 +44,48 @@ namespace BastionMarch.Presentation.Battle
         public UnityCamera OwnCamera => _battleCamera;
         public UnityCamera TargetCamera => _cameraRig?.TargetCamera;
         public TechnicalBattleScenarioSnapshot State { get; private set; }
+        private TechnicalBattleModuleDiagnosticsView _moduleDiagnostics;
+        public TechnicalBattleDiagnosticMode DiagnosticMode { get; private set; }
+        public bool HasDiagnosticData => TechnicalBattleDiagnosticPalette.HasData(DiagnosticMode, OwnBastion?.Bastion);
+
+        public bool TrySetDiagnosticMode(TechnicalBattleDiagnosticMode mode)
+        {
+            if (State == null || !SupportsTargetPane ||
+                !Enum.IsDefined(typeof(TechnicalBattleDiagnosticMode), mode))
+                return false;
+            if (mode == DiagnosticMode)
+                return true;
+            DiagnosticMode = mode;
+            RefreshDiagnostics();
+            return true;
+        }
+
+        private void RefreshDiagnostics()
+        {
+            if (OwnBastion == null)
+                return;
+            _ownView.SetProtectionDiagnosticsVisibility(
+                DiagnosticMode == TechnicalBattleDiagnosticMode.HullProtection,
+                DiagnosticMode == TechnicalBattleDiagnosticMode.PartitionProtection);
+            if (TechnicalBattleDiagnosticPalette.IsModuleMode(DiagnosticMode))
+            {
+                if (_moduleDiagnostics == null)
+                {
+                    var child = new GameObject("Own module diagnostics");
+                    child.transform.SetParent(_ownLayout.transform, false);
+                    child.layer = _ownLayout.gameObject.layer;
+                    _moduleDiagnostics = child.AddComponent<TechnicalBattleModuleDiagnosticsView>();
+                }
+                _moduleDiagnostics.Render(DiagnosticMode, OwnBastion.Bastion, _ownLayout);
+            }
+            else
+                _moduleDiagnostics?.Clear();
+
+            // Newly generated protection/module lines must be on the own
+            // camera layer even when a mode changes between snapshots.
+            _cameraRig.SetPresentationLayers(_ownView.transform, _externalView.transform, _intelRoot);
+        }
+
         private readonly TechnicalBattleBrigadeSelection _brigadeSelection = new();
         private LineRenderer _registeredRoute;
         private LineRenderer _brigadeSelectionMarker;
@@ -191,6 +234,11 @@ namespace BastionMarch.Presentation.Battle
             _ownView.transform.localPosition = gridPosition;
             _ownView.transform.localRotation = Quaternion.identity;
             _ownView.transform.localScale = gridScale;
+            if (!_splitView)
+                DiagnosticMode = TechnicalBattleDiagnosticMode.Normal;
+            _ownView.SetProtectionDiagnosticsVisibility(
+                DiagnosticMode == TechnicalBattleDiagnosticMode.HullProtection,
+                DiagnosticMode == TechnicalBattleDiagnosticMode.PartitionProtection);
             _ownView.Render(own.Bastion);
 
             ResetPlane(_externalView.transform);
@@ -208,6 +256,7 @@ namespace BastionMarch.Presentation.Battle
                 _brigadeSelection.TrySetRouteVisible(false);
             }
             RefreshBrigadeOverlays();
+            RefreshDiagnostics();
         }
 
         private void RenderIntel(TechnicalBattleScenarioSnapshot state,
@@ -279,7 +328,7 @@ namespace BastionMarch.Presentation.Battle
 
         public bool TryInspectAreaAtScreen(Vector2 screenPoint)
         {
-            if (State == null || !IsTargetPaneVisible || _inputGate.BlocksWorldInput(screenPoint) ||
+            if (State == null || !IsTargetPaneVisible || !_inputGate.AllowsWorldPointer(screenPoint, Application.isFocused) ||
                 !_projection.TryScreenToBattle(_cameraRig.TargetCamera, screenPoint, out var battlePoint) ||
                 !_selection.TryInspectArea(battlePoint))
                 return false;
@@ -384,19 +433,19 @@ namespace BastionMarch.Presentation.Battle
             // Recompute the fit if the Game view changes size, retaining each
             // pane's zoom multiplier. No coordinator or camera.main lookup.
             _cameraRig.Refresh();
-            if (!_cameraRig.IsSplit || !Application.isFocused)
+            if (!_cameraRig.IsSplit)
                 return;
 
             var mouse = Mouse.current;
             if (mouse == null)
                 return;
             Vector2 point = mouse.position.ReadValue();
-            if (_inputGate.BlocksWorldInput(point))
+            if (!_inputGate.AllowsWorldPointer(point, Application.isFocused))
                 return;
             float scroll = mouse.scroll.ReadValue().y;
             if (scroll != 0f)
                 _cameraRig.TryZoomAt(point, scroll > 0f ? 0.85f : 1f / 0.85f);
-            var keyboard = Keyboard.current;
+            var keyboard = _inputGate.HasUiKeyboardCapture ? null : Keyboard.current;
             if (keyboard != null && keyboard.fKey.wasPressedThisFrame)
                 _cameraRig.TryResetAt(point);
 

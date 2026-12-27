@@ -16,7 +16,7 @@ namespace BastionMarch.Presentation.PlayModeTests
 {
     public sealed class TechnicalBattleHudTests
     {
-        private sealed class HudSource : ITechnicalBattleHudSource, ITechnicalBattleBrigadeHudSource
+        private sealed class HudSource : ITechnicalBattleHudSource, ITechnicalBattleBrigadeHudSource, ITechnicalBattleDiagnosticHudSource
         {
             private readonly TechnicalBattleObservationSelection _selection = new();
             public int TurnNumber => 1;
@@ -31,6 +31,16 @@ namespace BastionMarch.Presentation.PlayModeTests
             public Guid? SelectedBrigadeId => _brigades.SelectedId;
             public bool IsBrigadeRouteVisible => _brigades.RouteVisible;
             public bool RosterVisible { get; private set; }
+            public TechnicalBattleDiagnosticMode DiagnosticMode { get; private set; }
+            public bool HasDiagnosticData => TechnicalBattleDiagnosticPalette.HasData(DiagnosticMode, OwnBastion.Bastion);
+            public bool TrySetDiagnosticMode(TechnicalBattleDiagnosticMode mode)
+            {
+                if (!Enum.IsDefined(typeof(TechnicalBattleDiagnosticMode), mode))
+                    return false;
+                DiagnosticMode = mode;
+                return true;
+            }
+
             public bool TrySelectBrigade(Guid id) => _brigades.TrySelect(id);
             public bool TrySetBrigadeRouteVisible(bool visible) => _brigades.TrySetRouteVisible(visible);
             public bool TrySetRosterVisible(bool visible)
@@ -203,6 +213,73 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Assert.That(source.RosterVisible, Is.False);
                 Assert.That(source.IsBrigadeRouteVisible, Is.False);
                 Assert.That(source.SelectedBrigadeId, Is.EqualTo(tasks[index].BrigadeId));
+            }
+            finally
+            {
+                Object.Destroy(root);
+            }
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator DiagnosticButtonsSwitchOnlyOwnDisplayAndResetWithoutBlockingWorldSpace()
+        {
+            var root = new GameObject("Technical diagnostic HUD test");
+            try
+            {
+                var source = new HudSource(TechnicalBattleIntelMode.MixedObservations);
+                var hud = TechnicalBattleHud.Attach(root.transform, source);
+                yield return null;
+                var cycle = ButtonNamed(hud, "Cycle diagnostic mode");
+                var reset = ButtonNamed(hud, "Reset diagnostics");
+                var initialObservation = source.FocusedObservation.Value;
+                var gate = new TechnicalBattleInputGate();
+                Assert.That(source.DiagnosticMode, Is.EqualTo(TechnicalBattleDiagnosticMode.Normal));
+                Assert.That(reset.interactable, Is.False);
+                Assert.That(gate.BlocksWorldInput(ScreenCenter(cycle)), Is.True);
+                foreach (var mode in new[] { TechnicalBattleDiagnosticMode.ModuleCondition,
+                    TechnicalBattleDiagnosticMode.Power, TechnicalBattleDiagnosticMode.HullProtection,
+                    TechnicalBattleDiagnosticMode.PartitionProtection, TechnicalBattleDiagnosticMode.Control,
+                    TechnicalBattleDiagnosticMode.Normal })
+                {
+                    ClickThroughUi(cycle);
+                    Assert.That(source.DiagnosticMode, Is.EqualTo(mode));
+                    Assert.That(reset.interactable, Is.EqualTo(mode != TechnicalBattleDiagnosticMode.Normal));
+                    Assert.That(TechnicalBattleCameraFrame.SameObservation(initialObservation,
+                        source.FocusedObservation.Value), Is.True);
+                    Assert.That(source.SelectedBrigadeId, Is.Null);
+                    Assert.That(source.IsBrigadeRouteVisible, Is.False);
+                    Assert.That(source.TurnNumber, Is.EqualTo(1));
+                }
+                ClickThroughUi(cycle);
+                ClickThroughUi(reset);
+                Assert.That(source.DiagnosticMode, Is.EqualTo(TechnicalBattleDiagnosticMode.Normal));
+                var worldPoint = new Vector2(Screen.width * 0.25f, Screen.height * 0.5f);
+                Assert.That(gate.BlocksWorldInput(worldPoint), Is.False);
+                Assert.That(gate.AllowsWorldPointer(worldPoint, true), Is.True);
+                Assert.That(gate.AllowsWorldPointer(worldPoint, false), Is.False);
+                Assert.That(gate.AllowsWorldPointer(ScreenCenter(cycle), true), Is.False);
+
+                EventSystem.current.SetSelectedGameObject(cycle.gameObject);
+                Assert.That(gate.HasUiKeyboardCapture, Is.False);
+                var inputObject = new GameObject("Text edit focus", typeof(RectTransform));
+                inputObject.transform.SetParent(hud.OverlayCanvas.transform, false);
+                var label = new GameObject("Text", typeof(RectTransform), typeof(Text));
+                label.transform.SetParent(inputObject.transform, false);
+                var inputText = label.GetComponent<Text>();
+                inputText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                inputText.raycastTarget = false;
+                var field = inputObject.AddComponent<InputField>();
+                field.textComponent = inputText;
+                EventSystem.current.SetSelectedGameObject(inputObject);
+                Assert.That(gate.HasUiKeyboardCapture, Is.True);
+                EventSystem.current.SetSelectedGameObject(null);
+                Assert.That(gate.HasUiKeyboardCapture, Is.False);
+                Object.Destroy(inputObject);
+
+                ClickThroughUi(cycle);
+                hud.enabled = false;
+                Assert.That(source.DiagnosticMode, Is.EqualTo(TechnicalBattleDiagnosticMode.Normal));
             }
             finally
             {
