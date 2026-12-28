@@ -170,6 +170,9 @@ namespace BastionMarch.Presentation.Battle
         private Vector2 _panPreviousScreen;
         public BattleAimKind AimMode => _aimSelection.Mode;
         public TechnicalBattleAimDraft AimDraft => _aimSelection.Draft;
+        public TechnicalBattleWeaponReadinessState WeaponReadiness => !_weaponRosterVisible ? null :
+            TechnicalBattleWeaponReadinessState.Assess(State?.Owned, OwnBastion?.ParticipantId ?? Guid.Empty,
+                State?.Intel, SelectedWeapon, AimDraft);
         public bool CanAimAtPoint => IsTargetPaneVisible && _aimSelection.CanAimAtPoint;
         public bool CanAimAtContact => IsTargetPaneVisible && _aimSelection.CanAimAtContact;
         public bool CanAimAtArea => IsTargetPaneVisible && _aimSelection.CanAimAtArea;

@@ -9,8 +9,9 @@ using BastionMarch.Simulation.Modules;
 namespace BastionMarch.Presentation.Battle
 {
     /// <summary>
-    /// Read-only facts about an installed own weapon, not readiness assessment
-    /// or permission to fire. No domain state or package definition escapes.
+    /// Read-only facts and independent local condition/resource checks for
+    /// an installed own weapon. Not a complete readiness result or permission
+    /// to fire. No live domain state or package definition escapes.
     /// </summary>
     public sealed class OwnedWeaponPresentationState
     {
@@ -23,6 +24,9 @@ namespace BastionMarch.Presentation.Battle
         public WeaponDeliveryMode DeliveryMode { get; }
         public WeaponAimModes AimModes { get; }
         public WeaponMountStage Stage { get; }
+        public int PreparationPhases { get; }
+        public int AimingPhases { get; }
+        public int RequiredGunners { get; }
         public int PreparationProgress { get; }
         public int AimingProgress { get; }
         public int RemainingReloadPhases { get; }
@@ -39,6 +43,16 @@ namespace BastionMarch.Presentation.Battle
         // Narrow ammunition fact only. A compatible and supplied magazine
         // does not imply power, crew, aim, geometry or phase readiness.
         public bool HasAmmunitionForDefaultAction { get; }
+        public WeaponResourceReadinessFailureReason ModuleFailure { get; }
+        public WeaponResourceReadinessFailureReason AmmunitionFailure { get; }
+        // Deliberately captured without a grid grant or a remote capacitor link.
+        public WeaponEnergyReadinessFailureReason LocalEnergyFailure { get; }
+        private readonly BattleAimTarget _boundAim;
+
+        // Snapshot equivalent of WeaponMountState.HasCompatibleAim. Only
+        // compare the supplied intention; never publish an old target id.
+        internal bool HasCompatibleAim(BattleAimTarget target) =>
+            AimingPhases == 0 || (target != null && target.HasSameIntent(_boundAim));
 
         internal OwnedWeaponPresentationState(ModuleInstance module, WeaponMountState mount)
         {
@@ -51,6 +65,10 @@ namespace BastionMarch.Presentation.Battle
             DeliveryMode = mount.Definition.DeliveryMode;
             AimModes = mount.Definition.AimModes;
             Stage = mount.Stage;
+            PreparationPhases = mount.Definition.PreparationPhases;
+            AimingPhases = mount.Definition.AimingPhases;
+            RequiredGunners = mount.Definition.RequiredGunners;
+            _boundAim = mount.BoundAimTarget;
             PreparationProgress = mount.PreparationProgress;
             AimingProgress = mount.AimingProgress;
             RemainingReloadPhases = mount.RemainingReloadPhases;
@@ -65,10 +83,11 @@ namespace BastionMarch.Presentation.Battle
             RemainingRounds = magazine?.RemainingRounds;
             CapacityRounds = magazine?.Definition.CapacityRounds;
             DefaultRoundsPerAction = magazine?.Definition.DefaultRoundsPerAction;
-            var delivery = magazine?.InstalledPackage?.Ammunition.DeliveryProfile;
-            HasAmmunitionForDefaultAction = magazine != null &&
-                magazine.CanSupplyRounds(magazine.Definition.DefaultRoundsPerAction) &&
-                (delivery == null || delivery.Mode == DeliveryMode);
+            ModuleFailure = WeaponActionResourceAssessor.AssessModuleAvailability(module);
+            AmmunitionFailure = WeaponResourceReadinessAssessor.AssessAmmunition(mount);
+            LocalEnergyFailure = WeaponEnergyReadinessAssessor.Assess(module, mount.MountKey);
+            HasAmmunitionForDefaultAction = HasMagazine &&
+                AmmunitionFailure == WeaponResourceReadinessFailureReason.None;
         }
     }
 

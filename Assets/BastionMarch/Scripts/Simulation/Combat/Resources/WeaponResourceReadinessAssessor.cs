@@ -52,22 +52,40 @@ namespace BastionMarch.Simulation.Combat.Resources
                 WeaponMountState mount,
                 int? requestedRounds)
         {
-            if (mount == null)
-                throw new ArgumentNullException(nameof(mount));
-
-            if (requestedRounds.HasValue &&
-                requestedRounds.Value <= 0)
-            {
-                throw new ArgumentOutOfRangeException(
-                    nameof(requestedRounds));
-            }
-
+            ValidateAmmunitionInput(mount, requestedRounds);
             if (!mount.IsReadyToFire)
             {
                 return WeaponResourceReadinessFailureReason
                     .WeaponNotReady;
             }
 
+            return AssessAmmunitionCore(mount, requestedRounds);
+        }
+
+        /// <summary>
+        /// Only the configured ammunition/resource-profile check, independent
+        /// of the mount's preparation stage. Does not assess pulse energy,
+        /// reserve rounds or imply permission to fire.
+        /// </summary>
+        public static WeaponResourceReadinessFailureReason AssessAmmunition(
+            WeaponMountState mount, int? requestedRounds = null)
+        {
+            ValidateAmmunitionInput(mount, requestedRounds);
+            return AssessAmmunitionCore(mount, requestedRounds);
+        }
+
+        private static void ValidateAmmunitionInput(WeaponMountState mount, int? requestedRounds)
+        {
+            if (mount == null)
+                throw new ArgumentNullException(nameof(mount));
+
+            if (requestedRounds.HasValue && requestedRounds.Value <= 0)
+                throw new ArgumentOutOfRangeException(nameof(requestedRounds));
+        }
+
+        private static WeaponResourceReadinessFailureReason AssessAmmunitionCore(
+            WeaponMountState mount, int? requestedRounds)
+        {
             WeaponMagazineState magazine = mount.Magazine;
 
             if (magazine == null &&

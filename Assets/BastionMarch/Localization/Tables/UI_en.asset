@@ -1022,6 +1022,118 @@ MonoBehaviour:
     m_Localized: "Drag LMB in the right pane"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482190
+    m_Localized: "Snapshot blockers"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482191
+    m_Localized: "No local blockers"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482192
+    m_Localized: "Execution preflight pending"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482193
+    m_Localized: "Outside action phase"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482194
+    m_Localized: "Module unavailable"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482195
+    m_Localized: "Critical damage"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482196
+    m_Localized: "Preparation required"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482197
+    m_Localized: "Preparation"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482198
+    m_Localized: "Aiming"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482199
+    m_Localized: "Reload"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482200
+    m_Localized: "Cooldown"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482201
+    m_Localized: "Recovering"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482202
+    m_Localized: "Shot count limit"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482203
+    m_Localized: "Insufficient rounds"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482204
+    m_Localized: "Incompatible ammunition"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482205
+    m_Localized: "Grid inactive now"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482206
+    m_Localized: "Grid budget pending"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482207
+    m_Localized: "Capacitor link pending"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482208
+    m_Localized: "Energy source missing"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482209
+    m_Localized: "Insufficient charge"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482210
+    m_Localized: "Discharge limit"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482211
+    m_Localized: "No aim selected"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482212
+    m_Localized: "Invalid aim intention"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482213
+    m_Localized: "Current contact unavailable"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482214
+    m_Localized: "Aim work required for target"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482215
+    m_Localized: "No capable crew in module"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482216
+    m_Localized: "Crew assignment pending"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482217
+    m_Localized: "Cycle complete"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

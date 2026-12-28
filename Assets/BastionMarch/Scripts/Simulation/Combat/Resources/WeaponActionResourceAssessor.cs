@@ -58,16 +58,9 @@ namespace BastionMarch.Simulation.Combat.Resources
                         .WeaponModuleMissing);
             }
 
-            if (module.TechnicalState == ModuleTechnicalState.Destroyed ||
-                module.ControlState != ModuleControlState.Friendly)
-            {
-                return Reject(WeaponResourceReadinessFailureReason.WeaponModuleUnavailable);
-            }
-
-            if (module.TechnicalState == ModuleTechnicalState.Critical)
-            {
-                return Reject(WeaponResourceReadinessFailureReason.WeaponModuleCriticalDamage);
-            }
+            var moduleFailure = AssessModuleAvailability(module);
+            if (moduleFailure != WeaponResourceReadinessFailureReason.None)
+                return Reject(moduleFailure);
 
             if (!module.TryGetWeaponMount(
                     mountKey,
@@ -154,6 +147,19 @@ namespace BastionMarch.Simulation.Combat.Resources
                     throw new InvalidOperationException(
                         "Unsupported weapon energy supply mode.");
             }
+        }
+
+        /// <summary>Local module condition/control check only, no action identity or phase budget.</summary>
+        public static WeaponResourceReadinessFailureReason AssessModuleAvailability(ModuleInstance module)
+        {
+            if (module == null)
+                return WeaponResourceReadinessFailureReason.WeaponModuleMissing;
+            if (module.TechnicalState == ModuleTechnicalState.Destroyed ||
+                module.ControlState != ModuleControlState.Friendly)
+                return WeaponResourceReadinessFailureReason.WeaponModuleUnavailable;
+            if (module.TechnicalState == ModuleTechnicalState.Critical)
+                return WeaponResourceReadinessFailureReason.WeaponModuleCriticalDamage;
+            return WeaponResourceReadinessFailureReason.None;
         }
 
         private static WeaponActionResourceAssessment Reject(

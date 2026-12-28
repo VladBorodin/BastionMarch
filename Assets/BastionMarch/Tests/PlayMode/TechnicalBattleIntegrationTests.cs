@@ -5,7 +5,9 @@ using System.Linq;
 using System.Reflection;
 using BastionMarch.Presentation.Bastions;
 using BastionMarch.Presentation.Battle;
+using BastionMarch.Presentation.Localization;
 using BastionMarch.Simulation.Combat;
+using BastionMarch.Simulation.Combat.Resources;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -486,6 +488,21 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(_view.SelectedWeapon.ModuleId, Is.EqualTo(weapons[loaded].ModuleId));
             Assert.That(_view.SelectedWeapon.MountKey, Is.EqualTo(weapons[loaded].MountKey));
             Assert.That(_view.SelectedAmmunitionId, Is.EqualTo(weapons[loaded].LoadedAmmunitionId));
+            Assert.That(_view.WeaponReadiness.Aim, Is.EqualTo(TechnicalBattleAimCheck.Missing));
+            Assert.That(_view.WeaponReadiness.Weapon.AmmunitionFailure,
+                Is.EqualTo(WeaponResourceReadinessFailureReason.None));
+            Assert.That(_view.WeaponReadiness.HasKnownBlockers, Is.True);
+            Assert.That(_view.WeaponReadiness.RequiresExecutionValidation, Is.True);
+            var detail = _hud.OverlayCanvas.GetComponentsInChildren<Text>(true)
+                .Single(item => item.name == "Selected weapon detail");
+            string TextFor(string key, string fallback) => BastionTexts.IsReady ? BastionTexts.Ui(key) : fallback;
+            _hud.Refresh();
+            Assert.That(detail.text, Does.Contain(TextFor(UiTextKeys.BattleReadinessNoAim, "No aim selected")));
+            Assert.That(detail.text, Does.Contain(TextFor(UiTextKeys.BattleReadinessPending, "Execution preflight pending")));
+            Assert.That(_view.TrySetAimPoint(new BattlePosition(43m, 4m)), Is.True);
+            _hud.Refresh();
+            Assert.That(_view.WeaponReadiness.Aim, Is.EqualTo(TechnicalBattleAimCheck.NeedsPreparation));
+            Assert.That(detail.text, Does.Contain(TextFor(UiTextKeys.BattleReadinessReaim, "Aim work required for target")));
             var marker = ActiveLines(_own.transform, "Selected weapon module").Single();
             Assert.That(marker.gameObject.layer, Is.EqualTo(LayerMask.NameToLayer(TechnicalBattleCameraRig.OwnLayerName)));
             Assert.That(ActiveLines(_intel, "Selected weapon module"), Is.Empty);
@@ -502,11 +519,21 @@ namespace BastionMarch.Presentation.PlayModeTests
             yield return null;
             Assert.That(_view.SelectedWeapon.ModuleId, Is.EqualTo(weapons[empty].ModuleId));
             Assert.That(_view.SelectedAmmunitionId, Is.Null);
+            Assert.That(_view.WeaponReadiness.Weapon.AmmunitionFailure,
+                Is.EqualTo(WeaponResourceReadinessFailureReason.MagazineNotLoaded));
+            Assert.That(_view.WeaponReadiness.Aim, Is.EqualTo(TechnicalBattleAimCheck.Missing));
+            _hud.Refresh();
+            Assert.That(detail.text, Does.Contain(TextFor(UiTextKeys.BattleWeaponEmptyMagazine, "No loaded ammunition")));
             Assert.That(ActiveLines(_own.transform, "Selected weapon module").Single(), Is.SameAs(marker));
             Click("Weapon row " + (energy + 1));
             yield return null;
             Assert.That(_view.SelectedWeapon.HasMagazine, Is.False);
             Assert.That(_view.SelectedAmmunitionId, Is.Null);
+            Assert.That(_view.WeaponReadiness.Weapon.AmmunitionFailure,
+                Is.EqualTo(WeaponResourceReadinessFailureReason.None));
+            Assert.That(_view.WeaponReadiness.Energy, Is.EqualTo(
+                weapons[energy].LocalEnergyFailure == WeaponEnergyReadinessFailureReason.GridNotActive
+                    ? TechnicalBattleEnergyCheck.BlockedAtSnapshot : TechnicalBattleEnergyCheck.AwaitingGridBudget));
 
             var after = scenario.Capture();
             AssertNoOrderMutation(state, after);
@@ -520,6 +547,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             Click("Toggle brigade roster");
             yield return null;
             Assert.That(_view.SelectedWeapon, Is.Null);
+            Assert.That(_view.WeaponReadiness, Is.Null);
             Assert.That(marker.enabled, Is.False);
             Assert.That(ButtonNamed("Weapon row 1").gameObject.activeInHierarchy, Is.False);
             Assert.That(ButtonNamed("Brigade row 1").gameObject.activeInHierarchy, Is.True);

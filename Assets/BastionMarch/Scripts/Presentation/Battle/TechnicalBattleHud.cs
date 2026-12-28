@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using BastionMarch.Presentation.Localization;
 using BastionMarch.Simulation.Combat;
+using BastionMarch.Simulation.Combat.Resources;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
@@ -51,11 +52,12 @@ namespace BastionMarch.Presentation.Battle
         bool TrySetWeaponRosterVisible(bool visible);
     }
 
-    /// <summary>Unconfirmed point selection; no combat execution contract.</summary>
+    /// <summary>Unconfirmed aim selection and local preflight; no combat execution contract.</summary>
     public interface ITechnicalBattleAimHudSource
     {
         BattleAimKind AimMode { get; }
         TechnicalBattleAimDraft AimDraft { get; }
+        TechnicalBattleWeaponReadinessState WeaponReadiness { get; }
         bool CanAimAtPoint { get; }
         bool CanAimAtContact { get; }
         bool CanAimAtArea { get; }
@@ -363,9 +365,9 @@ namespace BastionMarch.Presentation.Battle
             for (int i = 0; i < RowsPerPage; i++)
             {
                 int row = i;
-                float top = 0.77f - i * 0.135f;
+                float top = 0.77f - i * 0.10f;
                 _weaponRows[i] = MakeButton("Weapon row " + (i + 1), _weaponPanel,
-                    0.02f, top - 0.12f, 0.98f, top, string.Empty, () =>
+                    0.02f, top - 0.09f, 0.98f, top, string.Empty, () =>
                     {
                         var displayed = _shownWeapons[row];
                         if (displayed != null)
@@ -374,7 +376,7 @@ namespace BastionMarch.Presentation.Battle
                     }, out _weaponRowLabels[i]);
                 _weaponRowLabels[i].alignment = TextAnchor.MiddleLeft;
             }
-            _weaponDetail = MakeText("Selected weapon detail", _weaponPanel, 0.02f, 0.01f, 0.98f, 0.22f,
+            _weaponDetail = MakeText("Selected weapon detail", _weaponPanel, 0.02f, 0.01f, 0.98f, 0.37f,
                 TextAnchor.MiddleLeft);
             _weaponPanel.gameObject.SetActive(false);
         }
@@ -481,7 +483,9 @@ namespace BastionMarch.Presentation.Battle
                 _weaponRows[i].gameObject.SetActive(weapon != null);
                 if (weapon == null)
                     continue;
-                string stage = ready ? BastionTexts.EnumLabel(weapon.Stage) : weapon.Stage.ToString();
+                string stage = weapon.Stage == WeaponMountStage.ReadyToFire
+                    ? Label(ready, UiTextKeys.BattleReadinessCycleComplete, "Cycle complete")
+                    : (ready ? BastionTexts.EnumLabel(weapon.Stage) : weapon.Stage.ToString());
                 _weaponRowLabels[i].text = (ReferenceEquals(weapon, selected) ? "› " : "  ") +
                     weapon.WeaponTypeId + " [" + weapon.Position.X + "," + weapon.Position.Deck + "] " +
                     " | " + stage + " | " + Ammo(weapon);
@@ -527,7 +531,120 @@ namespace BastionMarch.Presentation.Battle
                 else
                     aimText = Label(ready, UiTextKeys.BattleAimClickWorld, "Click a point in the right pane");
                 _weaponDetail.text += "\n" + aimText;
+                var readiness = _aim.WeaponReadiness;
+                if (readiness != null)
+                    _weaponDetail.text += "\n" + FormatReadiness(readiness, ready);
             }
+        }
+
+        private static string FormatReadiness(TechnicalBattleWeaponReadinessState readiness, bool localized)
+        {
+            string T(string key, string fallback) => Label(localized, key, fallback);
+
+            var weapon = readiness.Weapon;
+            var blockers = new List<string>();
+            var pending = new List<string>();
+            if (weapon.ModuleFailure != WeaponResourceReadinessFailureReason.None)
+                blockers.Add(weapon.ModuleFailure == WeaponResourceReadinessFailureReason.WeaponModuleCriticalDamage
+                    ? T(UiTextKeys.BattleReadinessCritical, "Critical damage")
+                    : T(UiTextKeys.BattleReadinessModule, "Module unavailable"));
+
+            switch (weapon.Stage)
+            {
+                case WeaponMountStage.Idle:
+                    blockers.Add(T(UiTextKeys.BattleReadinessIdle, "Preparation required"));
+                    break;
+                case WeaponMountStage.Preparing:
+                    blockers.Add(T(UiTextKeys.BattleReadinessPreparing, "Preparation") + " " +
+                        weapon.PreparationProgress + "/" + weapon.PreparationPhases);
+                    break;
+                case WeaponMountStage.Aiming:
+                    blockers.Add(T(UiTextKeys.BattleReadinessAiming, "Aiming") + " " +
+                        weapon.AimingProgress + "/" + weapon.AimingPhases);
+                    break;
+                case WeaponMountStage.Recovering:
+                    if (weapon.RemainingReloadPhases > 0)
+                        blockers.Add(T(UiTextKeys.BattleReadinessReload, "Reload") + ": " + weapon.RemainingReloadPhases);
+                    if (weapon.RemainingCooldownPhases > 0)
+                        blockers.Add(T(UiTextKeys.BattleReadinessCooldown, "Cooldown") + ": " + weapon.RemainingCooldownPhases);
+                    if (weapon.RemainingReloadPhases == 0 && weapon.RemainingCooldownPhases == 0)
+                        blockers.Add(T(UiTextKeys.BattleReadinessRecovering, "Recovering"));
+                    break;
+            }
+            if (weapon.RecordedShotCount == int.MaxValue)
+                blockers.Add(T(UiTextKeys.BattleReadinessShotLimit, "Shot count limit"));
+
+            switch (weapon.AmmunitionFailure)
+            {
+                case WeaponResourceReadinessFailureReason.None:
+                    break;
+                case WeaponResourceReadinessFailureReason.MagazineNotLoaded:
+                    blockers.Add(T(UiTextKeys.BattleWeaponEmptyMagazine, "No loaded ammunition"));
+                    break;
+                case WeaponResourceReadinessFailureReason.InsufficientRounds:
+                    blockers.Add(T(UiTextKeys.BattleReadinessRounds, "Insufficient rounds"));
+                    break;
+                case WeaponResourceReadinessFailureReason.AmmunitionDeliveryModeMismatch:
+                    blockers.Add(T(UiTextKeys.BattleReadinessAmmoMismatch, "Incompatible ammunition"));
+                    break;
+                default:
+                    blockers.Add(T(UiTextKeys.BattleWeaponNoResource, "Resource not configured"));
+                    break;
+            }
+
+            switch (weapon.LocalEnergyFailure)
+            {
+                case WeaponEnergyReadinessFailureReason.None:
+                    break;
+                case WeaponEnergyReadinessFailureReason.InsufficientGridPulseGrant:
+                    pending.Add(T(UiTextKeys.BattleReadinessGridBudget, "Grid budget pending"));
+                    break;
+                case WeaponEnergyReadinessFailureReason.SharedAccumulatorConnectionRequired:
+                    pending.Add(T(UiTextKeys.BattleReadinessCapacitorLink, "Capacitor link pending"));
+                    break;
+                case WeaponEnergyReadinessFailureReason.GridNotActive:
+                    blockers.Add(T(UiTextKeys.BattleReadinessGridInactive, "Grid inactive now"));
+                    break;
+                case WeaponEnergyReadinessFailureReason.InsufficientAccumulatorCharge:
+                    blockers.Add(T(UiTextKeys.BattleReadinessCharge, "Insufficient charge"));
+                    break;
+                case WeaponEnergyReadinessFailureReason.AccumulatorDischargeLimitExceeded:
+                    blockers.Add(T(UiTextKeys.BattleReadinessDischarge, "Discharge limit"));
+                    break;
+                default:
+                    blockers.Add(T(UiTextKeys.BattleReadinessEnergySource, "Energy source missing"));
+                    break;
+            }
+            switch (readiness.Aim)
+            {
+                case TechnicalBattleAimCheck.Compatible:
+                    break;
+                case TechnicalBattleAimCheck.Missing:
+                    blockers.Add(T(UiTextKeys.BattleReadinessNoAim, "No aim selected"));
+                    break;
+                case TechnicalBattleAimCheck.UnavailableIntel:
+                    blockers.Add(T(UiTextKeys.BattleReadinessIntel, "Current contact unavailable"));
+                    break;
+                case TechnicalBattleAimCheck.NeedsPreparation:
+                    blockers.Add(T(UiTextKeys.BattleReadinessReaim, "Aim work required for target"));
+                    break;
+                default:
+                    blockers.Add(T(UiTextKeys.BattleReadinessInvalidAim, "Invalid aim intention"));
+                    break;
+            }
+            if (readiness.Crew == TechnicalBattleCrewCheck.NoCapableBrigadeInModule)
+                blockers.Add(T(UiTextKeys.BattleReadinessNoCrew, "No capable crew in module"));
+            else if (readiness.Crew == TechnicalBattleCrewCheck.AssignmentRequired)
+                pending.Add(T(UiTextKeys.BattleReadinessAssignCrew, "Crew assignment pending"));
+            if (!readiness.IsActionPhase)
+                pending.Add(T(UiTextKeys.BattleReadinessPhase, "Outside action phase"));
+
+            // Do not display "ready to fire", even if every local check passes.
+            pending.Add(T(UiTextKeys.BattleReadinessPending, "Execution preflight pending"));
+            string summary = readiness.HasKnownBlockers
+                ? T(UiTextKeys.BattleReadinessBlocked, "Snapshot blockers") + ": " + string.Join(" · ", blockers)
+                : T(UiTextKeys.BattleReadinessClear, "No local blockers");
+            return summary + "\n" + string.Join(" · ", pending);
         }
 
         private void RefreshDiagnostics()

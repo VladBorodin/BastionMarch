@@ -21,6 +21,29 @@ namespace BastionMarch.Simulation.EditModeTests.Combat.Resources
         }
 
         [Test]
+        public void IndependentAmmunitionCheckReportsSupplyBeforePreparationWithoutChangingState()
+        {
+            var mount = MagazineGun();
+            Assert.That(WeaponResourceReadinessAssessor.AssessAmmunition(mount),
+                Is.EqualTo(WeaponResourceReadinessFailureReason.MagazineNotLoaded));
+            Assert.That(WeaponResourceReadinessAssessor.Assess(mount),
+                Is.EqualTo(WeaponResourceReadinessFailureReason.WeaponNotReady));
+            Assert.That(mount.Magazine.TryInstallFullPackage(WeaponMagazineStateTests.BeltBox()), Is.True);
+            Assert.That(WeaponResourceReadinessAssessor.AssessAmmunition(mount),
+                Is.EqualTo(WeaponResourceReadinessFailureReason.None));
+            Assert.That(mount.Magazine.TryConsumeRounds(1950), Is.True);
+            Assert.That(WeaponResourceReadinessAssessor.AssessAmmunition(mount),
+                Is.EqualTo(WeaponResourceReadinessFailureReason.InsufficientRounds));
+            Assert.That(WeaponResourceReadinessAssessor.AssessAmmunition(mount, 50),
+                Is.EqualTo(WeaponResourceReadinessFailureReason.None));
+            Assert.Throws<ArgumentNullException>(() => WeaponResourceReadinessAssessor.AssessAmmunition(null));
+            Assert.Throws<ArgumentOutOfRangeException>(() => WeaponResourceReadinessAssessor.AssessAmmunition(mount, 0));
+            Assert.That(mount.Magazine.RemainingRounds, Is.EqualTo(50));
+            Assert.That(mount.Stage, Is.EqualTo(WeaponMountStage.Idle));
+            Assert.That(mount.RecordedShotCount, Is.Zero);
+        }
+
+        [Test]
         public void UnconfiguredWeaponDoesNotPretendToHaveResources()
         {
             var mount = new WeaponMountState(

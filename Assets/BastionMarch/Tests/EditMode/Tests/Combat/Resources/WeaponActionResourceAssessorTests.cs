@@ -39,6 +39,29 @@ namespace BastionMarch.Simulation.EditModeTests.Combat.Resources
         }
 
         [Test]
+        public void IndependentModuleConditionCheckMatchesActionRuleWithoutRequestOrBudget()
+        {
+            var module = InstallGun(2, WeaponEnergySupplyMode.None, magazine: true);
+            LoadMagazine(module);
+            Assert.That(WeaponActionResourceAssessor.AssessModuleAvailability(null),
+                Is.EqualTo(WeaponResourceReadinessFailureReason.WeaponModuleMissing));
+            Assert.That(WeaponActionResourceAssessor.AssessModuleAvailability(module),
+                Is.EqualTo(WeaponResourceReadinessFailureReason.None));
+            module.ApplyDamage(module.CurrentDurability - module.Definition.CriticalDurabilityThreshold);
+            Assert.That(WeaponActionResourceAssessor.AssessModuleAvailability(module),
+                Is.EqualTo(WeaponResourceReadinessFailureReason.WeaponModuleCriticalDamage));
+            Assert.That(Assess(module).ResourceFailureReason,
+                Is.EqualTo(WeaponResourceReadinessFailureReason.WeaponModuleCriticalDamage));
+            module.SetControlState(ModuleControlState.Occupied);
+            Assert.That(WeaponActionResourceAssessor.AssessModuleAvailability(module),
+                Is.EqualTo(WeaponResourceReadinessFailureReason.WeaponModuleUnavailable));
+            Assert.That(Assess(module).ResourceFailureReason,
+                Is.EqualTo(WeaponResourceReadinessFailureReason.WeaponModuleUnavailable));
+            Assert.That(Mount(module).Magazine.RemainingRounds, Is.EqualTo(2000));
+            Assert.That(Mount(module).RecordedShotCount, Is.Zero);
+        }
+
+        [Test]
         public void UnloadedBallisticWeaponIsRejected()
         {
             var module = InstallGun(

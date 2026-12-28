@@ -65,6 +65,12 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Assert.That(BastionTexts.Ui(UiTextKeys.BattleAimContact), Is.EqualTo("Контакт"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.BattleAimClear), Is.EqualTo("Сброс"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.BattleAimArea), Is.EqualTo("Область"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleReadinessBlocked), Is.EqualTo("Блокировки в снимке"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleReadinessClear), Is.EqualTo("Локальных блокировок нет"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleReadinessPending), Is.EqualTo("Проверка исполнения впереди"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleReadinessGridBudget), Is.EqualTo("Нужен бюджет энергии"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleReadinessReaim), Is.EqualTo("Нужно наведение на цель"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleReadinessCycleComplete), Is.EqualTo("Цикл завершён"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.BattleAimAreaDraft), Is.EqualTo("Черновик области"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.BattleAimDragArea), Is.EqualTo("Выделить область ЛКМ справа"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.BattleShowWeapons), Is.EqualTo("Орудия"));
@@ -125,6 +131,12 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Assert.That(BastionTexts.Ui(UiTextKeys.BattleAimContact), Is.EqualTo("Contact"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.BattleAimClear), Is.EqualTo("Clear"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.BattleAimArea), Is.EqualTo("Area"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleReadinessBlocked), Is.EqualTo("Snapshot blockers"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleReadinessClear), Is.EqualTo("No local blockers"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleReadinessPending), Is.EqualTo("Execution preflight pending"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleReadinessGridBudget), Is.EqualTo("Grid budget pending"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleReadinessReaim), Is.EqualTo("Aim work required for target"));
+                Assert.That(BastionTexts.Ui(UiTextKeys.BattleReadinessCycleComplete), Is.EqualTo("Cycle complete"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.BattleAimAreaDraft), Is.EqualTo("Unconfirmed area"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.BattleAimDragArea), Is.EqualTo("Drag LMB in the right pane"));
                 Assert.That(BastionTexts.Ui(UiTextKeys.BattleShowWeapons), Is.EqualTo("Weapons"));

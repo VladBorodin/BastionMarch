@@ -221,6 +221,9 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(selection.Selected.RemainingRounds, Is.EqualTo(1));
             Assert.That(selection.Selected.Stage, Is.EqualTo(WeaponMountStage.Preparing));
             Assert.That(selection.SelectedAmmunitionId, Is.Null);
+            Assert.That(before.Weapons[0].AmmunitionFailure, Is.EqualTo(WeaponResourceReadinessFailureReason.None));
+            Assert.That(before.Weapons[1].AmmunitionFailure, Is.EqualTo(WeaponResourceReadinessFailureReason.MagazineNotLoaded));
+            Assert.That(selection.Selected.AmmunitionFailure, Is.EqualTo(WeaponResourceReadinessFailureReason.InsufficientRounds));
             Assert.That(before.Weapons[0].RemainingRounds, Is.EqualTo(4));
             Assert.That(before.Weapons[0].Stage, Is.EqualTo(WeaponMountStage.Idle));
 
@@ -233,6 +236,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             selection.Reconcile(Capture());
             Assert.That(selection.Selected.LoadedAmmunitionId, Is.EqualTo("test.b"));
             Assert.That(selection.Selected.HasAmmunitionForDefaultAction, Is.False);
+            Assert.That(selection.Selected.AmmunitionFailure, Is.EqualTo(WeaponResourceReadinessFailureReason.AmmunitionDeliveryModeMismatch));
             Assert.That(selection.SelectedAmmunitionId, Is.Null);
             Assert.That(live.Magazine.RemainingRounds, Is.EqualTo(4));
             Assert.That(live.RecordedShotCount, Is.Zero);

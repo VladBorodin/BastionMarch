@@ -995,6 +995,118 @@ MonoBehaviour:
     m_Key: battle.aim_drag_area
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482190
+    m_Key: battle.readiness_blocked
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482191
+    m_Key: battle.readiness_clear
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482192
+    m_Key: battle.readiness_pending
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482193
+    m_Key: battle.readiness_phase
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482194
+    m_Key: battle.readiness_module
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482195
+    m_Key: battle.readiness_critical
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482196
+    m_Key: battle.readiness_idle
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482197
+    m_Key: battle.readiness_preparing
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482198
+    m_Key: battle.readiness_aiming
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482199
+    m_Key: battle.readiness_reload
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482200
+    m_Key: battle.readiness_cooldown
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482201
+    m_Key: battle.readiness_recovering
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482202
+    m_Key: battle.readiness_shot_limit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482203
+    m_Key: battle.readiness_rounds
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482204
+    m_Key: battle.readiness_ammo_mismatch
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482205
+    m_Key: battle.readiness_grid_inactive
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482206
+    m_Key: battle.readiness_grid_budget
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482207
+    m_Key: battle.readiness_capacitor_link
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482208
+    m_Key: battle.readiness_energy_source
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482209
+    m_Key: battle.readiness_charge
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482210
+    m_Key: battle.readiness_discharge
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482211
+    m_Key: battle.readiness_no_aim
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482212
+    m_Key: battle.readiness_invalid_aim
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482213
+    m_Key: battle.readiness_intel
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482214
+    m_Key: battle.readiness_reaim
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482215
+    m_Key: battle.readiness_no_crew
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482216
+    m_Key: battle.readiness_assign_crew
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482217
+    m_Key: battle.readiness_cycle_complete
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:
