@@ -1107,6 +1107,38 @@ MonoBehaviour:
     m_Key: battle.readiness_cycle_complete
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482218
+    m_Key: battle.spatial_aim_unavailable
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482219
+    m_Key: battle.spatial_launch_unavailable
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482220
+    m_Key: battle.spatial_within
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482221
+    m_Key: battle.spatial_outside
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482222
+    m_Key: battle.spatial_unknown
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482223
+    m_Key: battle.spatial_range
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482224
+    m_Key: battle.spatial_sector
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482225
+    m_Key: battle.spatial_module_center
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

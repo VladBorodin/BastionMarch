@@ -1134,6 +1134,38 @@ MonoBehaviour:
     m_Localized: "Cycle complete"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482218
+    m_Localized: "Nominal aim unavailable"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482219
+    m_Localized: "Nominal launch unavailable"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482220
+    m_Localized: "within"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482221
+    m_Localized: "outside"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482222
+    m_Localized: "unknown"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482223
+    m_Localized: "Nominal range"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482224
+    m_Localized: "Sector"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482225
+    m_Localized: "module center"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

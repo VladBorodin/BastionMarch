@@ -173,6 +173,9 @@ namespace BastionMarch.Presentation.Battle
         public TechnicalBattleWeaponReadinessState WeaponReadiness => !_weaponRosterVisible ? null :
             TechnicalBattleWeaponReadinessState.Assess(State?.Owned, OwnBastion?.ParticipantId ?? Guid.Empty,
                 State?.Intel, SelectedWeapon, AimDraft);
+        public TechnicalBattleWeaponSpatialAssessment WeaponSpatialAssessment => !_weaponRosterVisible ? null :
+            TechnicalBattleWeaponSpatialAssessment.Assess(State, OwnBastion?.ParticipantId ?? Guid.Empty,
+                SelectedWeapon, AimDraft);
         public bool CanAimAtPoint => IsTargetPaneVisible && _aimSelection.CanAimAtPoint;
         public bool CanAimAtContact => IsTargetPaneVisible && _aimSelection.CanAimAtContact;
         public bool CanAimAtArea => IsTargetPaneVisible && _aimSelection.CanAimAtArea;

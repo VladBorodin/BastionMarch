@@ -101,13 +101,14 @@ namespace BastionMarch.Simulation.Combat
             if (!aim.IsSuccess)
                 return BattleFireOrderAssessment.Rejected(order, BattleFireOrderFailureReason.TargetUnresolved, aim);
 
-            BattlePosition point = BattleAimGeometry.SelectNominalPoint(launchPosition, aim.BattlePoint, aim.BattleArea);
-            WeaponDeliveryProfile delivery = ResolveAvailableDelivery(mount, order);
-            if (delivery != null && launchPosition.DistanceTo(point) > (double)delivery.MaximumRange)
+            var nominal = BattleNominalAimAssessment.Assess(launchPosition, aim.BattlePoint, aim.BattleArea,
+                source.Geometry.Facing, ResolveAvailableDelivery(mount, order.Resources.RequestedRounds),
+                mount.Definition.AimSector);
+            BattlePosition point = nominal.AimPoint;
+            if (nominal.IsWithinRange == false)
                 return BattleFireOrderAssessment.Rejected(order, BattleFireOrderFailureReason.TargetOutOfRange, aim);
 
-            var sector = mount.Definition.AimSector;
-            if (sector != null && !sector.ContainsDirection(launchPosition, point, source.Geometry.Facing))
+            if (nominal.IsWithinSector == false)
                 return BattleFireOrderAssessment.Rejected(order, BattleFireOrderFailureReason.TargetOutsideAimSector, aim);
 
             if (configuredLaunch != null)
@@ -122,7 +123,7 @@ namespace BastionMarch.Simulation.Combat
                 configuredLaunch?.Connection);
         }
 
-        internal static bool HasConfiguredExteriorSocket(ModuleInstance module, string mountKey) =>
+        public static bool HasConfiguredExteriorSocket(ModuleInstance module, string mountKey) =>
             module.Definition.GetFeatures<ExteriorSocketFeatureDefinition>()
                 .Any(socket => string.Equals(socket.WeaponMountKey, mountKey, StringComparison.Ordinal));
 
@@ -160,13 +161,17 @@ namespace BastionMarch.Simulation.Combat
             }
         }
 
-        private static WeaponDeliveryProfile ResolveAvailableDelivery(WeaponMountState mount, BattleFireOrder order)
+        /// <summary>Read-only delivery profile for the requested or default action.
+        /// Not a resource reservation or permission to fire.</summary>
+        public static WeaponDeliveryProfile ResolveAvailableDelivery(WeaponMountState mount, int? requestedRounds = null)
         {
+            if (mount == null)
+                throw new ArgumentNullException(nameof(mount));
             var magazine = mount.Magazine;
             if (magazine == null)
                 return mount.Definition.DeliveryProfile;
 
-            int rounds = order.Resources.RequestedRounds ?? magazine.Definition.DefaultRoundsPerAction;
+            int rounds = requestedRounds ?? magazine.Definition.DefaultRoundsPerAction;
             // Leave unavailable or incompatible ammunition to resource readiness.
             if (!magazine.CanSupplyRounds(rounds))
                 return null;

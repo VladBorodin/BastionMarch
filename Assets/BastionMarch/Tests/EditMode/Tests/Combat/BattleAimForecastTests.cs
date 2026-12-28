@@ -78,6 +78,28 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(forecast.IsDirectionDefined, Is.True);
         }
 
+        [Test]
+        public void NominalOnlyCheckMatchesForecastWithoutAccuracyInputs()
+        {
+            var launch = new BattlePosition(25m, 10m);
+            var area = new BattleBounds(new BattlePosition(80m, 0m), new BattlePosition(120m, 20m));
+            var delivery = new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 55m);
+            var nominal = BattleNominalAimAssessment.Assess(launch, null, area, BattleFacing.Right, delivery, Forward);
+            var forecast = new BattleAimForecast(Snapshot(), BattleAimTarget.AtWorldArea(area), launch, BattleFacing.Right,
+                null, null, null, 0d, deliveryProfile: delivery, aimSector: Forward);
+            Assert.That(nominal.AimPoint, Is.EqualTo(new BattlePosition(80m, 10m)));
+            Assert.That(nominal.Distance, Is.EqualTo(forecast.NominalDistance));
+            Assert.That(nominal.MaximumRange, Is.EqualTo(55m));
+            Assert.That(nominal.IsWithinRange, Is.EqualTo(forecast.IsWithinNominalRange));
+            Assert.That(nominal.IsWithinRange, Is.True);
+            Assert.That(nominal.IsWithinSector, Is.EqualTo(forecast.IsWithinNominalSector));
+            Assert.That(nominal.IsWithinSector, Is.True);
+            Assert.Throws<ArgumentException>(() => BattleNominalAimAssessment.Assess(launch, launch, area,
+                BattleFacing.Right, delivery, Forward));
+            Assert.Throws<ArgumentException>(() => BattleNominalAimAssessment.Assess(launch, null, null,
+                BattleFacing.Right, delivery, Forward));
+        }
+
         [TestCase(BattleFacing.Right, false)]
         [TestCase(BattleFacing.Left, true)]
         public void NominalSectorRespectsOwnHullFacing(BattleFacing facing, bool inSector)

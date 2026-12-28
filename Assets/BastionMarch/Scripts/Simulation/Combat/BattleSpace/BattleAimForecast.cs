@@ -57,15 +57,12 @@ namespace BastionMarch.Simulation.Combat
             if (!IntelEstimate.IsSuccess)
                 return;
 
-            BattlePosition point = BattleAimGeometry.SelectNominalPoint(launchPosition,
-                IntelEstimate.BattlePoint, IntelEstimate.BattleArea);
-            NominalAimPoint = point;
-            double distance = launchPosition.DistanceTo(point);
-            NominalDistance = distance;
-            if (deliveryProfile != null)
-                IsWithinNominalRange = distance <= (double)deliveryProfile.MaximumRange;
-            if (aimSector != null)
-                IsWithinNominalSector = aimSector.ContainsDirection(launchPosition, point, facing);
+            var nominal = BattleNominalAimAssessment.Assess(launchPosition, IntelEstimate.BattlePoint,
+                IntelEstimate.BattleArea, facing, deliveryProfile, aimSector);
+            NominalAimPoint = nominal.AimPoint;
+            NominalDistance = nominal.Distance;
+            IsWithinNominalRange = nominal.IsWithinRange;
+            IsWithinNominalSector = nominal.IsWithinSector;
 
             StationaryTargetDeviationDegrees = WeaponAccuracyCalculator.CalculateMaximumDeviation(
                 accuracyProfile, crewPerformanceRatio, crewExperience, sourceTravelDistance, 0d);

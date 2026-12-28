@@ -16,8 +16,10 @@ namespace BastionMarch.Presentation.Battle
         public BattlePosition LocalGridOrigin { get; }
         public BattleBounds LocalGridBounds { get; }
 
-        internal TechnicalBattleGridLayout(BastionBattleGridMapping mapping)
+        public TechnicalBattleGridLayout(BastionBattleGridMapping mapping)
         {
+            if (mapping == null)
+                throw new ArgumentNullException(nameof(mapping));
             ParticipantId = mapping.Participant.Id;
             CellWidth = mapping.CellWidth;
             DeckHeight = mapping.DeckHeight;

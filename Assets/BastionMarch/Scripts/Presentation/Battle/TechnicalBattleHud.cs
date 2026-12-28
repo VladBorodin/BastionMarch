@@ -58,6 +58,7 @@ namespace BastionMarch.Presentation.Battle
         BattleAimKind AimMode { get; }
         TechnicalBattleAimDraft AimDraft { get; }
         TechnicalBattleWeaponReadinessState WeaponReadiness { get; }
+        TechnicalBattleWeaponSpatialAssessment WeaponSpatialAssessment { get; }
         bool CanAimAtPoint { get; }
         bool CanAimAtContact { get; }
         bool CanAimAtArea { get; }
@@ -365,9 +366,9 @@ namespace BastionMarch.Presentation.Battle
             for (int i = 0; i < RowsPerPage; i++)
             {
                 int row = i;
-                float top = 0.77f - i * 0.10f;
+                float top = 0.77f - i * 0.08f;
                 _weaponRows[i] = MakeButton("Weapon row " + (i + 1), _weaponPanel,
-                    0.02f, top - 0.09f, 0.98f, top, string.Empty, () =>
+                    0.02f, top - 0.075f, 0.98f, top, string.Empty, () =>
                     {
                         var displayed = _shownWeapons[row];
                         if (displayed != null)
@@ -376,7 +377,7 @@ namespace BastionMarch.Presentation.Battle
                     }, out _weaponRowLabels[i]);
                 _weaponRowLabels[i].alignment = TextAnchor.MiddleLeft;
             }
-            _weaponDetail = MakeText("Selected weapon detail", _weaponPanel, 0.02f, 0.01f, 0.98f, 0.37f,
+            _weaponDetail = MakeText("Selected weapon detail", _weaponPanel, 0.02f, 0.01f, 0.98f, 0.45f,
                 TextAnchor.MiddleLeft);
             _weaponPanel.gameObject.SetActive(false);
         }
@@ -534,7 +535,31 @@ namespace BastionMarch.Presentation.Battle
                 var readiness = _aim.WeaponReadiness;
                 if (readiness != null)
                     _weaponDetail.text += "\n" + FormatReadiness(readiness, ready);
+                var spatial = _aim.WeaponSpatialAssessment;
+                if (spatial != null && draft != null)
+                    _weaponDetail.text += "\n" + FormatSpatial(spatial, ready);
             }
+        }
+
+        private static string FormatSpatial(TechnicalBattleWeaponSpatialAssessment spatial, bool localized)
+        {
+            string T(string key, string fallback) => Label(localized, key, fallback);
+            if (spatial.Status != TechnicalBattleSpatialStatus.Estimated)
+                return spatial.Status == TechnicalBattleSpatialStatus.AimUnavailable
+                    ? T(UiTextKeys.BattleSpatialAimUnavailable, "Nominal aim unavailable")
+                    : T(UiTextKeys.BattleSpatialLaunchUnavailable, "Nominal launch unavailable");
+
+            var nominal = spatial.Nominal;
+            string Result(bool? value) => value.HasValue
+                ? (value.Value ? T(UiTextKeys.BattleSpatialWithin, "within") : T(UiTextKeys.BattleSpatialOutside, "outside"))
+                : T(UiTextKeys.BattleSpatialUnknown, "unknown");
+            string range = T(UiTextKeys.BattleSpatialRange, "Nominal range") + ": " +
+                nominal.Distance.ToString("0.#") +
+                (nominal.MaximumRange.HasValue ? "/" + nominal.MaximumRange.Value.ToString("0.#") : "") +
+                " (" + Result(nominal.IsWithinRange) + ")";
+            string sector = T(UiTextKeys.BattleSpatialSector, "Sector") + ": " + Result(nominal.IsWithinSector);
+            return range + " · " + sector + (spatial.LegacyLocalLaunchPoint.HasValue
+                ? " · " + T(UiTextKeys.BattleSpatialModuleCenter, "module center") : "");
         }
 
         private static string FormatReadiness(TechnicalBattleWeaponReadinessState readiness, bool localized)

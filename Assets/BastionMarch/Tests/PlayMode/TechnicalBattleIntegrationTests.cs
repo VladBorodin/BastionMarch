@@ -503,6 +503,14 @@ namespace BastionMarch.Presentation.PlayModeTests
             _hud.Refresh();
             Assert.That(_view.WeaponReadiness.Aim, Is.EqualTo(TechnicalBattleAimCheck.NeedsPreparation));
             Assert.That(detail.text, Does.Contain(TextFor(UiTextKeys.BattleReadinessReaim, "Aim work required for target")));
+            var spatial = _view.WeaponSpatialAssessment;
+            Assert.That(spatial.Status, Is.EqualTo(TechnicalBattleSpatialStatus.Estimated));
+            Assert.That(spatial.Nominal.MaximumRange, Is.EqualTo(110m));
+            Assert.That(spatial.Nominal.IsWithinRange, Is.True);
+            Assert.That(spatial.Nominal.IsWithinSector, Is.True);
+            Assert.That(detail.text, Does.Contain(TextFor(UiTextKeys.BattleSpatialRange, "Nominal range")));
+            Assert.That(detail.text, Does.Contain(TextFor(UiTextKeys.BattleSpatialModuleCenter, "module center")));
+            Assert.That(spatial.RequiresExecutionValidation, Is.True);
             var marker = ActiveLines(_own.transform, "Selected weapon module").Single();
             Assert.That(marker.gameObject.layer, Is.EqualTo(LayerMask.NameToLayer(TechnicalBattleCameraRig.OwnLayerName)));
             Assert.That(ActiveLines(_intel, "Selected weapon module"), Is.Empty);
@@ -548,6 +556,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             yield return null;
             Assert.That(_view.SelectedWeapon, Is.Null);
             Assert.That(_view.WeaponReadiness, Is.Null);
+            Assert.That(_view.WeaponSpatialAssessment, Is.Null);
             Assert.That(marker.enabled, Is.False);
             Assert.That(ButtonNamed("Weapon row 1").gameObject.activeInHierarchy, Is.False);
             Assert.That(ButtonNamed("Brigade row 1").gameObject.activeInHierarchy, Is.True);

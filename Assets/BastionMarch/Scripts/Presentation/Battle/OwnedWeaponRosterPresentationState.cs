@@ -48,18 +48,32 @@ namespace BastionMarch.Presentation.Battle
         // Deliberately captured without a grid grant or a remote capacitor link.
         public WeaponEnergyReadinessFailureReason LocalEnergyFailure { get; }
         private readonly BattleAimTarget _boundAim;
+        // Immutable definitions and copied own-side anchor facts only.
+        internal WeaponDeliveryProfile NominalDelivery { get; }
+        internal WeaponAimSector NominalSector { get; }
+        internal bool HasConfiguredExteriorSocket { get; }
+        internal BattlePosition? ConfiguredLaunchPosition { get; }
 
         // Snapshot equivalent of WeaponMountState.HasCompatibleAim. Only
         // compare the supplied intention; never publish an old target id.
         internal bool HasCompatibleAim(BattleAimTarget target) =>
             AimingPhases == 0 || (target != null && target.HasSameIntent(_boundAim));
 
-        internal OwnedWeaponPresentationState(ModuleInstance module, WeaponMountState mount)
+        internal OwnedWeaponPresentationState(BattleParticipant participant, ModuleInstance module, WeaponMountState mount)
         {
             ModuleId = module.Id;
             MountKey = mount.MountKey;
             WeaponTypeId = mount.Definition.WeaponTypeId;
             Position = module.Position;
+            NominalDelivery = BattleFireOrderAssessor.ResolveAvailableDelivery(mount);
+            NominalSector = mount.Definition.AimSector;
+            HasConfiguredExteriorSocket = BattleFireOrderAssessor.HasConfiguredExteriorSocket(module, mount.MountKey);
+            if (HasConfiguredExteriorSocket && participant.HasGeometry)
+            {
+                var launch = BattleWeaponLaunchPositionQuery.Assess(participant, module.Id, mount.MountKey);
+                if (launch.Status == BattleWeaponLaunchPositionStatus.Resolved)
+                    ConfiguredLaunchPosition = launch.Position;
+            }
             ModuleCondition = module.TechnicalState;
             ModuleControl = module.ControlState;
             DeliveryMode = mount.Definition.DeliveryMode;
@@ -103,12 +117,13 @@ namespace BastionMarch.Presentation.Battle
             Weapons = Array.AsReadOnly(weapons);
         }
 
-        internal static OwnedWeaponRosterPresentationState Capture(Bastion bastion)
+        internal static OwnedWeaponRosterPresentationState Capture(BattleParticipant participant)
         {
+            var bastion = participant.Bastion;
             var weapons = bastion.Modules.OrderBy(module => module.Position.Deck)
                 .ThenBy(module => module.Position.X).ThenBy(module => module.Id)
                 .SelectMany(module => module.WeaponMounts.OrderBy(mount => mount.MountKey, StringComparer.Ordinal)
-                    .Select(mount => new OwnedWeaponPresentationState(module, mount)))
+                    .Select(mount => new OwnedWeaponPresentationState(participant, module, mount)))
                 .ToArray();
             return new OwnedWeaponRosterPresentationState(bastion.Id, weapons);
         }

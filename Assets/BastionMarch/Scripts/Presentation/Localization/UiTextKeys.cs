@@ -85,6 +85,14 @@ namespace BastionMarch.Presentation.Localization
         public const string BattleReadinessNoCrew = "battle.readiness_no_crew";
         public const string BattleReadinessAssignCrew = "battle.readiness_assign_crew";
         public const string BattleReadinessCycleComplete = "battle.readiness_cycle_complete";
+        public const string BattleSpatialAimUnavailable = "battle.spatial_aim_unavailable";
+        public const string BattleSpatialLaunchUnavailable = "battle.spatial_launch_unavailable";
+        public const string BattleSpatialWithin = "battle.spatial_within";
+        public const string BattleSpatialOutside = "battle.spatial_outside";
+        public const string BattleSpatialUnknown = "battle.spatial_unknown";
+        public const string BattleSpatialRange = "battle.spatial_range";
+        public const string BattleSpatialSector = "battle.spatial_sector";
+        public const string BattleSpatialModuleCenter = "battle.spatial_module_center";
         public const string PlanningTitle = "planning.title";
         public const string BrigadeLabel = "planning.brigade_label";
         public const string BrigadeHighlights = "planning.brigade_highlights";

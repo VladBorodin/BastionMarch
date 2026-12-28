@@ -42,7 +42,7 @@ namespace BastionMarch.Presentation.Battle
             Facing = participant.Geometry?.Facing;
             Bastion = BastionPresentationStateFactory.Capture(participant.Bastion);
             BrigadeTasks = BrigadeTaskRosterPresentationState.Capture(session, Bastion);
-            WeaponRoster = OwnedWeaponRosterPresentationState.Capture(participant.Bastion);
+            WeaponRoster = OwnedWeaponRosterPresentationState.Capture(participant);
         }
     }
 }
