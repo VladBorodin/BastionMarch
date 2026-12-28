@@ -41,11 +41,15 @@ namespace BastionMarch.Presentation.Battle
         public IReadOnlyDictionary<Guid, string> OwnExternalVisualProfiles { get; }
         public IReadOnlyList<TechnicalBattlePlannedFireState> OwnFirePlan { get; }
         public bool IsFirePlanConfirmed { get; }
+        public IReadOnlyList<TechnicalBattleWeaponWorkState> OwnWeaponWork { get; }
+        public IReadOnlyList<TechnicalBattleFireOutcomeState> OwnFireOutcomes { get; }
 
         internal TechnicalBattleScenarioSnapshot(OwnedBattlePresentationState owned,
             BattleIntelPresentationState intel, IReadOnlyList<TechnicalBattleGridLayout> ownGridLayouts,
             IReadOnlyDictionary<Guid, string> ownExternalVisualProfiles,
-            IReadOnlyList<TechnicalBattlePlannedFireState> ownFirePlan, bool isFirePlanConfirmed)
+            IReadOnlyList<TechnicalBattlePlannedFireState> ownFirePlan, bool isFirePlanConfirmed,
+            IReadOnlyList<TechnicalBattleWeaponWorkState> ownWeaponWork,
+            IReadOnlyList<TechnicalBattleFireOutcomeState> ownFireOutcomes)
         {
             Owned = owned;
             Intel = intel;
@@ -53,6 +57,8 @@ namespace BastionMarch.Presentation.Battle
             OwnExternalVisualProfiles = ownExternalVisualProfiles;
             OwnFirePlan = ownFirePlan;
             IsFirePlanConfirmed = isFirePlanConfirmed;
+            OwnWeaponWork = ownWeaponWork;
+            OwnFireOutcomes = ownFireOutcomes;
         }
     }
 }

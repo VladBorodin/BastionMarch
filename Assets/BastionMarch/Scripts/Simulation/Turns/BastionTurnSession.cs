@@ -570,7 +570,8 @@ namespace BastionMarch.Simulation.Turns
             Guid brigadeId,
             Guid moduleId,
             string mountKey,
-            int actionPhase)
+            int actionPhase,
+            BattleAimTarget target = null)
         {
             RequireOperationalBattle();
 
@@ -625,7 +626,7 @@ namespace BastionMarch.Simulation.Turns
                 Guid.NewGuid(),
                 brigadeId,
                 moduleId,
-                mountKey);
+                mountKey, target);
 
             WeaponMountPreparationFailureReason domainReason =
                 WeaponMountPreparationAssessor.Assess(
@@ -650,6 +651,18 @@ namespace BastionMarch.Simulation.Turns
             }
 
             return WeaponPreparationPlanningResult.Success(order);
+        }
+
+        /// <summary>Cancel exactly one draft weapon-work order and its reservation.
+        /// Route orders and confirmed plans are never removed by this command.</summary>
+        public bool TryCancelWeaponWork(Guid orderId)
+        {
+            RequireOperationalBattle();
+            if (Cycle.Stage != TurnStage.Planning)
+                return false;
+            var order = Draft.Orders.FirstOrDefault(item => item.OrderId == orderId &&
+                (item is PrepareWeaponMountOrder || item is ReloadWeaponMountOrder));
+            return order != null && Draft.TryRemoveExactOrdersWithReservations(new[] { order });
         }
 
         public WeaponReloadPlanningResult TryPlanWeaponReload(

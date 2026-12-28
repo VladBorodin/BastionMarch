@@ -55,6 +55,32 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         }
 
         [Test]
+        public void TargetedPlanAndCancellationKeepTheMountStateAndOtherReservationUntouched()
+        {
+            var setup = CreateSetup();
+            var session = CreateSession(setup.Bastion);
+            var target = BattleAimTarget.AtWorldPoint(new BattlePosition(50m, 4m));
+            var first = session.TryPlanWeaponPreparation(setup.Brigade.Id, setup.Module.Id, "main", 1, target);
+            var second = session.TryPlanWeaponPreparation(setup.Brigade.Id, setup.Module.Id, "main", 2, target);
+            Assert.That(first.IsSuccess, Is.True);
+            Assert.That(second.IsSuccess, Is.True);
+            Assert.That(first.Order.Target, Is.SameAs(target));
+            Assert.That(GetMount(setup.Module).BoundAimTarget, Is.Null);
+            Assert.That(session.TryCancelWeaponWork(first.Order.OrderId), Is.True);
+            Assert.That(session.TryCancelWeaponWork(first.Order.OrderId), Is.False);
+            Assert.That(session.Draft.Orders.Single(), Is.SameAs(second.Order));
+            Assert.That(session.Draft.PhaseReservations.Single().ActionPhase, Is.EqualTo(2));
+            Assert.That(GetMount(setup.Module).Stage, Is.EqualTo(WeaponMountStage.Idle));
+
+            Assert.That(session.ConfirmPlanning().IsSuccess, Is.True);
+            Assert.That(session.TryCancelWeaponWork(second.Order.OrderId), Is.False);
+            session.ResolveCurrentPhase();
+            Assert.That(GetMount(setup.Module).BoundAimTarget, Is.Null);
+            session.ResolveCurrentPhase();
+            Assert.That(GetMount(setup.Module).BoundAimTarget, Is.SameAs(target));
+        }
+
+        [Test]
         public void SameBrigadeCannotReserveSamePhaseTwice()
         {
             var setup = CreateSetup();

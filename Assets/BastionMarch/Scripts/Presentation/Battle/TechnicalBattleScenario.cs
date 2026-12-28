@@ -55,6 +55,7 @@ namespace BastionMarch.Presentation.Battle
         private readonly IReadOnlyList<TechnicalBattleGridLayout> _ownGridLayouts;
         private readonly IReadOnlyDictionary<Guid, string> _ownExternalVisualProfiles;
         private readonly TechnicalBattleFirePlanning _firePlanning;
+        private readonly TechnicalBattlePhaseProgression _phaseProgression;
         private TechnicalBattleScenarioSnapshot _published;
         private BattleTimeSnapshot _publishedTime;
 
@@ -63,6 +64,7 @@ namespace BastionMarch.Presentation.Battle
         {
             _coordinator = coordinator;
             _firePlanning = new TechnicalBattleFirePlanning(coordinator, ownMapping, viewingSideId);
+            _phaseProgression = new TechnicalBattlePhaseProgression(coordinator, ownMapping.Participant.Id);
             _viewingSideId = viewingSideId;
             _ownExternalIds = new[] { ownExternal.Id };
             _initialIntel = initialIntel;
@@ -83,6 +85,14 @@ namespace BastionMarch.Presentation.Battle
             bool demoBrigadeRoute = false) =>
             CreateCore(kind, intelMode, 0, demoBrigadeRoute ? 1 : 0, true);
 
+        /// <summary>Technical fixture with explicit deployed gun crews.
+        /// No mount is pre-prepared and no ammunition is replenished by commands.</summary>
+        public static TechnicalBattleScenario CreateWeaponExecutionScenario(
+            TechnicalBattleScenarioKind kind = TechnicalBattleScenarioKind.BastionDuel,
+            TechnicalBattleIntelMode intelMode = TechnicalBattleIntelMode.KnownContact,
+            bool demoBrigadeRoute = false) =>
+            CreateCore(kind, intelMode, 0, demoBrigadeRoute ? 1 : 0, true, true);
+
         /// <summary>
         /// Deliberate regression fixture: a busy own mobile hull, a partial
         /// enemy plan, another contact and one search area. Register multiple
@@ -92,7 +102,8 @@ namespace BastionMarch.Presentation.Battle
             CreateCore(TechnicalBattleScenarioKind.AssaultBase, TechnicalBattleIntelMode.MixedObservations, 23, 3, false);
 
         private static TechnicalBattleScenario CreateCore(TechnicalBattleScenarioKind kind,
-            TechnicalBattleIntelMode intelMode, int additionalBrigades, int demoRoutes, bool demoWeapons)
+            TechnicalBattleIntelMode intelMode, int additionalBrigades, int demoRoutes, bool demoWeapons,
+            bool crewedWeapons = false)
         {
             if (!Enum.IsDefined(typeof(TechnicalBattleScenarioKind), kind))
                 throw new ArgumentOutOfRangeException(nameof(kind));
@@ -112,7 +123,7 @@ namespace BastionMarch.Presentation.Battle
                 opponentGeometry, out var enemyMapping);
 
             if (demoWeapons)
-                TechnicalBattleWeaponFixture.Install(own.Bastion);
+                TechnicalBattleWeaponFixture.Install(own.Bastion, crewedWeapons);
 
             if (additionalBrigades != 0)
                 PopulateStressRoster(own.Bastion, additionalBrigades);
@@ -207,25 +218,34 @@ namespace BastionMarch.Presentation.Battle
         public TechnicalBattleScenarioSnapshot Capture()
         {
             var owned = OwnedBattlePresentationState.Capture(_coordinator, _viewingSideId, _ownExternalIds);
-            var intel = BattleIntelPresentationState.Capture(_viewingSideId, _initialIntel);
-            bool confirmed = _coordinator.ConfirmedFirePlan != null &&
-                _coordinator.CurrentTime.Stage != TurnStage.Planning;
-            _publishedTime = _coordinator.CurrentTime;
+            var time = _coordinator.CurrentTime;
+            // Keep the original disclosed observations, only age their
+            // reference clock. Advancing does not silently refresh recon.
+            int phase = time.CurrentActionPhase ?? (time.Stage == TurnStage.TurnEnd ? time.ActionPhaseCount : 1);
+            var intel = BattleIntelPresentationState.Capture(_viewingSideId, new BattleIntelSnapshot(
+                _viewingSideId, time.TurnNumber, phase, _initialIntel.Contacts, _initialIntel.Areas,
+                _initialIntel.Threats, _initialIntel.CombatEvents, _initialIntel.Structures));
+            bool confirmed = _coordinator.ConfirmedFirePlan != null && time.Stage != TurnStage.Planning;
+            _publishedTime = time;
             _published = new TechnicalBattleScenarioSnapshot(owned, intel, _ownGridLayouts, _ownExternalVisualProfiles,
-                _firePlanning.Capture(confirmed), confirmed);
+                _firePlanning.Capture(confirmed), confirmed, _firePlanning.CaptureWork(), _phaseProgression.Capture());
             return _published;
         }
 
         // View snapshots are optimistic command tokens, not domain clock tokens.
         // A successful edit/confirmation invalidates the previously published
         // snapshot immediately. No caller receives the live coordinator.
-        private TechnicalBattlePlanningFailure CheckPlanning(TechnicalBattleScenarioSnapshot expected)
+        private TechnicalBattlePlanningFailure CheckPlanning(TechnicalBattleScenarioSnapshot expected) =>
+            CheckBoundary(expected, TurnStage.Planning);
+
+        private TechnicalBattlePlanningFailure CheckBoundary(TechnicalBattleScenarioSnapshot expected, TurnStage stage)
         {
             if (expected == null || !ReferenceEquals(expected, _published) ||
                 !ReferenceEquals(_publishedTime, _coordinator.CurrentTime))
                 return TechnicalBattlePlanningFailure.StaleSnapshot;
-            if (_coordinator.CurrentTime.Stage != TurnStage.Planning)
-                return TechnicalBattlePlanningFailure.NotPlanning;
+            if (_coordinator.CurrentTime.Stage != stage)
+                return stage == TurnStage.Planning ? TechnicalBattlePlanningFailure.NotPlanning :
+                    TechnicalBattlePlanningFailure.WrongStage;
             return TechnicalBattlePlanningFailure.None;
         }
 
@@ -259,6 +279,55 @@ namespace BastionMarch.Presentation.Battle
             var check = CheckPlanning(expected);
             return check != TechnicalBattlePlanningFailure.None ? check :
                 CompletePlanningCommand(_firePlanning.Confirm(_publishedTime));
+        }
+
+        public TechnicalBattlePlanningFailure TryQueuePreparation(TechnicalBattleScenarioSnapshot expected,
+            TechnicalBattleAimDraft draft, int actionPhase, Guid brigadeId)
+        {
+            var check = CheckPlanning(expected);
+            return check != TechnicalBattlePlanningFailure.None ? check :
+                CompletePlanningCommand(_firePlanning.QueuePreparation(expected, draft, actionPhase, brigadeId));
+        }
+
+        public TechnicalBattlePlanningFailure TryQueueReload(TechnicalBattleScenarioSnapshot expected,
+            Guid sourceId, Guid moduleId, string mountKey, int actionPhase, Guid brigadeId)
+        {
+            var check = CheckPlanning(expected);
+            return check != TechnicalBattlePlanningFailure.None ? check :
+                CompletePlanningCommand(_firePlanning.QueueReload(expected, sourceId, moduleId, mountKey, actionPhase, brigadeId));
+        }
+
+        public TechnicalBattlePlanningFailure TryCancelWeaponWork(TechnicalBattleScenarioSnapshot expected, Guid orderId)
+        {
+            var check = CheckPlanning(expected);
+            return check != TechnicalBattlePlanningFailure.None ? check :
+                CompletePlanningCommand(_firePlanning.CancelWork(orderId));
+        }
+
+        public TechnicalBattlePlanningFailure TryAdvancePhase(TechnicalBattleScenarioSnapshot expected)
+        {
+            var check = CheckBoundary(expected, TurnStage.ActionResolution);
+            if (check != TechnicalBattlePlanningFailure.None)
+                return check;
+
+            var time = _publishedTime;
+            // Budget opening is a real mutation even if preflight rejects
+            // the phase. Require a new snapshot after any attempted execution.
+            _published = null;
+            _publishedTime = null;
+            return _phaseProgression.Advance(time);
+        }
+
+        public TechnicalBattlePlanningFailure TryBeginNextTurn(TechnicalBattleScenarioSnapshot expected)
+        {
+            var check = CheckBoundary(expected, TurnStage.TurnEnd);
+            if (check != TechnicalBattlePlanningFailure.None)
+                return check;
+            var time = _publishedTime;
+            _published = null;
+            _publishedTime = null;
+            _phaseProgression.BeginNextTurn(time);
+            return TechnicalBattlePlanningFailure.None;
         }
 
         private static BattleIntelStructureObservation DiscloseStructure(BastionBattleGridMapping mapping, bool full)

@@ -3,6 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using BastionMarch.Simulation.Combat;
 using BastionMarch.Simulation.Combat.Resources;
+using BastionMarch.Simulation.Turns;
+using BastionMarch.Simulation.Turns.Orders;
+using BastionMarch.Simulation.Turns.Planning;
 
 namespace BastionMarch.Presentation.Battle
 {
@@ -19,7 +22,8 @@ namespace BastionMarch.Presentation.Battle
         DuplicateMount,
         DuplicateBrigade,
         OrderNotFound,
-        CoordinatorRejected
+        CoordinatorRejected,
+        WrongStage
     }
 
     /// <summary>One own, explicitly queued intention. No live mapping or
@@ -51,6 +55,46 @@ namespace BastionMarch.Presentation.Battle
         }
     }
 
+    public enum TechnicalBattleWeaponWorkKind
+    {
+        Preparation,
+        Reload
+    }
+
+    /// <summary>Own weapon-work reservation, not an execution result.</summary>
+    public sealed class TechnicalBattleWeaponWorkState
+    {
+        public Guid OrderId { get; }
+        public Guid ModuleId { get; }
+        public string MountKey { get; }
+        public Guid BrigadeId { get; }
+        public int ActionPhase { get; }
+        public TechnicalBattleWeaponWorkKind Kind { get; }
+        public BattleAimTarget Target { get; }
+
+        internal TechnicalBattleWeaponWorkState(ITurnOrder order, PhaseReservation reservation)
+        {
+            OrderId = order.OrderId;
+            BrigadeId = reservation.BrigadeId;
+            ActionPhase = reservation.ActionPhase;
+            if (order is PrepareWeaponMountOrder prepare)
+            {
+                Kind = TechnicalBattleWeaponWorkKind.Preparation;
+                ModuleId = prepare.ModuleId;
+                MountKey = prepare.MountKey;
+                Target = prepare.Target;
+            }
+            else if (order is ReloadWeaponMountOrder reload)
+            {
+                Kind = TechnicalBattleWeaponWorkKind.Reload;
+                ModuleId = reload.ModuleId;
+                MountKey = reload.MountKey;
+            }
+            else
+                throw new ArgumentException("Expected a weapon-work order.", nameof(order));
+        }
+    }
+
     /// <summary>Trusted technical scenario adapter. Owns only the editable
     /// fire intentions and one explicit source layout. The coordinator is
     /// the sole authority for confirming the combined local/fire plan.</summary>
@@ -77,6 +121,104 @@ namespace BastionMarch.Presentation.Battle
                 .OrderBy(entry => entry.Order.ActionPhase).ThenBy(entry => entry.Order.OrderId)
                 .Select(entry => new TechnicalBattlePlannedFireState(entry.Order)).ToArray());
         }
+
+        internal IReadOnlyList<TechnicalBattleWeaponWorkState> CaptureWork()
+        {
+            if (!_coordinator.TryGetLocalSession(_mapping.Participant.Id, out var session))
+                return Array.AsReadOnly(Array.Empty<TechnicalBattleWeaponWorkState>());
+            bool planning = session.Cycle.Stage == TurnStage.Planning;
+            var orders = planning ? session.Draft.Orders : session.ConfirmedPlan?.Orders;
+            var reservations = planning ? session.Draft.PhaseReservations : session.ConfirmedPlan?.PhaseReservations;
+            if (orders == null || reservations == null)
+                return Array.AsReadOnly(Array.Empty<TechnicalBattleWeaponWorkState>());
+            var work = orders.Where(item => item is PrepareWeaponMountOrder || item is ReloadWeaponMountOrder)
+                .ToDictionary(item => item.OrderId);
+            return Array.AsReadOnly(reservations.Where(item => work.ContainsKey(item.OrderId))
+                .Select(item => new TechnicalBattleWeaponWorkState(work[item.OrderId], item))
+                .OrderBy(item => item.ActionPhase).ThenBy(item => item.OrderId).ToArray());
+        }
+
+        private TechnicalBattlePlanningFailure ValidateMount(TechnicalBattleScenarioSnapshot snapshot,
+            Guid sourceId, Guid moduleId, string mountKey, int actionPhase,
+            out OwnedBattleBastionState own, out OwnedWeaponPresentationState weapon)
+        {
+            own = null;
+            weapon = null;
+            if (actionPhase <= 0 || actionPhase > snapshot.Owned.Phase.ActionPhaseCount)
+                return TechnicalBattlePlanningFailure.InvalidPhase;
+            if (sourceId != _mapping.Participant.Id ||
+                !snapshot.Owned.TryGetBastion(sourceId, out own) || own.SideId != _sideId ||
+                !own.WeaponRoster.TryGetWeapon(moduleId, mountKey, out weapon))
+                return TechnicalBattlePlanningFailure.SourceUnavailable;
+            return TechnicalBattlePlanningFailure.None;
+        }
+
+        private static bool SameMount(Guid moduleId, string mountKey, OwnedWeaponPresentationState weapon) =>
+            moduleId == weapon.ModuleId && string.Equals(mountKey, weapon.MountKey, StringComparison.Ordinal);
+
+        private TechnicalBattlePlanningFailure CheckConflicts(TechnicalBattleScenarioSnapshot snapshot,
+            OwnedBattleBastionState own, OwnedWeaponPresentationState weapon, int actionPhase, Guid? brigadeId)
+        {
+            if (_pending.Any(entry => entry.Order.ActionPhase == actionPhase &&
+                    SameMount(entry.Order.Resources.WeaponModuleId, entry.Order.Resources.MountKey, weapon)) ||
+                snapshot.OwnWeaponWork.Any(work => work.ActionPhase == actionPhase &&
+                    SameMount(work.ModuleId, work.MountKey, weapon)))
+                return TechnicalBattlePlanningFailure.DuplicateMount;
+            if (brigadeId.HasValue && (_pending.Any(entry => entry.Order.ActionPhase == actionPhase &&
+                    entry.Order.Resources.BrigadeId == brigadeId) ||
+                own.BrigadeTasks.Tasks.Any(item => item.BrigadeId == brigadeId.Value &&
+                    item.ScheduledActions.Any(action => action.ReservedPhases.Contains(actionPhase)))))
+                return TechnicalBattlePlanningFailure.DuplicateBrigade;
+            return TechnicalBattlePlanningFailure.None;
+        }
+
+        internal TechnicalBattlePlanningFailure QueuePreparation(TechnicalBattleScenarioSnapshot snapshot,
+            TechnicalBattleAimDraft draft, int actionPhase, Guid brigadeId)
+        {
+            if (draft == null)
+                return TechnicalBattlePlanningFailure.AimUnavailable;
+            var check = ValidateMount(snapshot, draft.SourceParticipantId, draft.WeaponModuleId, draft.MountKey,
+                actionPhase, out var own, out var weapon);
+            if (check != TechnicalBattlePlanningFailure.None)
+                return check;
+            var readiness = TechnicalBattleWeaponReadinessState.Assess(snapshot.Owned, own.ParticipantId,
+                snapshot.Intel, weapon, draft);
+            if (readiness == null || (readiness.Aim != TechnicalBattleAimCheck.Compatible &&
+                readiness.Aim != TechnicalBattleAimCheck.NeedsPreparation))
+                return TechnicalBattlePlanningFailure.AimUnavailable;
+
+            return QueueWork(snapshot, own, weapon, actionPhase, brigadeId, draft.Target, reload: false);
+        }
+
+        internal TechnicalBattlePlanningFailure QueueReload(TechnicalBattleScenarioSnapshot snapshot,
+            Guid sourceId, Guid moduleId, string mountKey, int actionPhase, Guid brigadeId)
+        {
+            var check = ValidateMount(snapshot, sourceId, moduleId, mountKey, actionPhase, out var own, out var weapon);
+            return check != TechnicalBattlePlanningFailure.None ? check :
+                QueueWork(snapshot, own, weapon, actionPhase, brigadeId, null, reload: true);
+        }
+
+        private TechnicalBattlePlanningFailure QueueWork(TechnicalBattleScenarioSnapshot snapshot,
+            OwnedBattleBastionState own, OwnedWeaponPresentationState weapon, int actionPhase,
+            Guid brigadeId, BattleAimTarget target, bool reload)
+        {
+            if (!own.Bastion.Brigades.Any(item => item.BrigadeId == brigadeId))
+                return TechnicalBattlePlanningFailure.CrewAssignmentMismatch;
+            var check = CheckConflicts(snapshot, own, weapon, actionPhase, brigadeId);
+            if (check != TechnicalBattlePlanningFailure.None)
+                return check;
+            if (!_coordinator.TryGetLocalSession(own.ParticipantId, out var session))
+                return TechnicalBattlePlanningFailure.SourceUnavailable;
+
+            bool registered = reload
+                ? session.TryPlanWeaponReload(brigadeId, weapon.ModuleId, weapon.MountKey, actionPhase).IsSuccess
+                : session.TryPlanWeaponPreparation(brigadeId, weapon.ModuleId, weapon.MountKey, actionPhase, target).IsSuccess;
+            return registered ? TechnicalBattlePlanningFailure.None : TechnicalBattlePlanningFailure.CoordinatorRejected;
+        }
+
+        internal TechnicalBattlePlanningFailure CancelWork(Guid orderId) =>
+            _coordinator.TryGetLocalSession(_mapping.Participant.Id, out var session) && session.TryCancelWeaponWork(orderId)
+                ? TechnicalBattlePlanningFailure.None : TechnicalBattlePlanningFailure.OrderNotFound;
 
         internal TechnicalBattlePlanningFailure Queue(TechnicalBattleScenarioSnapshot snapshot,
             TechnicalBattleAimDraft draft, int actionPhase, Guid? brigadeId)
@@ -108,13 +250,9 @@ namespace BastionMarch.Presentation.Battle
             if (weapon.EnergySupplyMode == WeaponEnergySupplyMode.SharedAccumulator ||
                 (!weapon.HasMagazine && weapon.EnergyPerShot <= 0))
                 return TechnicalBattlePlanningFailure.ResourceConfigurationUnavailable;
-            if (_pending.Any(entry => entry.Order.ActionPhase == actionPhase &&
-                entry.Order.Resources.WeaponModuleId == weapon.ModuleId &&
-                string.Equals(entry.Order.Resources.MountKey, weapon.MountKey, StringComparison.Ordinal)))
-                return TechnicalBattlePlanningFailure.DuplicateMount;
-            if (brigadeId.HasValue && _pending.Any(entry => entry.Order.ActionPhase == actionPhase &&
-                entry.Order.Resources.BrigadeId == brigadeId))
-                return TechnicalBattlePlanningFailure.DuplicateBrigade;
+            var conflict = CheckConflicts(snapshot, own, weapon, actionPhase, brigadeId);
+            if (conflict != TechnicalBattlePlanningFailure.None)
+                return conflict;
 
             // Nominal range/sector, ammo amount and mount stage are forecasts
             // at capture, not a veto on a future action. The actual preflight
