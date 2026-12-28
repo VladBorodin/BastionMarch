@@ -9,6 +9,7 @@ using BastionMarch.Simulation.Combat;
 using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Modules.Catalog;
+using BastionMarch.Simulation.Turns;
 
 namespace BastionMarch.Presentation.Battle
 {
@@ -32,9 +33,10 @@ namespace BastionMarch.Presentation.Battle
 
     /// <summary>
     /// Owns a fresh technical battle and its initial disclosed observations.
-    /// Scene views receive only Capture(); no arbitrary side capture, local
-    /// session, live participant, coordinator or true enemy roster is exposed.
-    /// Scenario initialization does not confirm orders or advance phases.
+    /// Scene views receive disclosed snapshots and can submit explicit own-side
+    /// intentions; no arbitrary side capture, live local session, participant,
+    /// coordinator or true enemy roster is exposed. Initialization does not
+    /// confirm orders or advance phases.
     /// </summary>
     public sealed class TechnicalBattleScenario
     {
@@ -52,11 +54,15 @@ namespace BastionMarch.Presentation.Battle
         private readonly BattleIntelSnapshot _initialIntel;
         private readonly IReadOnlyList<TechnicalBattleGridLayout> _ownGridLayouts;
         private readonly IReadOnlyDictionary<Guid, string> _ownExternalVisualProfiles;
+        private readonly TechnicalBattleFirePlanning _firePlanning;
+        private TechnicalBattleScenarioSnapshot _published;
+        private BattleTimeSnapshot _publishedTime;
 
         private TechnicalBattleScenario(BattleTurnCoordinator coordinator, Guid viewingSideId,
             BattleParticipant ownExternal, BattleIntelSnapshot initialIntel, BastionBattleGridMapping ownMapping)
         {
             _coordinator = coordinator;
+            _firePlanning = new TechnicalBattleFirePlanning(coordinator, ownMapping, viewingSideId);
             _viewingSideId = viewingSideId;
             _ownExternalIds = new[] { ownExternal.Id };
             _initialIntel = initialIntel;
@@ -202,7 +208,57 @@ namespace BastionMarch.Presentation.Battle
         {
             var owned = OwnedBattlePresentationState.Capture(_coordinator, _viewingSideId, _ownExternalIds);
             var intel = BattleIntelPresentationState.Capture(_viewingSideId, _initialIntel);
-            return new TechnicalBattleScenarioSnapshot(owned, intel, _ownGridLayouts, _ownExternalVisualProfiles);
+            bool confirmed = _coordinator.ConfirmedFirePlan != null &&
+                _coordinator.CurrentTime.Stage != TurnStage.Planning;
+            _publishedTime = _coordinator.CurrentTime;
+            _published = new TechnicalBattleScenarioSnapshot(owned, intel, _ownGridLayouts, _ownExternalVisualProfiles,
+                _firePlanning.Capture(confirmed), confirmed);
+            return _published;
+        }
+
+        // View snapshots are optimistic command tokens, not domain clock tokens.
+        // A successful edit/confirmation invalidates the previously published
+        // snapshot immediately. No caller receives the live coordinator.
+        private TechnicalBattlePlanningFailure CheckPlanning(TechnicalBattleScenarioSnapshot expected)
+        {
+            if (expected == null || !ReferenceEquals(expected, _published) ||
+                !ReferenceEquals(_publishedTime, _coordinator.CurrentTime))
+                return TechnicalBattlePlanningFailure.StaleSnapshot;
+            if (_coordinator.CurrentTime.Stage != TurnStage.Planning)
+                return TechnicalBattlePlanningFailure.NotPlanning;
+            return TechnicalBattlePlanningFailure.None;
+        }
+
+        private TechnicalBattlePlanningFailure CompletePlanningCommand(TechnicalBattlePlanningFailure result)
+        {
+            if (result == TechnicalBattlePlanningFailure.None)
+            {
+                _published = null;
+                _publishedTime = null;
+            }
+            return result;
+        }
+
+        public TechnicalBattlePlanningFailure TryQueueFire(TechnicalBattleScenarioSnapshot expected,
+            TechnicalBattleAimDraft draft, int actionPhase, Guid? brigadeId = null)
+        {
+            var check = CheckPlanning(expected);
+            return check != TechnicalBattlePlanningFailure.None ? check :
+                CompletePlanningCommand(_firePlanning.Queue(expected, draft, actionPhase, brigadeId));
+        }
+
+        public TechnicalBattlePlanningFailure TryCancelFire(TechnicalBattleScenarioSnapshot expected, Guid orderId)
+        {
+            var check = CheckPlanning(expected);
+            return check != TechnicalBattlePlanningFailure.None ? check :
+                CompletePlanningCommand(_firePlanning.Cancel(orderId));
+        }
+
+        public TechnicalBattlePlanningFailure TryConfirmPlanning(TechnicalBattleScenarioSnapshot expected)
+        {
+            var check = CheckPlanning(expected);
+            return check != TechnicalBattlePlanningFailure.None ? check :
+                CompletePlanningCommand(_firePlanning.Confirm(_publishedTime));
         }
 
         private static BattleIntelStructureObservation DiscloseStructure(BastionBattleGridMapping mapping, bool full)

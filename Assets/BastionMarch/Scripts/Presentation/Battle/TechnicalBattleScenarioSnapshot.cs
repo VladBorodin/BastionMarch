@@ -39,15 +39,20 @@ namespace BastionMarch.Presentation.Battle
         public BattleIntelPresentationState Intel { get; }
         public IReadOnlyList<TechnicalBattleGridLayout> OwnGridLayouts { get; }
         public IReadOnlyDictionary<Guid, string> OwnExternalVisualProfiles { get; }
+        public IReadOnlyList<TechnicalBattlePlannedFireState> OwnFirePlan { get; }
+        public bool IsFirePlanConfirmed { get; }
 
         internal TechnicalBattleScenarioSnapshot(OwnedBattlePresentationState owned,
             BattleIntelPresentationState intel, IReadOnlyList<TechnicalBattleGridLayout> ownGridLayouts,
-            IReadOnlyDictionary<Guid, string> ownExternalVisualProfiles)
+            IReadOnlyDictionary<Guid, string> ownExternalVisualProfiles,
+            IReadOnlyList<TechnicalBattlePlannedFireState> ownFirePlan, bool isFirePlanConfirmed)
         {
             Owned = owned;
             Intel = intel;
             OwnGridLayouts = ownGridLayouts;
             OwnExternalVisualProfiles = ownExternalVisualProfiles;
+            OwnFirePlan = ownFirePlan;
+            IsFirePlanConfirmed = isFirePlanConfirmed;
         }
     }
 }
