@@ -1166,6 +1166,70 @@ MonoBehaviour:
     m_Localized: "module center"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482226
+    m_Localized: "Commands unavailable"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482227
+    m_Localized: "Planning"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482228
+    m_Localized: "Command accepted"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482229
+    m_Localized: "Command rejected"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482230
+    m_Localized: "Next order"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482231
+    m_Localized: "Cancel order"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482232
+    m_Localized: "Weapon orders"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482233
+    m_Localized: "Fired"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482234
+    m_Localized: "Skipped"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482235
+    m_Localized: "No weapon orders"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482236
+    m_Localized: "Fire"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482237
+    m_Localized: "Reload"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482238
+    m_Localized: "Prepare / aim"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482239
+    m_Localized: "Crew"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482240
+    m_Localized: "Choose crew"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482241
+    m_Localized: "Plan:"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

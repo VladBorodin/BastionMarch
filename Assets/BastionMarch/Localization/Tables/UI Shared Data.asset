@@ -1139,6 +1139,70 @@ MonoBehaviour:
     m_Key: battle.spatial_module_center
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482226
+    m_Key: battle.command_unavailable
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482227
+    m_Key: battle.command_planning
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482228
+    m_Key: battle.command_accepted
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482229
+    m_Key: battle.command_rejected
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482230
+    m_Key: battle.command_next_order
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482231
+    m_Key: battle.command_cancel
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482232
+    m_Key: battle.command_orders
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482233
+    m_Key: battle.command_fired
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482234
+    m_Key: battle.command_skipped
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482235
+    m_Key: battle.command_no_orders
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482236
+    m_Key: battle.command_fire
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482237
+    m_Key: battle.command_reload
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482238
+    m_Key: battle.command_prepare
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482239
+    m_Key: battle.command_crew
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482240
+    m_Key: battle.command_choose_crew
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482241
+    m_Key: battle.command_queue
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

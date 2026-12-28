@@ -5,7 +5,7 @@ namespace BastionMarch.Presentation.Battle
 {
     /// <summary>
     /// Separate technical scene entry point. The scenario owns its coordinator;
-    /// the view receives only a disclosed initial read model. No turn advances.
+    /// the view receives only disclosed snapshots. No turn advances automatically.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class TechnicalBattleBootstrap : MonoBehaviour
@@ -17,7 +17,7 @@ namespace BastionMarch.Presentation.Battle
         [SerializeField, Tooltip("Register one real test route in the mobile own structure (optional).")]
         private bool _demoBrigadeRoute;
 
-        [SerializeField, Tooltip("Include real installed technical weapon selection fixtures.")]
+        [SerializeField, Tooltip("Include real installed technical weapons with deployed gun crews.")]
         private bool _demoWeapons = true;
 
         private TechnicalBattleScenario _scenario;
@@ -27,11 +27,11 @@ namespace BastionMarch.Presentation.Battle
             if (_sceneView == null)
                 throw new InvalidOperationException("Technical battle bootstrap requires its scene view.");
             _scenario = _demoWeapons
-                ? TechnicalBattleScenario.CreateWeaponSelectionScenario(_scenarioKind, _intelMode, _demoBrigadeRoute)
+                ? TechnicalBattleScenario.CreateWeaponExecutionScenario(_scenarioKind, _intelMode, _demoBrigadeRoute)
                 : TechnicalBattleScenario.Create(_scenarioKind, _intelMode, _demoBrigadeRoute);
-            _sceneView.Render(_scenario.Capture());
+            var commands = new TechnicalBattleCommandController(_scenario, _sceneView);
             if (_sceneView.SupportsTargetPane)
-                TechnicalBattleHud.Attach(_sceneView.transform, _sceneView);
+                TechnicalBattleHud.Attach(_sceneView.transform, _sceneView, commands);
         }
     }
 }

@@ -68,10 +68,10 @@ namespace BastionMarch.Presentation.Battle
 
     /// <summary>
     /// Temporary compact UGUI toolbar for the technical battle scene.
-    /// No OnGUI, true enemy object, order authority, or serialized scene edit.
+    /// No OnGUI, true enemy object, direct order authority, or serialized scene edit.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class TechnicalBattleHud : MonoBehaviour
+    public sealed partial class TechnicalBattleHud : MonoBehaviour
     {
         public const float HeaderFraction = 0.085f;
         public const float RosterFraction = 0.34f;
@@ -151,22 +151,26 @@ namespace BastionMarch.Presentation.Battle
         private bool _lastVisible;
         private string _lastLocale;
 
-        public static TechnicalBattleHud Attach(Transform parent, ITechnicalBattleHudSource source)
+        public static TechnicalBattleHud Attach(Transform parent, ITechnicalBattleHudSource source,
+            TechnicalBattleCommandController commands = null)
         {
             if (parent == null || source == null)
                 throw new ArgumentException("HUD requires a parent and a presentation source.");
+            if (commands != null && !commands.IsBoundTo(source))
+                throw new ArgumentException("Command controller must belong to this view.", nameof(commands));
             if (!source.SupportsTargetPane)
                 throw new InvalidOperationException("The technical HUD requires the side-view camera mode.");
 
             var existing = parent.GetComponent<TechnicalBattleHud>();
             if (existing != null)
             {
-                if (!ReferenceEquals(existing._source, source))
+                if (!ReferenceEquals(existing._source, source) || !ReferenceEquals(existing._commands, commands))
                     throw new InvalidOperationException("The existing technical HUD is bound to another source.");
                 return existing;
             }
 
             var hud = parent.gameObject.AddComponent<TechnicalBattleHud>();
+            hud._commands = commands;
             hud.Build(source);
             return hud;
         }
@@ -216,6 +220,8 @@ namespace BastionMarch.Presentation.Battle
                 BuildDiagnostics();
             if (_weapons != null)
                 BuildWeapons();
+            if (_commands != null)
+                BuildCommands();
 
             // Reuse a scene EventSystem. The generated TechnicalBattle scene
             // has none, so create one owned by this runtime HUD if necessary.
@@ -228,7 +234,7 @@ namespace BastionMarch.Presentation.Battle
                     input.AssignDefaultActions();
             }
 
-            _source.TrySetHudTopFraction(HeaderFraction);
+            _source.TrySetHudTopFraction(CurrentHeaderFraction);
             Refresh();
         }
 
@@ -355,13 +361,13 @@ namespace BastionMarch.Presentation.Battle
             if (_aim != null)
             {
                 _aimWorld = MakeButton("Aim at world point", _weaponPanel, 0.36f, 0.79f, 0.49f, 0.97f,
-                    "World", () => { _aim.TrySetAimMode(BattleAimKind.WorldPoint); RefreshWeapons(); }, out _aimWorldText);
+                    "World", () => { _aim.TrySetAimMode(BattleAimKind.WorldPoint); RefreshWeapons(); RefreshCommands(); }, out _aimWorldText);
                 _aimContact = MakeButton("Aim at contact point", _weaponPanel, 0.50f, 0.79f, 0.67f, 0.97f,
-                    "Contact", () => { _aim.TrySetAimMode(BattleAimKind.ParticipantLocalPoint); RefreshWeapons(); }, out _aimContactText);
+                    "Contact", () => { _aim.TrySetAimMode(BattleAimKind.ParticipantLocalPoint); RefreshWeapons(); RefreshCommands(); }, out _aimContactText);
                 _aimArea = MakeButton("Aim at world area", _weaponPanel, 0.68f, 0.79f, 0.85f, 0.97f,
-                    "Area", () => { _aim.TrySetAimMode(BattleAimKind.WorldArea); RefreshWeapons(); }, out _aimAreaText);
+                    "Area", () => { _aim.TrySetAimMode(BattleAimKind.WorldArea); RefreshWeapons(); RefreshCommands(); }, out _aimAreaText);
                 _aimClear = MakeButton("Clear aim point", _weaponPanel, 0.86f, 0.79f, 0.98f, 0.97f,
-                    "Clear", () => { _aim.ClearAim(); RefreshWeapons(); }, out _aimClearText);
+                    "Clear", () => { _aim.ClearAim(); RefreshWeapons(); RefreshCommands(); }, out _aimClearText);
             }
             for (int i = 0; i < RowsPerPage; i++)
             {
@@ -374,6 +380,7 @@ namespace BastionMarch.Presentation.Battle
                         if (displayed != null)
                             _weapons.TrySelectWeapon(displayed.ModuleId, displayed.MountKey);
                         RefreshWeapons();
+                        RefreshCommands();
                     }, out _weaponRowLabels[i]);
                 _weaponRowLabels[i].alignment = TextAnchor.MiddleLeft;
             }
@@ -392,6 +399,7 @@ namespace BastionMarch.Presentation.Battle
             _lastWeaponPage = -1;
             _weaponPanel.gameObject.SetActive(open);
             RefreshWeapons();
+            RefreshCommands();
         }
 
         private void CloseWeapons()
@@ -743,6 +751,7 @@ namespace BastionMarch.Presentation.Battle
             _lastPage = -1;
             _roster.gameObject.SetActive(open);
             RefreshRoster();
+            RefreshCommands();
         }
 
         private void SelectRosterRow(int row)
@@ -878,17 +887,19 @@ namespace BastionMarch.Presentation.Battle
                 CloseWeapons();
                 ResetDiagnostics();
                 _bar.gameObject.SetActive(false);
+                if (_commandStrip != null) _commandStrip.gameObject.SetActive(false);
                 return;
             }
             if (!_bar.gameObject.activeSelf)
             {
                 _bar.gameObject.SetActive(true);
-                _source.TrySetHudTopFraction(HeaderFraction);
+                _source.TrySetHudTopFraction(CurrentHeaderFraction);
             }
 
             RefreshRoster();
             RefreshWeapons();
             RefreshDiagnostics();
+            RefreshCommands();
             var observations = _source.AvailableObservations;
             var focus = _source.FocusedObservation;
             int index = -1;
@@ -954,7 +965,7 @@ namespace BastionMarch.Presentation.Battle
             if (_canvasRoot != null)
                 _canvasRoot.SetActive(true);
             if (_source != null && !(_source is UnityEngine.Object owner && owner == null))
-                _source.TrySetHudTopFraction(HeaderFraction);
+                _source.TrySetHudTopFraction(CurrentHeaderFraction);
         }
 
         private void OnDestroy()

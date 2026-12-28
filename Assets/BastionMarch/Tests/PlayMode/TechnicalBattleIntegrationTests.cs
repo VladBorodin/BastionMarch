@@ -143,6 +143,8 @@ namespace BastionMarch.Presentation.PlayModeTests
             _view.Render(snapshot);
             _hud = TechnicalBattleHud.Attach(_root.transform, _view);
             _hud.Refresh();
+            Assert.That(_hud.OverlayCanvas.GetComponentsInChildren<Button>(true)
+                .Any(button => button.name == "Confirm battle plan"), Is.False);
         }
 
         private Button ButtonNamed(string name) =>
@@ -761,5 +763,124 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(ButtonNamed("Previous observation").interactable, Is.False);
             Assert.That(ButtonNamed("Next brigade page").interactable, Is.False);
         }
+        [UnityTest]
+        public IEnumerator LiveHudPlansWeaponWorkAndExecutesConfirmedPhasesThroughRealButtons()
+        {
+            var scenario = TechnicalBattleScenario.CreateWeaponExecutionScenario();
+            var controller = new TechnicalBattleCommandController(scenario, _view);
+            _hud = TechnicalBattleHud.Attach(_root.transform, _view, controller);
+            Assert.That(TechnicalBattleHud.Attach(_root.transform, _view, controller), Is.SameAs(_hud));
+            Assert.Throws<InvalidOperationException>(() => TechnicalBattleHud.Attach(_root.transform, _view));
+            yield return null;
+            var initial = _view.State;
+            var weapons = initial.Owned.Bastions.Single().WeaponRoster.Weapons;
+            int loaded = Enumerable.Range(0, weapons.Count).Single(index => weapons[index].HasAmmunitionForDefaultAction);
+            OwnedWeaponPresentationState Current() => _view.State.Owned.Bastions.Single().WeaponRoster.Weapons
+                .Single(item => item.ModuleId == weapons[loaded].ModuleId && item.MountKey == weapons[loaded].MountKey);
+
+            Assert.That(ButtonNamed("Resolve battle phase").interactable, Is.False);
+            Assert.That(ButtonNamed("Begin next battle turn").interactable, Is.False);
+            Assert.That(ButtonNamed("Confirm battle plan").interactable, Is.True);
+            float closedHeight = _view.OwnCamera.rect.height;
+            Click("Toggle weapon roster");
+            yield return null;
+            Assert.That(_view.OwnCamera.rect.height, Is.LessThan(closedHeight));
+            Click("Weapon row " + (loaded + 1));
+            Assert.That(_view.TrySetAimPoint(new BattlePosition(43m, 4m)), Is.True);
+            Assert.That(ButtonNamed("Queue weapon preparation").interactable, Is.False);
+            Assert.That(ButtonNamed("Queue weapon fire").interactable, Is.False);
+            Assert.That(ButtonNamed("Queue weapon reload").interactable, Is.False);
+            Click("Choose weapon crew");
+            Assert.That(ButtonNamed("Queue weapon preparation").interactable, Is.True);
+            Assert.That(ButtonNamed("Queue weapon fire").interactable, Is.True);
+            Click("Queue weapon preparation");
+            var first = _view.State;
+            Assert.That(first.OwnWeaponWork.Count, Is.EqualTo(1));
+            Assert.That(first.OwnWeaponWork[0].ActionPhase, Is.EqualTo(1));
+            Assert.That(first.OwnWeaponWork[0].Kind, Is.EqualTo(TechnicalBattleWeaponWorkKind.Preparation));
+            Assert.That(first.OwnWeaponWork[0].Target.HasSameIntent(_view.AimDraft.Target), Is.True);
+            Assert.That(Current().Stage, Is.EqualTo(WeaponMountStage.Idle));
+
+            // Competing fire/work is rejected through the actual scenario,
+            // not silently applied or substituted by a different action.
+            Click("Queue weapon fire");
+            Assert.That(_view.State.OwnFirePlan, Is.Empty);
+            Assert.That(_view.State.OwnWeaponWork.Single().OrderId, Is.EqualTo(first.OwnWeaponWork.Single().OrderId));
+            Click("Cancel own weapon order");
+            Assert.That(_view.State.OwnWeaponWork, Is.Empty);
+            Click("Queue weapon preparation");
+            Click("Choose planned action phase");
+            Click("Queue weapon preparation");
+            Assert.That(_view.State.OwnWeaponWork.Select(item => item.ActionPhase), Is.EqualTo(new[] { 1, 2 }));
+            Click("Next own weapon order");
+            Click("Cancel own weapon order");
+            Assert.That(_view.State.OwnWeaponWork.Single().ActionPhase, Is.EqualTo(1));
+            Click("Queue weapon preparation");
+            Assert.That(_view.State.OwnWeaponWork.Count, Is.EqualTo(2));
+
+            Click("Confirm battle plan");
+            Assert.That(ButtonNamed("Confirm battle plan").interactable, Is.False);
+            Assert.That(ButtonNamed("Cancel own weapon order").interactable, Is.False);
+            Assert.That(ButtonNamed("Queue weapon preparation").interactable, Is.False);
+            Assert.That(Current().Stage, Is.EqualTo(WeaponMountStage.Idle));
+            Click("Resolve battle phase");
+            Assert.That(Current().Stage, Is.EqualTo(WeaponMountStage.Aiming));
+            Click("Resolve battle phase");
+            Assert.That(Current().Stage, Is.EqualTo(WeaponMountStage.ReadyToFire));
+            Assert.That(Current().RemainingRounds, Is.EqualTo(8));
+            Assert.That(ButtonNamed("Resolve battle phase").interactable, Is.False);
+            Assert.That(ButtonNamed("Begin next battle turn").interactable, Is.True);
+
+            Click("Begin next battle turn");
+            Assert.That(_view.TurnNumber, Is.EqualTo(2));
+            Assert.That(_view.State.OwnWeaponWork, Is.Empty);
+            Assert.That(_view.State.Intel.Contacts.Single().Freshness, Is.EqualTo(BattleContactFreshness.LastKnown));
+            Assert.That(_view.WeaponReadiness.Aim, Is.EqualTo(TechnicalBattleAimCheck.Compatible));
+            Click("Queue weapon fire");
+            var cancelledFire = _view.State.OwnFirePlan.Single().OrderId;
+            Click("Cancel own weapon order");
+            Assert.That(_view.State.OwnFirePlan, Is.Empty);
+            Click("Queue weapon fire");
+            var queued = _view.State;
+            Assert.That(queued.OwnFirePlan.Single().OrderId, Is.Not.EqualTo(cancelledFire));
+            Assert.That(queued.OwnFirePlan.Single().ActionPhase, Is.EqualTo(1));
+            Assert.That(queued.OwnFirePlan.Single().BrigadeId, Is.EqualTo(first.OwnWeaponWork.Single().BrigadeId));
+            Assert.That(Current().RecordedShotCount, Is.Zero);
+            Click("Confirm battle plan");
+            Assert.That(Current().RemainingRounds, Is.EqualTo(8));
+            Click("Resolve battle phase");
+            Assert.That(_view.State.OwnFireOutcomes.Single().Outcome, Is.EqualTo(TechnicalBattleFireOutcome.Fired));
+            Assert.That(_view.State.OwnFireOutcomes.Single().OrderId, Is.EqualTo(queued.OwnFirePlan.Single().OrderId));
+            Assert.That(Current().RemainingRounds, Is.EqualTo(6));
+            Assert.That(Current().RecordedShotCount, Is.EqualTo(1));
+            Click("Resolve battle phase");
+            Click("Begin next battle turn");
+            Assert.That(Current().Stage, Is.EqualTo(WeaponMountStage.Recovering));
+            Assert.That(_view.State.OwnFireOutcomes, Is.Empty);
+            Click("Queue weapon reload");
+            Click("Choose planned action phase");
+            Click("Queue weapon reload");
+            Assert.That(_view.State.OwnWeaponWork.All(item => item.Kind == TechnicalBattleWeaponWorkKind.Reload), Is.True);
+            Click("Confirm battle plan");
+            Click("Resolve battle phase");
+            Assert.That(Current().RemainingReloadPhases, Is.EqualTo(1));
+            Click("Resolve battle phase");
+            Assert.That(Current().Stage, Is.EqualTo(WeaponMountStage.Idle));
+            Assert.That(Current().RemainingRounds, Is.EqualTo(6), "Reload work does not create ammunition.");
+            Assert.That(Current().RecordedShotCount, Is.EqualTo(1));
+
+            Click("Toggle weapon roster");
+            yield return null;
+            Assert.That(ButtonNamed("Queue weapon fire").gameObject.activeInHierarchy, Is.False);
+            Assert.That(_view.SelectedWeapon, Is.Null);
+            var commandPoint = ScreenCenter(ButtonNamed("Begin next battle turn"));
+            Assert.That(new TechnicalBattleInputGate().BlocksWorldInput(commandPoint), Is.True);
+            Assert.That(_view.OwnCamera.rect.height, Is.EqualTo(closedHeight).Within(0.001f));
+            Click("Begin next battle turn");
+            Assert.That(_view.TurnNumber, Is.EqualTo(4));
+            Assert.That(initial.OwnWeaponWork, Is.Empty);
+            Assert.That(initial.Owned.Bastions.Single().WeaponRoster.Weapons[loaded].RemainingRounds, Is.EqualTo(8));
+        }
+
     }
 }
