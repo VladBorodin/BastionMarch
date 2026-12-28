@@ -2,13 +2,16 @@
 
 ## Актуальная инструкция для существующего проекта (R22)
 
-Проверено по дереву `bfdc66d75971b7650dc979c613c4dd071eaa7ed3`. Миграция уже применена. После клонирования не создавайте повторно настройки, локали, таблицы или Addressables и не выполняйте повторный импорт архивных CSV.
+Первоначальная инструкция проверена по дереву R22 `bfdc66d75971b7650dc979c613c4dd071eaa7ed3`. Audit 01 (28.12.2026) повторно сверил наличие коллекций и состав ID на master `7980fc3e5e1cf9a9236f099948e677f3b526a56d`: миграция уже применена. После клонирования не создавайте повторно настройки, локали, таблицы или Addressables и не выполняйте повторный импорт архивных CSV.
 
 - [Localization Settings](../Assets/BastionMarch/Localization/Localization%20Settings.asset) и [локали RU/EN](../Assets/BastionMarch/Localization/Locales) уже находятся в репозитории.
+- Контрольная точка Audit 01: в UI Shared Data и каждой локали по 297 уникальных ID; в Modules Shared Data и каждой локали по 10. Множества ID внутри соответствующей коллекции совпадают. Это статическая проверка YAML, не доказательство корректности всех переводов, шрифтов, вывода или Addressables в runtime. Не использовать эти числа как постоянное ограничение каталога.
 - Действующие коллекции: [UI](../Assets/BastionMarch/Localization/Tables/UI.asset) и [Modules](../Assets/BastionMarch/Localization/Tables/Modules.asset); рядом находятся Shared Data и файлы `*_ru.asset` / `*_en.asset`.
 - Исходные и дополнительные CSV хранятся в [LocalizationMigration](../LocalizationMigration): [UI.csv](../LocalizationMigration/UI.csv), [Modules.csv](../LocalizationMigration/Modules.csv), [дополнения P3.4](../LocalizationMigration/BastionMarch_P3_4_UI_additions.csv), [подготовка оружия](../LocalizationMigration/WeaponPreparation_UI_merge.csv), [перезарядка](../LocalizationMigration/WeaponReload_UI_merge.csv). Это материалы миграции, а не исчерпывающий экспорт действующих таблиц. Источник истины — текущие Unity-ассеты.
 - Новые пользовательские строки проходят через `BastionTexts` и `UiTextKeys` (либо ключи имён модулей); добавляйте переводы в обе локали. Сохраняйте существующие ключи, ID, GUID и `.meta`. Если для новых строк действительно нужен CSV, используйте **Merge**, не Replace, и проверяйте изменения в Git.
 - Проверка после изменения: PlayMode, [BastionLocalizationCatalogTests](../Assets/BastionMarch/Tests/PlayMode/BastionLocalizationCatalogTests.cs), в том числе `TablesTranslateAllDisplayedEnumValues` и `BothLocalesTranslateModuleNamesAndFullUiSentences`. Число тестов берите из нового отчёта, а не из архивных счётчиков ниже.
+
+Общее начало работы с проектом: [README.md](../README.md). Порядок тематического аудита: [DocumentationAudit_RU.md](DocumentationAudit_RU.md).
 
 ## Архив первоначальной миграции
 
