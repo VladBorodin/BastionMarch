@@ -1,57 +1,58 @@
 # TDD-09. Операционное состояние модулей
 
+Актуализация: 28.12.2026, [Audit 03](DocumentationAudit_RU.md#audit-03--энергетика-и-операционное-состояние),
+master `fbd540c`.
+
 ## Назначение
 
-Операционная оценка объединяет:
+`ModuleOperationalEfficiencyCalculator` — read-only оценка активной работы
+конкретного модуля: техническое состояние, контроль, EffectivePowerMode
+(либо прогнозируемый предоставленный режим), ModuleWorkEfficiencyAssessment
+(квалифицированный состав и переполнение — [TDD-08](08_WorkEfficiency.md)).
+Запрос питания сам по себе не разрешает работу.
 
-- TechnicalState;
-- ControlState;
-- EffectivePowerMode;
-- эффективность работающих бригад;
-- переполнение.
+## Причины и блокировки
 
-## Порядок
+`ModuleOperationalIssue` — флаги, несколько причин возможны одновременно.
+None означает отсутствие обнаруженной причины. Названия локализуются в UI.
 
-1. игрок задаёт RequestedPowerMode;
-2. выполняется распределение;
-3. определяется EffectivePowerMode;
-4. считается работа бригад;
-5. применяется переполнение;
-6. формируется ModuleOperationalAssessment.
+| Флаг | Блокирует активную работу |
+|---|---|
+| Damaged | Нет, снижает эффективность |
+| CriticalDamage | Нет для общей оценки; подсистемы могут блокировать |
+| Destroyed | Да |
+| NotFriendlyControlled | Да |
+| InactivePowerMode | Да, требуется Active |
+| InsufficientQualifiedPersonnel | Да, WorkEfficiency.CanOperate = false |
+| Overcrowded | Нет сам по себе, снижает эффективность |
 
-## ModuleOperationalIssue
+## Эффективность
 
-- Damaged;
-- CriticalDamage;
-- Destroyed;
-- NotFriendlyControlled;
-- InactivePowerMode;
-- InsufficientQualifiedPersonnel;
-- Overcrowded.
+| TechnicalState | Прототипный множитель |
+|---|---:|
+| Operational | 1.00 |
+| Damaged | 0.75 |
+| Critical | 0.40 |
+| Destroyed | 0.00 |
 
-Пользовательские названия локализуются в Presentation.
+При отсутствии блокировки:
+`OverallEfficiencyRatio = min(1.25, WorkEfficiency.OverallEfficiencyRatio * TechnicalEfficiencyMultiplier)`.
+Иначе итог 0 и CanPerformActiveWork = false.
+`ModuleOperationalAssessment` содержит ID, состояния, флаги, оценку работы,
+множитель, итог и CanPerformActiveWork. OverallEfficiencyPercent — производная
+округлённая величина для UI.
 
-## Повреждения
+## Границы
 
-Прототипные множители:
+- Генерация имеет собственный допуск; множитель 0.75/0.40 не уменьшает
+  MaximumPowerOutput автоматически ([TDD-04](04_PowerSystem.md)).
+- Штатное оружейное действие отдельно отклоняет Critical, проверяет
+  ресурсы, экипаж и готовность ([TDD-18](18_WeaponSystem.md), [TDD-19](19_CombatResourcesAndDeployment.md),
+  [TDD-20](20_BattleSpaceAndTargeting.md)).
+- Нулевой расход допускает Active без затрат, но не отменяет ручной
+  Offline и потерю контроля. Присутствие не равно работе; пустая клетка
+  и площадка шахты не являются рабочим местом соседнего модуля.
+- Пожар, дым, температура, неисправности конкретного оборудования,
+  топливо, запчасти, аварийные работы и модернизации — отдельные контракты.
 
-- Operational: 1.00;
-- Damaged: 0.75;
-- Critical: 0.40;
-- Destroyed: 0.00.
-
-Позднее общий множитель может быть дополнен конкретными неисправностями.
-
-## Блокирующие причины
-
-Активная работа невозможна, если модуль уничтожен, не контролируется игроком, не получил Active или не выполнены минимальные кадровые требования.
-
-Повреждение и переполнение не всегда блокируют работу. Эти условия относятся к `ModuleOperationalEfficiencyCalculator`, а не к универсальному допуску всех подсистем: генерация имеет собственную проверку доступности, а штатное оружейное действие отдельно отклоняет Critical (см. [TDD-04](04_PowerSystem.md), [TDD-20](20_BattleSpaceAndTargeting.md)).
-
-## Механические системы
-
-Нулевой расход энергии не отменяет режим работы. Такой модуль получает Active без затрат, но может быть вручную отключён.
-
-## Ограничения
-
-Общая операционная оценка не заменяет специальные оценки боеприпасов, подготовки, перезарядки, охлаждения и исполнения оружия (см. [TDD-18](18_WeaponSystem.md), [TDD-19](19_CombatResourcesAndDeployment.md)). Топливо, запчасти, дым, пожар и модернизации требуют самостоятельных контрактов.
+Регрессии: ModuleOperationalEfficiencyTests. Работу бригад сверяем в Audit 04.
