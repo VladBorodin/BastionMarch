@@ -23,7 +23,7 @@
 | № | Блок | Основная область | Статус |
 |---|---|---|---|
 | 01 | Общее состояние | Roadmap, README, AUDIT, статус milestones | Проверен, документационный патч подготовлен |
-| 02 | Конструкция бастионов | TDD-01–03 | В очереди |
+| 02 | Конструкция бастионов | TDD-01–03 | Проверен, документационный патч подготовлен |
 | 03 | Энергетика | TDD-04, 09 | В очереди |
 | 04 | Бригады | TDD-05–08, 10; темп боевого движения | В очереди |
 | 05 | Внутренняя логистика | TDD-11; вертикальная логистика | В очереди |
@@ -72,4 +72,52 @@ TechnicalBattle создаётся редакторской командой п�
 не меняются. Точный контроль применения патча — git apply --check --index,
 git diff --cached --check и перечень изменённых путей.
 
-Следующий проход: **Audit 02 — TDD-01–03, конструкция бастионов**.
+Следующий проход после Audit 01: Audit 02.
+
+
+## Audit 02 — конструкция бастионов
+
+Проверенная ревизия: master `9ce63a5ea10e073fc2ae3f525582d6eb8605ad92`.
+Audit 01 применён (коммит этой ревизии). Сверены TDD-01–03 с
+ModuleDefinition/ModuleInstance, InitialModuleDefinitions, BastionGrid,
+BastionHullMask, Bastion, BastionCrewPlacement, BrigadeTraversalPosition,
+BastionDesignQueries, наружной ходовой, CargoShaftDeckTopology и исходниками
+регрессий. Проверка статическая, новый Unity-прогон не проводился.
+
+| Находка | Статус до исправления | Решение |
+|---|---|---|
+| Модуль и структурный отсек смешивались в формулировках | Устарело | Разнести адрес маски, необязательное оборудование, внешнюю геометрию и внутренний двигатель. |
+| Перечень функций и runtime модуля не охватывал щиты, накопители, укрытия и сокеты | Устарело | Перечислить существующие типы и отделить definition от runtime. |
+| Начальный каталог содержит семь определений | Актуально | Подтвердить по InitialModuleDefinitions; не смешивать с ModuleType, тестовыми модулями и локализацией. |
+| Пустые клетки описывались как будущий маршрут, одиночная прилегающая лестница у шахты | Устарело | Зафиксировать реализованные адресные маршруты и две встроенные фоновые лестницы, 1×N (N ≥ 2). Полный цикл кабины, выходы, цены и заторы подлежат отдельной проверке. |
+| Обязательные двери описывались без учёта явных ModulePassage и материализации стандартной двери | Требует уточнения | Уточнить один проход на границу и исключения, сохранение/замену ID. В Audit 05 проверить границы ленивого создания дверей при read-only запросах и повторяемости ID. |
+| Запрет внутренних люков не полностью обеспечен API | Противоречие | BastionGrid.IsPassageTypeCompatible допускает старый Hatch на внутренней вертикальной границе. В Audit 05 сверить потребителей/регрессии и согласовать отдельное исправление; правило наружных люков сохраняется. |
+| Нет описания фактических ограничений установки/снятия оборудования и гусениц | Устарело | Уточнить причины отказа, защиту занятого пустого отсека, связанных сокетов и занятых площадок, геометрию внешней гусеницы. |
+| Модель бригады подразумевала только модуль; проектная статистика могла быть прочитана как полная масса машины | Устарело | Описать адрес пустой клетки/площадки и отдельные внешние состояния, итоги по определениям без массы корпуса, брони, груза и наружных креплений. |
+| Полный конструктор, все типы ходовых, генерация внутренней начинки, согласованные агрегатные ограничения | Запланировано | Не объявлять исполненными. Полный учёт массы, допустимость 4/3/2 и каталог — будущие задачи по Roadmap. |
+
+Показательные существующие тесты (прочитаны исходники, не новый прогон):
+
+- ModuleDefinitionCatalogTests: DefinitionRejectsDefaultFootprint,
+  InitialCatalogContainsExpectedDefinitions, CatalogRejectsDuplicateDefinitionIds;
+  ModuleInstanceTests: BrigadeMembershipViewRejectsExternalMutation.
+- BastionGridTests: RejectedFootprintsPreserveCellAndModuleIndexes;
+  BastionCompartmentTests: MandatoryDoorsRespectFootprintAndHullAndKeepTheirIdentity,
+  ExplicitModuleDoorReplacesDefaultWithoutParallelRouteAndRemovalRestoresDefault,
+  PlayerCanMoveBetweenRoomsThroughMandatoryDoorsAndEmptyCells,
+  OwnedPhaseSchedulerCommitsEmptyPlacementAndRetainsItAcrossTurns.
+- CargoShaftModuleTests: RejectsNonVerticalOrSingleDeckFootprint,
+  CapturesTwoAddressedLaddersFromFirstToLastShaftDeck,
+  UnifiedRouteRejectsPhantomNodesAndDoesNotGuessDeckInsideTallRoom.
+- BastionExteriorSocketBindingTests: TrackedRunningGearReservesOnlyExteriorSpanAndOneInternalDrive,
+  RejectedModuleRemovalPreservesRetainedBrigadeMembershipViews;
+  BattleStationaryBaseTests: BaseUsesExistingGridIdentityAndExplicitGeometryWithoutPropulsion.
+- BastionTests: DesignQueriesCountEveryInstalledDefinitionAndFeatureDespiteOperationalChanges,
+  DesignStatisticsDoNotDependOnCurrentDamage.
+
+Открытые границы для последующих проходов: адресные позиции и полная
+BattleAuthority (Audit 04–06/17), сквозная проверка дверей/шахты (Audit 05),
+наружное размещение и ходовые (Audit 07/09), щиты (Audit 13).
+Фундаментальные правила не менялись. Код, игровые ассеты и тесты не изменены.
+
+Следующий проход: **Audit 03 — TDD-04 и TDD-09, энергетика и операционное состояние**.
