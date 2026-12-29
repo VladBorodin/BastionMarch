@@ -1395,6 +1395,222 @@ MonoBehaviour:
     m_Key: enum.TechnicalBattleDeliveryStatus.Unresolved
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371484000
+    m_Key: showcase.title
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484001
+    m_Key: showcase.subtitle
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484002
+    m_Key: showcase.exterior
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484003
+    m_Key: showcase.interior
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484004
+    m_Key: showcase.fit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484005
+    m_Key: showcase.focus
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484006
+    m_Key: showcase.sky
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484007
+    m_Key: showcase.reset
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484008
+    m_Key: showcase.square
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484009
+    m_Key: showcase.compact
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484010
+    m_Key: showcase.balanced
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484011
+    m_Key: showcase.extended
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484012
+    m_Key: showcase.route
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484013
+    m_Key: showcase.supply
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484014
+    m_Key: showcase.block
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484015
+    m_Key: showcase.unblock
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484016
+    m_Key: showcase.open
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484017
+    m_Key: showcase.close
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484018
+    m_Key: showcase.powerOff
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484019
+    m_Key: showcase.powerOn
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484020
+    m_Key: showcase.load
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484021
+    m_Key: showcase.loaded
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484022
+    m_Key: showcase.defaultHint
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484023
+    m_Key: showcase.insideHint
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484024
+    m_Key: showcase.crewHint
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484025
+    m_Key: showcase.blockedHint
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484026
+    m_Key: showcase.detourHint
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484027
+    m_Key: showcase.feedHint
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484028
+    m_Key: showcase.ldHint
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484029
+    m_Key: showcase.powerHint
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484030
+    m_Key: showcase.power
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484031
+    m_Key: showcase.hp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484032
+    m_Key: showcase.crew
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484033
+    m_Key: showcase.store
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484034
+    m_Key: showcase.magazine
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484035
+    m_Key: showcase.passage
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484036
+    m_Key: showcase.phases
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484037
+    m_Key: showcase.blocked
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484038
+    m_Key: showcase.onboard
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484039
+    m_Key: showcase.reserve
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484040
+    m_Key: showcase.ready
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484041
+    m_Key: showcase.caution
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484042
+    m_Key: showcase.hintKey
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484043
+    m_Key: showcase.roomInfo
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484044
+    m_Key: showcase.insulate
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484045
+    m_Key: showcase.shaft
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484046
+    m_Key: showcase.standby
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484047
+    m_Key: showcase.preview
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484048
+    m_Key: showcase.pause
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484049
+    m_Key: showcase.resume
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484050
+    m_Key: showcase.replay
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484051
+    m_Key: showcase.phase
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484052
+    m_Key: showcase.stats
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484053
+    m_Key: showcase.vacant
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

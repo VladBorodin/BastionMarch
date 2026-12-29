@@ -1422,6 +1422,222 @@ MonoBehaviour:
     m_Localized: "end unknown"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371484000
+    m_Localized: "BASTION  17"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484001
+    m_Localized: "PROVING GROUND   /   12 × 3"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484002
+    m_Localized: "Exterior"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484003
+    m_Localized: "Cutaway"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484004
+    m_Localized: "Fit view"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484005
+    m_Localized: "Gun detail"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484006
+    m_Localized: "Hide  ·  H"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484007
+    m_Localized: "Reset"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484008
+    m_Localized: "Straight plates"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484009
+    m_Localized: "Short slope"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484010
+    m_Localized: "Medium slope"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484011
+    m_Localized: "Long slope"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484012
+    m_Localized: "Crew route"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484013
+    m_Localized: "Feed line"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484014
+    m_Localized: "Block ladder"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484015
+    m_Localized: "Clear ladder"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484016
+    m_Localized: "Open store"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484017
+    m_Localized: "Close store"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484018
+    m_Localized: "Cut power"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484019
+    m_Localized: "Restore power"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484020
+    m_Localized: "Load  ·  1 phase"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484021
+    m_Localized: "Loaded"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484022
+    m_Localized: "Open the cutaway to inspect rooms and trace the route to the gun."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484023
+    m_Localized: "Select a room or show the crew route. Scroll to zoom and drag with the right mouse button."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484024
+    m_Localized: "The crew descends by the gun. Block the ladder to test the alternative route."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484025
+    m_Localized: "Ladder blocked. Open the store door for a detour. The ammunition line is independent."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484026
+    m_Localized: "The detour through the store is clear. The crew reaches the gun through the lower door."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484027
+    m_Localized: "The loading drill takes one phase to deliver a full package to the magazine."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484028
+    m_Localized: "Package delivered. Reset the exercise to repeat the drill."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484029
+    m_Localized: "Generator offline. Both drives are stopped and the beam has no power."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484030
+    m_Localized: "DRIVE"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484031
+    m_Localized: "hp"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484032
+    m_Localized: "CREW"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484033
+    m_Localized: "PACKAGES"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484034
+    m_Localized: "MAGAZINE"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484035
+    m_Localized: "ROUTE"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484036
+    m_Localized: "phases"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484037
+    m_Localized: "blocked"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484038
+    m_Localized: "At post"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484039
+    m_Localized: "Empty bay"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484040
+    m_Localized: "CLEARED"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484041
+    m_Localized: "NOT CLEARED"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484042
+    m_Localized: "Wheel   Zoom     /     RMB   Pan     /     Tab   View     /     H   Interface     /     Space   Preview and pause     /     1–5   Phase     /     Esc   Deselect"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484043
+    m_Localized: "Deck {0}    /    Section {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484044
+    m_Localized: "Quarters above workshop. Review insulation when revising the design."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484045
+    m_Localized: "Three-deck lift shaft"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484046
+    m_Localized: "The reserve workshop is on standby."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484047
+    m_Localized: "Preview"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484048
+    m_Localized: "Pause"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484049
+    m_Localized: "Resume"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484050
+    m_Localized: "Replay"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484051
+    m_Localized: "Preview, phase {0} of {1}. The crew stays in quarters. Use 1–5 to inspect each phase at its end."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484052
+    m_Localized: "{0}   /   Durability {1} of {2}   /   Brigades inside {3}   /   Power draw {4}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484053
+    m_Localized: "Reserved for equipment. Check the footprint and access to passages before installation."
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

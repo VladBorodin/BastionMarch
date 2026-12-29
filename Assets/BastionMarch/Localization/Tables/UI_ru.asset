@@ -1515,6 +1515,222 @@ MonoBehaviour:
     m_Localized: "конец неизвестен"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371484000
+    m_Localized: "БАСТИОН  17"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484001
+    m_Localized: "ПОЛИГОН   /   12 × 3"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484002
+    m_Localized: "Борт"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484003
+    m_Localized: "Разрез"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484004
+    m_Localized: "Общий вид"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484005
+    m_Localized: "К орудию"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484006
+    m_Localized: "Скрыть  ·  H"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484007
+    m_Localized: "Сброс"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484008
+    m_Localized: "Прямые грани"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484009
+    m_Localized: "Короткий скос"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484010
+    m_Localized: "Средний скос"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484011
+    m_Localized: "Длинный скос"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484012
+    m_Localized: "Путь расчёта"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484013
+    m_Localized: "Линия подачи"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484014
+    m_Localized: "Закрыть спуск"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484015
+    m_Localized: "Открыть спуск"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484016
+    m_Localized: "Открыть склад"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484017
+    m_Localized: "Закрыть склад"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484018
+    m_Localized: "Отключить ток"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484019
+    m_Localized: "Вернуть ток"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484020
+    m_Localized: "Подать  ·  1 фаза"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484021
+    m_Localized: "Заряжено"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484022
+    m_Localized: "Перейдите в разрез, чтобы осмотреть отсеки и проверить путь к орудию."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484023
+    m_Localized: "Выберите отсек или включите путь расчёта. Колесо меняет масштаб, ПКМ сдвигает камеру."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484024
+    m_Localized: "Расчёт спускается по лестнице у орудия. Закройте спуск для проверки обхода."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484025
+    m_Localized: "Спуск перекрыт. Откройте дверь склада для обхода. Линия подачи независима от двери."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484026
+    m_Localized: "Обход открыт через склад. Переход к орудию идёт через нижнюю дверь."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484027
+    m_Localized: "Учебная подача переместит один пакет со склада в магазин за одну фазу."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484028
+    m_Localized: "Пакет доставлен. Для повторной тренировки сбросьте стенд."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484029
+    m_Localized: "Генератор отключён. Остановлены оба привода, лучевой установке не хватает питания."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484030
+    m_Localized: "ТЯГА"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484031
+    m_Localized: "л. с."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484032
+    m_Localized: "ЭКИПАЖ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484033
+    m_Localized: "ПАКЕТЫ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484034
+    m_Localized: "МАГАЗИН"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484035
+    m_Localized: "ПУТЬ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484036
+    m_Localized: "фаз"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484037
+    m_Localized: "перекрыт"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484038
+    m_Localized: "На месте"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484039
+    m_Localized: "Свободный отсек"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484040
+    m_Localized: "ДОПУСК ЕСТЬ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484041
+    m_Localized: "ВЫХОД ЗАПРЕЩЁН"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484042
+    m_Localized: "Колесо   Масштаб     /     ПКМ   Камера     /     Tab   Борт     /     H   Интерфейс     /     Пробел   Просмотр и пауза     /     1–5   Фаза     /     Esc   Снять выбор"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484043
+    m_Localized: "Палуба {0}    /    Секция {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484044
+    m_Localized: "Казарма над мастерской. Проверьте изоляцию при доработке проекта."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484045
+    m_Localized: "Грузовая шахта на три палубы"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484046
+    m_Localized: "Резервная мастерская в режиме ожидания."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484047
+    m_Localized: "Просмотр"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484048
+    m_Localized: "Пауза"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484049
+    m_Localized: "Дальше"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484050
+    m_Localized: "Повтор"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484051
+    m_Localized: "Прогноз, фаза {0} из {1}. Расчёт остаётся в казарме. Цифрами 1–5 можно перейти к концу фазы."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484052
+    m_Localized: "{0}   /   Прочность {1} из {2}   /   Бригад внутри {3}   /   Потребление {4}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484053
+    m_Localized: "Резерв под оборудование. Для установки нужно проверить размер и доступ к проходам."
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

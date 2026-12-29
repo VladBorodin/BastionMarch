@@ -237,7 +237,7 @@ namespace BastionMarch.Presentation.EditorTools
             }
         }
 
-        private static int RequireForwardRendererIndex()
+        internal static int RequireForwardRendererIndex()
         {
             var pipeline = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(PipelinePath);
             var defaultRenderer = AssetDatabase.LoadAssetAtPath<ScriptableRendererData>(Renderer2DPath);

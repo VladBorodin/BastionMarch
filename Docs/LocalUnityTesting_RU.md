@@ -21,6 +21,13 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.p
 # Каталог, ходовые, крыша, бытовой объём и обе сборки 8×2
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform EditMode -TestFilter 'ReferenceBattery;StandardArmamentDefinitionsTests;BastionRoofPlacementTests;GameRunningGearTests;BastionHabitationPreviewTests' -ExpectedCount 55
 
+# Пригодность конструкции и задания, снабжение, контур брони и макет в редакторе
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform EditMode -TestFilter 'BastionDesignValidatorTests;BastionFireValidatorTests;BastionArmorContourTests;BastionMissionContourTests;ArmorPreviewToolsTests' -ExpectedCount 75
+
+# Машина № 17, маршруты, обе батареи, допуск и сцена
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform EditMode -TestFilter 'ShowcaseScenarioTests;ReferenceBattery;BastionMissionContourTests;BastionDesignValidatorTests;BastionFireValidatorTests;BastionHabitationPreviewTests;ShowcaseSceneToolsTests' -ExpectedCount 96
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter BastionShowcaseTests -ExpectedCount 9
+
 # Названия RU/EN и снимки четырёх ходовых
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter 'BastionLocalizationCatalogTests;CapturesGameRunningGearWithoutAddingADeck' -ExpectedCount 9
 
@@ -43,6 +50,36 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.p
 относится к текущему полигону. После намеренного расширения группы сверьте новые имена
 и обновите количество. Выборочный запуск никогда не заменяет полную проверку.
 
+Для [визуальной проверки брони](Design_ArmorContour_RU.md) откройте
+`BastionMarch → Design → Armor Workshop` в обычном редакторе.
+Сравнительный чертёж создаёт пункт `Armor Preview` в том же меню.
+Тест экспорта сохраняет SVG в `Library/BastionMarch` тестовой копии.
+Точный путь есть в `EditMode.log` по строке `Armor preview:`.
+Для чтения SVG запускать вторую копию в редакторе не требуется.
+
+Для [машины № 17](BastionShowcase_RU.md) PlayMode сохраняет 13 PNG в
+`Library/BastionMarch/Showcase/<UTC-id>` изолированного проекта.
+Путь есть в `PlayMode.log` по строке `Showcase frames:`. Съёмка идёт
+с камеры Unity, включая панели в упражнениях. В основной проект эти
+изображения не переносятся.
+
+Для записи 44-секундного ролика без звуковой дорожки
+можно включить переменную окружения на время выборочного прогона.
+[Сценарий записи](../Assets/BastionMarch/Tests/PlayMode/ShowcaseRecording.cs)
+создаёт рядом с PNG файл `Bastion-17.mp4` (1920×1080, 30 кадров/с).
+В обычной регрессии кодирование не запускается.
+
+```powershell
+$previous = $env:BASTIONMARCH_CAPTURE_SHOWCASE
+try {
+    $env:BASTIONMARCH_CAPTURE_SHOWCASE = '1'
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter BastionShowcaseTests -ExpectedCount 9
+    if ($LASTEXITCODE) { throw 'Showcase recording failed' }
+} finally {
+    $env:BASTIONMARCH_CAPTURE_SHOWCASE = $previous
+}
+```
+
 ## Изолированный экземпляр
 
 В рабочей конфигурации исходники находятся в `D:\Unity\BastionMarch\BastionMarch`.
@@ -51,6 +88,13 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.p
 использовать чужой каталог, копию с `.git` или занятый проект. Не открывайте копию
 в редакторе во время работы автоматизации. Если осталась блокировка, сначала выясните,
 какой процесс работает с проектом. Не удаляйте пользовательские файлы и блокировки.
+
+При первом импорте с пустым `Library` в Unity 6000.4.0f1 наблюдались две
+диагностики `CS0246` для `GUID` в Shader Graph. В этом случае проверьте
+в журнале, что `API Updater` перечислил оба файла внутри `Library/PackageCache`
+и затем прошла компиляция. Повторите запуск с тем же снимком. Если диагностика
+сохраняется или относится к проекту, разберите её до приёмки. Обновлённый
+кэш пакетов остаётся в тестовом экземпляре.
 
 [Синхронизация](../Tools/UnityTestSnapshot.ps1) идёт только из исходного проекта
 в копию. Сравниваются все файлы и каталоги на диске в `Assets`, `Packages` и
