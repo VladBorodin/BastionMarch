@@ -180,6 +180,8 @@ namespace BastionMarch.Simulation.Combat
         public long ExplosiveUnits { get; }
         public decimal? Radius => Launch.Action.ImpactProfile.ExplosiveRadius;
         public BattleShieldPayloadAssessment Trigger { get; }
+        // A release belongs to the field actually struck, with no exception for the shooter.
+        public int Plane => Trigger.Contact.Geometry.Plane;
 
         internal BattleReleasedAreaEffect(BattleDeliverySegment segment, BattleShieldPayloadAssessment trigger)
         {

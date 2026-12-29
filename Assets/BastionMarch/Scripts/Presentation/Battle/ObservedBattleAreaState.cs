@@ -11,6 +11,7 @@ namespace BastionMarch.Presentation.Battle
     public sealed class ObservedBattleAreaState
     {
         public Guid AreaId { get; }
+        public int Plane { get; }
         public BattleBounds Bounds { get; }
         public BattleIntelAreaSource Source { get; }
         public int ObservedTurnNumber { get; }
@@ -21,6 +22,7 @@ namespace BastionMarch.Presentation.Battle
             int referenceActionPhase)
         {
             AreaId = area.AreaId;
+            Plane = area.Plane;
             Bounds = area.Bounds;
             Source = area.Source;
             ObservedTurnNumber = area.ObservedTurnNumber;

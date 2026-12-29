@@ -107,7 +107,7 @@ namespace BastionMarch.Simulation.Combat
             {
                 var point = group.Key;
                 var path = point == center ? null : BattleDeliveryContactOrderQuery.Assess(
-                    BattleDeliveryPathQuery.Assess(space, center, point));
+                    BattleDeliveryPathQuery.Assess(space, center, point, geometry.Effect.Plane));
                 return new BattleAreaPropagationSample(point, share, group, path);
             }).ToArray();
             return new BattleAreaPropagationPlan(geometry, BattleAreaPropagationStatus.Planned,

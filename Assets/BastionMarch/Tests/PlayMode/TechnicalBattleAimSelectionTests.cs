@@ -75,6 +75,51 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [Test]
+        public void ContactAndAreaDiscloseOnlyNonNegativePlanes()
+        {
+            var id = Guid.NewGuid();
+            var bounds = new BattleBounds(default, new BattlePosition(3m, 4m));
+            Assert.That(new BattleIntelContact(id, default, 1, 1).Plane, Is.Zero);
+            Assert.That(new BattleIntelAreaObservation(id, bounds, 1, 1).Plane, Is.Zero);
+            Assert.Throws<ArgumentOutOfRangeException>(() => new BattleIntelContact(id, default, 1, 1, plane: -1));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                new BattleIntelAreaObservation(id, bounds, 1, 1, plane: -1));
+        }
+
+        [TestCase(BattleAimKind.WorldPoint)]
+        [TestCase(BattleAimKind.WorldArea)]
+        public void ExplicitGestureCapturesFocusPlaneAndRefreshDoesNotRetarget(BattleAimKind mode)
+        {
+            var own = Own();
+            var weapon = own.WeaponRoster.Weapons.First();
+            var id = Guid.NewGuid(); // The area and contact deliberately share a raw id.
+            var bounds = new BattleBounds(new BattlePosition(40m, 0m), new BattlePosition(50m, 6m));
+            var area = new BattleIntelAreaObservation(id, bounds, 1, 1, plane: 7);
+            var contact = new BattleIntelContact(id, new BattlePosition(45m, 0m), 1, 1,
+                new BattleGeometry(10m, 6m, BattleFacing.Left), plane: 3);
+            var intel = Intel(own.SideId, 1, new[] { contact }, area);
+            var selection = new TechnicalBattleAimSelection();
+            bool SetAim() => mode == BattleAimKind.WorldPoint
+                ? selection.TrySetPoint(bounds.Min) : selection.TrySetArea(bounds);
+
+            selection.Reconcile(own, weapon, intel, Focus(intel, id));
+            Assert.That(selection.TrySetMode(mode), Is.True);
+            Assert.That(SetAim(), Is.True);
+            var original = selection.Draft.Target;
+            Assert.That(original.WorldPlane, Is.EqualTo(3));
+
+            selection.Reconcile(own, weapon, intel, Focus(intel, id, true));
+            Assert.That(selection.Draft.Target, Is.SameAs(original));
+            Assert.That(SetAim(), Is.True);
+            Assert.That(selection.Draft.Target.WorldPlane, Is.EqualTo(7));
+            Assert.That(selection.Draft.Target.HasSameIntent(original), Is.False);
+            selection.Reconcile(own, weapon, intel, null);
+            Assert.That(selection.Draft.Target.WorldPlane, Is.EqualTo(7));
+            Assert.That(SetAim(), Is.True);
+            Assert.That(selection.Draft.Target.WorldPlane, Is.Zero);
+        }
+
+        [Test]
         public void LocalIntentUsesDisclosedFacingAndNeverResolvesAgainstTrueWorld()
         {
             var own = Own();

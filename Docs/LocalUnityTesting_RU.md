@@ -15,9 +15,13 @@
 # Проверить сохранённую сцену, создание и защиту от перезаписи
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityEditModeTests.ps1 -TestFilter TechnicalBattleSceneToolsTests -ExpectedCount 3
 
-# 16 проверок P5.7a–c и 3 сценария отключения HUD после уничтожения камеры или Canvas
+# Изоляция попаданий, выбор цели и прогноз по раскрытым сведениям
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform EditMode -TestFilter BattlePlaneIsolationTests -ExpectedCount 11
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter 'TechnicalBattleAimSelectionTests;TechnicalBattleTrajectoryTests' -ExpectedCount 20
+
+# 19 проверок полигона и прогноза, 3 сценария отключения HUD после уничтожения камеры или Canvas
 $filter = 'TechnicalBattleTrajectoryTests;TechnicalBattleDeliveryTests;LiveHudShowsForecastAndResolvedPathsWithoutReplayingThePhase;BastionLocalizationCatalogTests;HudCanDisableAfterSceneCameraWasDestroyed;HudCanDisableAfterCanvasWasDestroyed'
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter $filter -ExpectedCount 19
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter $filter -ExpectedCount 22
 
 # Обе полные группы последовательно
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform All

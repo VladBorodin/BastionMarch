@@ -111,21 +111,21 @@ namespace BastionMarch.Simulation.Combat
         }
     }
 
-    /// <summary>Collect all participant paths without side/target filtering.
+    /// <summary>Collect paths in one plane, including launch geometry for directed fire.
     /// Bastions use narrow-phase geometry directly, because shields can extend
     /// beyond the existing envelope. Other participants contribute only coarse
     /// envelope contacts. Configured launch permission annotates the same
     /// source solid candidates; fire-only obstructions remain separate metadata.</summary>
     public static class BattleDeliveryPathQuery
     {
-        public static BattleDeliveryPathGeometry Assess(BattleSpace space, BattlePosition start, BattlePosition end) =>
-            AssessCore(space, start, end, null);
+        public static BattleDeliveryPathGeometry Assess(BattleSpace space, BattlePosition start, BattlePosition end,
+            int plane = 0) => AssessCore(space, start, end, plane, null);
 
         public static BattleDeliveryPathGeometry Assess(BattleSpace space, BattleDeliverySegment segment)
         {
             if (segment == null)
                 throw new ArgumentNullException(nameof(segment));
-            return AssessCore(space, segment.Start, segment.End, segment);
+            return AssessCore(space, segment.Start, segment.End, segment.Launch.TargetPlane, segment);
         }
 
         // The coordinator owns both queries against the same spatial snapshot.
@@ -136,11 +136,11 @@ namespace BastionMarch.Simulation.Combat
             if (envelope == null)
                 throw new ArgumentNullException(nameof(envelope));
             var segment = envelope.Segment;
-            return AssessCore(space, segment.Start, segment.End, segment, envelope.SourceContacts);
+            return AssessCore(space, segment.Start, segment.End, segment.Launch.TargetPlane, segment, envelope.SourceContacts);
         }
 
         private static BattleDeliveryPathGeometry AssessCore(BattleSpace space,
-            BattlePosition start, BattlePosition end, BattleDeliverySegment segment,
+            BattlePosition start, BattlePosition end, int plane, BattleDeliverySegment segment,
             BattleSourceContactResult classifiedSource = null)
         {
             if (space == null)
@@ -150,7 +150,7 @@ namespace BastionMarch.Simulation.Combat
             var unresolved = new List<Guid>();
             var contacts = new List<BattleDeliveryPathContact>();
             var source = classifiedSource ?? (segment == null ? null : BattleSourceContactQuery.Assess(space, segment));
-            foreach (var participant in space.Participants)
+            foreach (var participant in space.OnPath(plane, segment?.Launch.SourceParticipantId))
             {
                 if (participant.Bastion != null)
                 {

@@ -17,6 +17,7 @@ namespace BastionMarch.Presentation.Battle
     public sealed class ObservedBattleContactState
     {
         public Guid ParticipantId { get; }
+        public int Plane { get; }
         public BattlePosition ObservedPosition { get; }
         public decimal? ObservedWidth { get; }
         public decimal? ObservedHeight { get; }
@@ -30,6 +31,7 @@ namespace BastionMarch.Presentation.Battle
             int referenceActionPhase)
         {
             ParticipantId = contact.ParticipantId;
+            Plane = contact.Plane;
             ObservedPosition = contact.ObservedPosition;
             ObservedWidth = contact.ObservedGeometry?.Width;
             ObservedHeight = contact.ObservedGeometry?.Height;

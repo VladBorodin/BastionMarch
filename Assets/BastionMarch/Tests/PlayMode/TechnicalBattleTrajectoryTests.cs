@@ -1,6 +1,8 @@
+using System;
 using System.Linq;
 using BastionMarch.Presentation.Battle;
 using BastionMarch.Simulation.Combat;
+using BastionMarch.Simulation.Modules;
 using NUnit.Framework;
 using Forecast = BastionMarch.Presentation.Battle.TechnicalBattleForecastKind;
 
@@ -77,6 +79,67 @@ namespace BastionMarch.Presentation.PlayModeTests
             var span = Aim(duel, Loaded(duel), Target).Spans.Single();
             Assert.That(span.Kind, Is.EqualTo(Forecast.Unknown));
             Assert.That(Aim(assault, Loaded(assault), Target).Spans.Single(), Is.EqualTo(span));
+        }
+
+        [TestCase(BattleAimKind.WorldPoint)]
+        [TestCase(BattleAimKind.WorldArea)]
+        [TestCase(BattleAimKind.ParticipantLocalPoint)]
+        public void OnlyTheAimPlaneSuppliesApproachAndHullEvidence(BattleAimKind kind)
+        {
+            var snapshot = TechnicalBattleScenario.CreateWeaponSelectionScenario().Capture();
+            var own = snapshot.Owned.Bastions.Single();
+            var weapon = Loaded(snapshot);
+            var targetId = Guid.NewGuid();
+            var blockerId = Guid.NewGuid();
+            var center = new BattlePosition(45m, 0m);
+            var blocker = new BattleIntelContact(blockerId, center, 1, 1,
+                new BattleGeometry(12m, 10m, BattleFacing.Left), plane: 2);
+            var plan = new BattleIntelStructurePlan(1, 1, 12m, 10m, default,
+                Array.Empty<BattleIntelModuleFootprint>(), new[] { new GridPosition(0, 0) },
+                Array.Empty<GridPosition>());
+            var structure = BattleIntelStructureObservation.FromBattle(blockerId, plan,
+                BattleIntelStructureSource.ScenarioDisclosure, 1, 1);
+            var area = new BattleIntelAreaObservation(Guid.NewGuid(),
+                new BattleBounds(default, new BattlePosition(5m, 10m)), 1, 1, plane: 2);
+
+            BattleIntelPresentationState Observe(int plane)
+            {
+                var target = new BattleIntelContact(targetId, center, 1, 1,
+                    new BattleGeometry(4m, 10m, BattleFacing.Left), plane);
+                return BattleIntelPresentationState.Capture(own.SideId, new BattleIntelSnapshot(own.SideId,
+                    1, 1, new[] { target, blocker }, new[] { area }, Array.Empty<BattleIntelThreatObservation>(),
+                    Array.Empty<BattleIntelCombatEventObservation>(), new[] { structure }));
+            }
+
+            var intel = Observe(3);
+            var focus = TechnicalBattleSceneGeometry.GetIntelOutlines(intel).Single(o => o.ObservationId == targetId);
+            var aim = new TechnicalBattleAimSelection();
+            aim.Reconcile(own, weapon, intel, focus);
+            Assert.That(aim.TrySetMode(kind), Is.True);
+            Assert.That(kind == BattleAimKind.WorldArea
+                ? aim.TrySetArea(new BattleBounds(Target, new BattlePosition(46m, 6m)))
+                : aim.TrySetPoint(Target), Is.True);
+
+            TechnicalBattleTrajectoryPrediction Predict(BattleIntelPresentationState state) =>
+                TechnicalBattleTrajectoryPrediction.Build(snapshot.Owned, state,
+                    snapshot.OwnGridLayouts.Single(), weapon, aim.Draft);
+
+            // The plane-2 area and the overlapping known hull must not shorten the approach.
+            var initial = Predict(intel).Spans;
+            Assert.That(initial.Single(span => span.Kind == Forecast.WithinLimits).End.X,
+                Is.EqualTo(43m).Within(0.0001m));
+            Assert.That(initial.Any(span => span.Kind == Forecast.PossibleProtection), Is.False);
+
+            // Re-evaluate the same draft against a fresh disclosure, without a new gesture.
+            var updated = Predict(Observe(2)).Spans;
+            if (kind == BattleAimKind.ParticipantLocalPoint)
+            {
+                Assert.That(updated.Single(span => span.Kind == Forecast.WithinLimits).End.X,
+                    Is.EqualTo(0m).Within(0.0001m));
+                Assert.That(updated.Last().Kind, Is.EqualTo(Forecast.PossibleProtection));
+            }
+            else
+                Assert.That(updated.Single().Kind, Is.EqualTo(Forecast.Unknown));
         }
 
         [Test]

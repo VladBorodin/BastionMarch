@@ -102,8 +102,10 @@ namespace BastionMarch.Presentation.Battle
         {
             if (!CanAimAtPoint || _intel == null)
                 return false;
+            // Capture the disclosed plane only on an explicit gesture. Reconcile
+            // and recall keep the exact world target even when the focus changes.
             if (Mode == BattleAimKind.WorldPoint)
-                return TryPublish(BattleAimTarget.AtWorldPoint(point));
+                return TryPublish(BattleAimTarget.AtWorldPoint(point, _focus?.Plane ?? 0));
 
             if (Mode != BattleAimKind.ParticipantLocalPoint ||
                 !TryGetFocusedContact(out var contact) ||
@@ -118,7 +120,7 @@ namespace BastionMarch.Presentation.Battle
             if (Mode != BattleAimKind.WorldArea || !CanAimAtArea || _intel == null ||
                 area.Max.X <= area.Min.X || area.Max.Y <= area.Min.Y)
                 return false;
-            return TryPublish(BattleAimTarget.AtWorldArea(area));
+            return TryPublish(BattleAimTarget.AtWorldArea(area, _focus?.Plane ?? 0));
         }
 
         // An explicit gesture restores only the selected mount's actual binding.

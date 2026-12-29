@@ -155,7 +155,7 @@ namespace BastionMarch.Simulation.Combat
         public BattleDirectedPathResolution ResolveScenarioDirectedPath(BattleTimeSnapshot expectedTime,
             IReadOnlyDictionary<Guid, PhaseGridEnergyBudget> budgets, BattlePosition start, BattlePosition end,
             ArmorDirectedImpactKind kind, long incomingUnits, WeaponDeliveryProfile deliveryProfile = null,
-            WeaponImpactProfile impactProfile = null, ArmorIncidenceProfile incidenceProfile = null)
+            WeaponImpactProfile impactProfile = null, ArmorIncidenceProfile incidenceProfile = null, int plane = 0)
         {
             ValidateBoundary(expectedTime, TurnStage.ActionResolution);
             if (_requiresConfirmedFirePlan)
@@ -172,7 +172,7 @@ namespace BastionMarch.Simulation.Combat
                 throw new ArgumentException("Interior payload requires an actual committed delivery.", nameof(deliveryProfile));
             BattleShieldPayloadQuery.ValidateProfiles(deliveryProfile, impactProfile);
 
-            var order = BattleDeliveryContactOrderQuery.Assess(BattleDeliveryPathQuery.Assess(Space, start, end));
+            var order = BattleDeliveryContactOrderQuery.Assess(BattleDeliveryPathQuery.Assess(Space, start, end, plane));
             var traversal = CreateDirectedContactTraversal();
             bool traversalStarted = false;
             try

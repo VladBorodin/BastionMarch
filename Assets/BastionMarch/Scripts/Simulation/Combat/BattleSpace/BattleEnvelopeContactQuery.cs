@@ -63,7 +63,7 @@ namespace BastionMarch.Simulation.Combat
 
             var contacts = new List<BattleEnvelopeContact>();
             var unresolved = new List<Guid>();
-            foreach (var participant in space.Participants)
+            foreach (var participant in space.OnPath(segment.Launch.TargetPlane, segment.Launch.SourceParticipantId))
             {
                 if (!TryGetEnvelope(participant, out var bounds))
                 {

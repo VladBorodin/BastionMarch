@@ -12,6 +12,8 @@ namespace BastionMarch.Simulation.Combat
         public WeaponActionExecutionRecord Action { get; }
         public Guid SourceParticipantId => Spatial.Order.SourceParticipantId;
         public Guid OrderId => Action.RequestId;
+        // Every segment retains the launch plane even if the target leaves the roster.
+        public int TargetPlane => Spatial.ResolvedAim.Plane.Value;
 
         // Actual translation in the launch phase, in battle-space units.
         public double SourceTravelDistance { get; }

@@ -50,10 +50,10 @@ namespace BastionMarch.Presentation.Battle
             {
                 if (BattleParticipantCoordinateProjection.TryCreate(contact, out var projection) &&
                     projection.TryGetBattleBounds(out var bounds))
-                    result.Add(new TechnicalBattleIntelOutline(contact.ParticipantId, bounds, false, contact.Freshness));
+                    result.Add(new TechnicalBattleIntelOutline(contact.ParticipantId, bounds, false, contact.Freshness, contact.Plane));
             }
             foreach (var area in intel.Areas)
-                result.Add(new TechnicalBattleIntelOutline(area.AreaId, area.Bounds, true, area.Freshness));
+                result.Add(new TechnicalBattleIntelOutline(area.AreaId, area.Bounds, true, area.Freshness, area.Plane));
             return result.AsReadOnly();
         }
 
@@ -64,13 +64,16 @@ namespace BastionMarch.Presentation.Battle
     public readonly struct TechnicalBattleIntelOutline
     {
         public Guid ObservationId { get; }
+        public int Plane { get; }
         public BattleBounds Bounds { get; }
         public bool IsArea { get; }
         public BattleContactFreshness Freshness { get; }
 
-        internal TechnicalBattleIntelOutline(Guid id, BattleBounds bounds, bool isArea, BattleContactFreshness freshness)
+        internal TechnicalBattleIntelOutline(Guid id, BattleBounds bounds, bool isArea,
+            BattleContactFreshness freshness, int plane)
         {
             ObservationId = id;
+            Plane = plane;
             Bounds = bounds;
             IsArea = isArea;
             Freshness = freshness;

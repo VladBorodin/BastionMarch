@@ -31,18 +31,20 @@ namespace BastionMarch.Simulation.Combat
     public sealed class BattleShieldGeometryResult
     {
         public Guid ParticipantId { get; }
+        public int Plane { get; }
         public Guid ModuleId { get; }
         public ShieldModuleState Shield { get; }
         public BattleShieldGeometryStatus Status { get; }
         public IReadOnlyList<BattleBoundarySegment> Boundaries { get; }
         public IReadOnlyList<BattleShieldBoundaryContact> Contacts { get; }
 
-        internal BattleShieldGeometryResult(Guid participantId, Guid moduleId,
+        internal BattleShieldGeometryResult(BattleParticipant participant, Guid moduleId,
             ShieldModuleState shield, BattleShieldGeometryStatus status,
             IEnumerable<BattleBoundarySegment> boundaries = null,
             IEnumerable<BattleShieldBoundaryContact> contacts = null)
         {
-            ParticipantId = participantId;
+            ParticipantId = participant.Id;
+            Plane = participant.Plane;
             ModuleId = moduleId;
             Shield = shield;
             Status = status;
@@ -119,7 +121,7 @@ namespace BastionMarch.Simulation.Combat
                 for (int i = 0; captureContacts && i < boundaries.Length; i++)
                     if (BattleBoundaryIntersection.TryIntersect(start, end, boundaries[i], out var contact))
                         contacts.Add(new BattleShieldBoundaryContact(i, contact));
-                return new BattleShieldGeometryResult(participant.Id, moduleId, shield,
+                return new BattleShieldGeometryResult(participant, moduleId, shield,
                     BattleShieldGeometryStatus.Captured, boundaries, contacts.OrderBy(item => item.Contact.EntryFraction)
                         .ThenBy(item => item.BoundaryIndex));
             }
@@ -159,6 +161,6 @@ namespace BastionMarch.Simulation.Combat
 
         private static BattleShieldGeometryResult Reject(BattleParticipant participant, Guid moduleId,
             ShieldModuleState shield, BattleShieldGeometryStatus status) =>
-            new BattleShieldGeometryResult(participant.Id, moduleId, shield, status);
+            new BattleShieldGeometryResult(participant, moduleId, shield, status);
     }
 }

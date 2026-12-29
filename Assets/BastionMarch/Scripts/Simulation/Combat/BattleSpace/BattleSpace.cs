@@ -43,6 +43,17 @@ namespace BastionMarch.Simulation.Combat
             return _participantsById.TryGetValue(participantId, out participant);
         }
 
+        // Filter before querying any geometry. A missing envelope on another plane
+        // cannot block a path. Only directed fire also checks the launcher's own
+        // hull, port, attachments and shields, including a multi-phase port exit.
+        internal IEnumerable<BattleParticipant> OnPath(int plane, Guid? sourceId = null)
+        {
+            if (plane < 0)
+                throw new ArgumentOutOfRangeException(nameof(plane));
+
+            return Participants.Where(item => item.Plane == plane || item.Id == sourceId);
+        }
+
         public double GetDistance(Guid sourceId, Guid targetId)
         {
             if (!TryGetParticipant(sourceId, out BattleParticipant source))

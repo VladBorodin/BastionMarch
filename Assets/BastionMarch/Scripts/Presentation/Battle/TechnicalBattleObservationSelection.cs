@@ -39,6 +39,7 @@ namespace BastionMarch.Presentation.Battle
             // bounds. Do not move it to a new area or follow hidden movement.
             InspectedAreaPoint = oldPoint.HasValue && old.HasValue && Selected.HasValue &&
                 old.Value.IsArea && TechnicalBattleCameraFrame.SameObservation(old.Value, Selected.Value) &&
+                old.Value.Plane == Selected.Value.Plane &&
                 old.Value.Bounds.Min.Equals(Selected.Value.Bounds.Min) &&
                 old.Value.Bounds.Max.Equals(Selected.Value.Bounds.Max) &&
                 Contains(Selected.Value.Bounds, oldPoint.Value)

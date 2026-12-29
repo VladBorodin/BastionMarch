@@ -26,6 +26,8 @@ namespace BastionMarch.Simulation.Combat
         public Guid SideId { get; }
         public string Name { get; }
         public BattlePosition Position { get; }
+        // Scenario-assigned collision plane. Independent of deck height, sides and camera order.
+        public int Plane { get; }
         public Bastion Bastion { get; }
         public BattleGeometry Geometry { get; }
         public bool HasGeometry => Geometry != null;
@@ -42,7 +44,8 @@ namespace BastionMarch.Simulation.Combat
         }
 
         private BattleParticipant(Guid id, Guid sideId, string name, BattlePosition position,
-            BattleParticipantKind kind, Bastion bastion, BattleGeometry geometry, BattleMovementLimits movementLimits = null)
+            BattleParticipantKind kind, Bastion bastion, BattleGeometry geometry, BattleMovementLimits movementLimits = null,
+            int plane = 0)
         {
             if (id == Guid.Empty)
                 throw new ArgumentException("Participant id cannot be empty.", nameof(id));
@@ -58,6 +61,7 @@ namespace BastionMarch.Simulation.Combat
             SideId = sideId;
             Name = name;
             Position = position;
+            Plane = plane;
             Bastion = bastion;
             Geometry = geometry;
             MovementLimits = movementLimits;
@@ -100,6 +104,15 @@ namespace BastionMarch.Simulation.Combat
                 BattleParticipantKind.StationaryBase, structure, geometry, new BattleMovementLimits(0m, 0m, 0m));
         }
 
+        /// <summary>Assign a plane when preparing a scenario or arrival. Movement preserves it.</summary>
+        public BattleParticipant WithPlane(int plane)
+        {
+            if (plane < 0)
+                throw new ArgumentOutOfRangeException(nameof(plane));
+
+            return new BattleParticipant(Id, SideId, Name, Position, Kind, Bastion, Geometry, MovementLimits, plane);
+        }
+
         public BattleParticipant WithMovementLimits(BattleMovementLimits limits)
         {
             if (limits == null)
@@ -110,7 +123,7 @@ namespace BastionMarch.Simulation.Combat
                 (limits.MaxForward != 0m || limits.MaxReverse != 0m || limits.MaxVertical != 0m))
                 throw new InvalidOperationException("A stationary base cannot acquire movement limits.");
 
-            return new BattleParticipant(Id, SideId, Name, Position, Kind, Bastion, Geometry, limits);
+            return new BattleParticipant(Id, SideId, Name, Position, Kind, Bastion, Geometry, limits, Plane);
         }
 
         internal BattleParticipant WithPosition(BattlePosition position)
@@ -118,7 +131,7 @@ namespace BastionMarch.Simulation.Combat
             if (Kind == BattleParticipantKind.StationaryBase && position != Position)
                 throw new InvalidOperationException("A stationary base cannot change its battle position.");
 
-            return new BattleParticipant(Id, SideId, Name, position, Kind, Bastion, Geometry, MovementLimits);
+            return new BattleParticipant(Id, SideId, Name, position, Kind, Bastion, Geometry, MovementLimits, Plane);
         }
 
         public BattlePosition ToBattlePosition(BattlePosition localPoint)

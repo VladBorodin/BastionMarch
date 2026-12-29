@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using BastionMarch.Simulation.Combat;
 using Forecast = BastionMarch.Presentation.Battle.TechnicalBattleForecastKind;
 
@@ -39,14 +40,36 @@ namespace BastionMarch.Presentation.Battle
         public static TechnicalBattleTrajectoryPrediction Build(TechnicalBattleScenarioSnapshot snapshot,
             OwnedWeaponPresentationState selected, TechnicalBattleAimDraft draft)
         {
-            if (snapshot == null || selected == null || draft == null ||
-                !snapshot.Owned.TryGetBastion(draft.SourceParticipantId, out var own) ||
+            if (snapshot == null || draft == null)
+                return null;
+            return Build(snapshot.Owned, snapshot.Intel,
+                snapshot.OwnGridLayouts.FirstOrDefault(item => item.ParticipantId == draft.SourceParticipantId),
+                selected, draft);
+        }
+
+        public static TechnicalBattleTrajectoryPrediction Build(OwnedBattlePresentationState owned,
+            BattleIntelPresentationState intel, TechnicalBattleGridLayout layout,
+            OwnedWeaponPresentationState selected, TechnicalBattleAimDraft draft)
+        {
+            if (owned == null || intel == null || selected == null || draft == null ||
+                !owned.TryGetBastion(draft.SourceParticipantId, out var own) ||
                 !own.WeaponRoster.TryGetWeapon(selected.ModuleId, selected.MountKey, out var weapon) ||
                 weapon.DeliveryMode is not (WeaponDeliveryMode.DirectProjectile or WeaponDeliveryMode.InstantBeam))
                 return null;
 
-            var spatial = TechnicalBattleWeaponSpatialAssessment.Assess(snapshot, own.ParticipantId, weapon, draft);
+            var spatial = TechnicalBattleWeaponSpatialAssessment.Assess(owned, own.ParticipantId, intel,
+                layout, weapon, draft);
             if (spatial?.Nominal == null || spatial.Nominal.Distance == 0d)
+                return null;
+
+            // Participant-local aims use the current disclosed pose, including its plane.
+            // World aims retain the plane captured when the point or area was designated.
+            int plane;
+            if (draft.Target.WorldPlane is int fixedPlane)
+                plane = fixedPlane;
+            else if (draft.Target.ParticipantId is Guid id && intel.TryGetContact(id, out var observed))
+                plane = observed.Plane;
+            else
                 return null;
 
             var start = spatial.LaunchPosition.Value;
@@ -87,7 +110,7 @@ namespace BastionMarch.Presentation.Battle
             if (nominal.MaximumRange.HasValue && nominal.IsWithinSector == true)
             {
                 var hull = new List<(double Entry, double Exit)>();
-                double approach = CollectEvidence(snapshot.Intel, start, end, hull);
+                double approach = CollectEvidence(intel, plane, start, end, hull);
                 if (BattleParticipantCoordinateProjection.TryCreate(own, out var source) &&
                     source.TryGetBattleBounds(out var bounds))
                 {
@@ -110,7 +133,7 @@ namespace BastionMarch.Presentation.Battle
             return new TechnicalBattleTrajectoryPrediction(spans);
         }
 
-        private static double CollectEvidence(BattleIntelPresentationState intel, BattlePosition start,
+        private static double CollectEvidence(BattleIntelPresentationState intel, int plane, BattlePosition start,
             BattlePosition end, List<(double Entry, double Exit)> hull)
         {
             // A current envelope can bound an approach. It is never itself evidence of armor.
@@ -118,7 +141,8 @@ namespace BastionMarch.Presentation.Battle
             bool current = false;
             foreach (var contact in intel.Contacts)
             {
-                if (!BattleParticipantCoordinateProjection.TryCreate(contact, out var pose) ||
+                if (contact.Plane != plane ||
+                    !BattleParticipantCoordinateProjection.TryCreate(contact, out var pose) ||
                     !pose.TryGetBattleBounds(out var envelope) ||
                     !BattleEnvelopeIntersection.TryIntersect(start, end, envelope, out var entry, out _))
                     continue;
@@ -140,7 +164,8 @@ namespace BastionMarch.Presentation.Battle
                         hull.Add((a, b));
             }
             foreach (var area in intel.Areas)
-                if (BattleEnvelopeIntersection.TryIntersect(start, end, area.Bounds, out var entry, out _))
+                if (area.Plane == plane &&
+                    BattleEnvelopeIntersection.TryIntersect(start, end, area.Bounds, out var entry, out _))
                     approach = Math.Min(approach, entry);
             return current ? approach : 0d;
         }

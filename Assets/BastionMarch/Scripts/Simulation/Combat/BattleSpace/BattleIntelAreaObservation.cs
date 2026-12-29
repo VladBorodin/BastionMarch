@@ -23,6 +23,7 @@ namespace BastionMarch.Simulation.Combat
     public sealed class BattleIntelAreaObservation
     {
         public Guid AreaId { get; }
+        public int Plane { get; }
         public BattleBounds Bounds { get; }
         public int ObservedTurnNumber { get; }
         public int ObservedActionPhase { get; }
@@ -30,7 +31,7 @@ namespace BastionMarch.Simulation.Combat
 
         public BattleIntelAreaObservation(Guid areaId, BattleBounds bounds,
             int observedTurnNumber, int observedActionPhase,
-            BattleIntelAreaSource source = BattleIntelAreaSource.Unspecified)
+            BattleIntelAreaSource source = BattleIntelAreaSource.Unspecified, int plane = 0)
         {
             if (areaId == Guid.Empty)
                 throw new ArgumentException("Intel area id cannot be empty.", nameof(areaId));
@@ -46,6 +47,10 @@ namespace BastionMarch.Simulation.Combat
             if (!Enum.IsDefined(typeof(BattleIntelAreaSource), source))
                 throw new ArgumentOutOfRangeException(nameof(source));
 
+            if (plane < 0)
+                throw new ArgumentOutOfRangeException(nameof(plane));
+
+            Plane = plane;
             AreaId = areaId;
             Bounds = bounds;
             ObservedTurnNumber = observedTurnNumber;

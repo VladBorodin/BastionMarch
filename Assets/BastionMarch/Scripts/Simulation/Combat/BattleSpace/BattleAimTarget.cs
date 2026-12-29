@@ -14,9 +14,17 @@ namespace BastionMarch.Simulation.Combat
         public Guid? ParticipantId { get; }
         public BattlePosition? Point { get; }
         public BattleBounds? Area { get; }
+        // A world intention stays on the specified plane. A local intention takes
+        // its participant's plane when resolved against the actual launch pose.
+        public int? WorldPlane { get; }
 
-        private BattleAimTarget(BattleAimKind kind, Guid? participantId, BattlePosition? point, BattleBounds? area)
+        private BattleAimTarget(BattleAimKind kind, Guid? participantId, BattlePosition? point, BattleBounds? area,
+            int? plane = null)
         {
+            if (plane < 0)
+                throw new ArgumentOutOfRangeException(nameof(plane));
+
+            WorldPlane = plane;
             Kind = kind;
             ParticipantId = participantId;
             Point = point;
@@ -31,24 +39,25 @@ namespace BastionMarch.Simulation.Combat
             return new BattleAimTarget(BattleAimKind.ParticipantLocalPoint, participantId, localPoint, null);
         }
 
-        public static BattleAimTarget AtWorldPoint(BattlePosition point)
+        public static BattleAimTarget AtWorldPoint(BattlePosition point, int plane = 0)
         {
-            return new BattleAimTarget(BattleAimKind.WorldPoint, null, point, null);
+            return new BattleAimTarget(BattleAimKind.WorldPoint, null, point, null, plane);
         }
 
-        public static BattleAimTarget AtWorldArea(BattleBounds area)
+        public static BattleAimTarget AtWorldArea(BattleBounds area, int plane = 0)
         {
             // A default struct bypasses BattleBounds constructor validation.
             if (area.Max.X <= area.Min.X || area.Max.Y <= area.Min.Y)
                 throw new ArgumentException("Target area must have positive dimensions.", nameof(area));
 
-            return new BattleAimTarget(BattleAimKind.WorldArea, null, null, area);
+            return new BattleAimTarget(BattleAimKind.WorldArea, null, null, area, plane);
         }
 
         // Compare intentions, not their currently resolved world positions.
         public bool HasSameIntent(BattleAimTarget other)
         {
-            if (other == null || Kind != other.Kind || ParticipantId != other.ParticipantId || Point != other.Point)
+            if (other == null || Kind != other.Kind || ParticipantId != other.ParticipantId ||
+                WorldPlane != other.WorldPlane || Point != other.Point)
                 return false;
 
             if (Area.HasValue != other.Area.HasValue)
@@ -63,10 +72,10 @@ namespace BastionMarch.Simulation.Combat
                 throw new ArgumentNullException(nameof(space));
 
             if (Kind == BattleAimKind.WorldPoint)
-                return BattleAimResolution.AtPoint(Point.Value);
+                return BattleAimResolution.AtPoint(Point.Value, WorldPlane.Value);
 
             if (Kind == BattleAimKind.WorldArea)
-                return BattleAimResolution.AtArea(Area.Value);
+                return BattleAimResolution.AtArea(Area.Value, WorldPlane.Value);
 
             if (!space.TryGetParticipant(ParticipantId.Value, out BattleParticipant participant))
                 return BattleAimResolution.Rejected(BattleAimFailureReason.ParticipantNotFound);
@@ -81,7 +90,7 @@ namespace BastionMarch.Simulation.Combat
 
             try
             {
-                return BattleAimResolution.AtPoint(participant.ToBattlePosition(localPoint));
+                return BattleAimResolution.AtPoint(participant.ToBattlePosition(localPoint), participant.Plane);
             }
             catch (OverflowException)
             {

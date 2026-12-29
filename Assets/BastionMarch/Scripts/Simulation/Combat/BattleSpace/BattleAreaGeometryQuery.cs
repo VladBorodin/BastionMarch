@@ -99,7 +99,7 @@ namespace BastionMarch.Simulation.Combat
             if (!effect.Radius.HasValue)
                 return new BattleAreaEffectGeometry(effect, BattleAreaGeometryStatus.RadiusMissing, candidates, unresolved);
 
-            foreach (var participant in space.Participants.OrderBy(item => item.Id))
+            foreach (var participant in space.OnPath(effect.Plane))
             {
                 // Do not publish a partially captured participant as complete.
                 var local = new List<BattleAreaContactCandidate>();
