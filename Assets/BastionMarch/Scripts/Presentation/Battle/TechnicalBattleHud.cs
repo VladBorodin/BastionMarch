@@ -424,7 +424,8 @@ namespace BastionMarch.Presentation.Battle
                 _weapons.TrySetWeaponRosterVisible(false);
             _weaponsOpen = false;
             _lastWeaponPage = -1;
-            _weaponPanel.gameObject.SetActive(false);
+            if (_weaponPanel != null)
+                _weaponPanel.gameObject.SetActive(false);
         }
 
         private void RefreshWeapons()
@@ -902,7 +903,8 @@ namespace BastionMarch.Presentation.Battle
                     _brigades.TrySetRosterVisible(false);
                 _rosterOpen = false;
                 _lastPage = -1;
-                _roster.gameObject.SetActive(false);
+                if (_roster != null)
+                    _roster.gameObject.SetActive(false);
             }
         }
 

@@ -1,0 +1,117 @@
+# Локальная проверка BastionMarch в Unity
+
+## Повседневная работа
+
+Команды выполняются из корня репозитория в PowerShell. Параметр `-ExecutionPolicy Bypass`
+действует только в дочернем процессе Windows PowerShell. Менять политику пользователя
+или компьютера не требуется. Основной проект может оставаться открытым в редакторе.
+Сохраните изменения на диск. Во время прогона не запускайте ещё один Unity Test Runner
+для этого проекта, поскольку Unity пишет и в общий пользовательский XML.
+
+Изменения кода и ассетов сначала проверяйте выборочно. Затем запускайте оба полных
+набора на том же снимке. Любой ненулевой код выхода требует проверки лога и XML.
+
+```powershell
+# Проверить сохранённую сцену, создание и защиту от перезаписи
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityEditModeTests.ps1 -TestFilter TechnicalBattleSceneToolsTests -ExpectedCount 3
+
+# 16 проверок P5.7a–c и 3 сценария отключения HUD после уничтожения камеры или Canvas
+$filter = 'TechnicalBattleTrajectoryTests;TechnicalBattleDeliveryTests;LiveHudShowsForecastAndResolvedPathsWithoutReplayingThePhase;BastionLocalizationCatalogTests;HudCanDisableAfterSceneCameraWasDestroyed;HudCanDisableAfterCanvasWasDestroyed'
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter $filter -ExpectedCount 19
+
+# Обе полные группы последовательно
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform All
+```
+
+В [основном скрипте](../Tools/Run-UnityTests.ps1) допустимы `-Platform EditMode`,
+`-Platform PlayMode` и `-Platform All` (по умолчанию). [Старый вход EditMode](../Tools/Run-UnityEditModeTests.ps1)
+передаёт параметры этому же скрипту. Для одного режима доступны `-TestFilter` и
+`-ExpectedCount`. Фильтр передаётся Unity одной строкой. Ожидаемое количество в примерах
+относится к текущему полигону. После намеренного расширения группы сверьте новые имена
+и обновите количество. Выборочный запуск никогда не заменяет полную проверку.
+
+## Изолированный экземпляр
+
+В рабочей конфигурации исходники находятся в `D:\Unity\BastionMarch\BastionMarch`.
+Соседняя папка `BastionMarch-TestRunner` создаётся автоматически. Она принадлежит
+одному исходному каталогу, указанному в `.bastionmarch\Source.txt`. Скрипт отказывается
+использовать чужой каталог, копию с `.git` или занятый проект. Не открывайте копию
+в редакторе во время работы автоматизации. Если осталась блокировка, сначала выясните,
+какой процесс работает с проектом. Не удаляйте пользовательские файлы и блокировки.
+
+[Синхронизация](../Tools/UnityTestSnapshot.ps1) идёт только из исходного проекта
+в копию. Сравниваются все файлы и каталоги на диске в `Assets`, `Packages` и
+`ProjectSettings`, включая `.meta`, новые, изменённые и удалённые пути независимо
+от индекса Git. Символические ссылки и junction внутри этих деревьев отклоняются.
+Проверка SHA-256 выполняется до и после синхронизации, а также после каждого запуска.
+Изменение входных данных во время работы делает результат недействительным.
+Если исходники изменились, после завершения тестового редактора выполните `-SyncOnly`
+и повторите проверки. При переименованиях и удалениях старые файлы в копии
+перемещаются в архив прогона.
+То же происходит с автоправками Unity. Обратного копирования нет.
+
+Экземпляр сохраняет собственные `Library`, `Logs` и `UserSettings`. Исходный `Library`
+не используется. При первом запуске импорт занимает больше времени. Указанная в
+[ProjectVersion.txt](../ProjectSettings/ProjectVersion.txt) версия и ревизия должны
+совпадать с установленным Unity Editor. Для нестандартного пути есть `-UnityExecutable`.
+EditMode запускается с `-nographics`. PlayMode сохраняет графическое устройство.
+
+```powershell
+# Сверить и синхронизировать без запуска Unity
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -SyncOnly
+```
+
+## Отчёты и сохранность регрессий
+
+Каждый запуск получает отдельный каталог `..\BastionMarch-TestRunner\.bastionmarch\Runs\<дата-время-SHA>`.
+Точный путь выводится в консоли. В `Run.json` указаны HEAD, состояние Git, хеш
+манифеста `Snapshot.sha256`, режимы, аргументы, длительность и результат. Для
+незакоммиченных изменений различайте снимки по хешу манифеста. В каждом режиме
+сохраняются `.log`, `.diagnostics.txt`, `.xml` и при проверке XML — `.validation.txt`.
+В `Before` и `After-<режим>` могут оставаться вытесненные файлы тестовой копии.
+Если перед запуском существовал общий `TestResults.xml` в LocalLow, его копия сохраняется
+в отчётах. Скрипт возвращает прежнее содержимое только при точном совпадении нового
+общего XML с результатом текущего процесса.
+
+Полный прогон требует код выхода 0, завершение тестов в логе, отсутствие ошибок
+компиляции исходников и необработанных исключений, свежий непустой NUnit XML нужного режима и ожидаемые сборки.
+[Проверка XML](../Tools/Compare-UnityTestResults.ps1) сверяет счётчики и каждый случай.
+Пропуски, ошибки и неопределённые исходы блокируют успешный результат. Для полных
+наборов проверяется сохранность каждого теста по сборке, полному имени с параметрами
+и числу повторений. Рост суммы не компенсирует исчезновение прежних случаев.
+
+Действующая пара эталонных XML определяется файлом `.bastionmarch\Baseline.txt`
+с идентификатором успешного полного прогона. Обычная проверка оставляет эталон
+без изменений. После добавления регрессий можно обновить его через `-PromoteBaseline`.
+При этом обязательна сверка с действующим эталоном и успешное завершение обеих групп.
+Предыдущие отчёты сохраняются.
+
+```powershell
+# На новой машине с проверенной парой EditMode.xml и PlayMode.xml
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -BaselineDirectory 'D:\Archive\AcceptedUnityRun' -PromoteBaseline
+
+# Обновление уже действующего эталона после проверки обеих групп
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -PromoteBaseline
+```
+
+Если на новой машине нет прежних XML, `-InitializeBaseline` создаст первую пару
+из двух полных успешных запусков без исторического сравнения. Используйте этот
+вариант только после отдельной сверки состава тестов. Заменить им уже действующий
+эталон нельзя. Для намеренного переноса тестов параметр `-RenameMap` принимает
+CSV с колонками `OldAssembly,OldFullName,NewAssembly,NewFullName` для одного режима.
+Для `All` укажите каталог с `EditMode.csv` и/или `PlayMode.csv`.
+Сначала проверьте соответствие тестов и их утверждений. Сопоставление имён
+не заменяет проверку кода.
+
+## Самопроверки и приёмка
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Test-UnityTestSnapshot.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Test-CompareUnityTestResults.ps1
+```
+
+Самопроверки создают собственные временные данные. Для проверки сцены откройте
+[TechnicalBattle.unity](../Assets/BastionMarch/Scenes/TechnicalBattle.unity)
+в основном проекте и следуйте разделу 4.2 [плана P5](P5_UnityPresentationPlan_RU.md).
+Автотесты не закрывают визуальную приёмку. Дальнейшие действия с Git определены
+в [AGENTS.md](../AGENTS.md).

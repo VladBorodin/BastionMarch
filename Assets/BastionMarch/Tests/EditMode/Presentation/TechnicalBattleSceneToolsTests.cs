@@ -65,6 +65,23 @@ namespace BastionMarch.Presentation.EditModeTests
             Assert.That(host.isDirty, Is.EqualTo(dirty));
             Assert.That(EditorBuildSettings.scenes.Select(scene => scene.path + ":" + scene.enabled), Is.EqualTo(buildScenes));
 
+            AssertSceneWiring(path);
+        }
+
+        [Test]
+        public void SavedTechnicalBattleOpensWithBothPanesAndDeliveryRangeEnabled()
+        {
+            string path = TechnicalBattleSceneTools.Folder + "/" + TechnicalBattleSceneTools.SceneFile;
+            var bootstrap = AssertSceneWiring(path);
+            var settings = new SerializedObject(bootstrap);
+            Assert.That(settings.FindProperty("_demoWeapons").boolValue, Is.True);
+            Assert.That(settings.FindProperty("_demoDelivery").boolValue, Is.True);
+            var view = new SerializedObject(Reference(bootstrap, "_sceneView"));
+            Assert.That(view.FindProperty("_splitView").boolValue, Is.True);
+        }
+
+        private TechnicalBattleBootstrap AssertSceneWiring(string path)
+        {
             _preview = EditorSceneManager.OpenPreviewScene(path);
             var roots = _preview.GetRootGameObjects();
             T Single<T>() where T : Component => roots.SelectMany(root => root.GetComponentsInChildren<T>(true)).Single();
@@ -106,6 +123,7 @@ namespace BastionMarch.Presentation.EditModeTests
             Assert.That(sceneView.State, Is.Null);
             Assert.That(roots.SelectMany(root => root.GetComponentsInChildren<BastionPrototypeBootstrap>(true)), Is.Empty);
             Assert.That(roots.SelectMany(root => root.GetComponentsInChildren<BastionPresenter>(true)), Is.Empty);
+            return bootstrap;
         }
 
         [Test]

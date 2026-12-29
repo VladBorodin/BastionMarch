@@ -46,7 +46,8 @@ namespace BastionMarch.Presentation.Battle
         public UnityCamera TargetCamera => _targetCamera;
         public float OwnZoom { get; private set; } = 1f;
         public float TargetZoom { get; private set; } = 1f;
-        public bool IsSplit => _configured && _split;
+        // A scene camera can be destroyed before the HUD releases its reserved space.
+        public bool IsSplit => _configured && _split && _ownCamera != null && _targetCamera != null;
         public bool IsTargetPaneVisible => IsSplit && _targetPaneVisible;
         public bool HasTargetFrame => _focus.HasValue;
 
@@ -258,7 +259,7 @@ namespace BastionMarch.Presentation.Battle
 
         public void Refresh()
         {
-            if (!_configured || _disposed)
+            if (!_configured || _disposed || _ownCamera == null)
                 return;
 
             if (!_split)

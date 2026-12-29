@@ -147,6 +147,46 @@ namespace BastionMarch.Presentation.PlayModeTests
                 .Any(button => button.name == "Confirm battle plan"), Is.False);
         }
 
+        [UnityTest]
+        public IEnumerator HudCanDisableAfterSceneCameraWasDestroyed()
+        {
+            Render(TechnicalBattleScenario.CreateDeliveryScenario().Capture());
+            Assert.That(_view.SupportsTargetPane, Is.True);
+            Object.Destroy(_view.OwnCamera.gameObject);
+            yield return null; // Unity completes destruction at the end of the frame.
+
+            Assert.That(_view.OwnCamera == null, Is.True);
+            _hud.enabled = false;
+            Assert.That(_view.TrySetHudTopFraction(0f), Is.False);
+            Assert.That(_view.SupportsTargetPane, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator HudCanDisableAfterCanvasWasDestroyedWithWeaponsOpen() =>
+            DisableAfterCanvasWasDestroyed("Toggle weapon roster");
+
+        [UnityTest]
+        public IEnumerator HudCanDisableAfterCanvasWasDestroyedWithBrigadesOpen() =>
+            DisableAfterCanvasWasDestroyed("Toggle brigade roster");
+
+        private IEnumerator DisableAfterCanvasWasDestroyed(string toggle)
+        {
+            Render(TechnicalBattleScenario.CreateDeliveryScenario().Capture());
+            yield return null;
+            Click(toggle);
+            Assert.That(_view.OwnCamera.rect.yMin, Is.EqualTo(TechnicalBattleHud.RosterFraction));
+            Assert.That(_view.OwnCamera.rect.yMax, Is.LessThan(1f));
+
+            // The overlay and the HUD owner are separate scene roots. Unity can unload either first.
+            Object.Destroy(_hud.OverlayCanvas.gameObject);
+            yield return null;
+            Assert.That(_hud.OverlayCanvas == null, Is.True);
+            _hud.enabled = false;
+
+            Assert.That(_view.OwnCamera.rect.yMin, Is.Zero);
+            Assert.That(_view.OwnCamera.rect.yMax, Is.EqualTo(1f));
+        }
+
         private Button ButtonNamed(string name) =>
             _hud.OverlayCanvas.GetComponentsInChildren<Button>(true).Single(button => button.name == name);
 
