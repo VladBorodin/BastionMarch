@@ -60,17 +60,19 @@ namespace BastionMarch.Presentation.Battle
         private BattleTimeSnapshot _publishedTime;
 
         private TechnicalBattleScenario(BattleTurnCoordinator coordinator, Guid viewingSideId,
-            BattleParticipant ownExternal, BattleIntelSnapshot initialIntel, BastionBattleGridMapping ownMapping)
+            BattleParticipant ownExternal, BattleIntelSnapshot initialIntel, BastionBattleGridMapping ownMapping,
+            bool discloseDeliveries = false)
         {
             _coordinator = coordinator;
             _firePlanning = new TechnicalBattleFirePlanning(coordinator, ownMapping, viewingSideId);
-            _phaseProgression = new TechnicalBattlePhaseProgression(coordinator, ownMapping.Participant.Id);
+            _phaseProgression = new TechnicalBattlePhaseProgression(coordinator, ownMapping.Participant.Id,
+                discloseDeliveries: discloseDeliveries);
             _viewingSideId = viewingSideId;
-            _ownExternalIds = new[] { ownExternal.Id };
+            _ownExternalIds = ownExternal == null ? Array.Empty<Guid>() : new[] { ownExternal.Id };
             _initialIntel = initialIntel;
             _ownGridLayouts = Array.AsReadOnly(new[] { new TechnicalBattleGridLayout(ownMapping) });
             _ownExternalVisualProfiles = new ReadOnlyDictionary<Guid, string>(
-                new Dictionary<Guid, string> { { ownExternal.Id, ExternalVisualProfileKey } });
+                _ownExternalIds.ToDictionary(id => id, _ => ExternalVisualProfileKey));
         }
 
         public static TechnicalBattleScenario Create(
@@ -99,6 +101,38 @@ namespace BastionMarch.Presentation.Battle
             TechnicalBattleIntelMode intelMode = TechnicalBattleIntelMode.KnownContact,
             bool demoBrigadeRoute = false) =>
             CreateCore(kind, intelMode, 0, demoBrigadeRoute ? 1 : 0, TechnicalBattleWeaponSetup.IndependentCycles);
+
+        /// <summary>Open observation range. Only this fixture authorizes disclosure of actual
+        /// deliveries. A known layout in a regular scenario never confers this permission.</summary>
+        public static TechnicalBattleScenario CreateDeliveryScenario(bool observeDeliveries = true)
+        {
+            // Structural launch anchors and armor use the entire battle envelope.
+            // Keep the offset grids of the legacy demonstrations unchanged.
+            BastionBattleGridMapping RangeBase(string name, BattlePosition position, BattleFacing facing)
+            {
+                var structure = CreateBase(name);
+                var geometry = new BattleGeometry(structure.Width * CellWidth, structure.DeckCount * DeckHeight, facing);
+                var participant = BattleParticipant.FromStationaryBase(structure, Guid.NewGuid(), position, geometry);
+                return new BastionBattleGridMapping(participant, CellWidth, DeckHeight, default);
+            }
+
+            var source = RangeBase("technical-battery", OwnPosition, BattleFacing.Right);
+            var target = RangeBase("technical-target", OpponentPosition, BattleFacing.Left);
+            var own = source.Participant;
+            var enemy = target.Participant;
+            TechnicalBattleWeaponFixture.Install(own.Bastion, TechnicalBattleWeaponSetup.Delivery);
+            if (!enemy.Bastion.TryConfigureBaseArmor(new ArmorLayerDefinition("technical.range", 100L, 5L, 5L, 1)))
+                throw new InvalidOperationException("Technical range armor could not be installed.");
+
+            var intel = new BattleIntelSnapshot(own.SideId, 1, 1,
+                new[] { new BattleIntelContact(enemy.Id, enemy.Position, 1, 1, enemy.Geometry) },
+                Array.Empty<BattleIntelAreaObservation>(), Array.Empty<BattleIntelThreatObservation>(),
+                Array.Empty<BattleIntelCombatEventObservation>(), new[] { DiscloseStructure(target, true) });
+            var coordinator = new BattleTurnCoordinator(new BattleSpace(new[] { own, enemy }),
+                InitialBrigadeWorkProfiles.CreateCatalog(), PhaseCount, randomSeed: 0UL);
+            return new TechnicalBattleScenario(coordinator, own.SideId, null, intel, source,
+                discloseDeliveries: observeDeliveries);
+        }
 
         /// <summary>
         /// Deliberate regression fixture: a busy own mobile hull, a partial
@@ -236,7 +270,7 @@ namespace BastionMarch.Presentation.Battle
             _publishedTime = time;
             _published = new TechnicalBattleScenarioSnapshot(owned, intel, _ownGridLayouts, _ownExternalVisualProfiles,
                 _firePlanning.Capture(confirmed), confirmed, _firePlanning.CaptureWork(_phaseProgression.WorkResults),
-                _phaseProgression.Capture());
+                _phaseProgression.Capture(), _phaseProgression.LastDelivery);
             return _published;
         }
 

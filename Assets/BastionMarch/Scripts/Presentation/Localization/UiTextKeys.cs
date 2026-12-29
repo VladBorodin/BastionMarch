@@ -50,6 +50,11 @@ namespace BastionMarch.Presentation.Localization
         public const string BattleAimContact = "battle.aim_contact";
         public const string BattleAimClear = "battle.aim_clear";
         public const string BattleAimRecall = "battle.aim_recall";
+        public const string BattleForecast = "battle.forecast";
+        public const string BattleObservedStep = "battle.observed_step";
+        public const string BattleBeam = "battle.beam";
+        public const string BattleProjectile = "battle.projectile";
+        public const string BattlePathContacts = "battle.path_contacts";
         public const string BattleAimDraft = "battle.aim_draft";
         public const string BattleAimShowTarget = "battle.aim_show_target";
         public const string BattleAimPointUnavailable = "battle.aim_point_unavailable";

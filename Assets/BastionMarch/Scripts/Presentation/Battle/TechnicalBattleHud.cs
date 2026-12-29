@@ -204,6 +204,9 @@ namespace BastionMarch.Presentation.Battle
             if (_font == null)
                 throw new InvalidOperationException("The built-in technical HUD font is unavailable.");
 
+            if (source is TechnicalBattleSceneView view)
+                BuildTrajectories(view);
+
             // Only the visible toolbar has raycastable graphics. The canvas
             // itself must not intercept clicks on either battlefield pane.
             _bar = MakeRect("Battle controls", _canvasRoot.transform, 0f, 1f - HeaderFraction, 1f, 1f);
@@ -909,6 +912,7 @@ namespace BastionMarch.Presentation.Battle
         {
             if (_source == null || _bar == null)
                 return;
+            RefreshTrajectories();
             if (!_source.SupportsTargetPane)
             {
                 CloseRoster();
@@ -980,6 +984,7 @@ namespace BastionMarch.Presentation.Battle
 
         private void OnDisable()
         {
+            Canvas.preWillRenderCanvases -= RefreshTrajectories;
             CloseRoster();
             CloseWeapons();
             ResetDiagnostics();
@@ -991,6 +996,8 @@ namespace BastionMarch.Presentation.Battle
 
         private void OnEnable()
         {
+            // Pan, drag and zoom can change in SceneView.LateUpdate after HUD.Update.
+            Canvas.preWillRenderCanvases += RefreshTrajectories;
             if (_canvasRoot != null)
                 _canvasRoot.SetActive(true);
             if (_source != null && !(_source is UnityEngine.Object owner && owner == null))

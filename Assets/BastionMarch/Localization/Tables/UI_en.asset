@@ -1366,6 +1366,62 @@ MonoBehaviour:
     m_Localized: "Recall aim"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482276
+    m_Localized: "Forecast only"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482277
+    m_Localized: "Observed T/P"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482278
+    m_Localized: "Beam"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482279
+    m_Localized: "Projectile"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482280
+    m_Localized: "Contacts"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482281
+    m_Localized: "··· Unknown"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482282
+    m_Localized: "–  Within range and sector"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482283
+    m_Localized: "– – Possible protection"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482284
+    m_Localized: "× Outside limits"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482285
+    m_Localized: "in flight"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482286
+    m_Localized: "path completed"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482287
+    m_Localized: "stopped"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482288
+    m_Localized: "payload released"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482289
+    m_Localized: "end unknown"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

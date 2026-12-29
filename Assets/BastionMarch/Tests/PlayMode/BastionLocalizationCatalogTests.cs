@@ -86,6 +86,12 @@ namespace BastionMarch.Presentation.PlayModeTests
                     CheckEnum<WeaponMountPreparationFailureReason>();
                     CheckEnum<WeaponMountReloadFailureReason>();
                     CheckEnum<TechnicalBattlePlanningFailure>();
+                    CheckEnum<TechnicalBattleForecastKind>();
+                    CheckEnum<TechnicalBattleDeliveryStatus>();
+                    Assert.That(BastionTexts.Ui(UiTextKeys.BattleForecast),
+                        Is.EqualTo(code == "ru" ? "Прогноз без гарантии попадания" : "Forecast only"));
+                    Assert.That(BastionTexts.Ui(UiTextKeys.BattleObservedStep),
+                        Is.EqualTo(code == "ru" ? "Факт Х/Ф" : "Observed T/P"));
                     Assert.That(BastionTexts.Ui(UiTextKeys.BattleAimRecall),
                         Is.EqualTo(code == "ru" ? "Вернуть прицел" : "Recall aim"));
                     Assert.That(BastionTexts.Ui(UiTextKeys.BattleWorkApplied),

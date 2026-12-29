@@ -1085,6 +1085,109 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [UnityTest]
+        public IEnumerator LiveHudShowsForecastAndResolvedPathsWithoutReplayingThePhase()
+        {
+            yield return PresentationTestWait.Localization();
+            var scenario = TechnicalBattleScenario.CreateDeliveryScenario();
+            var controller = new TechnicalBattleCommandController(scenario, _view);
+            _hud = TechnicalBattleHud.Attach(_root.transform, _view, controller);
+            // Both masked panes and the overview need a renderer even before the first aim.
+            var paths = _hud.OverlayCanvas.GetComponentsInChildren<TechnicalBattleTrajectoryGraphic>(true);
+            Assert.That(paths.Length, Is.EqualTo(3));
+            foreach (var path in paths)
+                Assert.That(path.GetComponent<CanvasRenderer>() != null, Is.True, path.transform.parent.name);
+            yield return null;
+            Click("Toggle weapon roster");
+            yield return null; // Let Unity render the newly active rows before the first raycast.
+            var roster = _view.OwnBastion.WeaponRoster.Weapons;
+            Click("Weapon row " + (1 + Enumerable.Range(0, roster.Count).Single(i => roster[i].HasMagazine)));
+            Assert.That(_view.TrySetAimPoint(new BattlePosition(45m, 5m)), Is.True);
+            _hud.Refresh();
+            yield return null;
+            Canvas.ForceUpdateCanvases();
+            var canvas = _hud.OverlayCanvas;
+            var graphics = canvas.GetComponentsInChildren<TechnicalBattleTrajectoryGraphic>();
+            Assert.That(graphics.Length, Is.EqualTo(2));
+            foreach (var graphic in graphics)
+            {
+                Assert.That(graphic.raycastTarget, Is.False);
+                Assert.That(graphic.canvasRenderer.GetMesh().vertexCount, Is.GreaterThan(0));
+            }
+            var legend = canvas.GetComponentsInChildren<Text>().Single(t => t.name == "Trajectory legend");
+            Assert.That(legend.text, Does.Contain(BastionTexts.Ui(UiTextKeys.BattleForecast))
+                .And.Contain(BastionTexts.EnumLabel(TechnicalBattleForecastKind.PossibleProtection)));
+            Assert.That(legend.raycastTarget, Is.False);
+
+            Click("Choose weapon crew");
+            Click("Queue weapon preparation");
+            Click("Choose planned action phase");
+            Click("Queue weapon preparation");
+            Click("Confirm battle plan");
+            Assert.That(legend.gameObject.activeInHierarchy, Is.False);
+            Click("Resolve battle phase");
+            Click("Resolve battle phase");
+            Click("Begin next battle turn");
+            Click("Queue weapon fire");
+            Click("Confirm battle plan");
+            Click("Resolve battle phase");
+            var launch = _view.State;
+            Assert.That(launch.LastDelivery.Traces, Has.Count.EqualTo(2));
+            var overview = canvas.GetComponentsInChildren<TechnicalBattleTrajectoryGraphic>()
+                .Single(g => g.transform.parent.name == "Delivery overview");
+            Assert.That(overview.raycastTarget, Is.False);
+            Assert.That(legend.text, Does.Contain(BastionTexts.EnumLabel(TechnicalBattleDeliveryStatus.InFlight))
+                .And.Contain("×2").And.Not.Contain(BastionTexts.Ui(UiTextKeys.BattleForecast)));
+            Click("Toggle weapon roster");
+            Click("Toggle target pane");
+            Assert.That(legend.gameObject.activeInHierarchy, Is.False);
+            Click("Toggle target pane");
+            Assert.That(legend.gameObject.activeInHierarchy, Is.True);
+            string original = PresentationTestWait.CaptureLanguage();
+            try
+            {
+                foreach (string code in new[] { "ru", "en" })
+                {
+                    Assert.That(BastionTexts.TrySetLanguage(code), Is.True);
+                    _hud.Refresh();
+                    _hud.Refresh();
+                    Assert.That(legend.text, Does.Contain(BastionTexts.Ui(UiTextKeys.BattleObservedStep))
+                        .And.Contain(BastionTexts.EnumLabel(TechnicalBattleDeliveryStatus.InFlight)));
+                    Assert.That(_view.State, Is.SameAs(launch));
+                    Assert.That(canvas.GetComponentsInChildren<TechnicalBattleTrajectoryGraphic>(),
+                        Is.EquivalentTo(graphics.Concat(new[] { overview })));
+                }
+            }
+            finally
+            {
+                PresentationTestWait.RestoreLanguage(original);
+            }
+
+            Click("Resolve battle phase");
+            Click("Begin next battle turn");
+            Assert.That(legend.text, Does.Contain("2/2"));
+            // This phase step (-3 to 27) is between the normal close-up views.
+            yield return null;
+            Canvas.ForceUpdateCanvases();
+            Assert.That(overview.canvasRenderer.GetMesh().vertexCount, Is.GreaterThan(0));
+            Click("Confirm battle plan");
+            Click("Resolve battle phase");
+            yield return null;
+            Canvas.ForceUpdateCanvases();
+            Assert.That(legend.text, Does.Contain("3/1")
+                .And.Contain(BastionTexts.EnumLabel(TechnicalBattleDeliveryStatus.Stopped))
+                .And.Contain(BastionTexts.Ui(UiTextKeys.BattlePathContacts) + " 2"));
+            var target = graphics.Single(g => g.transform.parent.name == "Target trajectory pane");
+            Assert.That(target.canvasRenderer.GetMesh().vertexCount, Is.GreaterThan(0));
+            Assert.That(_view.State.LastDelivery.Traces.Select(t => t.Id),
+                Is.EquivalentTo(launch.LastDelivery.Traces.Select(t => t.Id)));
+            Click("Resolve battle phase");
+            Assert.That(legend.gameObject.activeInHierarchy, Is.False);
+            Assert.That(canvas.GetComponentsInChildren<TechnicalBattleTrajectoryGraphic>(), Is.Empty);
+            Assert.That(_view.OwnBastion.WeaponRoster.Weapons.Single(w => w.HasMagazine).RemainingRounds,
+                Is.EqualTo(6));
+        }
+
+        [UnityTest]
         public IEnumerator LiveHudRecallsEachGunsOwnAimAndShowsOverlappingRecovery()
         {
             yield return PresentationTestWait.Localization();

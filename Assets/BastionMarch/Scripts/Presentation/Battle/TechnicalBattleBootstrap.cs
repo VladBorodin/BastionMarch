@@ -23,6 +23,9 @@ namespace BastionMarch.Presentation.Battle
         [SerializeField, Tooltip("With Demo Weapons, start with two loaded guns of different cycle lengths.")]
         private bool _demoIndependentWeaponCycles;
 
+        [SerializeField, Tooltip("With Demo Weapons, use the open observation firing range. Overrides other scenario and intel settings.")]
+        private bool _demoDelivery;
+
         private TechnicalBattleScenario _scenario;
 
         private void Start()
@@ -31,6 +34,8 @@ namespace BastionMarch.Presentation.Battle
                 throw new InvalidOperationException("Technical battle bootstrap requires its scene view.");
             if (!_demoWeapons)
                 _scenario = TechnicalBattleScenario.Create(_scenarioKind, _intelMode, _demoBrigadeRoute);
+            else if (_demoDelivery)
+                _scenario = TechnicalBattleScenario.CreateDeliveryScenario();
             else if (_demoIndependentWeaponCycles)
                 _scenario = TechnicalBattleScenario.CreateIndependentWeaponScenario(_scenarioKind, _intelMode, _demoBrigadeRoute);
             else

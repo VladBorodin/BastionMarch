@@ -1339,6 +1339,62 @@ MonoBehaviour:
     m_Key: battle.aim_recall
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482276
+    m_Key: battle.forecast
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482277
+    m_Key: battle.observed_step
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482278
+    m_Key: battle.beam
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482279
+    m_Key: battle.projectile
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482280
+    m_Key: battle.path_contacts
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482281
+    m_Key: enum.TechnicalBattleForecastKind.Unknown
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482282
+    m_Key: enum.TechnicalBattleForecastKind.WithinLimits
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482283
+    m_Key: enum.TechnicalBattleForecastKind.PossibleProtection
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482284
+    m_Key: enum.TechnicalBattleForecastKind.Blocked
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482285
+    m_Key: enum.TechnicalBattleDeliveryStatus.InFlight
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482286
+    m_Key: enum.TechnicalBattleDeliveryStatus.Completed
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482287
+    m_Key: enum.TechnicalBattleDeliveryStatus.Stopped
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482288
+    m_Key: enum.TechnicalBattleDeliveryStatus.PayloadReleased
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482289
+    m_Key: enum.TechnicalBattleDeliveryStatus.Unresolved
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

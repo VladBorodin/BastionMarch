@@ -43,13 +43,14 @@ namespace BastionMarch.Presentation.Battle
         public bool IsFirePlanConfirmed { get; }
         public IReadOnlyList<TechnicalBattleWeaponWorkState> OwnWeaponWork { get; }
         public IReadOnlyList<TechnicalBattleFireOutcomeState> OwnFireOutcomes { get; }
+        public TechnicalBattleDeliveryFrame LastDelivery { get; }
 
         internal TechnicalBattleScenarioSnapshot(OwnedBattlePresentationState owned,
             BattleIntelPresentationState intel, IReadOnlyList<TechnicalBattleGridLayout> ownGridLayouts,
             IReadOnlyDictionary<Guid, string> ownExternalVisualProfiles,
             IReadOnlyList<TechnicalBattlePlannedFireState> ownFirePlan, bool isFirePlanConfirmed,
             IReadOnlyList<TechnicalBattleWeaponWorkState> ownWeaponWork,
-            IReadOnlyList<TechnicalBattleFireOutcomeState> ownFireOutcomes)
+            IReadOnlyList<TechnicalBattleFireOutcomeState> ownFireOutcomes, TechnicalBattleDeliveryFrame lastDelivery)
         {
             Owned = owned;
             Intel = intel;
@@ -59,6 +60,7 @@ namespace BastionMarch.Presentation.Battle
             IsFirePlanConfirmed = isFirePlanConfirmed;
             OwnWeaponWork = ownWeaponWork;
             OwnFireOutcomes = ownFireOutcomes;
+            LastDelivery = lastDelivery;
         }
     }
 }

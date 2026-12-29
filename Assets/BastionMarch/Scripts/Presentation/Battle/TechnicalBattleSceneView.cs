@@ -171,6 +171,8 @@ namespace BastionMarch.Presentation.Battle
         private Vector2 _panPreviousScreen;
         public BattleAimKind AimMode => _aimSelection.Mode;
         public TechnicalBattleAimDraft AimDraft => _aimSelection.Draft;
+        internal BattleSceneCoordinateProjection Projection => _projection;
+        internal bool IsPreviewingArea => _areaDragging;
         public TechnicalBattleWeaponReadinessState WeaponReadiness => !_weaponRosterVisible ? null :
             TechnicalBattleWeaponReadinessState.Assess(State?.Owned, OwnBastion?.ParticipantId ?? Guid.Empty,
                 State?.Intel, SelectedWeapon, AimDraft);

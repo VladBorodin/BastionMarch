@@ -1459,6 +1459,62 @@ MonoBehaviour:
     m_Localized: "\u0412\u0435\u0440\u043d\u0443\u0442\u044c \u043f\u0440\u0438\u0446\u0435\u043b"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482276
+    m_Localized: "Прогноз без гарантии попадания"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482277
+    m_Localized: "Факт Х/Ф"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482278
+    m_Localized: "Луч"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482279
+    m_Localized: "Снаряд"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482280
+    m_Localized: "Контакты"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482281
+    m_Localized: "··· Нет данных"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482282
+    m_Localized: "–  Дальность и сектор подходят"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482283
+    m_Localized: "– – Возможна защита"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482284
+    m_Localized: "× Вне допуска"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482285
+    m_Localized: "в полёте"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482286
+    m_Localized: "конец пути"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482287
+    m_Localized: "остановка"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482288
+    m_Localized: "сработал заряд"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482289
+    m_Localized: "конец неизвестен"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

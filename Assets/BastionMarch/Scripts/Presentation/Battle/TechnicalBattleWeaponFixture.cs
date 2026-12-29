@@ -6,6 +6,7 @@ using BastionMarch.Simulation.Combat.Resources;
 using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Modules;
 using BastionMarch.Simulation.Modules.Features;
+using BastionMarch.Simulation.Power;
 
 namespace BastionMarch.Presentation.Battle
 {
@@ -14,21 +15,24 @@ namespace BastionMarch.Presentation.Battle
         None,
         Selection,
         Execution,
-        IndependentCycles
+        IndependentCycles,
+        Delivery
     }
 
     /// <summary>
     /// Abstract technical content for selection/regression only. The standalone
-    /// prototype and production catalogs are not changed. No exterior weapon
-    /// geometry is claimed by these legacy module-local installations.
+    /// prototype and production catalogs are not changed. Only the open
+    /// range has structural launch anchors and configured accuracy.
     /// </summary>
     internal static class TechnicalBattleWeaponFixture
     {
         internal static void Install(Bastion structure, TechnicalBattleWeaponSetup setup)
         {
             bool independent = setup == TechnicalBattleWeaponSetup.IndependentCycles;
-            bool crewed = independent || setup == TechnicalBattleWeaponSetup.Execution;
+            bool delivery = setup == TechnicalBattleWeaponSetup.Delivery;
+            bool crewed = delivery || independent || setup == TechnicalBattleWeaponSetup.Execution;
             var cells = structure.CaptureCompartments().Where(cell => cell.IsEmpty)
+                .Where(cell => !delivery || cell.Cell.X == structure.Width - 1)
                 .OrderByDescending(cell => cell.Cell.Deck).ThenByDescending(cell => cell.Cell.X)
                 .Take(2).Select(cell => cell.Cell).ToArray();
             if (cells.Length != 2)
@@ -36,18 +40,20 @@ namespace BastionMarch.Presentation.Battle
 
             var magazine = new WeaponMagazineDefinition("technical.round", "technical.feed", 8, 2);
             var ballistics = new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 150m, 30m);
+            var accuracy = delivery ? new WeaponAccuracyProfile(0m) : null;
             WeaponMountFeatureDefinition Projectile(string type, int preparation, int aiming, int reload, int cooldown) =>
                 new WeaponMountFeatureDefinition("projectile", type, WeaponDeliveryMode.DirectProjectile,
                     crewed ? 3 : 0, preparation, aiming, reload, cooldown, 0, magazine: magazine,
                     deliveryProfile: ballistics, impactProfile: new WeaponImpactProfile(2, 0, 0),
-                    aimSector: new WeaponAimSector(0m, 45m));
+                    aimSector: new WeaponAimSector(0m, 45m), accuracyProfile: accuracy);
 
             var projectile = Projectile("technical.projectile", preparation: 1, aiming: 1, reload: 2, cooldown: 0);
             var beam = new WeaponMountFeatureDefinition("beam", "technical.beam",
                 WeaponDeliveryMode.InstantBeam, crewed ? 3 : 0, 1, 1, 0, 2, 1,
                 energySupplyMode: WeaponEnergySupplyMode.DirectGrid,
                 deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 150m),
-                impactProfile: new WeaponImpactProfile(0, 0, 2), aimSector: new WeaponAimSector(0m, 45m));
+                impactProfile: new WeaponImpactProfile(0, 0, 2), aimSector: new WeaponAimSector(0m, 45m),
+                accuracyProfile: accuracy);
 
             ModuleInstance InstallAt(GridPosition cell, string id, params IModuleFeatureDefinition[] features)
             {
@@ -61,11 +67,23 @@ namespace BastionMarch.Presentation.Battle
                 return result.Module;
             }
 
-            var first = InstallAt(cells[0], "technical.weapon-platform.dual", projectile, beam);
-            var second = independent
-                ? InstallAt(cells[1], "technical.weapon-platform.slow",
-                    Projectile("technical.projectile.slow", preparation: 2, aiming: 2, reload: 1, cooldown: 2))
-                : InstallAt(cells[1], "technical.weapon-platform.single", projectile);
+            ModuleInstance first, second;
+            if (delivery)
+            {
+                first = InstallRangeGun(cells[0], projectile);
+                second = InstallRangeGun(cells[1], beam);
+                foreach (var module in structure.Modules)
+                    module.SetPowerMode(ModulePowerMode.Active);
+                structure.ResolvePowerDistribution();
+            }
+            else
+            {
+                first = InstallAt(cells[0], "technical.weapon-platform.dual", projectile, beam);
+                second = independent
+                    ? InstallAt(cells[1], "technical.weapon-platform.slow",
+                        Projectile("technical.projectile.slow", preparation: 2, aiming: 2, reload: 1, cooldown: 2))
+                    : InstallAt(cells[1], "technical.weapon-platform.single", projectile);
+            }
             if (crewed)
             {
                 // Initial deployment only; actual preparation and recovery
@@ -92,6 +110,20 @@ namespace BastionMarch.Presentation.Battle
             Load(first);
             if (independent)
                 Load(second);
+
+            ModuleInstance InstallRangeGun(GridPosition cell, WeaponMountFeatureDefinition weapon)
+            {
+                var socket = new ExteriorSocketFeatureDefinition("front", ExteriorSocketFunction.WeaponMount,
+                    new GridPosition(0, 0), GridDirection.Right, weapon.MountKey, new ExteriorWeaponLaunchAnchor(1.5m, 0.5m));
+                var module = InstallAt(cell, "technical.range." + weapon.MountKey, weapon, socket);
+                var face = new BastionHullFace(cell, socket.Direction);
+                var binding = new BastionExteriorSocketBinding(module.Id, socket.SocketKey, face);
+                var empty = Array.Empty<BastionAttachmentLocalBounds>();
+                if (!structure.TryInstallExteriorAttachment(new BastionExteriorAttachment(
+                    Guid.NewGuid(), new[] { face }, empty, empty, empty, binding)))
+                    throw new InvalidOperationException("Technical range weapon could not be connected.");
+                return module;
+            }
         }
     }
 }
