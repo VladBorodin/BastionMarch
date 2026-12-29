@@ -154,6 +154,9 @@ namespace BastionMarch.Presentation.Battle
         private readonly BattleTurnCoordinator _coordinator;
         private readonly Guid _ownParticipantId;
         private readonly List<TechnicalBattleFireOutcomeState> _outcomes = new();
+        private readonly Dictionary<Guid, TechnicalBattleWeaponWorkResult> _workResults = new();
+
+        internal IReadOnlyDictionary<Guid, TechnicalBattleWeaponWorkResult> WorkResults => _workResults;
 
         internal TechnicalBattlePhaseProgression(BattleTurnCoordinator coordinator, Guid ownParticipantId)
         {
@@ -164,7 +167,8 @@ namespace BastionMarch.Presentation.Battle
         internal IReadOnlyList<TechnicalBattleFireOutcomeState> Capture() =>
             Array.AsReadOnly(_outcomes.ToArray());
 
-        internal TechnicalBattlePlanningFailure Advance(BattleTimeSnapshot time)
+        internal TechnicalBattlePlanningFailure Advance(BattleTimeSnapshot time,
+            IReadOnlyList<TechnicalBattleWeaponWorkState> work)
         {
             if (_coordinator.ConfirmedFirePlan == null)
                 return TechnicalBattlePlanningFailure.CoordinatorRejected;
@@ -186,6 +190,7 @@ namespace BastionMarch.Presentation.Battle
             if (!result.IsSuccess)
                 return TechnicalBattlePlanningFailure.CoordinatorRejected;
 
+            RecordWeaponWork(time, work);
             var fired = result.FireExecutions.Select(item => item.OrderId).ToHashSet();
             var skipped = (result.FireAssessment?.FailedOrders ?? Array.Empty<BattleFireReadinessResult>())
                 .Where(item => item.FailedOrderId.HasValue).ToDictionary(item => item.FailedOrderId.Value);
@@ -199,10 +204,28 @@ namespace BastionMarch.Presentation.Battle
             return TechnicalBattlePlanningFailure.None;
         }
 
+        private void RecordWeaponWork(BattleTimeSnapshot time, IReadOnlyList<TechnicalBattleWeaponWorkState> work)
+        {
+            // The local journal is replaced on the next phase. Only copy results for
+            // own confirmed weapon reservations from the boundary we just resolved.
+            if (work.Count == 0 || !_coordinator.TryGetLocalSession(_ownParticipantId, out var session))
+                return;
+            var phase = session.LastPhaseResult;
+            if (phase == null || phase.TurnNumber != time.TurnNumber || phase.ActionPhase != time.CurrentActionPhase)
+                return;
+
+            var ids = work.Where(item => item.SourceParticipantId == _ownParticipantId &&
+                item.ActionPhase == phase.ActionPhase).Select(item => item.OrderId).ToHashSet();
+            foreach (var entry in phase.OrderEntries)
+                if (ids.Contains(entry.OrderId))
+                    _workResults.Add(entry.OrderId, new TechnicalBattleWeaponWorkResult(phase, entry));
+        }
+
         internal void BeginNextTurn(BattleTimeSnapshot time)
         {
             _coordinator.BeginNextTurn(time);
             _outcomes.Clear();
+            _workResults.Clear();
         }
     }
 }

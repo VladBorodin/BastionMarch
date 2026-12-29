@@ -212,6 +212,77 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [Test]
+        public void FractionalCrewWorkSurvivesSnapshotsWithoutChangingTheCooldownClock()
+        {
+            var f = new Fixture();
+            OwnedWeaponPresentationState Capture() => f.Capture().Bastions.Single().WeaponRoster.Weapons.Single();
+            Assert.That(f.Mount.TryApplyPreparationPhase(0.35m), Is.True);
+            var preparing = Capture();
+            Assert.That(preparing.PreparationProgress, Is.Zero);
+            Assert.That(preparing.PreparationWork, Is.EqualTo(0.35m));
+            Assert.That(f.Mount.TryApplyPreparationPhase(0.75m), Is.True);
+            Assert.That(Capture().AimingWork, Is.Zero, "Work cannot spill into the next stage.");
+            Assert.That(f.Mount.TryApplyPreparationPhase(0.6m), Is.True);
+            var aiming = Capture();
+            Assert.That(aiming.AimingWork, Is.EqualTo(0.6m));
+            Assert.That(f.Mount.TryApplyPreparationPhase(0.4m), Is.True);
+            Assert.That(f.Mount.TryRecordShot(), Is.True);
+            Assert.That(f.Mount.TryApplyReloadPhase(0.45m), Is.True);
+            var recovering = Capture();
+            Assert.That(recovering.RemainingReloadPhases, Is.EqualTo(2));
+            Assert.That(recovering.RemainingReloadWork, Is.EqualTo(1.55m));
+            Assert.That(recovering.RemainingCooldownPhases, Is.EqualTo(1));
+            Assert.That(recovering.AimingWork, Is.Zero);
+            Assert.That(aiming.AimingWork, Is.EqualTo(0.6m));
+            Assert.That(preparing.PreparationWork, Is.EqualTo(0.35m));
+        }
+
+        [TestCase(BattleAimKind.WorldPoint)]
+        [TestCase(BattleAimKind.WorldArea)]
+        public void ExplicitRecallRestoresTheExactWorldIntentUntilTheMountFires(BattleAimKind kind)
+        {
+            var f = new Fixture();
+            var intel = Intel(f.Side);
+            var point = new BattlePosition(43.123456m, 4.002m);
+            var target = kind == BattleAimKind.WorldPoint ? BattleAimTarget.AtWorldPoint(point) :
+                BattleAimTarget.AtWorldArea(new BattleBounds(point, new BattlePosition(46.765432m, 5m)));
+            Assert.That(f.Mount.TryApplyPreparationPhase(1m, target), Is.True);
+            Assert.That(f.Mount.TryApplyPreparationPhase(1m, target), Is.True);
+            var state = f.Capture();
+            var selection = Selection(state, intel);
+            Assert.That(selection.Draft, Is.Null);
+            Assert.That(selection.TrySetPoint(new BattlePosition(43.1m, 4m)), Is.True);
+            Assert.That(Assess(state, intel, selection.Draft).Aim, Is.EqualTo(TechnicalBattleAimCheck.NeedsPreparation));
+            Assert.That(selection.TryRecallWorldAim(), Is.True);
+            Assert.That(selection.Mode, Is.EqualTo(kind));
+            Assert.That(selection.Draft.Target.HasSameIntent(target), Is.True);
+            Assert.That(Assess(state, intel, selection.Draft).Aim, Is.EqualTo(TechnicalBattleAimCheck.Compatible));
+            Assert.That(selection.CanRecallWorldAim, Is.False);
+            Assert.That(f.Mount.RecordedShotCount, Is.Zero);
+            Assert.That(f.Mount.Magazine.RemainingRounds, Is.EqualTo(4));
+            Assert.That(f.Mount.TryRecordShot(), Is.True);
+            var afterShot = Selection(f.Capture(), intel);
+            Assert.That(afterShot.TryRecallWorldAim(), Is.False);
+            Assert.That(afterShot.Draft, Is.Null);
+        }
+
+        [Test]
+        public void RecallCannotRecreateAContactOrReplaceAnUnrelatedWorldDraft()
+        {
+            var f = new Fixture();
+            var target = BattleAimTarget.AtParticipant(Guid.NewGuid(), new BattlePosition(2m, 1m));
+            Assert.That(f.Mount.TryApplyPreparationPhase(1m, target), Is.True);
+            var selection = Selection(f.Capture(), Intel(f.Side));
+            Assert.That(selection.CanRecallWorldAim, Is.False);
+            Assert.That(selection.TrySetPoint(new BattlePosition(44m, 3m)), Is.True);
+            var draft = selection.Draft;
+            Assert.That(selection.TryRecallWorldAim(), Is.False);
+            Assert.That(selection.Draft, Is.SameAs(draft));
+            Assert.That(selection.Draft.Target.ParticipantId, Is.Null);
+            Assert.That(selection.Mode, Is.EqualTo(BattleAimKind.WorldPoint));
+        }
+
+        [Test]
         public void LocalIntentMustRemainDisclosedAndBelongToTheSelectedOwnMount()
         {
             var state = TechnicalBattleScenario.CreateWeaponSelectionScenario().Capture();

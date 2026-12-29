@@ -991,5 +991,195 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(Current(empty).RecordedShotCount, Is.Zero);
         }
 
+        [UnityTest]
+        public IEnumerator LiveHudDistinguishesPlanningConflictsFromResolvedWeaponWork()
+        {
+            yield return PresentationTestWait.Localization();
+            var scenario = TechnicalBattleScenario.CreateWeaponExecutionScenario();
+            var controller = new TechnicalBattleCommandController(scenario, _view);
+            _hud = TechnicalBattleHud.Attach(_root.transform, _view, controller);
+            yield return null;
+            Click("Toggle weapon roster");
+            yield return null;
+
+            var weapons = _view.State.Owned.Bastions.Single().WeaponRoster.Weapons;
+            string Row(Func<OwnedWeaponPresentationState, bool> match) =>
+                "Weapon row " + (Enumerable.Range(0, weapons.Count).Single(i => match(weapons[i])) + 1);
+            var loaded = Row(item => item.HasAmmunitionForDefaultAction);
+            var empty = Row(item => item.HasMagazine && item.LoadedAmmunitionId == null);
+            var labels = _hud.OverlayCanvas.GetComponentsInChildren<Text>();
+            var command = labels.Single(item => item.name == "Battle command status");
+            var status = labels.Single(item => item.name == "Selected own weapon order");
+            var detail = labels.Single(item => item.name == "Selected weapon detail");
+            string needsCrew = BastionTexts.Ui(UiTextKeys.BattleReadinessAssignCrew);
+            void PrepareLoaded()
+            {
+                Click(loaded);
+                Assert.That(detail.text, Does.Contain(needsCrew));
+                Assert.That(_view.TrySetAimPoint(new BattlePosition(43m, 4m)), Is.True);
+                Click("Choose weapon crew");
+                Assert.That(detail.text, Does.Not.Contain(needsCrew));
+                Click("Queue weapon preparation");
+            }
+
+            PrepareLoaded();
+            var work = _view.State.OwnWeaponWork.Single();
+            Click("Queue weapon preparation");
+            Assert.That(command.text, Does.Contain(BastionTexts.EnumLabel(TechnicalBattlePlanningFailure.DuplicateMount)));
+            Assert.That(_view.State.OwnWeaponWork.Single().OrderId, Is.EqualTo(work.OrderId));
+            Click("Confirm battle plan");
+            string applied = BastionTexts.Ui(UiTextKeys.BattleWorkApplied);
+            Assert.That(_view.State.OwnWeaponWork.Single().Result, Is.Null);
+            Assert.That(status.text, Does.Not.Contain(applied));
+            Click("Resolve battle phase");
+            Assert.That(_view.State.OwnWeaponWork.Single().Result.WasCommitted, Is.True);
+            Assert.That(status.text, Does.Contain(applied));
+            string aiming = BastionTexts.Ui(UiTextKeys.BattleReadinessAiming) + " 0/1";
+            Assert.That(ButtonNamed(loaded).GetComponentInChildren<Text>().text, Does.Contain(aiming));
+            Click(empty);
+            Assert.That(ButtonNamed(loaded).GetComponentInChildren<Text>().text, Does.Contain(aiming));
+            Assert.That(ButtonNamed(empty).GetComponentInChildren<Text>().text, Does.Not.Contain(aiming));
+            Click("Resolve battle phase");
+            Click("Begin next battle turn");
+
+            // Both orders can be planned while aiming. The first finishes aiming at this target.
+            PrepareLoaded();
+            Click("Choose planned action phase");
+            Click("Queue weapon preparation");
+            Click("Confirm battle plan");
+            Click("Resolve battle phase");
+            Assert.That(status.text, Does.Contain(applied));
+            Click("Next own weapon order");
+            var pending = _view.State.OwnWeaponWork.Single(item => item.ActionPhase == 2);
+            Assert.That(pending.Result, Is.Null);
+            Assert.That(status.text, Does.Not.Contain(applied));
+            Click("Resolve battle phase");
+            var resolved = _view.State;
+            var failure = resolved.OwnWeaponWork.Single(item => item.OrderId == pending.OrderId).Result;
+            const WeaponMountPreparationFailureReason reason = WeaponMountPreparationFailureReason.MountUnavailable;
+            Assert.That(failure, Is.Not.Null);
+            Assert.That(failure.OrderId, Is.EqualTo(pending.OrderId));
+            Assert.That(failure.ActionPhase, Is.EqualTo(2));
+            Assert.That(failure.WasCommitted, Is.False);
+            Assert.That(failure.PreparationFailureReason, Is.EqualTo(reason));
+            Assert.That(status.text, Does.Contain(BastionTexts.Ui(UiTextKeys.BattleCommandSkipped)));
+            string original = PresentationTestWait.CaptureLanguage();
+            string message = BastionTexts.EnumLabel(reason);
+            Assert.That(status.text, Does.Contain(message));
+            try
+            {
+                Assert.That(BastionTexts.TrySetLanguage(original == "ru" ? "en" : "ru"), Is.True);
+                _hud.Refresh();
+                Assert.That(status.text, Does.Contain(BastionTexts.EnumLabel(reason)).And.Not.Contain(message));
+            }
+            finally
+            {
+                PresentationTestWait.RestoreLanguage(original);
+            }
+            _hud.Refresh();
+            Assert.That(status.text, Does.Contain(message));
+            Click("Next own weapon order");
+            Assert.That(status.text, Does.Contain(applied).And.Not.Contain(message));
+            Assert.That(_view.State, Is.SameAs(resolved));
+            Assert.That(pending.Result, Is.Null);
+        }
+
+        [UnityTest]
+        public IEnumerator LiveHudRecallsEachGunsOwnAimAndShowsOverlappingRecovery()
+        {
+            yield return PresentationTestWait.Localization();
+            var scenario = TechnicalBattleScenario.CreateIndependentWeaponScenario();
+            var controller = new TechnicalBattleCommandController(scenario, _view);
+            _hud = TechnicalBattleHud.Attach(_root.transform, _view, controller);
+            yield return null;
+            Click("Toggle weapon roster");
+            yield return null;
+
+            var initial = _view.State.Owned.Bastions.Single().WeaponRoster.Weapons;
+            string Row(int duration) => "Weapon row " + (1 + Enumerable.Range(0, initial.Count)
+                .Single(i => initial[i].HasMagazine && initial[i].PreparationPhases == duration));
+            string Caption(int duration) => ButtonNamed(Row(duration)).GetComponentInChildren<Text>().text;
+            var fast = new BattlePosition(43.125m, 4.375m);
+            var slow = new BattlePosition(42.625m, 3.875m);
+            void BothPhases(string button)
+            {
+                Click(button);
+                Click("Choose planned action phase");
+                Click(button);
+            }
+            void ResolveFirst()
+            {
+                Click("Confirm battle plan");
+                Click("Resolve battle phase");
+            }
+            void FinishTurn()
+            {
+                Click("Resolve battle phase");
+                Click("Begin next battle turn");
+            }
+            void Recall(int duration, BattlePosition expected)
+            {
+                Click(Row(duration));
+                Assert.That(_view.AimDraft, Is.Null);
+                var before = _view.State;
+                Click("Recall weapon aim");
+                Assert.That(_view.State, Is.SameAs(before));
+                Assert.That(_view.AimDraft.Target.Point, Is.EqualTo(expected));
+                Assert.That(ButtonNamed("Recall weapon aim").interactable, Is.False);
+                Click("Choose weapon crew");
+            }
+
+            foreach (int duration in new[] { 2, 1 })
+            {
+                Click(Row(duration));
+                Assert.That(ButtonNamed("Recall weapon aim").interactable, Is.False);
+                Assert.That(_view.TrySetAimPoint(duration == 1 ? fast : slow), Is.True);
+                Click("Choose weapon crew");
+                BothPhases("Queue weapon preparation");
+            }
+            ResolveFirst();
+            Assert.That(Caption(1), Does.Contain(BastionTexts.Ui(UiTextKeys.BattleReadinessAiming) + " 0/1"));
+            Assert.That(Caption(2), Does.Contain(BastionTexts.Ui(UiTextKeys.BattleReadinessPreparing)));
+            FinishTurn();
+
+            Recall(2, slow);
+            BothPhases("Queue weapon preparation");
+            Recall(1, fast);
+            Click("Choose planned action phase");
+            Click("Queue weapon fire");
+            ResolveFirst();
+            Assert.That(_view.SelectedWeapon.RemainingRounds, Is.EqualTo(6));
+            Assert.That(Caption(2), Does.Contain(BastionTexts.Ui(UiTextKeys.BattleReadinessAiming)));
+            FinishTurn();
+
+            Click("Queue weapon reload");
+            Recall(2, slow);
+            Click("Queue weapon fire");
+            ResolveFirst();
+            Assert.That(_view.SelectedWeapon.RemainingRounds, Is.EqualTo(6));
+            Assert.That(ButtonNamed("Recall weapon aim").interactable, Is.False);
+            string reload = BastionTexts.Ui(UiTextKeys.BattleReadinessReload);
+            string cooldown = BastionTexts.Ui(UiTextKeys.BattleReadinessCooldown);
+            Assert.That(Caption(1), Does.Contain(reload).And.Not.Contain(cooldown));
+            Assert.That(Caption(2), Does.Contain(reload + ": 1").And.Contain(cooldown + ": 2"));
+            FinishTurn();
+            Assert.That(Caption(2), Does.Contain(cooldown + ": 1"));
+
+            // The second reload is now redundant. A reload has no target line to carry its reason.
+            BothPhases("Queue weapon reload");
+            ResolveFirst();
+            Click("Next own weapon order");
+            Click("Resolve battle phase");
+            var status = _hud.OverlayCanvas.GetComponentsInChildren<Text>()
+                .Single(item => item.name == "Selected own weapon order");
+            Assert.That(status.text, Does.Contain(BastionTexts.EnumLabel(WeaponMountReloadFailureReason.MountNotReloading)));
+            var totals = _hud.OverlayCanvas.GetComponentsInChildren<Text>()
+                .Single(item => item.name == "Own fire outcome count");
+            Assert.That(totals.text, Does.Contain(BastionTexts.Ui(UiTextKeys.BattleOrdersCompleted) + ": 1")
+                .And.Contain(BastionTexts.Ui(UiTextKeys.BattleCommandSkipped) + ": 1"));
+            Assert.That(_view.State.OwnFireOutcomes, Is.Empty);
+            Assert.That(_view.SelectedWeapon.RemainingRounds, Is.EqualTo(6));
+        }
+
     }
 }

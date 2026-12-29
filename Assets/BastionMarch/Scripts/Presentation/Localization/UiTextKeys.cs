@@ -49,6 +49,7 @@ namespace BastionMarch.Presentation.Localization
         public const string BattleAimWorld = "battle.aim_world";
         public const string BattleAimContact = "battle.aim_contact";
         public const string BattleAimClear = "battle.aim_clear";
+        public const string BattleAimRecall = "battle.aim_recall";
         public const string BattleAimDraft = "battle.aim_draft";
         public const string BattleAimShowTarget = "battle.aim_show_target";
         public const string BattleAimPointUnavailable = "battle.aim_point_unavailable";
@@ -92,6 +93,8 @@ namespace BastionMarch.Presentation.Localization
         public const string BattleCommandNextOrder = "battle.command_next_order";
         public const string BattleCommandCancel = "battle.command_cancel";
         public const string BattleCommandOrders = "battle.command_orders";
+        public const string BattleWorkApplied = "battle.work_applied";
+        public const string BattleOrdersCompleted = "battle.orders_completed";
         public const string BattleCommandFired = "battle.command_fired";
         public const string BattleCommandSkipped = "battle.command_skipped";
         public const string BattleFireNotReady = "battle.fire_not_ready";

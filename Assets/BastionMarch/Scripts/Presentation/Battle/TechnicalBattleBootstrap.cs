@@ -20,15 +20,21 @@ namespace BastionMarch.Presentation.Battle
         [SerializeField, Tooltip("Include real installed technical weapons with deployed gun crews.")]
         private bool _demoWeapons = true;
 
+        [SerializeField, Tooltip("With Demo Weapons, start with two loaded guns of different cycle lengths.")]
+        private bool _demoIndependentWeaponCycles;
+
         private TechnicalBattleScenario _scenario;
 
         private void Start()
         {
             if (_sceneView == null)
                 throw new InvalidOperationException("Technical battle bootstrap requires its scene view.");
-            _scenario = _demoWeapons
-                ? TechnicalBattleScenario.CreateWeaponExecutionScenario(_scenarioKind, _intelMode, _demoBrigadeRoute)
-                : TechnicalBattleScenario.Create(_scenarioKind, _intelMode, _demoBrigadeRoute);
+            if (!_demoWeapons)
+                _scenario = TechnicalBattleScenario.Create(_scenarioKind, _intelMode, _demoBrigadeRoute);
+            else if (_demoIndependentWeaponCycles)
+                _scenario = TechnicalBattleScenario.CreateIndependentWeaponScenario(_scenarioKind, _intelMode, _demoBrigadeRoute);
+            else
+                _scenario = TechnicalBattleScenario.CreateWeaponExecutionScenario(_scenarioKind, _intelMode, _demoBrigadeRoute);
             var commands = new TechnicalBattleCommandController(_scenario, _sceneView);
             if (_sceneView.SupportsTargetPane)
                 TechnicalBattleHud.Attach(_sceneView.transform, _sceneView, commands);

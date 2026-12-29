@@ -15,7 +15,8 @@ namespace BastionMarch.Presentation.Battle
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class TechnicalBattleSceneView : MonoBehaviour, ITechnicalBattleHudSource, ITechnicalBattleBrigadeHudSource,
-        ITechnicalBattleDiagnosticHudSource, ITechnicalBattleWeaponHudSource, ITechnicalBattleAimHudSource
+        ITechnicalBattleDiagnosticHudSource, ITechnicalBattleWeaponHudSource, ITechnicalBattleAimHudSource,
+        ITechnicalBattleAimRecall
     {
         [SerializeField] private BastionView _ownView;
         [SerializeField] private BastionGridLayout _ownLayout;
@@ -179,6 +180,28 @@ namespace BastionMarch.Presentation.Battle
         public bool CanAimAtPoint => IsTargetPaneVisible && _aimSelection.CanAimAtPoint;
         public bool CanAimAtContact => IsTargetPaneVisible && _aimSelection.CanAimAtContact;
         public bool CanAimAtArea => IsTargetPaneVisible && _aimSelection.CanAimAtArea;
+        public bool CanRecallWorldAim
+        {
+            get
+            {
+                var target = SelectedWeapon?.BoundWorldAim;
+                if (target == null || !IsTargetPaneVisible || !_aimSelection.CanRecallWorldAim || _projection == null)
+                    return false;
+                return target.Area.HasValue
+                    ? TryProjectArea(target.Area.Value, out _, out _)
+                    : _projection.TryBattleToScene(target.Point.Value, out _);
+            }
+        }
+
+        public bool TryRecallWorldAim()
+        {
+            if (!CanRecallWorldAim || !_aimSelection.TryRecallWorldAim())
+                return false;
+            CancelAreaDrag();
+            ClearAreaInspection();
+            RenderAimMarker();
+            return true;
+        }
 
         public bool TrySetAimMode(BattleAimKind mode)
         {

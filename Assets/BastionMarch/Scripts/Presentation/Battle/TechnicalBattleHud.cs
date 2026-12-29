@@ -52,6 +52,13 @@ namespace BastionMarch.Presentation.Battle
         bool TrySetWeaponRosterVisible(bool visible);
     }
 
+    /// <summary>Optional local gesture for an already bound world intention.</summary>
+    public interface ITechnicalBattleAimRecall
+    {
+        bool CanRecallWorldAim { get; }
+        bool TryRecallWorldAim();
+    }
+
     /// <summary>Unconfirmed aim selection and local preflight; no combat execution contract.</summary>
     public interface ITechnicalBattleAimHudSource
     {
@@ -87,8 +94,8 @@ namespace BastionMarch.Presentation.Battle
         };
         private ITechnicalBattleWeaponHudSource _weapons;
         private ITechnicalBattleAimHudSource _aim;
-        private Button _aimWorld, _aimContact, _aimArea, _aimClear;
-        private Text _aimWorldText, _aimContactText, _aimAreaText, _aimClearText;
+        private Button _aimWorld, _aimContact, _aimArea, _aimRecall, _aimClear;
+        private Text _aimWorldText, _aimContactText, _aimAreaText, _aimRecallText, _aimClearText;
         private TechnicalBattleAimDraft _lastAimDraft;
         private BattleAimKind? _lastAimMode;
         private bool _lastCanAimAtPoint, _lastCanAimAtContact, _lastCanAimAtArea;
@@ -104,6 +111,7 @@ namespace BastionMarch.Presentation.Battle
         private OwnedWeaponRosterPresentationState _lastWeapons;
         private OwnedWeaponPresentationState _lastSelectedWeapon;
         private bool _lastWeaponsWide;
+        private bool _lastCrewSelected;
         private string _lastWeaponLocale;
         private ITechnicalBattleDiagnosticHudSource _diagnostics;
         private Text _diagnosticText;
@@ -353,19 +361,22 @@ namespace BastionMarch.Presentation.Battle
                 "Weapons", () => SetWeaponsOpen(!_weaponsOpen), out _weaponToggleText);
             _weaponPanel = MakeRect("Own weapon roster", _canvasRoot.transform, 0f, 0f, 0.5f, RosterFraction);
             _weaponPanel.gameObject.AddComponent<Image>().color = new Color(0.075f, 0.095f, 0.12f, 1f);
-            _weaponPreviousPage = MakeButton("Previous weapon page", _weaponPanel, 0.02f, 0.79f, 0.12f, 0.97f,
+            _weaponPreviousPage = MakeButton("Previous weapon page", _weaponPanel, 0.02f, 0.79f, 0.08f, 0.97f,
                 "<", () => { _weaponPage--; RefreshWeapons(); }, out _);
-            _weaponNextPage = MakeButton("Next weapon page", _weaponPanel, 0.25f, 0.79f, 0.35f, 0.97f,
+            _weaponNextPage = MakeButton("Next weapon page", _weaponPanel, 0.17f, 0.79f, 0.23f, 0.97f,
                 ">", () => { _weaponPage++; RefreshWeapons(); }, out _);
-            _weaponPageLabel = MakeText("Weapon page", _weaponPanel, 0.12f, 0.79f, 0.25f, 0.97f, TextAnchor.MiddleCenter);
+            _weaponPageLabel = MakeText("Weapon page", _weaponPanel, 0.08f, 0.79f, 0.17f, 0.97f, TextAnchor.MiddleCenter);
             if (_aim != null)
             {
-                _aimWorld = MakeButton("Aim at world point", _weaponPanel, 0.36f, 0.79f, 0.49f, 0.97f,
+                _aimWorld = MakeButton("Aim at world point", _weaponPanel, 0.24f, 0.79f, 0.35f, 0.97f,
                     "World", () => { _aim.TrySetAimMode(BattleAimKind.WorldPoint); RefreshWeapons(); RefreshCommands(); }, out _aimWorldText);
-                _aimContact = MakeButton("Aim at contact point", _weaponPanel, 0.50f, 0.79f, 0.67f, 0.97f,
+                _aimContact = MakeButton("Aim at contact point", _weaponPanel, 0.36f, 0.79f, 0.50f, 0.97f,
                     "Contact", () => { _aim.TrySetAimMode(BattleAimKind.ParticipantLocalPoint); RefreshWeapons(); RefreshCommands(); }, out _aimContactText);
-                _aimArea = MakeButton("Aim at world area", _weaponPanel, 0.68f, 0.79f, 0.85f, 0.97f,
+                _aimArea = MakeButton("Aim at world area", _weaponPanel, 0.51f, 0.79f, 0.65f, 0.97f,
                     "Area", () => { _aim.TrySetAimMode(BattleAimKind.WorldArea); RefreshWeapons(); RefreshCommands(); }, out _aimAreaText);
+                if (_aim is ITechnicalBattleAimRecall recall)
+                    _aimRecall = MakeButton("Recall weapon aim", _weaponPanel, 0.66f, 0.79f, 0.85f, 0.97f,
+                        "Recall aim", () => { recall.TryRecallWorldAim(); RefreshWeapons(); RefreshCommands(); }, out _aimRecallText);
                 _aimClear = MakeButton("Clear aim point", _weaponPanel, 0.86f, 0.79f, 0.98f, 0.97f,
                     "Clear", () => { _aim.ClearAim(); RefreshWeapons(); RefreshCommands(); }, out _aimClearText);
             }
@@ -379,8 +390,8 @@ namespace BastionMarch.Presentation.Battle
                         var displayed = _shownWeapons[row];
                         if (displayed != null)
                             _weapons.TrySelectWeapon(displayed.ModuleId, displayed.MountKey);
-                        RefreshWeapons();
                         RefreshCommands();
+                        RefreshWeapons();
                     }, out _weaponRowLabels[i]);
                 _weaponRowLabels[i].alignment = TextAnchor.MiddleLeft;
             }
@@ -398,8 +409,8 @@ namespace BastionMarch.Presentation.Battle
             _weaponsOpen = open;
             _lastWeaponPage = -1;
             _weaponPanel.gameObject.SetActive(open);
-            RefreshWeapons();
             RefreshCommands();
+            RefreshWeapons();
         }
 
         private void CloseWeapons()
@@ -438,7 +449,9 @@ namespace BastionMarch.Presentation.Battle
             bool canPoint = _aim?.CanAimAtPoint == true;
             bool canContact = _aim?.CanAimAtContact == true;
             bool canArea = _aim?.CanAimAtArea == true;
+            bool crewSelected = _crewId.HasValue && ReferenceEquals(_commandWeapon, selected);
             if (ReferenceEquals(_lastWeapons, roster) && ReferenceEquals(_lastSelectedWeapon, selected) &&
+                _lastCrewSelected == crewSelected &&
                 _lastWeaponPage == _weaponPage && _lastWeaponsWide == wide && _lastWeaponLocale == locale &&
                 ReferenceEquals(_lastAimDraft, draft) && _lastAimMode == mode &&
                 _lastCanAimAtPoint == canPoint && _lastCanAimAtContact == canContact && _lastCanAimAtArea == canArea)
@@ -453,6 +466,11 @@ namespace BastionMarch.Presentation.Battle
                 _aimWorld.interactable = canPoint;
                 _aimContact.interactable = canContact;
                 _aimArea.interactable = canArea;
+                if (_aimRecall != null && _aim is ITechnicalBattleAimRecall recall)
+                {
+                    _aimRecall.interactable = recall.CanRecallWorldAim;
+                    _aimRecallText.text = Label(ready, UiTextKeys.BattleAimRecall, "Recall aim");
+                }
                 _aimClear.interactable = draft != null;
                 _aimWorldText.text = (mode == BattleAimKind.WorldPoint ? "› " : "") +
                     Label(ready, UiTextKeys.BattleAimWorld, "World");
@@ -464,6 +482,7 @@ namespace BastionMarch.Presentation.Battle
             }
             _lastWeapons = roster;
             _lastSelectedWeapon = selected;
+            _lastCrewSelected = crewSelected;
             _lastWeaponPage = _weaponPage;
             _lastWeaponsWide = wide;
             _lastWeaponLocale = locale;
@@ -492,12 +511,11 @@ namespace BastionMarch.Presentation.Battle
                 _weaponRows[i].gameObject.SetActive(weapon != null);
                 if (weapon == null)
                     continue;
-                string stage = weapon.Stage == WeaponMountStage.ReadyToFire
-                    ? Label(ready, UiTextKeys.BattleReadinessCycleComplete, "Cycle complete")
-                    : (ready ? BastionTexts.EnumLabel(weapon.Stage) : weapon.Stage.ToString());
+                string supply = weapon.HasAmmunitionForDefaultAction
+                    ? weapon.RemainingRounds + "/" + weapon.CapacityRounds : Ammo(weapon);
                 _weaponRowLabels[i].text = (ReferenceEquals(weapon, selected) ? "› " : "  ") +
                     weapon.WeaponTypeId + " [" + weapon.Position.X + "," + weapon.Position.Deck + "] " +
-                    " | " + stage + " | " + Ammo(weapon);
+                    " | " + FormatCycle(weapon, ready) + " | " + supply;
             }
             if (selected == null)
             {
@@ -542,7 +560,7 @@ namespace BastionMarch.Presentation.Battle
                 _weaponDetail.text += "\n" + aimText;
                 var readiness = _aim.WeaponReadiness;
                 if (readiness != null)
-                    _weaponDetail.text += "\n" + FormatReadiness(readiness, ready);
+                    _weaponDetail.text += "\n" + FormatReadiness(readiness, ready, crewSelected);
                 var spatial = _aim.WeaponSpatialAssessment;
                 if (spatial != null && draft != null)
                     _weaponDetail.text += "\n" + FormatSpatial(spatial, ready);
@@ -570,7 +588,37 @@ namespace BastionMarch.Presentation.Battle
                 ? " · " + T(UiTextKeys.BattleSpatialModuleCenter, "module center") : "");
         }
 
-        private static string FormatReadiness(TechnicalBattleWeaponReadinessState readiness, bool localized)
+        private static string FormatCycle(OwnedWeaponPresentationState weapon, bool localized)
+        {
+            string T(string key, string fallback) => Label(localized, key, fallback);
+            // Never round partial work up to completion, or a remaining amount down to zero.
+            string Progress(decimal work, int total) =>
+                (decimal.Floor(work * 100m) / 100m).ToString("0.##") + "/" + total;
+
+            switch (weapon.Stage)
+            {
+                case WeaponMountStage.Preparing:
+                    return T(UiTextKeys.BattleReadinessPreparing, "Preparation") + " " +
+                        Progress(weapon.PreparationWork, weapon.PreparationPhases);
+                case WeaponMountStage.Aiming:
+                    return T(UiTextKeys.BattleReadinessAiming, "Aiming") + " " +
+                        Progress(weapon.AimingWork, weapon.AimingPhases);
+                case WeaponMountStage.ReadyToFire:
+                    return T(UiTextKeys.BattleReadinessCycleComplete, "Cycle complete");
+                case WeaponMountStage.Recovering:
+                    string reload = weapon.RemainingReloadPhases > 0
+                        ? T(UiTextKeys.BattleReadinessReload, "Reload") + ": " +
+                            (decimal.Ceiling(weapon.RemainingReloadWork * 100m) / 100m).ToString("0.##") : "";
+                    if (weapon.RemainingCooldownPhases > 0)
+                        return (reload.Length == 0 ? "" : reload + " · ") +
+                            T(UiTextKeys.BattleReadinessCooldown, "Cooldown") + ": " + weapon.RemainingCooldownPhases;
+                    return reload.Length == 0 ? T(UiTextKeys.BattleReadinessRecovering, "Recovering") : reload;
+                default:
+                    return T(UiTextKeys.BattleReadinessIdle, "Preparation required");
+            }
+        }
+
+        private static string FormatReadiness(TechnicalBattleWeaponReadinessState readiness, bool localized, bool crewSelected)
         {
             string T(string key, string fallback) => Label(localized, key, fallback);
 
@@ -582,28 +630,8 @@ namespace BastionMarch.Presentation.Battle
                     ? T(UiTextKeys.BattleReadinessCritical, "Critical damage")
                     : T(UiTextKeys.BattleReadinessModule, "Module unavailable"));
 
-            switch (weapon.Stage)
-            {
-                case WeaponMountStage.Idle:
-                    blockers.Add(T(UiTextKeys.BattleReadinessIdle, "Preparation required"));
-                    break;
-                case WeaponMountStage.Preparing:
-                    blockers.Add(T(UiTextKeys.BattleReadinessPreparing, "Preparation") + " " +
-                        weapon.PreparationProgress + "/" + weapon.PreparationPhases);
-                    break;
-                case WeaponMountStage.Aiming:
-                    blockers.Add(T(UiTextKeys.BattleReadinessAiming, "Aiming") + " " +
-                        weapon.AimingProgress + "/" + weapon.AimingPhases);
-                    break;
-                case WeaponMountStage.Recovering:
-                    if (weapon.RemainingReloadPhases > 0)
-                        blockers.Add(T(UiTextKeys.BattleReadinessReload, "Reload") + ": " + weapon.RemainingReloadPhases);
-                    if (weapon.RemainingCooldownPhases > 0)
-                        blockers.Add(T(UiTextKeys.BattleReadinessCooldown, "Cooldown") + ": " + weapon.RemainingCooldownPhases);
-                    if (weapon.RemainingReloadPhases == 0 && weapon.RemainingCooldownPhases == 0)
-                        blockers.Add(T(UiTextKeys.BattleReadinessRecovering, "Recovering"));
-                    break;
-            }
+            if (weapon.Stage != WeaponMountStage.ReadyToFire)
+                blockers.Add(FormatCycle(weapon, localized));
             if (weapon.RecordedShotCount == int.MaxValue)
                 blockers.Add(T(UiTextKeys.BattleReadinessShotLimit, "Shot count limit"));
 
@@ -667,7 +695,7 @@ namespace BastionMarch.Presentation.Battle
             }
             if (readiness.Crew == TechnicalBattleCrewCheck.NoCapableBrigadeInModule)
                 blockers.Add(T(UiTextKeys.BattleReadinessNoCrew, "No capable crew in module"));
-            else if (readiness.Crew == TechnicalBattleCrewCheck.AssignmentRequired)
+            else if (readiness.Crew == TechnicalBattleCrewCheck.AssignmentRequired && !crewSelected)
                 pending.Add(T(UiTextKeys.BattleReadinessAssignCrew, "Crew assignment pending"));
             if (!readiness.IsActionPhase)
                 pending.Add(T(UiTextKeys.BattleReadinessPhase, "Outside action phase"));
@@ -897,9 +925,10 @@ namespace BastionMarch.Presentation.Battle
             }
 
             RefreshRoster();
+            // Reconcile the selected crew against the new snapshot before formatting readiness.
+            RefreshCommands();
             RefreshWeapons();
             RefreshDiagnostics();
-            RefreshCommands();
             var observations = _source.AvailableObservations;
             var focus = _source.FocusedObservation;
             int index = -1;

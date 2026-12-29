@@ -45,6 +45,8 @@ namespace BastionMarch.Presentation.Battle
         public bool CanAimAtArea => _weapon != null &&
             (_weapon.AimModes & WeaponAimModes.Area) != 0;
         public bool CanAimAtContact => CanAimAtPoint && TryGetFocusedContact(out _);
+        public bool CanRecallWorldAim => _weapon?.BoundWorldAim is BattleAimTarget target &&
+            Supports(target.Kind) && !target.HasSameIntent(Draft?.Target);
 
         public void Reconcile(OwnedBattleBastionState own, OwnedWeaponPresentationState selected,
             BattleIntelPresentationState intel, TechnicalBattleIntelOutline? focus)
@@ -117,6 +119,19 @@ namespace BastionMarch.Presentation.Battle
                 area.Max.X <= area.Min.X || area.Max.Y <= area.Min.Y)
                 return false;
             return TryPublish(BattleAimTarget.AtWorldArea(area));
+        }
+
+        // An explicit gesture restores only the selected mount's actual binding.
+        // Switching mounts still clears the draft. No previous screen point or order is replayed.
+        public bool TryRecallWorldAim()
+        {
+            if (!CanRecallWorldAim)
+                return false;
+            var target = _weapon.BoundWorldAim;
+            if (!TryPublish(target))
+                return false;
+            Mode = target.Kind;
+            return true;
         }
 
         public void Clear() => Draft = null;

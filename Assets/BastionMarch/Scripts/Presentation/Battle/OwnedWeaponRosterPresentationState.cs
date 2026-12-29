@@ -30,6 +30,10 @@ namespace BastionMarch.Presentation.Battle
         public int PreparationProgress { get; }
         public int AimingProgress { get; }
         public int RemainingReloadPhases { get; }
+        // Work units retain the crew's fractional contribution. They are not an ETA.
+        public decimal PreparationWork { get; }
+        public decimal AimingWork { get; }
+        public decimal RemainingReloadWork { get; }
         public int RemainingCooldownPhases { get; }
         public int RecordedShotCount { get; }
         public WeaponEnergySupplyMode EnergySupplyMode { get; }
@@ -48,6 +52,9 @@ namespace BastionMarch.Presentation.Battle
         // Deliberately captured without a grid grant or a remote capacitor link.
         public WeaponEnergyReadinessFailureReason LocalEnergyFailure { get; }
         private readonly BattleAimTarget _boundAim;
+        // The player can reuse exact world coordinates they supplied. Never return a contact id.
+        internal BattleAimTarget BoundWorldAim =>
+            _boundAim?.Kind is BattleAimKind.WorldPoint or BattleAimKind.WorldArea ? _boundAim : null;
         // Immutable definitions and copied own-side anchor facts only.
         internal WeaponDeliveryProfile NominalDelivery { get; }
         internal WeaponAimSector NominalSector { get; }
@@ -86,6 +93,9 @@ namespace BastionMarch.Presentation.Battle
             PreparationProgress = mount.PreparationProgress;
             AimingProgress = mount.AimingProgress;
             RemainingReloadPhases = mount.RemainingReloadPhases;
+            PreparationWork = mount.PreparationProgress + mount.PreparationWorkFraction;
+            AimingWork = mount.AimingProgress + mount.AimingWorkFraction;
+            RemainingReloadWork = mount.RemainingReloadPhases - mount.ReloadWorkFraction;
             RemainingCooldownPhases = mount.RemainingCooldownPhases;
             RecordedShotCount = mount.RecordedShotCount;
             EnergySupplyMode = mount.Definition.EnergySupplyMode;

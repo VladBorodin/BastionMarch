@@ -1302,6 +1302,70 @@ MonoBehaviour:
     m_Localized: "No crew fit for duty"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482260
+    m_Localized: "Step completed"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482261
+    m_Localized: "Completed"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482262
+    m_Localized: "No error"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482263
+    m_Localized: "Battle state has changed"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482264
+    m_Localized: "Planning is closed"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482265
+    m_Localized: "Invalid action phase"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482266
+    m_Localized: "Aim unavailable"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482267
+    m_Localized: "Weapon unavailable"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482268
+    m_Localized: "Check the assigned crew"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482269
+    m_Localized: "Resource setup unavailable"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482270
+    m_Localized: "Weapon already busy this phase"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482271
+    m_Localized: "Crew already busy this phase"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482272
+    m_Localized: "Order not found"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482273
+    m_Localized: "Battle coordinator rejected the command"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482274
+    m_Localized: "Command unavailable at this stage"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482275
+    m_Localized: "Recall aim"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

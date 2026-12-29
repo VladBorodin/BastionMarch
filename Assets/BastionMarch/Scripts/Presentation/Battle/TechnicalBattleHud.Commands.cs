@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using BastionMarch.Presentation.Localization;
 using BastionMarch.Simulation.Combat;
+using BastionMarch.Simulation.Turns.Resolution;
 using BastionMarch.Simulation.Turns;
 using UnityEngine;
 using UnityEngine.UI;
@@ -48,6 +49,7 @@ namespace BastionMarch.Presentation.Battle
             public bool IsFire;
             public bool IsReload;
             public BattleAimTarget Target;
+            public TechnicalBattleWeaponWorkResult WorkResult;
         }
 
         private void BuildCommands()
@@ -121,6 +123,7 @@ namespace BastionMarch.Presentation.Battle
             _crewId = index + 1 < _availableCrews.Length ? _availableCrews[index + 1] : (Guid?)null;
             _commandDirty = true;
             RefreshCommands();
+            RefreshWeapons();
         }
 
         private void CycleOrder()
@@ -157,6 +160,22 @@ namespace BastionMarch.Presentation.Battle
                 return Label(ready, UiTextKeys.BattleAimContact, "Contact") + " " +
                     target.ParticipantId.Value.ToString("N").Substring(0, 8) + " " + Point(target.Point.Value);
             return Label(ready, UiTextKeys.BattleAimWorld, "World") + " " + Point(target.Point.Value);
+        }
+
+        private static string FormatWorkFailure(TechnicalBattleWeaponWorkResult result, bool ready)
+        {
+            if (ready)
+            {
+                if (result.PreparationFailureReason is WeaponMountPreparationFailureReason preparation &&
+                    preparation != WeaponMountPreparationFailureReason.None)
+                    return BastionTexts.EnumLabel(preparation);
+                if (result.ReloadFailureReason is WeaponMountReloadFailureReason reload &&
+                    reload != WeaponMountReloadFailureReason.None)
+                    return BastionTexts.EnumLabel(reload);
+                if (result.AssessmentFailureReason != OrderPhaseAssessmentFailureReason.None)
+                    return BastionTexts.EnumLabel(result.AssessmentFailureReason);
+            }
+            return Label(ready, UiTextKeys.BattleFireUnspecified, "Reason unavailable");
         }
 
         private void RefreshCommands()
@@ -205,7 +224,8 @@ namespace BastionMarch.Presentation.Battle
             _commandStatus.text = !_lastCommandResult.HasValue ? "" :
                 _lastCommandResult.Value == TechnicalBattlePlanningFailure.None ?
                     T(UiTextKeys.BattleCommandAccepted, "Command accepted") :
-                    T(UiTextKeys.BattleCommandRejected, "Command rejected") + ": " + _lastCommandResult.Value;
+                    T(UiTextKeys.BattleCommandRejected, "Command rejected") +
+                    (ready ? "\n" + BastionTexts.EnumLabel(_lastCommandResult.Value) : "");
 
             // Reconcile by immutable identity, not by a row index. Rebuild
             // the list only at a new published boundary or command token.
@@ -216,7 +236,8 @@ namespace BastionMarch.Presentation.Battle
                     {
                         Id = work.OrderId, Source = work.SourceParticipantId, Module = work.ModuleId,
                         Mount = work.MountKey, Phase = work.ActionPhase,
-                        Crew = work.BrigadeId, IsReload = work.Kind == TechnicalBattleWeaponWorkKind.Reload, Target = work.Target
+                        Crew = work.BrigadeId, IsReload = work.Kind == TechnicalBattleWeaponWorkKind.Reload,
+                        Target = work.Target, WorkResult = work.Result
                     }).Concat(snapshot.OwnFirePlan.Select(fire => new PlannedOrder
                     {
                         Id = fire.OrderId, Source = fire.SourceParticipantId, Module = fire.ModuleId,
@@ -233,10 +254,12 @@ namespace BastionMarch.Presentation.Battle
             _cancelLabel.text = T(UiTextKeys.BattleCommandCancel, "Cancel order");
             _cycleOrder.interactable = _displayedOrders.Length > 1;
             _cancelOrder.interactable = planning && order != null;
-            int fired = snapshot?.OwnFireOutcomes.Count(item => item.Outcome == TechnicalBattleFireOutcome.Fired) ?? 0;
-            int skipped = snapshot?.OwnFireOutcomes.Count(item => item.Outcome == TechnicalBattleFireOutcome.Skipped) ?? 0;
+            int completed = (snapshot?.OwnFireOutcomes.Count(item => item.Outcome == TechnicalBattleFireOutcome.Fired) ?? 0)
+                + _displayedOrders.Count(item => item.WorkResult?.WasCommitted == true);
+            int skipped = (snapshot?.OwnFireOutcomes.Count(item => item.Outcome == TechnicalBattleFireOutcome.Skipped) ?? 0)
+                + _displayedOrders.Count(item => item.WorkResult?.WasCommitted == false);
             _orderCount.text = T(UiTextKeys.BattleCommandOrders, "Weapon orders") + ": " + _displayedOrders.Length +
-                "\n" + T(UiTextKeys.BattleCommandFired, "Fired") + ": " + fired + " | " +
+                "\n" + T(UiTextKeys.BattleOrdersCompleted, "Completed") + ": " + completed + " | " +
                 T(UiTextKeys.BattleCommandSkipped, "Skipped") + ": " + skipped;
             if (order == null)
                 _orderStatus.text = T(UiTextKeys.BattleCommandNoOrders, "No weapon orders");
@@ -254,14 +277,23 @@ namespace BastionMarch.Presentation.Battle
                 string address = mount == null ? order.Mount : order.Mount + " [" + mount.Position.X + "," + mount.Position.Deck + "]";
                 string crew = order.Crew.HasValue && source != null && source.BrigadeTasks.TryGetTask(order.Crew.Value, out var task)
                     ? " | #" + task.Brigade.Number : "";
-                string result = outcome == null ? "" : " | " + (outcome.Outcome == TechnicalBattleFireOutcome.Fired ?
-                    T(UiTextKeys.BattleCommandFired, "Fired") : T(UiTextKeys.BattleCommandSkipped, "Skipped"));
-                string reason = outcome?.Outcome == TechnicalBattleFireOutcome.Skipped
-                    ? BastionTexts.FireFailure(outcome.FailureReason) + " | " : "";
+                string result = "";
+                string detail = order.Target == null ? "" : FormatOrderTarget(order.Target, ready);
+                if (outcome?.Outcome == TechnicalBattleFireOutcome.Fired)
+                    result = " | " + T(UiTextKeys.BattleCommandFired, "Fired");
+                else if (order.WorkResult?.WasCommitted == true)
+                    result = " | " + T(UiTextKeys.BattleWorkApplied, "Step completed");
+                else if (outcome?.Outcome == TechnicalBattleFireOutcome.Skipped || order.WorkResult?.WasCommitted == false)
+                {
+                    result = " | " + T(UiTextKeys.BattleCommandSkipped, "Skipped");
+                    string reason = order.IsFire ? BastionTexts.FireFailure(outcome.FailureReason)
+                        : FormatWorkFailure(order.WorkResult, ready);
+                    detail = detail.Length == 0 ? reason : reason + " | " + detail;
+                }
                 _orderStatus.text = (orderIndex + 1) + "/" + _displayedOrders.Length + " | " +
                     T(UiTextKeys.ActionPhaseLabel, "Action phase:") + " " + order.Phase + " | " +
                     description + " | " + address + crew + result +
-                    (order.Target == null ? "" : "\n" + reason + FormatOrderTarget(order.Target, ready));
+                    (detail.Length == 0 ? "" : "\n" + detail);
             }
 
             // Selection stays local to the command surface. No automatic

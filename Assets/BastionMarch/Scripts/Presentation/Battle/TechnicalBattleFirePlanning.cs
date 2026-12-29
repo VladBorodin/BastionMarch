@@ -6,6 +6,7 @@ using BastionMarch.Simulation.Combat.Resources;
 using BastionMarch.Simulation.Turns;
 using BastionMarch.Simulation.Turns.Orders;
 using BastionMarch.Simulation.Turns.Planning;
+using BastionMarch.Simulation.Turns.Resolution;
 
 namespace BastionMarch.Presentation.Battle
 {
@@ -61,7 +62,30 @@ namespace BastionMarch.Presentation.Battle
         Reload
     }
 
-    /// <summary>Own weapon-work reservation, not an execution result.</summary>
+    /// <summary>One resolved work step. A committed step need not finish the mount's cycle.</summary>
+    public sealed class TechnicalBattleWeaponWorkResult
+    {
+        public Guid OrderId { get; }
+        public int TurnNumber { get; }
+        public int ActionPhase { get; }
+        public bool WasCommitted { get; }
+        public WeaponMountPreparationFailureReason? PreparationFailureReason { get; }
+        public WeaponMountReloadFailureReason? ReloadFailureReason { get; }
+        public OrderPhaseAssessmentFailureReason AssessmentFailureReason { get; }
+
+        internal TechnicalBattleWeaponWorkResult(PhaseResolutionResult phase, OrderPhaseJournalEntry entry)
+        {
+            OrderId = entry.OrderId;
+            TurnNumber = phase.TurnNumber;
+            ActionPhase = phase.ActionPhase;
+            WasCommitted = entry.WasCommitted;
+            PreparationFailureReason = entry.WeaponPreparationFailureReason;
+            ReloadFailureReason = entry.WeaponReloadFailureReason;
+            AssessmentFailureReason = entry.AssessmentFailureReason;
+        }
+    }
+
+    /// <summary>Own one-phase reservation. Result remains null until its phase resolves.</summary>
     public sealed class TechnicalBattleWeaponWorkState
     {
         public Guid OrderId { get; }
@@ -72,9 +96,12 @@ namespace BastionMarch.Presentation.Battle
         public int ActionPhase { get; }
         public TechnicalBattleWeaponWorkKind Kind { get; }
         public BattleAimTarget Target { get; }
+        public TechnicalBattleWeaponWorkResult Result { get; }
 
-        internal TechnicalBattleWeaponWorkState(Guid sourceParticipantId, ITurnOrder order, PhaseReservation reservation)
+        internal TechnicalBattleWeaponWorkState(Guid sourceParticipantId, ITurnOrder order, PhaseReservation reservation,
+            TechnicalBattleWeaponWorkResult result)
         {
+            Result = result;
             OrderId = order.OrderId;
             SourceParticipantId = sourceParticipantId;
             BrigadeId = reservation.BrigadeId;
@@ -124,7 +151,8 @@ namespace BastionMarch.Presentation.Battle
                 .Select(entry => new TechnicalBattlePlannedFireState(entry.Order)).ToArray());
         }
 
-        internal IReadOnlyList<TechnicalBattleWeaponWorkState> CaptureWork()
+        internal IReadOnlyList<TechnicalBattleWeaponWorkState> CaptureWork(
+            IReadOnlyDictionary<Guid, TechnicalBattleWeaponWorkResult> results)
         {
             if (!_coordinator.TryGetLocalSession(_mapping.Participant.Id, out var session))
                 return Array.AsReadOnly(Array.Empty<TechnicalBattleWeaponWorkState>());
@@ -136,7 +164,11 @@ namespace BastionMarch.Presentation.Battle
             var work = orders.Where(item => item is PrepareWeaponMountOrder || item is ReloadWeaponMountOrder)
                 .ToDictionary(item => item.OrderId);
             return Array.AsReadOnly(reservations.Where(item => work.ContainsKey(item.OrderId))
-                .Select(item => new TechnicalBattleWeaponWorkState(_mapping.Participant.Id, work[item.OrderId], item))
+                .Select(item =>
+                {
+                    results.TryGetValue(item.OrderId, out var result);
+                    return new TechnicalBattleWeaponWorkState(_mapping.Participant.Id, work[item.OrderId], item, result);
+                })
                 .OrderBy(item => item.ActionPhase).ThenBy(item => item.OrderId).ToArray());
         }
 

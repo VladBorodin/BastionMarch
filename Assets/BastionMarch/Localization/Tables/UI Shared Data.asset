@@ -1275,6 +1275,70 @@ MonoBehaviour:
     m_Key: battle.fire_no_personnel
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482260
+    m_Key: battle.work_applied
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482261
+    m_Key: battle.orders_completed
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482262
+    m_Key: enum.TechnicalBattlePlanningFailure.None
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482263
+    m_Key: enum.TechnicalBattlePlanningFailure.StaleSnapshot
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482264
+    m_Key: enum.TechnicalBattlePlanningFailure.NotPlanning
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482265
+    m_Key: enum.TechnicalBattlePlanningFailure.InvalidPhase
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482266
+    m_Key: enum.TechnicalBattlePlanningFailure.AimUnavailable
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482267
+    m_Key: enum.TechnicalBattlePlanningFailure.SourceUnavailable
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482268
+    m_Key: enum.TechnicalBattlePlanningFailure.CrewAssignmentMismatch
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482269
+    m_Key: enum.TechnicalBattlePlanningFailure.ResourceConfigurationUnavailable
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482270
+    m_Key: enum.TechnicalBattlePlanningFailure.DuplicateMount
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482271
+    m_Key: enum.TechnicalBattlePlanningFailure.DuplicateBrigade
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482272
+    m_Key: enum.TechnicalBattlePlanningFailure.OrderNotFound
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482273
+    m_Key: enum.TechnicalBattlePlanningFailure.CoordinatorRejected
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482274
+    m_Key: enum.TechnicalBattlePlanningFailure.WrongStage
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482275
+    m_Key: battle.aim_recall
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

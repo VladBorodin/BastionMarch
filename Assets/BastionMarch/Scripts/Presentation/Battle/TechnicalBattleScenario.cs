@@ -77,13 +77,13 @@ namespace BastionMarch.Presentation.Battle
             TechnicalBattleScenarioKind kind = TechnicalBattleScenarioKind.BastionDuel,
             TechnicalBattleIntelMode intelMode = TechnicalBattleIntelMode.KnownContact,
             bool demoBrigadeRoute = false) =>
-            CreateCore(kind, intelMode, 0, demoBrigadeRoute ? 1 : 0, false);
+            CreateCore(kind, intelMode, 0, demoBrigadeRoute ? 1 : 0, TechnicalBattleWeaponSetup.None);
 
         public static TechnicalBattleScenario CreateWeaponSelectionScenario(
             TechnicalBattleScenarioKind kind = TechnicalBattleScenarioKind.BastionDuel,
             TechnicalBattleIntelMode intelMode = TechnicalBattleIntelMode.KnownContact,
             bool demoBrigadeRoute = false) =>
-            CreateCore(kind, intelMode, 0, demoBrigadeRoute ? 1 : 0, true);
+            CreateCore(kind, intelMode, 0, demoBrigadeRoute ? 1 : 0, TechnicalBattleWeaponSetup.Selection);
 
         /// <summary>Technical fixture with explicit deployed gun crews.
         /// No mount is pre-prepared and no ammunition is replenished by commands.</summary>
@@ -91,7 +91,14 @@ namespace BastionMarch.Presentation.Battle
             TechnicalBattleScenarioKind kind = TechnicalBattleScenarioKind.BastionDuel,
             TechnicalBattleIntelMode intelMode = TechnicalBattleIntelMode.KnownContact,
             bool demoBrigadeRoute = false) =>
-            CreateCore(kind, intelMode, 0, demoBrigadeRoute ? 1 : 0, true, true);
+            CreateCore(kind, intelMode, 0, demoBrigadeRoute ? 1 : 0, TechnicalBattleWeaponSetup.Execution);
+
+        /// <summary>Two initially loaded mounts with different work profiles and independent crews.</summary>
+        public static TechnicalBattleScenario CreateIndependentWeaponScenario(
+            TechnicalBattleScenarioKind kind = TechnicalBattleScenarioKind.BastionDuel,
+            TechnicalBattleIntelMode intelMode = TechnicalBattleIntelMode.KnownContact,
+            bool demoBrigadeRoute = false) =>
+            CreateCore(kind, intelMode, 0, demoBrigadeRoute ? 1 : 0, TechnicalBattleWeaponSetup.IndependentCycles);
 
         /// <summary>
         /// Deliberate regression fixture: a busy own mobile hull, a partial
@@ -99,11 +106,11 @@ namespace BastionMarch.Presentation.Battle
         /// real routes near the end of the own roster. Never a campaign generator.
         /// </summary>
         public static TechnicalBattleScenario CreateRosterStressScenario() =>
-            CreateCore(TechnicalBattleScenarioKind.AssaultBase, TechnicalBattleIntelMode.MixedObservations, 23, 3, false);
+            CreateCore(TechnicalBattleScenarioKind.AssaultBase, TechnicalBattleIntelMode.MixedObservations,
+                23, 3, TechnicalBattleWeaponSetup.None);
 
         private static TechnicalBattleScenario CreateCore(TechnicalBattleScenarioKind kind,
-            TechnicalBattleIntelMode intelMode, int additionalBrigades, int demoRoutes, bool demoWeapons,
-            bool crewedWeapons = false)
+            TechnicalBattleIntelMode intelMode, int additionalBrigades, int demoRoutes, TechnicalBattleWeaponSetup weapons)
         {
             if (!Enum.IsDefined(typeof(TechnicalBattleScenarioKind), kind))
                 throw new ArgumentOutOfRangeException(nameof(kind));
@@ -122,8 +129,8 @@ namespace BastionMarch.Presentation.Battle
             var enemy = CreateStructure(opponentIsBase, opponent, "technical-opponent", OpponentPosition,
                 opponentGeometry, out var enemyMapping);
 
-            if (demoWeapons)
-                TechnicalBattleWeaponFixture.Install(own.Bastion, crewedWeapons);
+            if (weapons != TechnicalBattleWeaponSetup.None)
+                TechnicalBattleWeaponFixture.Install(own.Bastion, weapons);
 
             if (additionalBrigades != 0)
                 PopulateStressRoster(own.Bastion, additionalBrigades);
@@ -228,7 +235,8 @@ namespace BastionMarch.Presentation.Battle
             bool confirmed = _coordinator.ConfirmedFirePlan != null && time.Stage != TurnStage.Planning;
             _publishedTime = time;
             _published = new TechnicalBattleScenarioSnapshot(owned, intel, _ownGridLayouts, _ownExternalVisualProfiles,
-                _firePlanning.Capture(confirmed), confirmed, _firePlanning.CaptureWork(), _phaseProgression.Capture());
+                _firePlanning.Capture(confirmed), confirmed, _firePlanning.CaptureWork(_phaseProgression.WorkResults),
+                _phaseProgression.Capture());
             return _published;
         }
 
@@ -315,7 +323,7 @@ namespace BastionMarch.Presentation.Battle
             // the phase. Require a new snapshot after any attempted execution.
             _published = null;
             _publishedTime = null;
-            return _phaseProgression.Advance(time);
+            return _phaseProgression.Advance(time, expected.OwnWeaponWork);
         }
 
         public TechnicalBattlePlanningFailure TryBeginNextTurn(TechnicalBattleScenarioSnapshot expected)

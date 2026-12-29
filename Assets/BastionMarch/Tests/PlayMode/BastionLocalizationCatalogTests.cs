@@ -85,6 +85,15 @@ namespace BastionMarch.Presentation.PlayModeTests
                     CheckEnum<WeaponMountStage>();
                     CheckEnum<WeaponMountPreparationFailureReason>();
                     CheckEnum<WeaponMountReloadFailureReason>();
+                    CheckEnum<TechnicalBattlePlanningFailure>();
+                    Assert.That(BastionTexts.Ui(UiTextKeys.BattleAimRecall),
+                        Is.EqualTo(code == "ru" ? "Вернуть прицел" : "Recall aim"));
+                    Assert.That(BastionTexts.Ui(UiTextKeys.BattleWorkApplied),
+                        Is.EqualTo(code == "ru" ? "Шаг выполнен" : "Step completed"));
+                    Assert.That(BastionTexts.Ui(UiTextKeys.BattleOrdersCompleted),
+                        Is.EqualTo(code == "ru" ? "Выполнено" : "Completed"));
+                    Assert.That(BastionTexts.EnumLabel(TechnicalBattlePlanningFailure.DuplicateBrigade),
+                        Is.EqualTo(code == "ru" ? "Расчёт уже занят в этой фазе" : "Crew already busy this phase"));
                 }
             }
             finally
