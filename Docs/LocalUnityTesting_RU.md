@@ -15,6 +15,9 @@
 # Проверить сохранённую сцену, создание и защиту от перезаписи
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityEditModeTests.ps1 -TestFilter TechnicalBattleSceneToolsTests -ExpectedCount 3
 
+# Чертежи 8×2, маршруты, тяга, питание, пять залпов и отказы снабжения
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform EditMode -TestFilter ReferenceBattery -ExpectedCount 20
+
 # Изоляция попаданий, выбор цели и прогноз по раскрытым сведениям
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform EditMode -TestFilter BattlePlaneIsolationTests -ExpectedCount 11
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter 'TechnicalBattleAimSelectionTests;TechnicalBattleTrajectoryTests' -ExpectedCount 20
