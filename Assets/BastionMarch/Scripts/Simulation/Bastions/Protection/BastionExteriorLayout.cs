@@ -29,9 +29,9 @@ namespace BastionMarch.Simulation.Bastions.Protection
                  !CanReserveExteriorSocket(attachment.SocketBinding, attachment.RequiredSocketFunction, isSocketCompatible)))
                 return false;
 
-            if (attachment.Kind == BastionExteriorAttachmentKind.TrackedRunningGear &&
+            if (attachment.Kind.IsRunningGear() &&
                 (_exteriorOpenings.Values.Any(opening => attachment.MountingFaces.Contains(opening.Face)) ||
-                 _exteriorAttachments.Values.Any(existing => existing.Kind == BastionExteriorAttachmentKind.TrackedRunningGear &&
+                 _exteriorAttachments.Values.Any(existing => existing.Kind.IsRunningGear() &&
                     (existing.SocketBinding.ModuleId == attachment.SocketBinding.ModuleId ||
                      existing.MountingFaces.Any(face => attachment.MountingFaces.Contains(face))))))
                 return false;
@@ -121,7 +121,7 @@ namespace BastionMarch.Simulation.Bastions.Protection
         {
             if (_exteriorOpenings.ContainsKey(opening.Id) || !canInstallOnFace(opening.Face) ||
                 _exteriorOpenings.Values.Any(existing => existing.Overlaps(opening)) ||
-                _exteriorAttachments.Values.Any(existing => existing.Kind == BastionExteriorAttachmentKind.TrackedRunningGear &&
+                _exteriorAttachments.Values.Any(existing => existing.Kind.IsRunningGear() &&
                     existing.MountingFaces.Contains(opening.Face)))
                 return false;
 
@@ -163,5 +163,8 @@ namespace BastionMarch.Simulation.Bastions.Protection
         internal bool HasExteriorSocketBindings(Guid moduleId) =>
             _exteriorAttachments.Values.Any(item => item.SocketBinding?.ModuleId == moduleId) ||
             _exteriorOpenings.Values.Any(item => item.SocketBinding?.ModuleId == moduleId);
+
+        internal bool HasRunningGear(Guid driveId, BastionExteriorAttachmentKind kind) =>
+            _exteriorAttachments.Values.Any(item => item.Kind == kind && item.SocketBinding?.ModuleId == driveId);
     }
 }

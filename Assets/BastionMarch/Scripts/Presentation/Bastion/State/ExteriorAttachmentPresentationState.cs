@@ -16,7 +16,7 @@ namespace BastionMarch.Presentation.Bastions.State
     {
         public Guid AttachmentId { get; }
         public BastionExteriorAttachmentKind Kind { get; }
-        public ExteriorSocketFunction RequiredSocketFunction => Kind == BastionExteriorAttachmentKind.TrackedRunningGear
+        public ExteriorSocketFunction RequiredSocketFunction => Kind.IsRunningGear()
             ? ExteriorSocketFunction.RunningGearMount : ExteriorSocketFunction.WeaponMount;
         public IReadOnlyList<BastionHullFace> MountingFaces { get; }
         public IReadOnlyList<BastionAttachmentLocalBounds> ContactBounds { get; }
@@ -64,8 +64,8 @@ namespace BastionMarch.Presentation.Bastions.State
             SocketModuleId = socketModuleId;
             SocketKey = socketKey;
             SocketFace = socketFace;
-            if (kind == BastionExteriorAttachmentKind.TrackedRunningGear)
-                BastionExteriorAttachment.ValidateTrackedRunningGearGeometry(MountingFaces, SocketFace,
+            if (kind.IsRunningGear())
+                BastionExteriorAttachment.ValidateRunningGearGeometry(MountingFaces, SocketFace,
                     ContactBounds, FireObstructionBounds, MountingZones);
         }
 

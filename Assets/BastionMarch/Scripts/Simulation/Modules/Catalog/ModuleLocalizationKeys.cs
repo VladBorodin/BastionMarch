@@ -23,6 +23,24 @@ namespace BastionMarch.Simulation.Modules.Catalog
         public const string TrackedDriveMotorName =
             "module.tracked_drive.name";
 
+        public const string ProjectileWeaponPlatformName =
+            "module.weapon_platform.projectile.name";
+
+        public const string BeamWeaponPlatformName =
+            "module.weapon_platform.beam.name";
+
+        public const string CrewedTurretStationName =
+            "module.turret_station.crewed.name";
+
+        public const string WheeledDriveMotorName =
+            "module.wheeled_drive.name";
+
+        public const string WalkingDriveMotorName =
+            "module.walking_drive.name";
+
+        public const string GravityDriveMotorName =
+            "module.gravity_drive.name";
+
         public const string CargoShaftName =
             "module.cargo_shaft.name";
 

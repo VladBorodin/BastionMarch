@@ -58,6 +58,30 @@ MonoBehaviour:
     m_Localized: "Technical weapon platform"
     m_Metadata:
       m_Items: []
+  - m_Id: 1246279372806
+    m_Localized: "Projectile gun"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1246279372807
+    m_Localized: "Beam emitter"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1246279372808
+    m_Localized: "Wheeled drive motor"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1246279372809
+    m_Localized: "Walking drive motor"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1246279372810
+    m_Localized: "Gravity drive"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1246279372811
+    m_Localized: "Turret crew station"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

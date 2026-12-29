@@ -10,6 +10,9 @@ namespace BastionMarch.Simulation.Modules.Features
     {
         public int HorsePower { get; }
 
+        /// <summary>Null only for independent legacy propulsion without an obligatory exterior assembly.</summary>
+        public RunningGearProfile RunningGear { get; }
+
         /// <summary>
         /// Расход топлива при активной работе за один ход.
         /// Конкретные единицы топлива определим в системе ресурсов.
@@ -26,7 +29,8 @@ namespace BastionMarch.Simulation.Modules.Features
         public PropulsionFeatureDefinition(
             int horsePower,
             int fuelConsumptionPerTurn,
-            int baseWearPerTurn)
+            int baseWearPerTurn,
+            RunningGearProfile runningGear = null)
         {
             if (horsePower <= 0)
             {
@@ -48,6 +52,7 @@ namespace BastionMarch.Simulation.Modules.Features
             }
 
             HorsePower = horsePower;
+            RunningGear = runningGear;
             FuelConsumptionPerTurn = fuelConsumptionPerTurn;
             BaseWearPerTurn = baseWearPerTurn;
         }

@@ -16,14 +16,21 @@ namespace BastionMarch.Simulation.Combat
     public sealed class BastionPropulsionAssessment
     {
         public long InstalledHorsePower { get; }
+        /// <summary>Only drives connected to typed external gear can support a load in the constructor.</summary>
+        public long ConnectedHorsePower { get; }
+        public decimal AvailableGearHorsePower { get; }
+        /// <summary>Combat power also includes independent motors from pre-catalog scenarios.</summary>
         public decimal AvailableHorsePower { get; }
         public decimal MovementRatio => InstalledHorsePower == 0 ? 0m : Math.Min(1m, AvailableHorsePower / InstalledHorsePower);
         public bool CanMove => AvailableHorsePower > 0m;
 
-        private BastionPropulsionAssessment(long installedHorsePower, decimal availableHorsePower)
+        private BastionPropulsionAssessment(long installedHorsePower, long connectedHorsePower,
+            decimal availableGearHorsePower, decimal independentHorsePower)
         {
             InstalledHorsePower = installedHorsePower;
-            AvailableHorsePower = availableHorsePower;
+            ConnectedHorsePower = connectedHorsePower;
+            AvailableGearHorsePower = availableGearHorsePower;
+            AvailableHorsePower = availableGearHorsePower + independentHorsePower;
         }
 
         public static BastionPropulsionAssessment Calculate(Bastion bastion, BrigadeWorkProfileCatalog profiles)
@@ -42,17 +49,25 @@ namespace BastionMarch.Simulation.Combat
 
             var allocations = distribution?.Allocations.ToDictionary(item => item.ModuleId);
             long installed = 0;
-            decimal available = 0m;
+            long connected = 0;
+            decimal availableGear = 0m;
+            decimal independent = 0m;
 
             foreach (var module in bastion.Modules.OrderBy(item => item.Id))
             {
-                long nominal = module.Definition.GetFeatures<PropulsionFeatureDefinition>()
-                    .Sum(feature => (long)feature.HorsePower);
-
-                if (nominal == 0)
+                var motors = module.Definition.GetFeatures<PropulsionFeatureDefinition>();
+                if (motors.Count == 0)
                     continue;
 
+                long nominal = motors.Sum(feature => (long)feature.HorsePower);
                 installed = checked(installed + nominal);
+                var gear = motors[0].RunningGear;
+                if (gear != null)
+                {
+                    if (!bastion.HasRunningGear(module.Id, gear.Kind))
+                        continue;
+                    connected = checked(connected + nominal);
+                }
                 ModuleOperationalAssessment operational;
 
                 if (allocations == null)
@@ -68,10 +83,16 @@ namespace BastionMarch.Simulation.Combat
                 }
 
                 if (operational.CanPerformActiveWork)
-                    available += nominal * (decimal)operational.OverallEfficiencyRatio;
+                {
+                    decimal efficiency = (decimal)operational.OverallEfficiencyRatio;
+                    if (gear == null)
+                        independent += nominal * efficiency;
+                    else
+                        availableGear += nominal * Math.Min(1m, efficiency);
+                }
             }
 
-            return new BastionPropulsionAssessment(installed, available);
+            return new BastionPropulsionAssessment(installed, connected, availableGear, independent);
         }
     }
 }

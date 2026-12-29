@@ -2,6 +2,15 @@ namespace BastionMarch.Simulation.Modules.Catalog
 {
     public static class ModuleDefinitionIds
     {
+        public const string TwoDeckCargoShaft = "cargo-shaft.two-deck";
+        public const string CrewedTurretStation = "turret-station.crewed";
+        public const string ProjectileWeaponPlatform = "weapon-platform.projectile";
+        public const string BeamWeaponPlatform = "weapon-platform.beam";
+        public const string TrackedMachineRoom = "machine-room.tracked";
+        public const string WheeledMachineRoom = "machine-room.wheeled";
+        public const string WalkingMachineRoom = "machine-room.walking";
+        public const string GravityMachineRoom = "machine-room.gravity";
+
         public const string SmallMachineRoom =
             "machine-room.small";
 

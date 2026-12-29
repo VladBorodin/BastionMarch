@@ -1,7 +1,6 @@
 using System;
 using System.Linq;
 using BastionMarch.Simulation.Bastions;
-using BastionMarch.Simulation.Combat;
 using BastionMarch.Simulation.Combat.Resources;
 using BastionMarch.Simulation.Crew;
 using BastionMarch.Simulation.Modules;
@@ -12,8 +11,7 @@ using NUnit.Framework;
 
 namespace BastionMarch.Simulation.EditModeTests.Combat
 {
-    // Test-only design probe. No changes to the game catalog, scene or demonstration fixtures.
-    // The two guns use the range profiles with explicit gunnery jobs. Numbers are not balance.
+    // Test-only layouts. Modules and ammunition come from the game catalog.
     internal sealed class ReferenceBattery
     {
         internal Bastion Hull { get; } = new Bastion("Battery", 8, 2);
@@ -36,7 +34,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             if (original && mobile)
                 throw new ArgumentException("Only the revised layout has drive positions.");
 
-            var catalog = InitialModuleDefinitions.CreateCatalog();
+            var catalog = GameModuleDefinitions.CreateCatalog();
             ModuleInstance Standard(string id, int x, int deck) => Place(catalog.GetRequired(id), x, deck);
 
             // Deck 1   . Q Q S V G G L       Original drawing: Q Q V . S R R L
@@ -47,26 +45,13 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Generator = Standard(ModuleDefinitionIds.StandardGeneratorRoom, original ? 2 : 5, original ? 0 : 1);
             Shops = Standard(ModuleDefinitionIds.StandardRepairBay, original ? 5 : 1, original ? 1 : 0);
             Store = Standard(ModuleDefinitionIds.StandardAmmoStorage, 5, 0);
-            Shaft = Place(new ModuleDefinition("test.reference.shaft-2", ModuleLocalizationKeys.CargoShaftName,
-                ModuleCategory.Logistics, ModuleType.CargoShaft, new GridSize(1, 2),
-                1, 1, 100, 60, 25, 0, 0, 0, new CrewRequirement(0, 0, 0), null), original ? 4 : 3, 0);
+            Shaft = Standard(ModuleDefinitionIds.TwoDeckCargoShaft, original ? 4 : 3, 0);
+            Gun = Standard(ModuleDefinitionIds.ProjectileWeaponPlatform, 7, 0);
+            Beam = Standard(ModuleDefinitionIds.BeamWeaponPlatform, 7, 1);
+            AttachWeapon(Gun);
+            AttachWeapon(Beam);
 
-            Gun = InstallWeapon(0, new WeaponMountFeatureDefinition("projectile", "test.reference.projectile",
-                WeaponDeliveryMode.DirectProjectile, 3, 1, 1, 2, 0, 0,
-                magazine: new WeaponMagazineDefinition("technical.round", "technical.feed", 8, 2),
-                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 150m, 30m),
-                impactProfile: new WeaponImpactProfile(2, 0, 0),
-                aimSector: new WeaponAimSector(0m, 45m), accuracyProfile: new WeaponAccuracyProfile(0m)));
-            Beam = InstallWeapon(1, new WeaponMountFeatureDefinition("beam", "test.reference.beam",
-                WeaponDeliveryMode.InstantBeam, 3, 1, 1, 0, 2, 1,
-                energySupplyMode: WeaponEnergySupplyMode.DirectGrid,
-                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.InstantBeam, 150m),
-                impactProfile: new WeaponImpactProfile(0, 0, 2),
-                aimSector: new WeaponAimSector(0m, 45m), accuracyProfile: new WeaponAccuracyProfile(0m)));
-
-            var ammo = new AmmunitionDefinition("test.reference.round", "technical.round", 1m, 1, 0,
-                deliveryProfile: new WeaponDeliveryProfile(WeaponDeliveryMode.DirectProjectile, 110m, 30m));
-            Package = new AmmoPackageDefinition("test.reference.pack", ammo, 8, 8, 8, 0, "technical.feed");
+            Package = StandardArmamentDefinitions.CreateProjectilePackage();
             Assert.That(Gun.TryGetWeaponMount("projectile", out var mount), Is.True);
             Assert.That(mount.Magazine.TryInstallFullPackage(Package), Is.True);
             Assert.That(Store.AmmoStorage.TryStoreFullPackages(Package, 1), Is.True);
@@ -88,13 +73,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Drives = Array.Empty<ModuleInstance>();
             if (mobile)
             {
-                var motor = catalog.GetRequired(ModuleDefinitionIds.SmallMachineRoom);
-                var drive = new ModuleDefinition("test.reference.drive", ModuleLocalizationKeys.TrackedDriveMotorName,
-                    motor.Category, motor.Type, motor.Size, motor.MassKg, motor.Cost, motor.MaxDurability,
-                    motor.DamagedDurabilityThreshold, motor.CriticalDurabilityThreshold, motor.IdlePowerConsumption,
-                    motor.ActivePowerConsumption, motor.HeatGeneration, motor.CrewRequirement, motor.Features.Append(
-                        new ExteriorSocketFeatureDefinition("track", ExteriorSocketFunction.RunningGearMount,
-                            default, GridDirection.Down)));
+                var drive = catalog.GetRequired(ModuleDefinitionIds.TrackedMachineRoom);
                 Drives = new[] { InstallDrive(drive, 0, 3), InstallDrive(drive, 4, 4) };
                 Door(0, 0);
                 Door(4, 0);
@@ -135,21 +114,14 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             return result.Passage;
         }
 
-        private ModuleInstance InstallWeapon(int deck, WeaponMountFeatureDefinition weapon)
+        private void AttachWeapon(ModuleInstance module)
         {
-            var socket = new ExteriorSocketFeatureDefinition("front", ExteriorSocketFunction.WeaponMount,
-                default, GridDirection.Right, weapon.MountKey, new ExteriorWeaponLaunchAnchor(1.5m, 0.5m));
-            var jobs = new CrewRequirement(new[] { new ModuleWorkRequirement(WorkType.Gunnery, 1, 3, 3) });
-            var module = Place(new ModuleDefinition("test.reference.platform." + weapon.MountKey,
-                "module.technical.weapon_platform.name", ModuleCategory.Combat, ModuleType.WeaponPlatform,
-                new GridSize(1, 1), 0, 0, 100, 60, 25, 0, 0, 0, jobs,
-                new IModuleFeatureDefinition[] { weapon, socket }), 7, deck);
+            var socket = module.Definition.GetFeatures<ExteriorSocketFeatureDefinition>().Single();
             var face = new BastionHullFace(module.Position, GridDirection.Right);
             var empty = Array.Empty<BastionAttachmentLocalBounds>();
             var mount = new BastionExteriorAttachment(Guid.NewGuid(), new[] { face }, empty, empty, empty,
                 new BastionExteriorSocketBinding(module.Id, socket.SocketKey, face));
             Assert.That(Hull.TryInstallExteriorAttachment(mount), Is.True);
-            return module;
         }
 
         private ModuleInstance InstallDrive(ModuleDefinition drive, int x, int width)

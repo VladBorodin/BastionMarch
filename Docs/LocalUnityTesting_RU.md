@@ -18,13 +18,19 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityEditMod
 # Чертежи 8×2, маршруты, тяга, питание, пять залпов и отказы снабжения
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform EditMode -TestFilter ReferenceBattery -ExpectedCount 20
 
+# Каталог, ходовые, крыша, бытовой объём и обе сборки 8×2
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform EditMode -TestFilter 'ReferenceBattery;StandardArmamentDefinitionsTests;BastionRoofPlacementTests;GameRunningGearTests;BastionHabitationPreviewTests' -ExpectedCount 55
+
+# Названия RU/EN и снимки четырёх ходовых
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter 'BastionLocalizationCatalogTests;CapturesGameRunningGearWithoutAddingADeck' -ExpectedCount 9
+
 # Изоляция попаданий, выбор цели и прогноз по раскрытым сведениям
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform EditMode -TestFilter BattlePlaneIsolationTests -ExpectedCount 11
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter 'TechnicalBattleAimSelectionTests;TechnicalBattleTrajectoryTests' -ExpectedCount 20
 
-# 19 проверок полигона и прогноза, 3 сценария отключения HUD после уничтожения камеры или Canvas
+# Полигон, прогноз, локализация модулей и отключение HUD после уничтожения камеры или Canvas
 $filter = 'TechnicalBattleTrajectoryTests;TechnicalBattleDeliveryTests;LiveHudShowsForecastAndResolvedPathsWithoutReplayingThePhase;BastionLocalizationCatalogTests;HudCanDisableAfterSceneCameraWasDestroyed;HudCanDisableAfterCanvasWasDestroyed'
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter $filter -ExpectedCount 22
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter $filter -ExpectedCount 23
 
 # Обе полные группы последовательно
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform All

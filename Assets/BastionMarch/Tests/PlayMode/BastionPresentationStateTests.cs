@@ -799,6 +799,40 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(baseline.ExteriorAttachmentCount, Is.Zero);
         }
 
+        [TestCase(ModuleDefinitionIds.TrackedMachineRoom, BastionExteriorAttachmentKind.TrackedRunningGear)]
+        [TestCase(ModuleDefinitionIds.WheeledMachineRoom, BastionExteriorAttachmentKind.WheeledRunningGear)]
+        [TestCase(ModuleDefinitionIds.WalkingMachineRoom, BastionExteriorAttachmentKind.WalkingRunningGear)]
+        [TestCase(ModuleDefinitionIds.GravityMachineRoom, BastionExteriorAttachmentKind.GravityRunningGear)]
+        public void CapturesGameRunningGearWithoutAddingADeck(string id, BastionExteriorAttachmentKind kind)
+        {
+            var definition = GameModuleDefinitions.CreateCatalog().GetRequired(id);
+            var hull = new Bastion("Drive", 2, 1);
+            var drive = hull.TryInstallModule(definition, default);
+            Assert.That(drive.IsSuccess, Is.True);
+            var socket = definition.GetFeatures<ExteriorSocketFeatureDefinition>().Single();
+            var faces = new[]
+            {
+                new BastionHullFace(default, GridDirection.Down),
+                new BastionHullFace(new GridPosition(1, 0), GridDirection.Down)
+            };
+            var geometry = new[] { new BastionAttachmentLocalBounds(0m, -0.5m, 2m, 0m) };
+            var binding = new BastionExteriorSocketBinding(drive.Module.Id, socket.SocketKey, faces[0]);
+            var gear = new BastionExteriorAttachment(Guid.NewGuid(), faces, geometry,
+                Array.Empty<BastionAttachmentLocalBounds>(), geometry, binding, kind);
+            Assert.That(hull.TryInstallExteriorAttachment(gear), Is.True);
+            var captured = BastionPresentationStateFactory.Capture(hull);
+            var item = captured.ExteriorAttachments.Single();
+            Assert.That(item.Kind, Is.EqualTo(kind));
+            Assert.That(item.RequiredSocketFunction, Is.EqualTo(ExteriorSocketFunction.RunningGearMount));
+            Assert.That(item.SocketModuleId, Is.EqualTo(drive.Module.Id));
+            Assert.That(item.MountingFaces, Is.EqualTo(faces));
+            Assert.That(item.ContactBounds, Is.EqualTo(geometry));
+            Assert.That(captured.DeckCount, Is.EqualTo(1));
+            Assert.That(hull.TryRemoveExteriorAttachment(gear.Id, out _), Is.True);
+            Assert.That(captured.ExteriorAttachmentCount, Is.EqualTo(1));
+            Assert.That(BastionPresentationStateFactory.Capture(hull).ExteriorAttachmentCount, Is.Zero);
+        }
+
         [Test]
         public void CapturesNamedExteriorSocketBindingAsValues()
         {

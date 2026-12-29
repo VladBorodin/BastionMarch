@@ -103,7 +103,7 @@ namespace BastionMarch.Simulation.Modules.Catalog
                 });
         }
 
-        private static ModuleDefinition CreateStandardRepairBay()
+        internal static ModuleDefinition CreateStandardRepairBay()
         {
             return new ModuleDefinition(
                 id: ModuleDefinitionIds.StandardRepairBay,
@@ -144,7 +144,7 @@ namespace BastionMarch.Simulation.Modules.Catalog
                 });
         }
 
-        private static ModuleDefinition CreateStandardAmmoStorage()
+        internal static ModuleDefinition CreateStandardAmmoStorage()
         {
             return new ModuleDefinition(
                 id: ModuleDefinitionIds.StandardAmmoStorage,
@@ -184,7 +184,7 @@ namespace BastionMarch.Simulation.Modules.Catalog
                 });
         }
 
-        private static ModuleDefinition CreateStandardGeneratorRoom()
+        internal static ModuleDefinition CreateStandardGeneratorRoom()
         {
             return new ModuleDefinition(
                 id: ModuleDefinitionIds.StandardGeneratorRoom,
@@ -218,7 +218,7 @@ namespace BastionMarch.Simulation.Modules.Catalog
                 });
         }
 
-        private static ModuleDefinition CreateStandardCrewQuarters()
+        internal static ModuleDefinition CreateStandardCrewQuarters()
         {
             return new ModuleDefinition(
                 id: ModuleDefinitionIds.StandardCrewQuarters,
@@ -248,7 +248,7 @@ namespace BastionMarch.Simulation.Modules.Catalog
                 });
         }
 
-        private static ModuleDefinition CreateStandardVentilation()
+        internal static ModuleDefinition CreateStandardVentilation()
         {
             return new ModuleDefinition(
                 id: ModuleDefinitionIds.StandardVentilation,

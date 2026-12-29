@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Modules.Features;
 
 namespace BastionMarch.Simulation.Modules
@@ -187,6 +188,19 @@ namespace BastionMarch.Simulation.Modules
                 if (featureList.OfType<WeaponMountFeatureDefinition>().Count(mount =>
                     string.Equals(mount.MountKey, socket.WeaponMountKey, StringComparison.Ordinal)) != 1)
                     throw new ArgumentException("Exterior socket must reference exactly one weapon mount in the same module.", nameof(features));
+            }
+
+            var motors = featureList.OfType<PropulsionFeatureDefinition>().ToArray();
+            if (motors.Any(motor => motor.RunningGear != null))
+            {
+                var sockets = featureList.OfType<ExteriorSocketFeatureDefinition>()
+                    .Where(socket => socket.Function == ExteriorSocketFunction.RunningGearMount).ToArray();
+                if (motors.Length != 1 || type != ModuleType.MachineRoom ||
+                    size.Width != motors[0].RunningGear.DriveSize.Width ||
+                    size.Height != motors[0].RunningGear.DriveSize.Height ||
+                    sockets.Length != 1 || sockets[0].Direction != GridDirection.Down)
+                    throw new ArgumentException("A drive needs its matching room footprint, one motor and one bottom socket.",
+                        nameof(features));
             }
 
             Features = new ReadOnlyCollection<IModuleFeatureDefinition>(

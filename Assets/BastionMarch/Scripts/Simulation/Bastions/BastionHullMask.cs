@@ -59,6 +59,31 @@ namespace BastionMarch.Simulation.Bastions
         public bool IsExteriorFace(BastionHullFace face) => Contains(face.Cell) &&
             !Contains(face.AdjacentCell);
 
+        // A face on a cavity is exterior to a cell, but cannot carry a roof fixture
+        // or a running unit. All columns in [firstX, endX) must be open to the same side.
+        internal bool HasOpenHorizontalSpan(int firstX, int endX, int deck, GridDirection direction)
+        {
+            if (direction != GridDirection.Up && direction != GridDirection.Down)
+                throw new ArgumentOutOfRangeException(nameof(direction));
+            if (firstX < 0 || firstX >= endX || endX > Width || deck < 0 || deck >= DeckCount)
+                return false;
+            bool above = direction == GridDirection.Up;
+            if (_cells == null)
+                return deck == (above ? DeckCount - 1 : 0);
+
+            int supported = 0;
+            foreach (var cell in _cells)
+            {
+                if (cell.X < firstX || cell.X >= endX)
+                    continue;
+                if (above ? cell.Deck > deck : cell.Deck < deck)
+                    return false;
+                if (cell.Deck == deck)
+                    supported++;
+            }
+            return supported == endX - firstX;
+        }
+
         // Stable cell order (Deck, X), then Left, Right, Down, Up.
         // An edge into a hole is also a hull/non-hull boundary; this does not
         // certify that the hole communicates with the outside world.

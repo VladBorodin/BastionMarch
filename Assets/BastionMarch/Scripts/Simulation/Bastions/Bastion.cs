@@ -278,14 +278,31 @@ namespace BastionMarch.Simulation.Bastions
         {
             if (attachment == null)
                 throw new ArgumentNullException(nameof(attachment));
-            if (attachment.Kind == BastionExteriorAttachmentKind.TrackedRunningGear &&
-                (!TryGetModule(attachment.SocketBinding.ModuleId, out var drive) ||
-                 drive.Definition.Type != ModuleType.MachineRoom ||
-                 drive.Definition.Size.Width != 1 || drive.Definition.Size.Height != 1 ||
-                 !drive.Definition.GetFeatures<PropulsionFeatureDefinition>().Any()))
-                return false;
+            if (attachment.Kind.IsRunningGear())
+            {
+                if (!TryGetModule(attachment.SocketBinding.ModuleId, out var drive) ||
+                    drive.Definition.Type != ModuleType.MachineRoom ||
+                    !drive.Definition.TryGetFeature<PropulsionFeatureDefinition>(out var motor))
+                    return false;
+
+                // Old single-cell fixtures predate typed gear and only accept tracks.
+                var profile = motor.RunningGear ?? RunningGearProfile.Tracked;
+                if (profile.Kind != attachment.Kind || drive.Definition.Size.Width != profile.DriveSize.Width ||
+                    drive.Definition.Size.Height != profile.DriveSize.Height)
+                    return false;
+
+                int firstX = attachment.MountingFaces.Min(face => face.Cell.X);
+                int count = attachment.MountingFaces.Count;
+                if (firstX < 0 || firstX > Width - count ||
+                    !HullMask.HasOpenHorizontalSpan(firstX, firstX + count, attachment.SocketBinding.Face.Cell.Deck,
+                        GridDirection.Down))
+                    return false;
+            }
             return _exteriorLayout.TryInstallExteriorAttachment(attachment, HullMask.IsExteriorFace, IsExteriorSocketCompatible);
         }
+
+        internal bool HasRunningGear(Guid driveId, BastionExteriorAttachmentKind kind) =>
+            _exteriorLayout.HasRunningGear(driveId, kind);
 
         public bool TryGetExteriorAttachment(Guid id, out BastionExteriorAttachment attachment) =>
             _exteriorLayout.TryGetExteriorAttachment(id, out attachment);

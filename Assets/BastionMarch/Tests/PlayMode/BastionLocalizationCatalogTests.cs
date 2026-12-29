@@ -109,6 +109,47 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [UnityTest]
+        public IEnumerator GameCatalogModulesResolveTheirOwnNamesInBothLanguages()
+        {
+            yield return PresentationTestWait.Localization();
+            var catalog = GameModuleDefinitions.CreateCatalog();
+            var names = new Dictionary<string, (string Ru, string En)>
+            {
+                [ModuleDefinitionIds.StandardGeneratorRoom] = ("Генераторный отсек", "Generator room"),
+                [ModuleDefinitionIds.StandardRepairBay] = ("Ремонтный отсек", "Repair bay"),
+                [ModuleDefinitionIds.StandardAmmoStorage] = ("Склад боеприпасов", "Ammunition storage"),
+                [ModuleDefinitionIds.StandardCrewQuarters] = ("Жилой отсек", "Crew quarters"),
+                [ModuleDefinitionIds.StandardVentilation] = ("Вентиляционный отсек", "Ventilation room"),
+                [ModuleDefinitionIds.TwoDeckCargoShaft] = ("Грузовая шахта", "Cargo shaft"),
+                [ModuleDefinitionIds.TrackedMachineRoom] = ("Двигатель гусеничной ходовой", "Tracked drive motor"),
+                [ModuleDefinitionIds.ProjectileWeaponPlatform] = ("Снарядное орудие", "Projectile gun"),
+                [ModuleDefinitionIds.BeamWeaponPlatform] = ("Лучевая установка", "Beam emitter"),
+                [ModuleDefinitionIds.CrewedTurretStation] = ("Подбашенный пост", "Turret crew station"),
+                [ModuleDefinitionIds.WheeledMachineRoom] = ("Двигатель колёсной ходовой", "Wheeled drive motor"),
+                [ModuleDefinitionIds.WalkingMachineRoom] = ("Двигатель шагающей ходовой", "Walking drive motor"),
+                [ModuleDefinitionIds.GravityMachineRoom] = ("Гравидвигатель", "Gravity drive")
+            };
+            string original = PresentationTestWait.CaptureLanguage();
+            try
+            {
+                foreach (string code in new[] { "ru", "en" })
+                {
+                    Assert.That(BastionTexts.TrySetLanguage(code), Is.True);
+                    foreach (var pair in names)
+                    {
+                        var module = catalog.GetRequired(pair.Key);
+                        var text = BastionTexts.ModuleName(module.NameLocalizationKey);
+                        Assert.That(text, Is.EqualTo(code == "ru" ? pair.Value.Ru : pair.Value.En), module.Id);
+                    }
+                }
+            }
+            finally
+            {
+                PresentationTestWait.RestoreLanguage(original);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator BothLocalesTranslateModuleNamesAndFullUiSentences()
         {
             yield return PresentationTestWait.Localization();

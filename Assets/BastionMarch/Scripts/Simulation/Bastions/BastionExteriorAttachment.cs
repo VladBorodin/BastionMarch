@@ -9,7 +9,19 @@ namespace BastionMarch.Simulation.Bastions
     public enum BastionExteriorAttachmentKind
     {
         General,
-        TrackedRunningGear
+        TrackedRunningGear,
+        WheeledRunningGear,
+        WalkingRunningGear,
+        GravityRunningGear
+    }
+
+    public static class BastionExteriorAttachmentKinds
+    {
+        public static bool IsRunningGear(this BastionExteriorAttachmentKind kind) =>
+            kind == BastionExteriorAttachmentKind.TrackedRunningGear ||
+            kind == BastionExteriorAttachmentKind.WheeledRunningGear ||
+            kind == BastionExteriorAttachmentKind.WalkingRunningGear ||
+            kind == BastionExteriorAttachmentKind.GravityRunningGear;
     }
 
     /// <summary>
@@ -21,7 +33,7 @@ namespace BastionMarch.Simulation.Bastions
     {
         public Guid Id { get; }
         public BastionExteriorAttachmentKind Kind { get; }
-        public ExteriorSocketFunction RequiredSocketFunction => Kind == BastionExteriorAttachmentKind.TrackedRunningGear
+        public ExteriorSocketFunction RequiredSocketFunction => Kind.IsRunningGear()
             ? ExteriorSocketFunction.RunningGearMount : ExteriorSocketFunction.WeaponMount;
         public IReadOnlyList<BastionHullFace> MountingFaces { get; }
         public BastionExteriorSocketBinding SocketBinding { get; }
@@ -87,8 +99,8 @@ namespace BastionMarch.Simulation.Bastions
             ContactBounds = CopyBounds(contactBounds, nameof(contactBounds));
             FireObstructionBounds = CopyBounds(fireObstructionBounds, nameof(fireObstructionBounds));
             MountingZones = CopyBounds(mountingZones, nameof(mountingZones));
-            if (kind == BastionExteriorAttachmentKind.TrackedRunningGear)
-                ValidateTrackedRunningGearGeometry(MountingFaces, SocketBinding?.Face,
+            if (kind.IsRunningGear())
+                ValidateRunningGearGeometry(MountingFaces, SocketBinding?.Face,
                     ContactBounds, FireObstructionBounds, MountingZones);
         }
 
@@ -97,10 +109,16 @@ namespace BastionMarch.Simulation.Bastions
         public static void ValidateTrackedRunningGearGeometry(IReadOnlyList<BastionHullFace> faces,
             BastionHullFace? socketFace, IReadOnlyList<BastionAttachmentLocalBounds> contacts,
             IReadOnlyList<BastionAttachmentLocalBounds> obstructions,
+            IReadOnlyList<BastionAttachmentLocalBounds> zones) =>
+            ValidateRunningGearGeometry(faces, socketFace, contacts, obstructions, zones);
+
+        public static void ValidateRunningGearGeometry(IReadOnlyList<BastionHullFace> faces,
+            BastionHullFace? socketFace, IReadOnlyList<BastionAttachmentLocalBounds> contacts,
+            IReadOnlyList<BastionAttachmentLocalBounds> obstructions,
             IReadOnlyList<BastionAttachmentLocalBounds> zones)
         {
             if (faces == null || faces.Count == 0 || contacts == null || obstructions == null || zones == null)
-                throw new ArgumentException("Tracked running gear requires mounting and geometry.");
+                throw new ArgumentException("Running gear requires mounting and geometry.");
 
             int deck = faces[0].Cell.Deck;
             int minX = faces.Min(face => face.Cell.X);
@@ -115,7 +133,7 @@ namespace BastionMarch.Simulation.Bastions
                 contacts.Concat(zones).Concat(obstructions).Any(bounds =>
                     !bounds.IsValid || bounds.MinX < minX || bounds.MaxX > (decimal)maxX + 1m ||
                     bounds.MaxDeck > deck))
-                throw new ArgumentException("Tracked running gear requires a drive socket and exterior under-hull geometry.");
+                throw new ArgumentException("Running gear requires a drive socket and exterior under-hull geometry.");
         }
 
         private static IReadOnlyList<BastionAttachmentLocalBounds> CopyBounds(

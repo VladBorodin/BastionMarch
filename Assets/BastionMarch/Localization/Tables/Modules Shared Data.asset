@@ -55,6 +55,30 @@ MonoBehaviour:
     m_Key: module.technical.weapon_platform.name
     m_Metadata:
       m_Items: []
+  - m_Id: 1246279372806
+    m_Key: module.weapon_platform.projectile.name
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1246279372807
+    m_Key: module.weapon_platform.beam.name
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1246279372808
+    m_Key: module.wheeled_drive.name
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1246279372809
+    m_Key: module.walking_drive.name
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1246279372810
+    m_Key: module.gravity_drive.name
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1246279372811
+    m_Key: module.turret_station.crewed.name
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:
