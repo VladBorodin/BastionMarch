@@ -26,7 +26,7 @@ namespace BastionMarch.Presentation.Battle
         private TechnicalBattleAimDraft _commandAim;
         private int _plannedPhase = 1;
         private Guid? _crewId, _selectedOrderId;
-        private Guid? _crewModule;
+        private Guid? _crewSource, _crewModule;
         private string _crewMount;
         private Guid[] _availableCrews = Array.Empty<Guid>();
         private PlannedOrder[] _displayedOrders = Array.Empty<PlannedOrder>();
@@ -40,6 +40,7 @@ namespace BastionMarch.Presentation.Battle
         private sealed class PlannedOrder
         {
             public Guid Id;
+            public Guid Source;
             public Guid Module;
             public string Mount;
             public int Phase;
@@ -94,8 +95,8 @@ namespace BastionMarch.Presentation.Battle
             _reloadWeapon = MakeButton("Queue weapon reload", _actionRow, 0.61f, 0.08f, 0.78f, 0.92f, "",
                 () =>
                 {
-                    if (_crewId.HasValue && _commandWeapon != null && _commandSnapshot != null)
-                        RunCommand(() => _commands.Reload(_commandSnapshot, _commandSnapshot.Owned.Bastions[0].ParticipantId,
+                    if (_crewId.HasValue && _crewSource.HasValue && _commandWeapon != null && _commandSnapshot != null)
+                        RunCommand(() => _commands.Reload(_commandSnapshot, _crewSource.Value,
                             _commandWeapon.ModuleId, _commandWeapon.MountKey, _plannedPhase, _crewId.Value));
                 }, out _reloadLabel);
             _queueFire = MakeButton("Queue weapon fire", _actionRow, 0.79f, 0.08f, 0.99f, 0.92f, "",
@@ -213,11 +214,13 @@ namespace BastionMarch.Presentation.Battle
                 _displayedOrders = snapshot == null ? Array.Empty<PlannedOrder>() :
                     snapshot.OwnWeaponWork.Select(work => new PlannedOrder
                     {
-                        Id = work.OrderId, Module = work.ModuleId, Mount = work.MountKey, Phase = work.ActionPhase,
+                        Id = work.OrderId, Source = work.SourceParticipantId, Module = work.ModuleId,
+                        Mount = work.MountKey, Phase = work.ActionPhase,
                         Crew = work.BrigadeId, IsReload = work.Kind == TechnicalBattleWeaponWorkKind.Reload, Target = work.Target
                     }).Concat(snapshot.OwnFirePlan.Select(fire => new PlannedOrder
                     {
-                        Id = fire.OrderId, Module = fire.ModuleId, Mount = fire.MountKey, Phase = fire.ActionPhase,
+                        Id = fire.OrderId, Source = fire.SourceParticipantId, Module = fire.ModuleId,
+                        Mount = fire.MountKey, Phase = fire.ActionPhase,
                         Crew = fire.BrigadeId, IsFire = true, Target = fire.Target
                     })).OrderBy(item => item.Phase).ThenBy(item => item.Id).ToArray();
             }
@@ -235,38 +238,45 @@ namespace BastionMarch.Presentation.Battle
             _orderCount.text = T(UiTextKeys.BattleCommandOrders, "Weapon orders") + ": " + _displayedOrders.Length +
                 "\n" + T(UiTextKeys.BattleCommandFired, "Fired") + ": " + fired + " | " +
                 T(UiTextKeys.BattleCommandSkipped, "Skipped") + ": " + skipped;
-            var own = snapshot?.Owned.Bastions[0];
             if (order == null)
                 _orderStatus.text = T(UiTextKeys.BattleCommandNoOrders, "No weapon orders");
             else
             {
-                var outcome = snapshot.OwnFireOutcomes.FirstOrDefault(item => item.OrderId == order.Id);
-                own.WeaponRoster.TryGetWeapon(order.Module, order.Mount, out var mount);
+                snapshot.Owned.TryGetBastion(order.Source, out var source);
+                var outcome = order.IsFire ? snapshot.OwnFireOutcomes.FirstOrDefault(item =>
+                    item.OrderId == order.Id && item.SourceParticipantId == order.Source &&
+                    item.ModuleId == order.Module && item.MountKey == order.Mount) : null;
+                OwnedWeaponPresentationState mount = null;
+                source?.WeaponRoster.TryGetWeapon(order.Module, order.Mount, out mount);
                 string description = order.IsFire ? T(UiTextKeys.BattleCommandFire, "Fire") :
                     order.IsReload ? T(UiTextKeys.BattleCommandReload, "Reload") :
                     T(UiTextKeys.BattleCommandPrepare, "Prepare / aim");
                 string address = mount == null ? order.Mount : order.Mount + " [" + mount.Position.X + "," + mount.Position.Deck + "]";
-                string crew = order.Crew.HasValue && own.BrigadeTasks.TryGetTask(order.Crew.Value, out var task)
+                string crew = order.Crew.HasValue && source != null && source.BrigadeTasks.TryGetTask(order.Crew.Value, out var task)
                     ? " | #" + task.Brigade.Number : "";
                 string result = outcome == null ? "" : " | " + (outcome.Outcome == TechnicalBattleFireOutcome.Fired ?
                     T(UiTextKeys.BattleCommandFired, "Fired") : T(UiTextKeys.BattleCommandSkipped, "Skipped"));
+                string reason = outcome?.Outcome == TechnicalBattleFireOutcome.Skipped
+                    ? BastionTexts.FireFailure(outcome.FailureReason) + " | " : "";
                 _orderStatus.text = (orderIndex + 1) + "/" + _displayedOrders.Length + " | " +
                     T(UiTextKeys.ActionPhaseLabel, "Action phase:") + " " + order.Phase + " | " +
                     description + " | " + address + crew + result +
-                    (order.Target == null ? "" : "\n" + FormatOrderTarget(order.Target, ready));
+                    (order.Target == null ? "" : "\n" + reason + FormatOrderTarget(order.Target, ready));
             }
 
             // Selection stays local to the command surface. No automatic
             // assignment or implicit firing when a mount is selected.
             _commandWeapon = weapon;
             _commandAim = aim;
-            if (_crewModule != _commandWeapon?.ModuleId || _crewMount != _commandWeapon?.MountKey)
+            var own = weapon == null ? null : _weapons.OwnBastion;
+            if (_crewSource != own?.ParticipantId || _crewModule != weapon?.ModuleId || _crewMount != weapon?.MountKey)
             {
                 _crewId = null;
+                _crewSource = own?.ParticipantId;
                 _crewModule = _commandWeapon?.ModuleId;
                 _crewMount = _commandWeapon?.MountKey;
             }
-            _availableCrews = _commandWeapon == null ? Array.Empty<Guid>() : own.Bastion.Brigades
+            _availableCrews = own == null ? Array.Empty<Guid>() : own.Bastion.Brigades
                 .Where(item => item.CurrentModuleId == _commandWeapon.ModuleId && !item.IsDisbanded &&
                     item.WorkCapablePersonnel > 0).OrderBy(item => item.Number).Select(item => item.BrigadeId).ToArray();
             if (_crewId.HasValue && !Array.Exists(_availableCrews, id => id == _crewId.Value))

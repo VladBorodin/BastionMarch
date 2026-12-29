@@ -1230,6 +1230,78 @@ MonoBehaviour:
     m_Localized: "Plan:"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482242
+    m_Localized: "Weapon not ready"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482243
+    m_Localized: "Weapon unavailable"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482244
+    m_Localized: "Grid was inactive"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482245
+    m_Localized: "Insufficient grid energy"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482246
+    m_Localized: "Grid energy insufficient for all shots"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482247
+    m_Localized: "Stored charge insufficient for all shots"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482248
+    m_Localized: "Energy source unavailable"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482249
+    m_Localized: "Crew unavailable"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482250
+    m_Localized: "Target out of range"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482251
+    m_Localized: "Target outside firing arc"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482252
+    m_Localized: "Launch path unavailable"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482253
+    m_Localized: "No firing solution"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482254
+    m_Localized: "Reason unavailable"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482255
+    m_Localized: "Shared capacitor disconnected"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482256
+    m_Localized: "Crew disbanded"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482257
+    m_Localized: "Crew not deployed"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482258
+    m_Localized: "Crew in another module"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482259
+    m_Localized: "No crew fit for duty"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

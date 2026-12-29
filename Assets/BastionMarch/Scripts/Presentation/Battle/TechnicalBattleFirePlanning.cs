@@ -65,6 +65,7 @@ namespace BastionMarch.Presentation.Battle
     public sealed class TechnicalBattleWeaponWorkState
     {
         public Guid OrderId { get; }
+        public Guid SourceParticipantId { get; }
         public Guid ModuleId { get; }
         public string MountKey { get; }
         public Guid BrigadeId { get; }
@@ -72,9 +73,10 @@ namespace BastionMarch.Presentation.Battle
         public TechnicalBattleWeaponWorkKind Kind { get; }
         public BattleAimTarget Target { get; }
 
-        internal TechnicalBattleWeaponWorkState(ITurnOrder order, PhaseReservation reservation)
+        internal TechnicalBattleWeaponWorkState(Guid sourceParticipantId, ITurnOrder order, PhaseReservation reservation)
         {
             OrderId = order.OrderId;
+            SourceParticipantId = sourceParticipantId;
             BrigadeId = reservation.BrigadeId;
             ActionPhase = reservation.ActionPhase;
             if (order is PrepareWeaponMountOrder prepare)
@@ -134,7 +136,7 @@ namespace BastionMarch.Presentation.Battle
             var work = orders.Where(item => item is PrepareWeaponMountOrder || item is ReloadWeaponMountOrder)
                 .ToDictionary(item => item.OrderId);
             return Array.AsReadOnly(reservations.Where(item => work.ContainsKey(item.OrderId))
-                .Select(item => new TechnicalBattleWeaponWorkState(work[item.OrderId], item))
+                .Select(item => new TechnicalBattleWeaponWorkState(_mapping.Participant.Id, work[item.OrderId], item))
                 .OrderBy(item => item.ActionPhase).ThenBy(item => item.OrderId).ToArray());
         }
 

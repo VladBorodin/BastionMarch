@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using BastionMarch.Simulation.Combat;
+using BastionMarch.Simulation.Combat.Resources;
 using BastionMarch.Simulation.Power;
+using FireReason = BastionMarch.Presentation.Battle.TechnicalBattleFireFailureReason;
 
 namespace BastionMarch.Presentation.Battle
 {
@@ -12,21 +14,138 @@ namespace BastionMarch.Presentation.Battle
         Skipped
     }
 
-    /// <summary>Only the result of an own confirmed order. No authoritative
-    /// location, travel, impact, target state or failure details are disclosed.</summary>
+    // Disclosed categories only. Never retain a live assessment or a resolved target.
+    public enum TechnicalBattleFireFailureReason
+    {
+        None,
+        WeaponNotReady,
+        WeaponUnavailable,
+        CriticalDamage,
+        MagazineNotLoaded,
+        InsufficientRounds,
+        IncompatibleAmmunition,
+        GridInactive,
+        InsufficientGridEnergy,
+        InsufficientCharge,
+        SharedGridShortage,
+        SharedChargeShortage,
+        EnergySourceUnavailable,
+        CapacitorDisconnected,
+        CrewUnavailable,
+        CrewDisbanded,
+        CrewNotDeployed,
+        CrewInOtherModule,
+        NoCapablePersonnel,
+        AimTargetMismatch,
+        OutOfRange,
+        OutsideSector,
+        LaunchUnavailable,
+        NoFiringSolution,
+        Unspecified
+    }
+
+    /// <summary>Immutable outcome of one own confirmed order in the resolved phase.</summary>
     public sealed class TechnicalBattleFireOutcomeState
     {
         public Guid OrderId { get; }
+        public Guid SourceParticipantId { get; }
+        public Guid ModuleId { get; }
+        public string MountKey { get; }
         public int TurnNumber { get; }
         public int ActionPhase { get; }
         public TechnicalBattleFireOutcome Outcome { get; }
+        public TechnicalBattleFireFailureReason FailureReason { get; }
 
-        internal TechnicalBattleFireOutcomeState(BattleFireOrder order, TechnicalBattleFireOutcome outcome)
+        internal TechnicalBattleFireOutcomeState(BattleFireOrder order, BattleFireReadinessResult failure = null)
         {
             OrderId = order.OrderId;
+            SourceParticipantId = order.SourceParticipantId;
+            ModuleId = order.Resources.WeaponModuleId;
+            MountKey = order.Resources.MountKey;
             TurnNumber = order.TurnNumber;
             ActionPhase = order.ActionPhase;
-            Outcome = outcome;
+            Outcome = failure == null ? TechnicalBattleFireOutcome.Fired : TechnicalBattleFireOutcome.Skipped;
+            FailureReason = failure == null ? FireReason.None : ProjectFailure(order, failure);
+        }
+
+        private static TechnicalBattleFireFailureReason ProjectFailure(BattleFireOrder order,
+            BattleFireReadinessResult failure)
+        {
+            switch (failure.FailureReason)
+            {
+                case BattleFireReadinessFailureReason.AimTargetMismatch:
+                    return FireReason.AimTargetMismatch;
+                case BattleFireReadinessFailureReason.CrewNotReady:
+                    return failure.CrewFailureReason switch
+                    {
+                        WeaponActionCrewFailureReason.BrigadeDisbanded => FireReason.CrewDisbanded,
+                        WeaponActionCrewFailureReason.BrigadeNotDeployed => FireReason.CrewNotDeployed,
+                        WeaponActionCrewFailureReason.BrigadeInOtherModule => FireReason.CrewInOtherModule,
+                        WeaponActionCrewFailureReason.InsufficientPersonnel => FireReason.NoCapablePersonnel,
+                        _ => FireReason.CrewUnavailable
+                    };
+                case BattleFireReadinessFailureReason.ResourcesNotReady:
+                    return ProjectResourceFailure(failure);
+                case BattleFireReadinessFailureReason.SpatialRejected:
+                    // Own mount/anchor checks precede target resolution in BattleFireOrderAssessor.
+                    var spatial = failure.SpatialFailure?.FailureReason;
+                    if (spatial is BattleFireOrderFailureReason.SourceModuleNotFound or BattleFireOrderFailureReason.MountNotFound)
+                        return FireReason.WeaponUnavailable;
+                    if (spatial is BattleFireOrderFailureReason.WeaponExteriorConnectionUnavailable or
+                        BattleFireOrderFailureReason.WeaponLaunchAnchorUnavailable)
+                        return FireReason.LaunchUnavailable;
+                    // Range, sector and loss of a tracked contact could reveal its true pose or existence.
+                    if (order.Target.Kind == BattleAimKind.ParticipantLocalPoint)
+                        return FireReason.NoFiringSolution;
+                    return spatial switch
+                    {
+                        BattleFireOrderFailureReason.TargetOutOfRange => FireReason.OutOfRange,
+                        BattleFireOrderFailureReason.TargetOutsideAimSector => FireReason.OutsideSector,
+                        BattleFireOrderFailureReason.WeaponPathObstructed or
+                        BattleFireOrderFailureReason.WeaponPathUnsupported or
+                        BattleFireOrderFailureReason.WeaponPathGeometryInvalid => FireReason.LaunchUnavailable,
+                        _ => FireReason.NoFiringSolution
+                    };
+                default:
+                    return FireReason.Unspecified;
+            }
+        }
+
+        private static TechnicalBattleFireFailureReason ProjectResourceFailure(BattleFireReadinessResult failure)
+        {
+            // Collective failures are attached to the rejected order by the coordinator.
+            // There need not be an individual ResourceFailure in this case.
+            if (failure.ResourceBatchFailureReason == WeaponActionResourceBatchFailureReason.DirectGridBatchRejected &&
+                failure.DirectGridFailureReason == WeaponDirectGridAllocationFailureReason.InsufficientEnergy)
+                return FireReason.SharedGridShortage;
+            if (failure.ResourceBatchFailureReason == WeaponActionResourceBatchFailureReason.ResourceBatchRejected &&
+                failure.ResourceSpendFailureReason == CombatResourceBatchFailureReason.InsufficientEnergy)
+                return FireReason.SharedChargeShortage;
+
+            var resource = failure.ResourceFailure;
+            if (resource?.DirectGridFailureReason == WeaponDirectGridAllocationFailureReason.GridNotActive)
+                return FireReason.GridInactive;
+            if (resource?.DirectGridFailureReason == WeaponDirectGridAllocationFailureReason.InsufficientEnergy)
+                return FireReason.InsufficientGridEnergy;
+            if (resource?.CapacitorFailureReason == WeaponCapacitorAllocationFailureReason.InsufficientEnergy)
+                return FireReason.InsufficientCharge;
+            if (resource?.CapacitorFailureReason == WeaponCapacitorAllocationFailureReason.SharedConnectionBroken)
+                return FireReason.CapacitorDisconnected;
+            if (resource?.CapacitorFailureReason is WeaponCapacitorAllocationFailureReason.SourceModuleMissing or
+                WeaponCapacitorAllocationFailureReason.SourceModuleUnavailable)
+                return FireReason.EnergySourceUnavailable;
+            return resource?.ResourceFailureReason switch
+            {
+                WeaponResourceReadinessFailureReason.WeaponNotReady => FireReason.WeaponNotReady,
+                WeaponResourceReadinessFailureReason.WeaponModuleCriticalDamage => FireReason.CriticalDamage,
+                WeaponResourceReadinessFailureReason.WeaponModuleUnavailable or
+                WeaponResourceReadinessFailureReason.WeaponModuleMissing or
+                WeaponResourceReadinessFailureReason.MountMissing => FireReason.WeaponUnavailable,
+                WeaponResourceReadinessFailureReason.MagazineNotLoaded => FireReason.MagazineNotLoaded,
+                WeaponResourceReadinessFailureReason.InsufficientRounds => FireReason.InsufficientRounds,
+                WeaponResourceReadinessFailureReason.AmmunitionDeliveryModeMismatch => FireReason.IncompatibleAmmunition,
+                _ => FireReason.Unspecified
+            };
         }
     }
 
@@ -69,13 +188,13 @@ namespace BastionMarch.Presentation.Battle
 
             var fired = result.FireExecutions.Select(item => item.OrderId).ToHashSet();
             var skipped = (result.FireAssessment?.FailedOrders ?? Array.Empty<BattleFireReadinessResult>())
-                .Where(item => item.FailedOrderId.HasValue).Select(item => item.FailedOrderId.Value).ToHashSet();
+                .Where(item => item.FailedOrderId.HasValue).ToDictionary(item => item.FailedOrderId.Value);
             foreach (var entry in entries.Where(item => item.Order.SourceParticipantId == _ownParticipantId))
             {
                 if (fired.Contains(entry.Order.OrderId))
-                    _outcomes.Add(new TechnicalBattleFireOutcomeState(entry.Order, TechnicalBattleFireOutcome.Fired));
-                else if (skipped.Contains(entry.Order.OrderId))
-                    _outcomes.Add(new TechnicalBattleFireOutcomeState(entry.Order, TechnicalBattleFireOutcome.Skipped));
+                    _outcomes.Add(new TechnicalBattleFireOutcomeState(entry.Order));
+                else if (skipped.TryGetValue(entry.Order.OrderId, out var failure))
+                    _outcomes.Add(new TechnicalBattleFireOutcomeState(entry.Order, failure));
             }
             return TechnicalBattlePlanningFailure.None;
         }

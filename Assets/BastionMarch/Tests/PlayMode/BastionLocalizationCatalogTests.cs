@@ -1,5 +1,7 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
+using BastionMarch.Presentation.Battle;
 using BastionMarch.Presentation.Localization;
 using BastionMarch.Presentation.Bastions;
 using BastionMarch.Simulation.Bastions;
@@ -18,6 +20,45 @@ namespace BastionMarch.Presentation.PlayModeTests
     [TestFixture]
     public sealed class BastionLocalizationCatalogTests
     {
+        [UnityTest]
+        public IEnumerator WeaponFireFailureReasonsAreLocalizedInBothLanguages()
+        {
+            yield return PresentationTestWait.Localization();
+            string original = PresentationTestWait.CaptureLanguage();
+            try
+            {
+                var russian = new Dictionary<TechnicalBattleFireFailureReason, string>();
+                foreach (string code in new[] { "ru", "en" })
+                {
+                    Assert.That(BastionTexts.TrySetLanguage(code), Is.True);
+                    Assert.That(BastionTexts.FireFailure(TechnicalBattleFireFailureReason.None), Is.Empty);
+                    var seen = new HashSet<string>();
+                    foreach (TechnicalBattleFireFailureReason reason in Enum.GetValues(typeof(TechnicalBattleFireFailureReason)))
+                    {
+                        if (reason == TechnicalBattleFireFailureReason.None)
+                            continue;
+                        var text = BastionTexts.FireFailure(reason);
+                        Assert.That(text, Is.Not.Null.And.Not.Empty, reason.ToString());
+                        Assert.That(text, Does.Not.StartWith("battle.").And.Not.Contain("No translation found"));
+                        Assert.That(text, Is.Not.EqualTo(reason.ToString()));
+                        Assert.That(seen.Add(text), Is.True, $"Indistinguishable fire failure: {code} {reason}");
+                        if (code == "ru")
+                            russian.Add(reason, text);
+                        else
+                            Assert.That(text, Is.Not.EqualTo(russian[reason]), reason.ToString());
+                    }
+                    Assert.That(BastionTexts.FireFailure(TechnicalBattleFireFailureReason.MagazineNotLoaded),
+                        Is.EqualTo(code == "ru" ? "Нет заряженного боеприпаса" : "No loaded ammunition"));
+                    Assert.That(BastionTexts.FireFailure(TechnicalBattleFireFailureReason.SharedGridShortage),
+                        Is.EqualTo(code == "ru" ? "Энергии сети не хватило на все выстрелы" : "Grid energy insufficient for all shots"));
+                }
+            }
+            finally
+            {
+                PresentationTestWait.RestoreLanguage(original);
+            }
+        }
+
         [UnityTest]
         public IEnumerator TablesTranslateAllDisplayedEnumValues()
         {

@@ -174,5 +174,194 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(Loaded(reload2).RemainingRounds, Is.EqualTo(6));
             Assert.That(Loaded(reload2).RecordedShotCount, Is.EqualTo(1));
         }
+
+        private static OwnedWeaponPresentationState EmptyGun(TechnicalBattleScenarioSnapshot snapshot) =>
+            Own(snapshot).WeaponRoster.Weapons.Single(item => item.HasMagazine && item.LoadedAmmunitionId == null);
+
+        private static Guid Crew(TechnicalBattleScenarioSnapshot snapshot, OwnedWeaponPresentationState gun) =>
+            Own(snapshot).Bastion.Brigades.Single(item => item.CurrentModuleId == gun.ModuleId).BrigadeId;
+
+        private static TechnicalBattleScenarioSnapshot Prepare(TechnicalBattleScenario scenario,
+            TechnicalBattleScenarioSnapshot snapshot, OwnedWeaponPresentationState gun, int phase)
+        {
+            Assert.That(scenario.TryQueuePreparation(snapshot, Point(snapshot, gun), phase, Crew(snapshot, gun)),
+                Is.EqualTo(TechnicalBattlePlanningFailure.None));
+            return scenario.Capture();
+        }
+
+        private static TechnicalBattleScenarioSnapshot Fire(TechnicalBattleScenario scenario,
+            TechnicalBattleScenarioSnapshot snapshot, OwnedWeaponPresentationState gun, int phase)
+        {
+            Assert.That(scenario.TryQueueFire(snapshot, Point(snapshot, gun), phase, Crew(snapshot, gun)),
+                Is.EqualTo(TechnicalBattlePlanningFailure.None));
+            return scenario.Capture();
+        }
+
+        [Test]
+        public void IndependentMountsProgressAcrossTurnsWithoutMutatingEachOther()
+        {
+            var scenario = TechnicalBattleScenario.CreateWeaponExecutionScenario();
+            var state = scenario.Capture();
+            state = Prepare(scenario, state, Loaded(state), 1);
+            state = Prepare(scenario, state, Loaded(state), 2);
+            state = Advance(scenario, Confirm(scenario, state));
+            Assert.That(Loaded(state).Stage, Is.EqualTo(WeaponMountStage.Aiming));
+            Assert.That(EmptyGun(state).Stage, Is.EqualTo(WeaponMountStage.Idle));
+            state = NextTurn(scenario, Advance(scenario, state));
+
+            state = Fire(scenario, state, Loaded(state), 1);
+            state = Prepare(scenario, state, EmptyGun(state), 1);
+            state = Prepare(scenario, state, EmptyGun(state), 2);
+            state = Confirm(scenario, state);
+            Assert.That(state.OwnWeaponWork.Count, Is.EqualTo(2));
+            Assert.That(state.OwnWeaponWork.All(item => item.SourceParticipantId == Own(state).ParticipantId &&
+                item.ModuleId == EmptyGun(state).ModuleId && item.MountKey == EmptyGun(state).MountKey), Is.True);
+            Assert.That(Loaded(state).Stage, Is.EqualTo(WeaponMountStage.ReadyToFire));
+            Assert.That(Loaded(state).RemainingRounds, Is.EqualTo(8));
+            Assert.That(EmptyGun(state).Stage, Is.EqualTo(WeaponMountStage.Idle));
+
+            var afterShot = Advance(scenario, state);
+            Assert.That(afterShot.OwnFireOutcomes.Single().Outcome, Is.EqualTo(TechnicalBattleFireOutcome.Fired));
+            Assert.That(Loaded(afterShot).RemainingRounds, Is.EqualTo(6));
+            Assert.That(Loaded(afterShot).RemainingReloadPhases, Is.EqualTo(2));
+            Assert.That(EmptyGun(afterShot).Stage, Is.EqualTo(WeaponMountStage.Aiming));
+            state = NextTurn(scenario, Advance(scenario, afterShot));
+            Assert.That(EmptyGun(state).Stage, Is.EqualTo(WeaponMountStage.ReadyToFire));
+            Assert.That(Loaded(state).RemainingReloadPhases, Is.EqualTo(2));
+
+            var gun = Loaded(state);
+            Assert.That(scenario.TryQueueReload(state, Own(state).ParticipantId, gun.ModuleId, gun.MountKey,
+                1, Crew(state, gun)), Is.EqualTo(TechnicalBattlePlanningFailure.None));
+            state = scenario.Capture();
+            Assert.That(state.OwnWeaponWork.Single().SourceParticipantId, Is.EqualTo(Own(state).ParticipantId));
+            state = Fire(scenario, state, EmptyGun(state), 1);
+            state = Advance(scenario, Confirm(scenario, state));
+            Assert.That(state.OwnFireOutcomes.Single().FailureReason, Is.EqualTo(TechnicalBattleFireFailureReason.MagazineNotLoaded));
+            Assert.That(EmptyGun(state).RecordedShotCount, Is.Zero);
+            Assert.That(Loaded(state).RemainingReloadPhases, Is.EqualTo(1));
+            Assert.That(Loaded(state).RemainingRounds, Is.EqualTo(6));
+            Assert.That(Loaded(afterShot).RemainingReloadPhases, Is.EqualTo(2));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void LoadedAndEmptyPreparedMountsResolveFireIndependently(bool emptyFirst)
+        {
+            var scenario = TechnicalBattleScenario.CreateWeaponExecutionScenario(intelMode: TechnicalBattleIntelMode.Unobserved);
+            var state = scenario.Capture();
+            for (int phase = 1; phase <= 2; phase++)
+            {
+                state = Prepare(scenario, state, Loaded(state), phase);
+                state = Prepare(scenario, state, EmptyGun(state), phase);
+            }
+            state = Advance(scenario, Confirm(scenario, state));
+            state = NextTurn(scenario, Advance(scenario, state));
+            var loaded = Loaded(state);
+            var empty = EmptyGun(state);
+            Assert.That(loaded.MountKey, Is.EqualTo(empty.MountKey));
+            Assert.That(loaded.ModuleId, Is.Not.EqualTo(empty.ModuleId));
+            Assert.That(loaded.Stage, Is.EqualTo(WeaponMountStage.ReadyToFire));
+            Assert.That(empty.Stage, Is.EqualTo(WeaponMountStage.ReadyToFire));
+            state = Fire(scenario, state, emptyFirst ? empty : loaded, 1);
+            state = Fire(scenario, state, emptyFirst ? Loaded(state) : EmptyGun(state), 1);
+            var active = Confirm(scenario, state);
+            var resolved = Advance(scenario, active);
+            Assert.That(resolved.Owned.Phase.CurrentActionPhase, Is.EqualTo(2));
+            Assert.That(resolved.Intel.Contacts, Is.Empty);
+            Assert.That(resolved.OwnFireOutcomes.Count, Is.EqualTo(2));
+            foreach (var order in active.OwnFirePlan)
+            {
+                var result = resolved.OwnFireOutcomes.Single(item => item.OrderId == order.OrderId);
+                Assert.That(result.SourceParticipantId, Is.EqualTo(Own(active).ParticipantId));
+                Assert.That(result.ModuleId, Is.EqualTo(order.ModuleId));
+                Assert.That(result.MountKey, Is.EqualTo(order.MountKey));
+                Assert.That(result.TurnNumber, Is.EqualTo(2));
+                Assert.That(result.ActionPhase, Is.EqualTo(1));
+                bool fired = order.ModuleId == loaded.ModuleId;
+                Assert.That(result.Outcome, Is.EqualTo(fired ? TechnicalBattleFireOutcome.Fired : TechnicalBattleFireOutcome.Skipped));
+                Assert.That(result.FailureReason, Is.EqualTo(fired ? TechnicalBattleFireFailureReason.None :
+                    TechnicalBattleFireFailureReason.MagazineNotLoaded));
+            }
+            Assert.That(Loaded(active).RemainingRounds, Is.EqualTo(8));
+            Assert.That(Loaded(resolved).RemainingRounds, Is.EqualTo(6));
+            Assert.That(Loaded(resolved).RecordedShotCount, Is.EqualTo(1));
+            Assert.That(EmptyGun(resolved).RemainingRounds, Is.Zero);
+            Assert.That(EmptyGun(resolved).RecordedShotCount, Is.Zero);
+            Assert.That(EmptyGun(resolved).Stage, Is.EqualTo(WeaponMountStage.ReadyToFire));
+            Assert.That(EmptyGun(resolved).RemainingReloadPhases, Is.Zero);
+            Assert.That(NextTurn(scenario, Advance(scenario, resolved)).OwnFireOutcomes, Is.Empty);
+            Assert.That(resolved.OwnFireOutcomes.Count, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void SameModuleAndRepeatedMountKeepFailuresByOrderId()
+        {
+            var scenario = TechnicalBattleScenario.CreateWeaponExecutionScenario();
+            var state = scenario.Capture();
+            var gun = Loaded(state);
+            var beam = Own(state).WeaponRoster.Weapons.Single(item =>
+                item.ModuleId == gun.ModuleId && item.MountKey != gun.MountKey);
+            var aim = new TechnicalBattleAimSelection();
+            aim.Reconcile(Own(state), beam, state.Intel, null);
+            Assert.That(aim.TrySetPoint(new BattlePosition(500m, 4m)), Is.True);
+            Assert.That(scenario.TryQueueFire(state, aim.Draft, 1, Crew(state, beam)),
+                Is.EqualTo(TechnicalBattlePlanningFailure.None));
+            state = scenario.Capture();
+            // The assigned crew belongs to the other module. Deployment is checked at execution.
+            Assert.That(scenario.TryQueueFire(state, Point(state, Loaded(state)), 1, Crew(state, EmptyGun(state))),
+                Is.EqualTo(TechnicalBattlePlanningFailure.None));
+            state = scenario.Capture();
+            state = Fire(scenario, state, Loaded(state), 2);
+            var active = Confirm(scenario, state);
+            var first = Advance(scenario, active);
+            Assert.That(first.OwnFireOutcomes.Count, Is.EqualTo(2));
+            var end = Advance(scenario, first);
+            var results = end.OwnFireOutcomes.ToDictionary(item => item.OrderId);
+            Assert.That(results.Count, Is.EqualTo(3));
+            foreach (var order in active.OwnFirePlan)
+            {
+                var result = results[order.OrderId];
+                Assert.That(result.Outcome, Is.EqualTo(TechnicalBattleFireOutcome.Skipped));
+                Assert.That(result.ActionPhase, Is.EqualTo(order.ActionPhase));
+                Assert.That(result.ModuleId, Is.EqualTo(gun.ModuleId));
+                Assert.That(result.MountKey, Is.EqualTo(order.MountKey));
+                var expected = order.MountKey == beam.MountKey ? TechnicalBattleFireFailureReason.OutOfRange :
+                    order.ActionPhase == 1 ? TechnicalBattleFireFailureReason.CrewInOtherModule :
+                    TechnicalBattleFireFailureReason.WeaponNotReady;
+                Assert.That(result.FailureReason, Is.EqualTo(expected));
+            }
+            Assert.That(Loaded(end).RemainingRounds, Is.EqualTo(8));
+            Assert.That(Own(end).WeaponRoster.Weapons.All(item => item.RecordedShotCount == 0), Is.True);
+            Assert.That(end.Owned.Phase.Stage, Is.EqualTo(TurnStage.TurnEnd));
+        }
+
+        [Test]
+        public void SkippedFirePreservesAuthoritativeFailureReason()
+        {
+            // The empty gun is still aiming in phase 1. Phase 2 removes that blocker,
+            // leaving an unloaded magazine. Reassessing the new snapshot would misreport phase 1.
+            var scenario = TechnicalBattleScenario.CreateWeaponExecutionScenario();
+            var state = scenario.Capture();
+            state = Prepare(scenario, state, EmptyGun(state), 1);
+            state = Advance(scenario, Confirm(scenario, state));
+            state = NextTurn(scenario, Advance(scenario, state));
+            Assert.That(EmptyGun(state).Stage, Is.EqualTo(WeaponMountStage.Aiming));
+            state = Fire(scenario, state, EmptyGun(state), 1);
+            state = Prepare(scenario, state, EmptyGun(state), 2);
+            var active = Confirm(scenario, state);
+            var afterSkip = Advance(scenario, active);
+            var failure = afterSkip.OwnFireOutcomes.Single();
+            Assert.That(failure.OrderId, Is.EqualTo(active.OwnFirePlan.Single().OrderId));
+            Assert.That(failure.Outcome, Is.EqualTo(TechnicalBattleFireOutcome.Skipped));
+            Assert.That(failure.FailureReason, Is.EqualTo(TechnicalBattleFireFailureReason.WeaponNotReady));
+            var end = Advance(scenario, afterSkip);
+            Assert.That(end.Owned.Phase.Stage, Is.EqualTo(TurnStage.TurnEnd));
+            Assert.That(EmptyGun(end).Stage, Is.EqualTo(WeaponMountStage.ReadyToFire));
+            Assert.That(EmptyGun(end).HasAmmunitionForDefaultAction, Is.False);
+            Assert.That(EmptyGun(end).RecordedShotCount, Is.Zero);
+            Assert.That(Loaded(end).RemainingRounds, Is.EqualTo(8));
+            Assert.That(end.OwnFireOutcomes.Single().FailureReason, Is.EqualTo(TechnicalBattleFireFailureReason.WeaponNotReady));
+            Assert.That(scenario.Capture().OwnFireOutcomes.Single().OrderId, Is.EqualTo(failure.OrderId));
+        }
     }
 }

@@ -1203,6 +1203,78 @@ MonoBehaviour:
     m_Key: battle.command_queue
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371482242
+    m_Key: battle.fire_not_ready
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482243
+    m_Key: battle.fire_weapon_unavailable
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482244
+    m_Key: battle.fire_grid_inactive
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482245
+    m_Key: battle.fire_grid_energy
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482246
+    m_Key: battle.fire_shared_grid
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482247
+    m_Key: battle.fire_shared_charge
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482248
+    m_Key: battle.fire_source_unavailable
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482249
+    m_Key: battle.fire_crew_unavailable
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482250
+    m_Key: battle.fire_out_of_range
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482251
+    m_Key: battle.fire_outside_sector
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482252
+    m_Key: battle.fire_launch_unavailable
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482253
+    m_Key: battle.fire_no_solution
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482254
+    m_Key: battle.fire_unspecified
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482255
+    m_Key: battle.fire_disconnected
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482256
+    m_Key: battle.fire_crew_disbanded
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482257
+    m_Key: battle.fire_crew_not_deployed
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482258
+    m_Key: battle.fire_crew_elsewhere
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371482259
+    m_Key: battle.fire_no_personnel
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:
