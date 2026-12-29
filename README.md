@@ -32,6 +32,8 @@
   индекс 27 TDD и критерии milestones.
 - [Порядок работы с Pro](Docs/Pro_ExecutionPlan_RU.md) — точка входа для
   продолжения разработки, согласования и поставки патчей.
+- [Реестр концепций](Docs/Design_ConceptRegistry_RU.md) — согласованные
+  направления, каталог ролей, бытовая вместимость и темы будущих задач.
 - [Подробное видение и требования](Docs/Pro_DevelopmentBrief_RU.md) —
   утверждённые направления, предложения и открытые вопросы.
 - [План Unity Presentation](Docs/P5_UnityPresentationPlan_RU.md) —
