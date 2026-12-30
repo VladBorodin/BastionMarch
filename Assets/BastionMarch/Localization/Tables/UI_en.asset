@@ -3598,6 +3598,1294 @@ MonoBehaviour:
     m_Localized: "No. 24    X {0}    •    Post {1}    /    {2}"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371489000
+    m_Localized: "OPERATION FRONTIER"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489001
+    m_Localized: "HANGAR"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489002
+    m_Localized: "MAP"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489003
+    m_Localized: "MARCH"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489004
+    m_Localized: "BATTLE"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489005
+    m_Localized: "REPORT"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489006
+    m_Localized: "VICTORY"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489007
+    m_Localized: "DEFEAT"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489008
+    m_Localized: "71    Thunder"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489009
+    m_Localized: "36    Ridge"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489010
+    m_Localized: "12    Hound"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489011
+    m_Localized: "08    Swift"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489012
+    m_Localized: "HEAVY    /    TRACKS"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489013
+    m_Localized: "MEDIUM    /    WALKER"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489014
+    m_Localized: "FAST    /    WHEELS"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489015
+    m_Localized: "LIGHT    /    HOVER"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489016
+    m_Localized: "Deep magazines and five decks. Built for a long exchange of fire and the quarry route."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489017
+    m_Localized: "Crosses loose scree at speed. Little capacity to spare, but faster than tracks."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489018
+    m_Localized: "Fastest on the highway. Bypassing the patrol takes a long detour."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489019
+    m_Localized: "Clears the rift outside combat. A shortcut to the redoubt offsets the slow cruise."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489020
+    m_Localized: "Leave for the hangar without saving?"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489021
+    m_Localized: "Operation saved"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489022
+    m_Localized: "Could not read or write the save"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489023
+    m_Localized: "Save is damaged or incompatible"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489024
+    m_Localized: "Check scout orders and running gear"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489025
+    m_Localized: "Turn {0}    /    phase {1}    •    {2} phases in combat"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489026
+    m_Localized: "Hull {0}%    /    armour {1}%    /    breaches {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489027
+    m_Localized: "Fuel {0}    •    shells {1}    •    crew {2}, wounded {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489028
+    m_Localized: "Crew and log"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489029
+    m_Localized: "Save"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489030
+    m_Localized: "Quit"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489031
+    m_Localized: "Yes"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489032
+    m_Localized: "Hangar"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489033
+    m_Localized: "SELECT A BASTION    /    01 — 04"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489034
+    m_Localized: "{0} × {1}    /    {2} rooms"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489035
+    m_Localized: "{0} of {1} t"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489036
+    m_Localized: "{0} plates    /    {1} t"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489037
+    m_Localized: "{0} teams    /    {1} crew"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489038
+    m_Localized: "{0:0.##}    /    {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489039
+    m_Localized: "Grid and rooms"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489040
+    m_Localized: "Mass and limit"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489041
+    m_Localized: "Armour"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489042
+    m_Localized: "Personnel"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489043
+    m_Localized: "Speed and range"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489044
+    m_Localized: "Terrain limit"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489045
+    m_Localized: "Exterior"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489046
+    m_Localized: "Cutaway"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489047
+    m_Localized: "Overview"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489048
+    m_Localized: "Zoom in"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489049
+    m_Localized: "Start operation"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489050
+    m_Localized: "Resume saved operation"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489051
+    m_Localized: "{0}    •    {1} km    /    {2} h in transit    /    fuel used {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489052
+    m_Localized: "Enter garrison"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489053
+    m_Localized: "Take position"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489054
+    m_Localized: "Target suppressed"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489055
+    m_Localized: "Bastion lost"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489056
+    m_Localized: "Withdrawing"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489057
+    m_Localized: "Frontier secured"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489058
+    m_Localized: "Operation failed"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489059
+    m_Localized: "Route clear. Check fuel and losses before choosing the next leg."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489060
+    m_Localized: "The vehicle can no longer fight. Review the log and crew service records."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489061
+    m_Localized: "Returning by the same route. Running out of fuel or losing mobility will cost the bastion."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489062
+    m_Localized: "Redoubt suppressed. The bastion is home and the wounded are in hospital."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489063
+    m_Localized: "The bastion did not return. The log holds the record of its final sortie."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489064
+    m_Localized: "Battles {0}    /    phases {1}    /    travel {2} h    /    refit {3} d"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489065
+    m_Localized: "Turret {0}    /    bow {1}    /    scars {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489066
+    m_Localized: "Rescues {0}    /    total teams {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489067
+    m_Localized: "Damage, ammunition and losses carry over. Return to the garrison to refit and resupply."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489068
+    m_Localized: "Open Crew and log to review the sortie, honours and casualties."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489069
+    m_Localized: "Accept report"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489070
+    m_Localized: "01   Garrison"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489071
+    m_Localized: "02   Patrol 63"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489072
+    m_Localized: "03   Redoubt 04"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489073
+    m_Localized: "NORTH QUARRY    /    ROUTES"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489074
+    m_Localized: "Travel {0} h    /    base {1} d"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489075
+    m_Localized: "Southern bypass"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489076
+    m_Localized: "Objective    /    Silence the redoubt and return home. The patrol is optional."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489077
+    m_Localized: "Redoubt suppressed. Bring the bastion home."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489078
+    m_Localized: "Your position"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489079
+    m_Localized: "Suppressed"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489080
+    m_Localized: "Home base"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489081
+    m_Localized: "Hostile"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489082
+    m_Localized: "Returning restores the hull and ammunition. Reservists replace the fallen."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489083
+    m_Localized: "A walker guards the short road. Silence it or select the redoubt on the map."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489084
+    m_Localized: "A fortified base with two guns. Disable command or power for three phases."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489085
+    m_Localized: "Highway"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489086
+    m_Localized: "Quarry"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489087
+    m_Localized: "Scree"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489088
+    m_Localized: "Rift"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489089
+    m_Localized: "Distance {0} km    /    travel time {1} h"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489090
+    m_Localized: "Burn {0}    /    onboard {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489091
+    m_Localized: "Estimated fuel to return {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489092
+    m_Localized: "AI on"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489093
+    m_Localized: "AI off"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489094
+    m_Localized: "Calm"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489095
+    m_Localized: "Eastbound wind"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489096
+    m_Localized: "Westbound wind"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489097
+    m_Localized: "Rain"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489098
+    m_Localized: "Refit takes time. Service records and welds remain."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489099
+    m_Localized: "The enemy scouts and returns fire, including on sound contacts."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489100
+    m_Localized: "Training target will not fire back. Damage and ammunition usage still count."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489101
+    m_Localized: "Kits {0}    /    patches {1}    /    charge {2}    /    lost {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489102
+    m_Localized: "Risk of running out of fuel on the way home"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489103
+    m_Localized: "Route available"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489104
+    m_Localized: "Select another site"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489105
+    m_Localized: "Running gear unsuitable. Change route."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489106
+    m_Localized: "Immobilized"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489107
+    m_Localized: "Not enough fuel"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489108
+    m_Localized: "Departure unavailable"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489109
+    m_Localized: "Abandon vehicle"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489110
+    m_Localized: "Depart"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489111
+    m_Localized: "Effects"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489112
+    m_Localized: "OPTICAL RELAY"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489113
+    m_Localized: "Gunfire detected. Select a point in the marked area on the scale or send a patrol."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489114
+    m_Localized: "No visual contact. Send a patrol with a bridge layer and end the turn."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489115
+    m_Localized: "Contact {0:0} m    /    click the target to aim"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489116
+    m_Localized: "Sound contact    /    {0:0} — {1:0} m"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489117
+    m_Localized: "Searching    /    click the range scale below"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489118
+    m_Localized: "Click the scale to set range."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489119
+    m_Localized: "Green buttons show active orders."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489120
+    m_Localized: "Space ends a turn or pauses playback."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489121
+    m_Localized: "Click a compartment to prioritise damage control"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489122
+    m_Localized: "Breaches {0}    /    fires {1}    /    broken walls {2}    /    kits {3}    /    patches {4}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489123
+    m_Localized: "Magazine explosion in {0} phases"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489124
+    m_Localized: "Critical {0}    /    killed {1}    /    saved {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489125
+    m_Localized: "Clear priority"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489126
+    m_Localized: "Turret"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489127
+    m_Localized: "Bow gun"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489128
+    m_Localized: "{0}  /  {1:0.0}°  /  heat {2}  /  loaded {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489129
+    m_Localized: "{0}  /  {1:0.0}°  /  heat {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489130
+    m_Localized: "Store {0}    •    bullets {1}    •    energy {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489131
+    m_Localized: "Auto angle"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489132
+    m_Localized: "Track"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489133
+    m_Localized: "Lead"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489134
+    m_Localized: "Aim {0:0} m"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489135
+    m_Localized: "{0:0} m"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489136
+    m_Localized: "Barrel {0:0.0}°    /    flight {1:0.00} phases"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489137
+    m_Localized: "Securing the hull"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489138
+    m_Localized: "Executing"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489139
+    m_Localized: "Interrupting in one phase"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489140
+    m_Localized: "Scout car"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489141
+    m_Localized: "Bridge layer"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489142
+    m_Localized: "Sappers on foot"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489143
+    m_Localized: "Sapper carrier"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489144
+    m_Localized: "No change"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489145
+    m_Localized: "Send patrol"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489146
+    m_Localized: "Recall"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489147
+    m_Localized: "{0}    /    {1}    /    {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489148
+    m_Localized: "Ready"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489149
+    m_Localized: "Outbound"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489150
+    m_Localized: "Watching"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489151
+    m_Localized: "Returning"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489152
+    m_Localized: "Lost"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489153
+    m_Localized: "Bridge ready"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489154
+    m_Localized: "Bridge {0} of {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489155
+    m_Localized: "Rift"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489156
+    m_Localized: "Reverse"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489157
+    m_Localized: "Stop"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489158
+    m_Localized: "Forward"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489159
+    m_Localized: "Damage control    /    {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489160
+    m_Localized: "Phases per turn    {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489161
+    m_Localized: "Withdraw"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489162
+    m_Localized: "Surrender"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489163
+    m_Localized: "End turn"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489164
+    m_Localized: "Repeat orders"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489165
+    m_Localized: "Resume"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489166
+    m_Localized: "Pause"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489167
+    m_Localized: "Interrupt    /    +1 phase"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489168
+    m_Localized: "{0}    /    {1} of {2}    /    fire {3}    /    smoke {4}    /    heat {5:0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489169
+    m_Localized: "Holding fire"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489170
+    m_Localized: "Reload"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489171
+    m_Localized: "Laying"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489172
+    m_Localized: "Mount destroyed"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489173
+    m_Localized: "No power"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489174
+    m_Localized: "Unmanned"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489175
+    m_Localized: "No sighting"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489176
+    m_Localized: "Low charge"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489177
+    m_Localized: "Out of rounds"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489178
+    m_Localized: "Feed offline"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489179
+    m_Localized: "Feeding"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489180
+    m_Localized: "Overheated"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489181
+    m_Localized: "Outside arc"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489182
+    m_Localized: "Out of range"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489183
+    m_Localized: "Barrel obstructed"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489184
+    m_Localized: "Fired"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489185
+    m_Localized: "{0}    /    fired    /    {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489186
+    m_Localized: "Hit    /    {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489187
+    m_Localized: "Miss"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489188
+    m_Localized: "{0}    /    plate lost {1} integrity"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489189
+    m_Localized: "{0}    /    hit through an open breach"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489190
+    m_Localized: "{0}    /    ricochet"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489191
+    m_Localized: "{0}    /    plate joint damaged"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489192
+    m_Localized: "{0}    /    armour pierced"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489193
+    m_Localized: "{0}    /    internal spall"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489194
+    m_Localized: "{0}    /    bulkhead lost {1} integrity"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489195
+    m_Localized: "{0}    /    external fitting lost {1} integrity"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489196
+    m_Localized: "{0}    /    module damage {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489197
+    m_Localized: "{0}    /    fire started"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489198
+    m_Localized: "{0}    /    heavy smoke"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489199
+    m_Localized: "{0}    /    fuel leak"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489200
+    m_Localized: "{0}    /    explosion risk in {1} phases"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489201
+    m_Localized: "{0}    /    magazine explosion"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489202
+    m_Localized: "Refit and resupply complete"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489203
+    m_Localized: "Departure    /    fuel spent {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489204
+    m_Localized: "Patrol    /    contact at {1} m"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489205
+    m_Localized: "Contact lost"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489206
+    m_Localized: "Gunfire heard"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489207
+    m_Localized: "Crossing ready"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489208
+    m_Localized: "Patrol lost"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489209
+    m_Localized: "Withdrawing"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489210
+    m_Localized: "Target silenced"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489211
+    m_Localized: "Hull"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489212
+    m_Localized: "Command"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489213
+    m_Localized: "Helm"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489214
+    m_Localized: "Radio room"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489215
+    m_Localized: "Engine"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489216
+    m_Localized: "Generator"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489217
+    m_Localized: "Fuel tank"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489218
+    m_Localized: "Magazine"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489219
+    m_Localized: "Hospital"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489220
+    m_Localized: "Pump room"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489221
+    m_Localized: "Ventilation"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489222
+    m_Localized: "Workshop"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489223
+    m_Localized: "Battery"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489224
+    m_Localized: "Turret post"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489225
+    m_Localized: "Bow gun"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489226
+    m_Localized: "Quarters"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489227
+    m_Localized: "Hoist"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489228
+    m_Localized: "Radar"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489229
+    m_Localized: "Garage"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489230
+    m_Localized: "Personnel files"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489231
+    m_Localized: "Log"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489232
+    m_Localized: "Memorial"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489233
+    m_Localized: "Close"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489234
+    m_Localized: "Fit {0}   /   wounded {1}   /   lost {2}   /   sorties {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489235
+    m_Localized: "TEAMS"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489236
+    m_Localized: "Ready"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489237
+    m_Localized: "Team {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489238
+    m_Localized: "Sorties {0}   •   merit {1}   •   lost {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489239
+    m_Localized: "Morale {0}   •   wounds {1}   •   alive {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489240
+    m_Localized: "PERSONNEL"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489241
+    m_Localized: "Legendary"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489242
+    m_Localized: "SERVICE RECORD"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489243
+    m_Localized: "Sorties {0}   •   merit {1}   •   wounds {2}   •   saved {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489244
+    m_Localized: "ID {0}   /   team {1}   /   joined in phase {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489245
+    m_Localized: "Duty station   •   {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489246
+    m_Localized: "Last post   •   {0}   /   sortie {1}, phase {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489247
+    m_Localized: "Aid due by phase {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489248
+    m_Localized: "{0} of {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489249
+    m_Localized: "All crew members alive"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489250
+    m_Localized: "No entries yet"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489251
+    m_Localized: "All events"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489252
+    m_Localized: "Crew only"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489253
+    m_Localized: "Phase {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489254
+    m_Localized: "Sortie {0}   /   ph. {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489255
+    m_Localized: "TEAM ORDER"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489256
+    m_Localized: "Target   •   {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489257
+    m_Localized: "As needed"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489258
+    m_Localized: "Order   •   {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489259
+    m_Localized: "Orders are available when planning a combat turn."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489260
+    m_Localized: "An explicit order takes the team off its post."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489261
+    m_Localized: "Assigned   •   {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489262
+    m_Localized: "No eligible task or team available."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489263
+    m_Localized: "Regular duty"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489264
+    m_Localized: "Cancel order"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489265
+    m_Localized: "Fight fire"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489266
+    m_Localized: "Rescue"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489267
+    m_Localized: "Repair"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489268
+    m_Localized: "Seal breach"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489269
+    m_Localized: "Fit"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489270
+    m_Localized: "Light wound"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489271
+    m_Localized: "Severe wound"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489272
+    m_Localized: "Stabilized"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489273
+    m_Localized: "In hospital"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489274
+    m_Localized: "Fallen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489275
+    m_Localized: "On watch"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489276
+    m_Localized: "Moving"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489277
+    m_Localized: "Firefighting"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489278
+    m_Localized: "Cooling magazine"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489279
+    m_Localized: "Repairing"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489280
+    m_Localized: "Sealing"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489281
+    m_Localized: "First aid"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489282
+    m_Localized: "Carrying patient"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489283
+    m_Localized: "Treating patient"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489284
+    m_Localized: "Evacuating"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489285
+    m_Localized: "Blocked"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489286
+    m_Localized: "Regrouping"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489287
+    m_Localized: "Team lost"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489288
+    m_Localized: "Joined the crew"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489289
+    m_Localized: "Left garrison"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489290
+    m_Localized: "Returned to base"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489291
+    m_Localized: "Light wound"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489292
+    m_Localized: "Severe wound"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489293
+    m_Localized: "First aid received"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489294
+    m_Localized: "Hospital treatment"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489295
+    m_Localized: "Killed in action"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489296
+    m_Localized: "Died of wounds"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489297
+    m_Localized: "Confirmed hit"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489298
+    m_Localized: "First aid given"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489299
+    m_Localized: "Field repair"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489300
+    m_Localized: "Breach sealed"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489301
+    m_Localized: "Fire extinguished"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489302
+    m_Localized: "Magazine saved"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489303
+    m_Localized: "{0}  /  {1} — light wound"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489304
+    m_Localized: "{0}  /  {1} — severe wound, medical aid needed"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489305
+    m_Localized: "{0}  /  {1} — killed in action"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489306
+    m_Localized: "{0}  /  {1} — died of wounds"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489307
+    m_Localized: "{0}  /  {1} — first aid by team {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489308
+    m_Localized: "{0}  /  {1} — evacuation complete"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489309
+    m_Localized: "{0}  /  {1} — treated in hospital"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489310
+    m_Localized: "{0}  /  cooling magazine {1} of 2"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489311
+    m_Localized: "{0}  /  magazine saved, {1} shells"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489312
+    m_Localized: "{0}  /  team {2} reduced fire by {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489313
+    m_Localized: "{0}  /  team {2} restored {1} HP"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489314
+    m_Localized: "{0}  /  breach sealed, {1} seals left"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489315
+    m_Localized: "Team {2} earned legendary status in action"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489316
+    m_Localized: "Optics ×2"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489317
+    m_Localized: "Own bastion"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489318
+    m_Localized: "Optics    /    click to adjust aim"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489319
+    m_Localized: "{0} teams • {1} crew • {2} beds"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489320
+    m_Localized: "{0:0.##}  /  up to {1} km"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489321
+    m_Localized: "Kits {0}    /    patches {1}    /    damaged rooms {2}"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

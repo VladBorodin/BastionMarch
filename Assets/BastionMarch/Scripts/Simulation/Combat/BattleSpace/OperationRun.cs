@@ -1,0 +1,310 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using BastionMarch.Simulation.Bastions;
+
+namespace BastionMarch.Simulation.Combat
+{
+    public enum OpPlace { Home, Patrol, Redoubt }
+    public enum OpStage { Map, March, Battle, Report, Victory, Defeat }
+    public enum OpBlock { Ready, Location, Terrain, Mobility, Fuel, Ended }
+
+    public readonly struct OpPassage
+    {
+        public readonly OpPlace From, To;
+        public readonly ConvoyRoute Terrain;
+        public readonly OpBlock Block;
+        public readonly int Distance, Cost, Time, Reserve;
+        public bool Allowed => Block==OpBlock.Ready;
+        internal OpPassage(OpPlace from,OpPlace to,ConvoyRoute terrain,OpBlock block,int distance,
+            int cost,int time,int reserve)
+        {
+            From=from; To=to; Terrain=terrain; Block=block;
+            Distance=distance; Cost=cost; Time=time; Reserve=reserve;
+        }
+    }
+
+    // One playable sortie. No scene owns an inventory. Map costs and combat
+    // resolution are committed by separate commands on the same roster.
+    public sealed partial class OperationRun
+    {
+        private readonly OperationHull _patrol=new(OpFrame.Walker);
+        private readonly OperationHull _redoubt=new(OpFrame.Base);
+        private readonly List<string> _history=new();
+        private int _contacts;
+        private OpPlace _departure;
+        public OperationHull Player { get; }
+        public OpStage Stage { get; private set; }
+        public OpPlace Place { get; private set; }
+        public int Elapsed { get; private set; }
+        public int ServiceDays { get; private set; }
+        public int Encounters => _contacts;
+        public bool PatrolGone { get; private set; }
+        public bool BaseGone { get; private set; }
+        public OpPassage Route { get; private set; }
+        public OperationEngagement Battle { get; private set; }
+        public OpOutcome Result { get; private set; }
+        public int Seed { get; }
+        public bool Ai { get; private set; }=true;
+        public RangeWeather Weather { get; private set; }
+        public bool ReadyToSave => Stage==OpStage.Map || Stage==OpStage.Report ||
+            Stage==OpStage.Victory || Stage==OpStage.Defeat || Stage==OpStage.Battle && !Battle.Active;
+
+        public OperationRun(OpFrame frame,int seed=71)
+        {
+            if(frame<OpFrame.Tracked || frame>OpFrame.Gravity || seed<1)
+                throw new ArgumentOutOfRangeException(nameof(frame));
+            Player=new OperationHull(frame);
+            Seed=seed;
+        }
+
+        private static int Length(OpPlace a,OpPlace b,ConvoyRoute terrain)
+        {
+            if(a==b) return 0;
+            if(a!=OpPlace.Home && b!=OpPlace.Home) return 82;
+            if(a==OpPlace.Patrol || b==OpPlace.Patrol) return 103;
+            // Direct approach bypasses the patrol via a longer paved switchback
+            // or an increasingly short and demanding service route.
+            return terrain switch
+            {
+                ConvoyRoute.Quarry=>201,ConvoyRoute.Scree=>169,ConvoyRoute.Rift=>118,_=>295
+            };
+        }
+
+        private int Cost(int distance,ConvoyRoute road,out int duration)
+        {
+            double speed=(double)ConvoyMobility.Speed(Player.Chassis,road)*
+                Math.Max(.05,Player.SpeedLimit/Player.Cruise);
+            duration=(int)Math.Ceiling(distance/speed);
+            double multiplier=road==ConvoyRoute.Rift ? 1.16 : 1;
+            return (int)Math.Ceiling(distance*Player.MobilityCost(Player.SpeedLimit)*multiplier/speed);
+        }
+
+        public OpPassage Survey(OpPlace to,ConvoyRoute road=ConvoyRoute.Road)
+        {
+            var block=OpBlock.Ready;
+            if(Stage!=OpStage.Map) block=OpBlock.Ended;
+            else if(to==Place || to<OpPlace.Home || to>OpPlace.Redoubt ||
+                to==OpPlace.Patrol && PatrolGone || to==OpPlace.Redoubt && BaseGone ||
+                road<ConvoyRoute.Road || road>ConvoyRoute.Rift) block=OpBlock.Location;
+            else if(!Player.CanLeave) block=OpBlock.Mobility;
+            bool bypass=Place==OpPlace.Home && to==OpPlace.Redoubt ||
+                to==OpPlace.Home && Place==OpPlace.Redoubt;
+            if(!bypass) road=ConvoyRoute.Road;
+            if(block==OpBlock.Ready && ConvoyMobility.Check(Player.Chassis,road,false)!=RouteDenial.None)
+                block=OpBlock.Terrain;
+            if(road<ConvoyRoute.Road || road>ConvoyRoute.Rift) return new OpPassage(Place,to,road,block,0,0,0,0);
+            int length=Length(Place,to,road);
+            if(bypass && PatrolGone && road==ConvoyRoute.Road) length=185;
+            int cost=Cost(length,road,out int time);
+            if(block==OpBlock.Ready && cost>Player.Fuel) block=OpBlock.Fuel;
+            int reserve=0;
+            if(to!=OpPlace.Home)
+            {
+                var best=to==OpPlace.Patrol ? ConvoyRoute.Road : ConvoyMobility.Limit(Player.Chassis);
+                int distance=to==OpPlace.Redoubt && PatrolGone && best==ConvoyRoute.Road ?
+                    185 : Length(to,OpPlace.Home,best);
+                reserve=Cost(distance,best,out _);
+            }
+            return new OpPassage(Place,to,road,block,length,cost,time,reserve);
+        }
+
+        public bool Depart(OpPlace to,ConvoyRoute road,bool ai=true,RangeWeather weather=RangeWeather.Calm)
+        {
+            var route=Survey(to,road);
+            if(!route.Allowed || weather<RangeWeather.Calm || weather>RangeWeather.Rain) return false;
+            Route=route;
+            Weather=weather;
+            Ai=ai;
+            _departure=Place;
+            Player.Travel(route.Cost,route.Time);
+            Elapsed+=route.Time;
+            Player.Note("depart",-1,route.Cost);
+            if(to!=OpPlace.Home) Player.Crew.Deploy();
+            Stage=OpStage.March;
+            Record(1,(int)to,(int)road,ai ? 1 : 0,(int)weather);
+            return true;
+        }
+
+        public bool Arrive()
+        {
+            if(Stage!=OpStage.March) return false;
+            Place=Route.To;
+            if(Place==OpPlace.Home) Service();
+            else
+            {
+                var enemy=Place==OpPlace.Patrol ? _patrol : _redoubt;
+                _contacts++;
+                Battle=new OperationEngagement(Player,enemy,Ai,Weather,(ulong)Seed+(uint)_contacts*31UL);
+                Stage=OpStage.Battle;
+                Result=OpOutcome.Fighting;
+            }
+            Record(2);
+            return true;
+        }
+
+        public bool Issue(BattleTimeSnapshot time,OpCommand cmd)
+        {
+            if(Stage!=OpStage.Battle || !Battle.Issue(time,cmd)) return false;
+            Record(3,cmd.X,cmd.Offset,cmd.Height,cmd.Angle,cmd.Course,cmd.Phases,cmd.Roof ? 1 : 0,
+                cmd.Bow ? 1 : 0,cmd.Track ? 1 : 0,cmd.Lead ? 1 : 0,cmd.Withdraw ? 1 : 0,(int)cmd.Scout,
+                (int)cmd.Kit,(int)cmd.Shell,(int)cmd.Direct,(int)cmd.Emergency,cmd.Priority);
+            return true;
+        }
+
+        public bool Assign(int team,OpOrder order,int room=-1)
+        {
+            if(Stage!=OpStage.Battle || Battle.Active || !Player.Crew.Assign(team,order,room)) return false;
+            Record(4,team,(int)order,room);
+            return true;
+        }
+
+        public bool Interrupt(BattleTimeSnapshot time)
+        {
+            if(Stage!=OpStage.Battle || !Battle.Interrupt(time)) return false;
+            Record(5);
+            return true;
+        }
+
+        public bool Step(BattleTimeSnapshot time)
+        {
+            if(Stage!=OpStage.Battle || !Battle.Step(time)) return false;
+            Record(6);
+            if(Battle.Settled)
+            {
+                Result=Battle.Outcome;
+                if(Result==OpOutcome.Suppressed)
+                {
+                    if(Place==OpPlace.Patrol) PatrolGone=true;
+                    else BaseGone=true;
+                }
+                Stage=OpStage.Report;
+            }
+            return true;
+        }
+
+        // A routed formation must travel the approach again. No free teleport,
+        // campaign resupply or enemy respawn by closing and reopening a report.
+        public bool AcceptReport()
+        {
+            if(Stage!=OpStage.Report) return false;
+            Stage=OpStage.Map;
+            if(Result==OpOutcome.Overrun) Stage=OpStage.Defeat;
+            else if(Result==OpOutcome.Retreat)
+            {
+                int cost=Cost(Route.Distance,Route.Terrain,out int time);
+                if(!Player.CanLeave || Player.Fuel<cost) Stage=OpStage.Defeat;
+                else
+                {
+                    Player.Travel(cost,time);
+                    Elapsed+=time;
+                    Place=_departure;
+                    if(Place==OpPlace.Home) Service();
+                }
+            }
+            Battle=null;
+            Record(7);
+            return true;
+        }
+
+        // A stranded vehicle cannot win a return objective by running the tank dry.
+        // Confirm the loss only after all admissible roads have been checked.
+        public bool Stranded => Stage==OpStage.Map && Place!=OpPlace.Home &&
+            !Enumerable.Range(0,4).Any(i=>Survey(OpPlace.Home,(ConvoyRoute)i).Allowed);
+
+        public bool Recover()
+        {
+            if(!Stranded) return false;
+            Stage=OpStage.Defeat;
+            Record(8);
+            return true;
+        }
+
+        public bool Concede()
+        {
+            if(Stage!=OpStage.Battle || Battle.Active || Battle.Stopped) return false;
+            Result=OpOutcome.Overrun;
+            Stage=OpStage.Defeat;
+            Battle=null;
+            Record(9);
+            return true;
+        }
+
+        private void Service()
+        {
+            int hours=1+(100-Player.Integrity)/4+(100-Player.Protection)/5+
+                Player.Openings*2+Player.Crew.Wounded+Player.Crew.Vacancies;
+            ServiceDays+=(hours+23)/24;
+            Player.Service();
+            Stage=BaseGone ? OpStage.Victory : OpStage.Map;
+        }
+
+        private void Record(params int[] values) =>
+            _history.Add(string.Join(",",values.Select(x=>x.ToString(CultureInfo.InvariantCulture))));
+
+        // Rehydrate from accepted orders, not a Unity hierarchy. The redundant
+        // footer catches truncated records and a different simulation version.
+        public string Save()
+        {
+            if(!ReadyToSave) throw new InvalidOperationException("Not a command boundary.");
+            var header=FormattableString.Invariant($"BM1,{(int)Player.Frame},{Seed},{_history.Count}");
+            var result=new StringBuilder(header);
+            foreach(string record in _history) result.Append('\n').Append(record);
+            return result.Append('\n').Append(Footer()).ToString();
+        }
+
+        private string Footer() => FormattableString.Invariant(
+            $"END,{(int)Stage},{(int)Place},{Player.Tick},{Elapsed},{Player.Fuel},{Player.Integrity},{Player.Crew.Dead},{Player.Scars.Count},{_contacts}");
+
+        public static bool TryRestore(string data,out OperationRun restored)
+        {
+            restored=null;
+            if(string.IsNullOrEmpty(data) || data.Length>1000000) return false;
+            string[] lines=data.Split('\n');
+            if(lines.Length<2 || lines.Length>50002 || !lines[0].StartsWith("BM1,",StringComparison.Ordinal)) return false;
+            static int[] Decode(string s) => s.Split(',').Select(x=>int.Parse(x,NumberStyles.AllowLeadingSign,
+                CultureInfo.InvariantCulture)).ToArray();
+            try
+            {
+                var header=Decode(lines[0].Substring(4));
+                if(header.Length!=3 || header[2]!=lines.Length-2) return false;
+                var run=new OperationRun((OpFrame)header[0],header[1]);
+                for(int i=1;i<lines.Length-1;i++)
+                {
+                    if(lines[i].Length>160 || !run.PlayBack(Decode(lines[i])) || run._history[i-1]!=lines[i]) return false;
+                }
+                if(!run.ReadyToSave || run.Footer()!=lines[^1]) return false;
+                restored=run;
+                return true;
+            }
+            catch(Exception e) when(e is FormatException or OverflowException or ArgumentException or InvalidOperationException)
+            { return false; }
+        }
+
+        private bool PlayBack(int[] x)
+        {
+            switch(x[0])
+            {
+                case 1 when x.Length==5: return Depart((OpPlace)x[1],(ConvoyRoute)x[2],x[3]==1,(RangeWeather)x[4]);
+                case 2 when x.Length==1: return Arrive();
+                case 3 when x.Length==18 && Battle!=null:
+                    return Issue(Battle.Time,new OpCommand
+                    {
+                        X=x[1],Offset=x[2],Height=x[3],Angle=x[4],Course=x[5],Phases=x[6],
+                        Roof=x[7]==1,Bow=x[8]==1,Track=x[9]==1,Lead=x[10]==1,Withdraw=x[11]==1,
+                        Scout=(ScoutOrder)x[12],Kit=(EngineerMission)x[13],Shell=(RangeWeapon)x[14],
+                        Direct=(RangeWeapon)x[15],Emergency=(OpOrder)x[16],Priority=x[17]
+                    });
+                case 4 when x.Length==4: return Assign(x[1],(OpOrder)x[2],x[3]);
+                case 5 when x.Length==1 && Battle!=null: return Interrupt(Battle.Time);
+                case 6 when x.Length==1 && Battle!=null: return Step(Battle.Time);
+                case 7 when x.Length==1: return AcceptReport();
+                case 8 when x.Length==1: return Recover();
+                case 9 when x.Length==1: return Concede();
+                default: return false;
+            }
+        }
+    }
+}

@@ -1,0 +1,171 @@
+using System;
+using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Combat;
+using UnityEngine;
+using static BastionMarch.Presentation.Bastions.LongGunEffects;
+
+namespace BastionMarch.Presentation.Bastions
+{
+    internal static partial class ShowcaseExterior
+    {
+        // Reuse the proven bogie parts, suspension and inverse kinematics.
+        // Each train fits the actual width. Distances are transformed into
+        // its construction units so the contact patch stays fixed on stance.
+        internal sealed class OperationBogie : IDisposable
+        {
+            private readonly ConvoyGear _gear;
+            private readonly MarchTrack[] _trains;
+            private readonly Transform _dust;
+            private readonly float _scale;
+            private readonly Func<float, float> _ground;
+            private readonly float _rise;
+            private float _road;
+
+            internal OperationBogie(Transform parent, OperationHull hull, Material steel, Material flat,
+                Material sprites)
+            {
+                var chassis = Node(parent, "Operation running gear");
+                float width = (float)hull.Width;
+                if (hull.Stationary)
+                {
+                    Foundation(width).Mount(chassis, "Operation caissons", steel);
+                    return;
+                }
+                float clearance = hull.Frame switch
+                {
+                    OpFrame.Walker => 3.46f,
+                    OpFrame.Wheeled => 2.56f,
+                    OpFrame.Gravity => 2.16f,
+                    _ => 2.6f
+                };
+                _rise = clearance * .5f;
+                _ground = _ => _road;
+                float scale = 2 / clearance;
+                int groups = Mathf.Max(3, Mathf.RoundToInt(width / 14));
+                float span = width / groups;
+                _scale = scale;
+
+                if (hull.Frame == OpFrame.Tracked)
+                {
+                    _trains = new MarchTrack[groups];
+                    float run = span - .57f;
+                    int bays = Mathf.Max(3, Mathf.RoundToInt(run / (Pitch * scale)));
+                    _scale = run / (Pitch * bays);
+                    var template = new BastionAttachmentLocalBounds(.06m, -1.30m, bays - .06m, 0);
+                    for (int i = 0; i < groups; i++)
+                    {
+                        var carrier = Node(chassis, "Operation track " + i);
+                        carrier.localPosition = P(span * i + .285f, 0);
+                        carrier.localScale = new Vector3(_scale, scale, 1);
+                        _trains[i] = new MarchTrack(carrier, i, template, steel);
+                    }
+                }
+
+                var gear = Node(chassis, "Operation carriers");
+                gear.localScale = new Vector3(_scale, scale, 1);
+                _gear = new ConvoyGear(gear, steel, flat, sprites);
+                _dust = gear.GetChild(0);
+                _gear.FitOperation(hull.Frame, width / _scale, groups);
+            }
+
+            internal void Sample(float distance, float travel, float speed, float dt, bool powered, bool effects,
+                float clearance)
+            {
+                if (_gear == null) return;
+                _road = -clearance * _rise;
+                Visible(_dust, effects);
+                distance /= _scale;
+                _gear.Sample(distance, travel / _scale, _ground, powered, speed / _scale, dt, 0);
+                if (_trains == null) return;
+                foreach (var train in _trains) train.Sample(distance, _ground);
+            }
+
+            private static Press Foundation(float width)
+            {
+                var m = new Press();
+                m.Panel(.058f, -1.997f, width - .058f, .021f, .31f, Coal, .039f);
+                int n = Mathf.CeilToInt(width / 5.7f);
+                float step = width / n;
+                for (int i = 0; i < n; i++)
+                {
+                    float x = i * step;
+                    m.Panel(x, -1.998f, x + step - .041f, -.087f, 1.06f,
+                        i % 2 == 0 ? 0x746e60 : 0x67675f, .066f);
+                    if (i % 3 == 0)
+                    {
+                        Slats(m, x + .719f, -1.42f, x + step - .75f, -.59f, 1.37f, 4);
+                        Chevrons(m, x + 1.29f, -1.873f, 11, .248f, 1.46f);
+                    }
+                    else
+                    {
+                        m.Panel(x + .52f, -1.99f, x + step - .67f, -.334f, 1.17f, Shade, .154f);
+                        for (int j = 0; j < 5; j++)
+                        {
+                            float y = -1.93f + .274f * j;
+                            m.Panel(x + .74f, y, x + step - .89f, y + .243f, 1.25f, Steel, .044f, .028f);
+                        }
+                        m.Lamp(x + 1.24f, -.51f, x + step - 1.54f, -.439f, 1.31f, Amber);
+                    }
+
+                    m.Plate(1.639f, 0x81796a, .611f, .068f, P(x + .058f, -2), P(x + .326f, -.017f),
+                        P(x + .663f, -.017f), P(x + .931f, -2));
+                    m.Panel(x + .062f, -1.997f, x + 1.017f, -1.773f, 1.769f, Shade, .049f);
+                    m.Stud(x + .506f, -.355f, 1.72f, .084f);
+                    Wear(m, x + .663f, x + step, -.217f, 1.473f, 12);
+                }
+                m.Panel(.037f, -.233f, width - .047f, .021f, 1.971f, Steel, .047f);
+                return m;
+            }
+
+            public void Dispose() => _gear?.Dispose();
+        }
+
+        internal sealed partial class ConvoyGear
+        {
+            internal void FitOperation(OpFrame drive, float width, int groups)
+            {
+                var beam = new Press();
+                float span = width / groups;
+                for (int i = 0; i < groups; i++)
+                {
+                    float left = span * i + .441f, right = span * (i + 1) - .441f;
+                    if (drive == OpFrame.Tracked)
+                    {
+                        _dust.Trail(left + 1.9f, right - 1.9f, 1);
+                        continue;
+                    }
+                    float spacing = drive switch
+                    {
+                        OpFrame.Walker => 5.61f,
+                        OpFrame.Wheeled => 3.27f,
+                        _ => 4.93f
+                    };
+                    int count = Mathf.Max(1, Mathf.FloorToInt((right - left) / spacing));
+                    float pitch = (right - left) / count;
+                    Crossmember(beam, left, right, count);
+                    for (int j = 0; j < count; j++)
+                    {
+                        float x = left + (j + .5f) * pitch;
+                        switch (drive)
+                        {
+                            case OpFrame.Wheeled:
+                                _axles.Add(new Axle(this, beam, AxleCount, x));
+                                break;
+                            case OpFrame.Walker:
+                                _legs.Add(new Leg(this, beam, FootCount, x, true));
+                                _legs.Add(new Leg(this, beam, FootCount, x, false));
+                                break;
+                            case OpFrame.Gravity:
+                                if (_field == null) _field = SoftSprite(true);
+                                _emitters.Add(new FieldUnit(this, beam, EmitterCount, x, pitch));
+                                break;
+                        }
+                    }
+                    if (drive != OpFrame.Walker)
+                        _dust.Trail(left + pitch * .5f, right - pitch * .5f, drive == OpFrame.Wheeled ? .81f : .45f);
+                }
+                beam.Mount(_body, "Operation drive rail", _steel);
+            }
+        }
+    }
+}

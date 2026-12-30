@@ -65,8 +65,25 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.p
 времени из корня проекта выполните
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform EditMode -TestFilter 'Convoy;BastionRoofPlacementTests;GameRunningGearTests;FirstMarch;ShowcaseScenarioTests;ReferenceBattery;BastionMissionContourTests;BastionDesignValidatorTests;BastionFireValidatorTests;BastionHabitationPreviewTests;ShowcaseSceneToolsTests;HabitationPlanTests;ShowcaseHabitationTests;BattleCommandWindowTests;BattleTurnCoordinatorTests;BattleSessionTests;DuelRangeTests;MarchSuspensionTests;TurnCycle;BattleTime;BattlePhase;TurnPhaseResolver;BastionTurnSession;BattleSpatial;DefaultModuleWorkPhaseIntegrationTests;MoveBrigadePhaseResolverTests;Gunnery;DamageControl;RangeIntel;WeaponPreparationSessionTests;WeaponReloadSessionTests;WeaponMount;Brigade;ModuleWork;Maneuver;MobileArcTests;CrossingTests;RangeImpactTests;RangeArsenalTests;EngineerMissionTests;EnergyAccumulatorTests;BattleStationTests;RangeHazardTests' -ExpectedCount 1151
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter 'ConvoyTests;FirstMarchTests;BastionShowcaseTests;BastionLocalizationCatalogTests;ConvoyGearTests;ParkingTests;DuelSceneTests;TechnicalBattle;ArtilleryTests;ManeuverTests;ArsenalTests;TechnicalContactFactTests;StationSceneTests;EngineerStrideTests' -ExpectedCount 183
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform EditMode -TestFilter 'Convoy;BastionRoofPlacementTests;GameRunningGearTests;FirstMarch;ShowcaseScenarioTests;ReferenceBattery;BastionMissionContourTests;BastionDesignValidatorTests;BastionFireValidatorTests;BastionHabitationPreviewTests;ShowcaseSceneToolsTests;HabitationPlanTests;ShowcaseHabitationTests;BattleCommandWindowTests;BattleTurnCoordinatorTests;BattleSessionTests;DuelRangeTests;MarchSuspensionTests;TurnCycle;BattleTime;BattlePhase;TurnPhaseResolver;BastionTurnSession;BattleSpatial;DefaultModuleWorkPhaseIntegrationTests;MoveBrigadePhaseResolverTests;Gunnery;DamageControl;RangeIntel;WeaponPreparationSessionTests;WeaponReloadSessionTests;WeaponMount;Brigade;ModuleWork;Maneuver;MobileArcTests;CrossingTests;RangeImpactTests;RangeArsenalTests;EngineerMissionTests;EnergyAccumulatorTests;BattleStationTests;RangeHazardTests;OperationRunTests;OperationCrewTests;OperationBallisticsTests' -ExpectedCount 1241
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter 'ConvoyTests;FirstMarchTests;BastionShowcaseTests;BastionLocalizationCatalogTests;ConvoyGearTests;ParkingTests;DuelSceneTests;TechnicalBattle;ArtilleryTests;ManeuverTests;ArsenalTests;TechnicalContactFactTests;StationSceneTests;EngineerStrideTests;OperationSceneTests;OperationPersonnelTests' -ExpectedCount 194
+```
+
+Для [операции «Рубеж»](Operation_RU.md) достаточно запустить два фильтра.
+Проверка PlayMode сохраняет 19 кадров. Путь указан в журнале после
+`Operation frames`. Для записи ролика `Operation.mp4` длительностью
+75 секунд установите переменную как в примере. При проверке только
+кадров оставьте её незаданной.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform EditMode -TestFilter 'OperationBallisticsTests;OperationCrewTests;OperationRunTests' -ExpectedCount 90
+$previous = $env:BASTIONMARCH_CAPTURE_OPERATION
+try {
+    $env:BASTIONMARCH_CAPTURE_OPERATION = '1'
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter 'OperationSceneTests;OperationPersonnelTests' -ExpectedCount 11
+} finally {
+    $env:BASTIONMARCH_CAPTURE_OPERATION = $previous
+}
 ```
 
 Для записи [двух боевых постов и аварийной службы](BattleStations_RU.md)
@@ -207,6 +224,34 @@ try {
     $env:BASTIONMARCH_CAPTURE_MARCH = $previous
 }
 ```
+
+### Проверка отдельного Player
+
+После проверки исходников можно собрать только [операцию](Operation_RU.md)
+в Windows x64. Работайте по очереди с редактором тестовой копии. Этот
+метод запускается только в пакетном режиме в каталоге тестового проекта
+с маркером `.bastionmarch`. Он не изменяет список сцен и профиль сборки.
+
+```powershell
+$runner = (Resolve-Path '..\BastionMarch-TestRunner').Path
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -SyncOnly
+if ($LASTEXITCODE) { throw 'Sync failed' }
+$version = ((Get-Content .\ProjectSettings\ProjectVersion.txt -TotalCount 1) -split '\s+')[1]
+$editor = "$env:ProgramFiles\Unity\Hub\Editor\$version\Editor\Unity.exe"
+$log = Join-Path $runner ".bastionmarch\Player-$(Get-Date -Format yyyyMMdd-HHmmss).log"
+$arguments = '-batchmode -quit -projectPath "{0}" -executeMethod BastionMarch.Presentation.EditorTools.OperationBuild.Build -logFile "{1}"' -f $runner,$log
+$process = Start-Process -FilePath $editor -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
+if ($process.ExitCode) { throw "See $log" }
+Select-String -LiteralPath $log -Pattern 'Operation player:'
+```
+
+Дождитесь отметки об успешной сборке. В каталоге
+`.bastionmarch\Players\<время UTC>` сохраняйте EXE вместе с директорией
+данных, UnityPlayer.dll и остальными зависимостями. При запуске проверяйте
+обе локали и клики по машине, цели, карте и командам. В тесте сохранения
+PlayMode используется отдельный файл в Library. При запуске готового
+Player кнопка сохранения пишет в настоящий слот, тестировать её на
+чужой партии не следует.
 
 ### Демонстрация № 17
 

@@ -20,6 +20,9 @@ namespace BastionMarch.Presentation.EditorTools
         [MenuItem("BastionMarch/Design/Open Maneuver Range")]
         private static void OpenManeuver() => Load("BastionManeuver");
 
+        [MenuItem("BastionMarch/Design/Open Operation")]
+        private static void OpenOperation() => Load("BastionOperation");
+
         private static void Load(string scene)
         {
             if (!EditorApplication.isPlayingOrWillChangePlaymode &&

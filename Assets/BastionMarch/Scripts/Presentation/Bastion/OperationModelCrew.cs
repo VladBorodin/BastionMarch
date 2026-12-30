@@ -1,0 +1,260 @@
+using BastionMarch.Simulation.Combat;
+using BastionMarch.Simulation.Crew;
+using UnityEngine;
+using static BastionMarch.Presentation.Bastions.LongGunEffects;
+
+namespace BastionMarch.Presentation.Bastions
+{
+    internal sealed partial class OperationModel
+    {
+        private sealed partial class Interior
+        {
+            private void SnapshotRoster()
+            {
+                foreach (var bay in _bays) bay.Occupants = 0;
+                foreach (var team in _parties) team.Reset(this);
+                foreach (var person in _crew) person.Read(this);
+                foreach (var person in _crew) person.Allocate(this);
+                foreach (var team in _parties) team.Formation(this);
+                foreach (var person in _crew) person.Route(this);
+            }
+
+            private sealed class Person
+            {
+                private readonly OpPerson _member;
+                private readonly Party _team;
+                private readonly BrigadeType _trade;
+                private OpHealth _health;
+                private bool _visible, _carried, _specialist, _left;
+                private int _room, _from, _index;
+                private Vector2 _start, _end;
+                private float _portal, _length, _offset;
+                private SpriteRenderer _figure;
+                internal Vector2 Location => _end;
+                internal Vector2 At { get; private set; }
+
+                internal Person(OpPerson member, Party team)
+                {
+                    _member = member;
+                    _team = team;
+                    _trade = team.Trade;
+                }
+
+                internal void Read(Interior view)
+                {
+                    _health = _member.Health;
+                    _visible = _member.Alive || _member.DeathTick == view._hull.Tick &&
+                        _member.DeathSortie == view._hull.Crew.Sorties;
+                    _specialist = _carried = false;
+                    if (!_visible) return;
+                    _room = _member.Room;
+                    _from = _member.From;
+                    _index = view._bays[_room].Occupants++;
+                    _start = view._tick >= 0 ? _end : Local(view._bays[_from].Room.Center);
+                    if (_member.Ready) _team.Enlist(this, _room);
+                }
+
+                internal void Allocate(Interior view)
+                {
+                    if (!_visible) return;
+                    var bay = view._bays[_room];
+                    float w = bay.Room.Width * 3;
+                    float gap = Mathf.Min(1.63f, (w - .98f) / Mathf.Max(1, bay.Occupants - 1));
+                    _end = Local(bay.Room.Center) + Vector2.right * ((_index - .5f * (bay.Occupants - 1)) * gap);
+                    _left = (_member.Id & 1) != 0;
+                    _offset = 0;
+                }
+
+                internal void Place(Interior view, float x, bool left, bool work, float offset = 0)
+                {
+                    var r = view._bays[_room].Room;
+                    _end.x = Mathf.Clamp(x, (float)r.Min.X + .33f, (float)r.Max.X - .33f);
+                    _offset = offset;
+                    _left = left;
+                    _specialist = work;
+                }
+
+                internal void Lift() => _carried = true;
+
+                internal void Route(Interior view)
+                {
+                    if (!_visible) return;
+                    if (_from == _room && view._tick < 0) _start = _end;
+                    _portal = _start.x;
+                    if (_from != _room)
+                    {
+                        foreach (var door in view._doors)
+                        {
+                            var w = door.Wall;
+                            if (!(w.A == _from && w.B == _room || w.B == _from && w.A == _room)) continue;
+                            _portal = (float)(w.Start.X + w.End.X) * .5f;
+                            break;
+                        }
+                    }
+                    _length = Mathf.Abs(_start.x - _portal) + Mathf.Abs(_start.y - _end.y) +
+                        Mathf.Abs(_end.x - _portal);
+                }
+
+                // Horizontal runs on either deck and a separate climb through
+                // their common hatch. Never interpolate diagonally through steel.
+                private Vector2 Travel(float progress, out bool climbing, out bool left)
+                {
+                    float d = _length * progress;
+                    climbing = false;
+                    left = _left;
+                    float first = Mathf.Abs(_start.x - _portal);
+                    if (d < first)
+                    {
+                        left = _start.x > _portal;
+                        return new Vector2(Mathf.Lerp(_start.x, _portal, d / first), _start.y);
+                    }
+                    d -= first;
+                    float climb = Mathf.Abs(_end.y - _start.y);
+                    if (d < climb)
+                    {
+                        climbing = true;
+                        return new Vector2(_portal, Mathf.Lerp(_start.y, _end.y, d / climb));
+                    }
+                    if (progress < 1) left = _end.x < _portal;
+                    float last = Mathf.Abs(_end.x - _portal);
+                    return new Vector2(last < .001f ? _end.x : Mathf.Lerp(_portal, _end.x, (d - climb) / last), _end.y);
+                }
+
+                internal void Pose(Interior view, float time, float progress)
+                {
+                    if (!_visible)
+                    {
+                        if (_figure) _figure.enabled = false;
+                        return;
+                    }
+                    if (!_figure)
+                    {
+                        var tr = Node(view._inside, "Crew " + _member.Id);
+                        _figure = tr.gameObject.AddComponent<SpriteRenderer>();
+                        _figure.sharedMaterial = view._sprites;
+                    }
+                    _figure.enabled = true;
+                    float t = Mathf.Clamp01(progress);
+                    if (_from != _room && !_carried)
+                        t = Mathf.Clamp01((t - _offset) / Mathf.Max(.79f, 1 - _offset));
+                    At = Travel(t, out bool ladder, out bool left);
+                    bool moving = t < 1 && _length > .14f;
+                    bool prone = _health != OpHealth.Fit && _health != OpHealth.Light;
+                    bool work = !moving && _specialist;
+                    bool shortPose = !prone && !work && (moving || _health == OpHealth.Light ||
+                        _team.Duty == OpDuty.Blocked);
+                    // The standing drawing is 80 px. The travel and cover
+                    // set is 72 px, so compensate around the same foot line.
+                    float scale = shortPose ? 1.292f : 1.151f;
+                    float y = At.y - .357f;
+                    float pulse = Mathf.Sin(3.43f * time + _member.Id * 2.718f);
+                    if (prone)
+                    {
+                        _figure.sprite = view._kit.Casualty(_health, _carried);
+                        if (_carried && moving) y += .012f * Mathf.Cos(t * _length * 18);
+                    }
+                    else if (moving)
+                    {
+                        int phase = Mathf.FloorToInt(_length * t * (ladder ? 23.6f : 10.77f));
+                        _figure.sprite = view._wardrobe.Preview(ladder, phase);
+                    }
+                    else if (work)
+                    {
+                        var duty = _team.Duty;
+                        _figure.sprite = view._kit.Specialist(duty is OpDuty.Aid or OpDuty.Treat,
+                            duty is OpDuty.Cool or OpDuty.FightFire,
+                            Mathf.Sin(time * 16.8f + _member.Id) > 0);
+                    }
+                    else if (_health == OpHealth.Light || _team.Duty == OpDuty.Blocked)
+                        _figure.sprite = view._wardrobe.Cover();
+                    else
+                    {
+                        _figure.sprite = view._kit.DeckHand(_trade, pulse > .566f);
+                        y += .011f * pulse;
+                    }
+                    _figure.transform.localScale = new Vector3(scale, scale, 1);
+                    _figure.transform.localPosition = new Vector3(At.x, y, -.45f);
+                    _figure.flipX = left;
+                    _figure.sortingOrder = _carried ? 6 : prone || work ? 5 : 4;
+                    _figure.color = _health == OpHealth.Light ? new Color(1, .74f, .52f) :
+                        _trade == BrigadeType.Medical && !prone ? new Color(.84f, 1, .99f) : Color.white;
+                }
+            }
+
+            private sealed partial class Party
+            {
+                private readonly OpTeam _team;
+                private readonly Person[] _present;
+                private int _attending, _room, _target;
+                private Person _patient, _aid;
+                private Vector2 _workAt;
+                internal OpDuty Duty { get; private set; }
+                internal BrigadeType Trade { get; }
+
+                internal Party(OpTeam team)
+                {
+                    _team = team;
+                    _present = new Person[team.Capacity];
+                    Trade = team.Role switch
+                    {
+                        OpRole.Command or OpRole.Helm => BrigadeType.Officer,
+                        OpRole.Radio or OpRole.Radar => BrigadeType.Signal,
+                        OpRole.Engine => BrigadeType.Driver,
+                        OpRole.Hospital => BrigadeType.Medical,
+                        OpRole.Turret or OpRole.Gun => BrigadeType.Gunner,
+                        OpRole.Magazine or OpRole.Fuel or OpRole.Hangar => BrigadeType.Logistics,
+                        OpRole.Workshop or OpRole.Pump => BrigadeType.Mechanic,
+                        _ => BrigadeType.Engineer
+                    };
+                }
+
+                internal void Reset(Interior view)
+                {
+                    Duty = _team.Duty;
+                    _room = _team.Room;
+                    _target = _team.Target < 0 ? _room : _team.Target;
+                    _attending = 0;
+                    _patient = _team.Carrying > 0 ? view._crew[_team.Carrying - 1] : null;
+                    _aid = _team.Assisted > 0 ? view._crew[_team.Assisted - 1] : null;
+                    _workAt = _team.SealSite != null ? Local(_team.SealSite.Point)
+                        : Local(view._bays[_target].Room.Center) + new Vector2(.185f, -.268f);
+                }
+
+                internal void Enlist(Person person, int room)
+                {
+                    if (_room == room && _attending < _present.Length) _present[_attending++] = person;
+                }
+
+                internal void Formation(Interior view)
+                {
+                    if (_attending == 0) return;
+                    var bay = view._bays[_room].Room;
+                    if (_patient != null && _attending >= 2)
+                    {
+                        float x = Mathf.Clamp(_patient.Location.x, (float)bay.Min.X + 1.03f, (float)bay.Max.X - 1.03f);
+                        _patient.Place(view, x, false, false);
+                        _patient.Lift();
+                        _present[0].Place(view, x - .67f, false, false);
+                        _present[1].Place(view, x + .67f, true, false);
+                        return;
+                    }
+                    if (Duty is OpDuty.Aid or OpDuty.Treat or OpDuty.Repair or OpDuty.Seal or
+                        OpDuty.Cool or OpDuty.FightFire)
+                    {
+                        if (_aid != null) _workAt = _aid.Location;
+                        float x = _room != _target ? (float)bay.Center.X : _workAt.x;
+                        bool left = x < bay.Center.X;
+                        _present[0].Place(view, x + (left ? .732f : -.732f), left, true);
+                        if (_attending > 1)
+                            _present[1].Place(view, x + (left ? 1.277f : -1.277f), left, false);
+                    }
+                    else if (Duty is OpDuty.Move or OpDuty.Evacuate)
+                    {
+                        for (int i = 0; i < _attending; i++)
+                            _present[i].Place(view, _present[i].Location.x, i % 2 != 0, false, i * .052f);
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,290 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace BastionMarch.Simulation.Combat
+{
+    public sealed partial class OperationCrew
+    {
+        private int _pumpTick=-1;
+        private int _coolTick=-1;
+
+        // Only a declared, currently open passage admits a team. Air and blast
+        // permeability, panel holes and diagonal contacts never create a route.
+        private int Route(int from,int to,bool fight=false)
+        {
+            if (from==to) return from;
+            var first=new int[_hull.Rooms.Count];
+            Array.Fill(first,-1);
+            first[from]=from;
+            var queue=new Queue<int>();
+            queue.Enqueue(from);
+            while (queue.Count>0)
+            {
+                int at=queue.Dequeue();
+                foreach (var room in _hull.Neighbors(at))
+                {
+                    if (first[room.Id]>=0 || room.Hp<=0) continue;
+                    if ((room.Fire>=4 || room.Smoke>=7) && !(fight && room.Id==to)) continue;
+                    first[room.Id]=at==from ? room.Id : first[at];
+                    if (room.Id==to) return first[room.Id];
+                    queue.Enqueue(room.Id);
+                }
+            }
+            return -1;
+        }
+
+        private void Move(OpTeam team,int next,int goal,OpDuty duty)
+        {
+            if (next<0)
+            {
+                Occupy(team,OpDuty.Blocked,goal);
+                return;
+            }
+            foreach (var member in team.People)
+                if (member.Ready && member.Room==team.Room) member.Room=next;
+            team.Room=next;
+            Occupy(team,duty,goal);
+        }
+
+        private void StandBy(OpTeam team)
+        {
+            var room=_hull.Rooms[team.Room];
+            if (room.Hp<=0 || room.Smoke>=7)
+            {
+                var exit=_hull.Neighbors(room.Id).Where(r=>r.Active && r.Fire==0 && r.Smoke<4)
+                    .OrderBy(r=>r.Smoke).ThenBy(r=>r.Id).FirstOrDefault();
+                if (exit==null) Occupy(team,OpDuty.Blocked);
+                else Move(team,exit.Id,exit.Id,OpDuty.Evacuate);
+            }
+            else if (team.Morale<=Panic)
+            {
+                team.Morale=Math.Min(100,team.Morale+8);
+                Occupy(team,OpDuty.Recover);
+            }
+            else if (team.Room!=team.Home)
+                Move(team,Route(team.Room,team.Home),team.Home,OpDuty.Move);
+        }
+
+        private bool Work(OpTeam team,OpDuty duty,int room,int phases,OpScar scar=null,int patient=-1)
+        {
+            Occupy(team,duty,room);
+            if (team.LastWork!=_hull.Tick-1 || team.LastRoom!=room || team.LastDuty!=duty ||
+                team.LastScar!=scar || team.Patient!=patient) team.Progress=0;
+            team.LastWork=_hull.Tick;
+            team.LastRoom=room;
+            team.LastDuty=duty;
+            team.LastScar=scar;
+            team.Patient=patient;
+            team.Progress++;
+            if (team.Progress<phases) return false;
+            team.LastWork=-1;
+            return true;
+        }
+
+        private void DispatchServices()
+        {
+            var medic=Team(10);
+            if (Free(medic))
+            {
+                if (_hull.Emergency!=OpOrder.Rescue || !Rescue(medic,_hull.Priority))
+                    Rescue(medic,-1);
+            }
+            var detail=Team(11);
+            if (!Free(detail)) return;
+            var order=_hull.Emergency;
+            if (order is OpOrder.Repair or OpOrder.Seal or OpOrder.Rescue)
+                Dispatch(detail,order,_hull.Priority);
+            if (Free(detail)) Dispatch(detail,OpOrder.Repair,-1);
+            if (Free(detail)) Dispatch(detail,OpOrder.Seal,-1);
+        }
+
+        private bool Suitable(OpRoom room,OpOrder order) => order switch
+        {
+            OpOrder.Cool=>room.Fire>0 || room.Role is OpRole.Magazine or OpRole.Pump,
+            OpOrder.Seal=>room.Hp>0 && _hull.Seals>0 && Hole(room)!=null,
+            OpOrder.Rescue=>_people.Any(p=>p.Room==room.Id && NeedsHelp(p)),
+            OpOrder.Repair=>room.Hp>0 && _hull.Kits>0 && (room.Hp<RepairLimit(room) ||
+                External(room) is >0 and <75),
+            _=>false
+        };
+
+        private bool Dispatch(OpTeam team,OpOrder order,int priority)
+        {
+            if (priority>=0 && (priority>=_hull.Rooms.Count || !Suitable(_hull.Rooms[priority],order)))
+            {
+                if (team.Ordered)
+                {
+                    team.Order=OpOrder.Auto;
+                    team.Priority=-1;
+                }
+                return false;
+            }
+            if (order==OpOrder.Rescue) return Rescue(team,priority);
+            if (order==OpOrder.Cool)
+            {
+                var room=priority<0 ? _hull.Find(OpRole.Pump) : _hull.Rooms[priority];
+                if (room.Role==OpRole.Magazine) room=_hull.Find(OpRole.Pump);
+                if (team.Room!=room.Id) Move(team,Route(team.Room,room.Id,true),room.Id,OpDuty.Move);
+                else if (room.Role==OpRole.Pump) SupplyCoolant(team);
+                else Fight(team,room,team.Role==OpRole.Pump ? 2 : 1);
+                return true;
+            }
+
+            var target=priority>=0 ? _hull.Rooms[priority] :
+                _hull.Rooms.Where(r=>Suitable(r,order)).OrderBy(Risk)
+                    .ThenBy(r=>r.Hp).ThenBy(r=>r.Id)
+                    .FirstOrDefault(r=>Route(team.Room,r.Id,true)>=0);
+            if (target==null) return false;
+            if (team.Room!=target.Id)
+                Move(team,Route(team.Room,target.Id,true),target.Id,OpDuty.Move);
+            else if (target.Fire>0) Fight(team,target,1);
+            else if (order==OpOrder.Seal) Seal(team,target);
+            else Repair(team,target);
+            return true;
+        }
+
+        private static int Risk(OpRoom room)
+        {
+            if (room.Role is OpRole.Generator or OpRole.Command or OpRole.Helm) return 0;
+            if (room.Role is OpRole.Engine or OpRole.Hospital or OpRole.Pump or OpRole.Vent) return 1;
+            if (room.Role is OpRole.Magazine or OpRole.Radio or OpRole.Gun or OpRole.Turret) return 2;
+            return 3;
+        }
+
+        private OpScar Hole(OpRoom room) =>
+            _hull.Scars.FirstOrDefault(s=>s.RoomId==room.Id && s.External && s.Open);
+
+        private void Seal(OpTeam team,OpRoom room)
+        {
+            var hole=Hole(room);
+            if (hole==null || _hull.Seals==0 ||
+                !Work(team,OpDuty.Seal,room.Id,team.Role==OpRole.Workshop ? 2 : 3,hole)) return;
+            hole.Seal=20;
+            _hull.Seals--;
+            Award(team,OpService.Seal,2);
+            _hull.Note("crewSeal",room.Id,_hull.Seals,team.Number);
+        }
+
+        private int External(OpRoom room) => room.Role switch
+        {
+            OpRole.Turret=>_hull.TurretHp,
+            OpRole.Gun=>_hull.GunHp,
+            OpRole.Engine=>_hull.DriveHp,
+            _=>0
+        };
+
+        private static int RepairLimit(OpRoom room) => room.MaxHp*3/4;
+
+        private void Repair(OpTeam team,OpRoom room)
+        {
+            if (!Work(team,OpDuty.Repair,room.Id,team.Role==OpRole.Workshop ? 2 : 3)) return;
+            bool inner=room.Hp<RepairLimit(room);
+            int before=inner ? room.Hp : External(room);
+            int restored=Math.Min(30,(inner ? RepairLimit(room) : 75)-before);
+            if (before<=0 || restored<=0 || _hull.Kits<=0) return;
+            if (inner) room.Hp+=restored;
+            else if (room.Role==OpRole.Turret) _hull.TurretHp+=restored;
+            else if (room.Role==OpRole.Gun) _hull.GunHp+=restored;
+            else if (room.Role==OpRole.Engine) _hull.DriveHp+=restored;
+            else return;
+            _hull.Kits--;
+            Award(team,OpService.Repair,2);
+            _hull.Note("crewPatch",room.Id,restored,team.Number);
+        }
+
+        private void CoolMagazine()
+        {
+            var pump=Team(13);
+            if (_hull.Emergency==OpOrder.Cool && _hull.Fuse>0 && Free(pump) && pump.Room==pump.Home)
+                SupplyCoolant(pump);
+            if (_coolTick!=_hull.Tick) _hull.Cooling=0;
+        }
+
+        private bool PumpOnline()
+        {
+            var pump=_hull.Find(OpRole.Pump);
+            return _pumpTick!=_hull.Tick && _hull.Powered && pump.Active && pump.Fire==0;
+        }
+
+        private void LeaveMagazine()
+        {
+            // A final successful cooling watch cancels evacuation. Otherwise
+            // the nearest bulkhead may mitigate the impending blast, but
+            // crossing it grants no immunity to the people now behind it.
+            if (_hull.Fuse!=1 || _hull.Shells==0) return;
+            var depot=_hull.Find(OpRole.Magazine);
+            var refuge=_hull.Neighbors(depot.Id).Where(r=>r.Active && r.Fire==0 && r.Smoke<4)
+                .OrderBy(r=>r.Smoke).ThenByDescending(r=>r.Hp).ThenBy(r=>r.Id).FirstOrDefault();
+            if (refuge==null) return;
+            foreach (var team in _teams)
+                if (team.Room==depot.Id && Free(team))
+                    Move(team,refuge.Id,refuge.Id,OpDuty.Evacuate);
+        }
+
+        private void SupplyCoolant(OpTeam team)
+        {
+            var magazine=_hull.Find(OpRole.Magazine);
+            if (_hull.Fuse<=0 || _hull.Shells<=0 || magazine.Hp<=0 || !PumpOnline()) return;
+            // A dedicated line links the pump and the magazine. The operator
+            // has to reach the pump, not enter a room full of burning shells.
+            _pumpTick=_hull.Tick;
+            _hull.Cooling=_coolTick==_hull.Tick-1 ? _hull.Cooling+1 : 1;
+            _coolTick=_hull.Tick;
+            Occupy(team,OpDuty.Cool,magazine.Id);
+            _hull.Note("crewPump",magazine.Id,_hull.Cooling,team.Number);
+            if (_hull.Cooling<2) return;
+            _hull.Fuse=0;
+            magazine.Fire=0;
+            magazine.Heat=Math.Max(0,magazine.Heat-50);
+            Award(team,OpService.Magazine,4);
+            _hull.Note("crewCooled",magazine.Id,_hull.Shells,team.Number);
+        }
+
+        // A pre-suppression query. An intense fire inhibits normal work, but
+        // its on-site crew can still contain it with the single powered hose.
+        public bool CanContain(int roomId)
+        {
+            if (roomId<0 || roomId>=_hull.Rooms.Count || _hull.Rooms[roomId].Fire<=0) return false;
+            var pump=Team(13);
+            if (pump==null || pump.Ordered || pump.Room!=pump.Home || pump.Ready<2 ||
+                pump.Carrying>=0 || !PumpOnline()) return false;
+            if (_hull.Fuse>0 && (_hull.Emergency==OpOrder.Cool || _teams.Any(t=>
+                t.Order==OpOrder.Cool && t.Room==pump.Home && t.Ready>=2))) return false;
+            return _teams.Any(t=>t.Room==roomId && t.Ready>=2 && t.Carrying<0 && !t.Ordered) &&
+                HoseTarget(pump)?.Id==roomId;
+        }
+
+        private OpRoom HoseTarget(OpTeam pump) =>
+            _hull.Rooms.Where(r=>r.Fire>FireFloor(r) && r.Hp>0)
+                .OrderByDescending(r=>r.Fire).ThenBy(r=>r.Id)
+                .FirstOrDefault(r=>Route(pump.Room,r.Id,true)>=0);
+
+        private void ProtectRooms()
+        {
+            var pump=Team(13);
+            var fire=Free(pump) && pump.Room==pump.Home && PumpOnline() ? HoseTarget(pump) : null;
+            foreach (var team in _teams)
+            {
+                var local=_hull.Rooms[team.Room];
+                if (Free(team) && local.Fire>0 && local.Hp>0) Fight(team,local,1);
+            }
+            if (fire==null || fire.Fire<=FireFloor(fire) || !Free(pump)) return;
+            _pumpTick=_hull.Tick;
+            Fight(pump,fire,2);
+        }
+
+        private int FireFloor(OpRoom room) => room.Role==OpRole.Magazine && _hull.Shells>0 ? 1 : 0;
+
+        private void Fight(OpTeam team,OpRoom fire,int strength)
+        {
+            Occupy(team,OpDuty.FightFire,fire.Id);
+            int reduction=Math.Min(strength,fire.Fire-FireFloor(fire));
+            if (reduction<=0) return;
+            fire.Fire-=reduction;
+            fire.Heat=Math.Max(0,fire.Heat-5*reduction);
+            if (fire.Fire==0) Award(team,OpService.Extinguish,1);
+            _hull.Note("crewFight",fire.Id,reduction,team.Number);
+        }
+    }
+}

@@ -3691,6 +3691,1294 @@ MonoBehaviour:
     m_Localized: "№ 24    X {0}    •    Пост {1}    /    {2}"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371489000
+    m_Localized: "ОПЕРАЦИЯ «РУБЕЖ»"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489001
+    m_Localized: "АНГАР"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489002
+    m_Localized: "КАРТА"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489003
+    m_Localized: "МАРШ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489004
+    m_Localized: "БОЙ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489005
+    m_Localized: "СВОДКА"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489006
+    m_Localized: "ПОБЕДА"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489007
+    m_Localized: "ПОРАЖЕНИЕ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489008
+    m_Localized: "№ 71    Гром"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489009
+    m_Localized: "№ 36    Кряж"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489010
+    m_Localized: "№ 12    Гончая"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489011
+    m_Localized: "№ 08    Стриж"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489012
+    m_Localized: "ТЯЖЁЛЫЙ    /    ГУСЕНИЦЫ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489013
+    m_Localized: "СРЕДНИЙ    /    ШАГОХОД"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489014
+    m_Localized: "БЫСТРЫЙ    /    КОЛЁСА"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489015
+    m_Localized: "ЛЁГКИЙ    /    ГРАВИХОД"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489016
+    m_Localized: "Большой боезапас и пять палуб. Выдерживает долгий обмен огнём, проходит через карьер."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489017
+    m_Localized: "Уверенно идёт по осыпи. Запас грузоподъёмности мал, зато ход быстрее гусеничного."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489018
+    m_Localized: "Лучший ход на шоссе. Чтобы обойти патруль, придётся сделать большой крюк."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489019
+    m_Localized: "Пересекает разлом вне боя. Короткий путь к редуту компенсирует низкую скорость."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489020
+    m_Localized: "Выйти в ангар без сохранения?"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489021
+    m_Localized: "Операция сохранена"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489022
+    m_Localized: "Ошибка записи или чтения сохранения"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489023
+    m_Localized: "Сохранение повреждено или устарело"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489024
+    m_Localized: "Проверьте приказ дозору и состояние ходовой"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489025
+    m_Localized: "Ход {0}    /    фаза {1}    •    в бою {2} фаз"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489026
+    m_Localized: "Корпус {0}%    /    броня {1}%    /    пробоин {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489027
+    m_Localized: "Топливо {0}    •    снаряды {1}    •    экипаж {2}, ранены {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489028
+    m_Localized: "Люди и журнал"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489029
+    m_Localized: "Сохранить"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489030
+    m_Localized: "Выход"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489031
+    m_Localized: "Да"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489032
+    m_Localized: "Ангар"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489033
+    m_Localized: "ВЫБЕРИТЕ БАСТИОН    /    01 — 04"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489034
+    m_Localized: "{0} × {1}    /    {2} отс."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489035
+    m_Localized: "{0} из {1} т"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489036
+    m_Localized: "{0} шт.    /    {1} т"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489037
+    m_Localized: "{0} бригад    /    {1} чел."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489038
+    m_Localized: "{0:0.##}    /    {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489039
+    m_Localized: "Сетка и отсеки"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489040
+    m_Localized: "Масса и предел"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489041
+    m_Localized: "Бронеплиты"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489042
+    m_Localized: "Личный состав"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489043
+    m_Localized: "Ход и дальность"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489044
+    m_Localized: "Предел маршрута"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489045
+    m_Localized: "Внешний вид"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489046
+    m_Localized: "В разрезе"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489047
+    m_Localized: "Общий вид"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489048
+    m_Localized: "Ближе"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489049
+    m_Localized: "Начать операцию"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489050
+    m_Localized: "Продолжить сохранённую"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489051
+    m_Localized: "{0}    •    {1} км    /    {2} ч в пути    /    расход {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489052
+    m_Localized: "Вернуться в гарнизон"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489053
+    m_Localized: "Занять позицию"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489054
+    m_Localized: "Цель подавлена"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489055
+    m_Localized: "Бастион потерян"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489056
+    m_Localized: "Выход из боя"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489057
+    m_Localized: "Рубеж взят"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489058
+    m_Localized: "Операция сорвана"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489059
+    m_Localized: "Путь открыт. Оцените запас топлива и потери, прежде чем выбрать следующий переход."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489060
+    m_Localized: "Продолжать бой невозможно. Доступны журнал событий и послужные списки бригад."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489061
+    m_Localized: "Возвращаемся тем же путём. Если не хватит топлива или хода, бастион будет потерян."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489062
+    m_Localized: "Редут подавлен. Бастион вернулся домой, раненые переданы в госпиталь."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489063
+    m_Localized: "Бастион не вернулся в гарнизон. В журнале осталась история последнего выхода."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489064
+    m_Localized: "Боёв {0}    /    фаз {1}    /    путь {2} ч    /    ремонт {3} дн."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489065
+    m_Localized: "Башня {0}    /    курсовое {1}    /    следов {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489066
+    m_Localized: "Спасено {0}    /    всего бригад {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489067
+    m_Localized: "Боезапас, повреждения и потери переходят в следующий бой. Ремонт и пополнение доступны в гарнизоне."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489068
+    m_Localized: "Откройте «Люди и журнал», чтобы изучить историю выезда, награды и потери."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489069
+    m_Localized: "Принять сводку"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489070
+    m_Localized: "01   Гарнизон"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489071
+    m_Localized: "02   Патруль № 63"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489072
+    m_Localized: "03   Редут № 04"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489073
+    m_Localized: "СЕВЕРНЫЙ КАРЬЕР    /    МАРШРУТЫ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489074
+    m_Localized: "Путь {0} ч    /    база {1} дн."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489075
+    m_Localized: "Южный обход"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489076
+    m_Localized: "Задача    /    Подавить редут и вернуться домой. Патруль можно обойти."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489077
+    m_Localized: "Редут подавлен. Верните бастион в гарнизон."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489078
+    m_Localized: "Ваша позиция"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489079
+    m_Localized: "Подавлен"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489080
+    m_Localized: "Своя база"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489081
+    m_Localized: "Противник"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489082
+    m_Localized: "Возвращение восстанавливает корпус и боезапас. Погибших заменят резервисты."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489083
+    m_Localized: "Встречный шагоход прикрывает короткую дорогу. Подавите его или выберите редут на карте."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489084
+    m_Localized: "Укреплённая база с двумя орудиями. Нарушьте управление или энергоснабжение на три фазы."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489085
+    m_Localized: "Шоссе"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489086
+    m_Localized: "Карьер"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489087
+    m_Localized: "Осыпь"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489088
+    m_Localized: "Разлом"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489089
+    m_Localized: "Расстояние {0} км    /    время в пути {1} ч"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489090
+    m_Localized: "Расход {0}    /    в баке {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489091
+    m_Localized: "На возвращение потребуется ещё около {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489092
+    m_Localized: "ИИ включён"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489093
+    m_Localized: "ИИ выключен"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489094
+    m_Localized: "Штиль"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489095
+    m_Localized: "Ветер на восток"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489096
+    m_Localized: "Ветер на запад"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489097
+    m_Localized: "Дождь"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489098
+    m_Localized: "Ремонт займёт несколько дней. Личные дела и следы сварки сохранятся."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489099
+    m_Localized: "Противник ведёт разведку и отвечает на огонь, в том числе по звуковым отметкам."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489100
+    m_Localized: "Учебная цель не отвечает на огонь. Повреждения и расход боезапаса сохраняются."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489101
+    m_Localized: "Ремкомплекты {0}    /    заплаты {1}    /    заряд {2}    /    погибли {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489102
+    m_Localized: "Риск остаться без топлива на обратном пути"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489103
+    m_Localized: "Маршрут доступен"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489104
+    m_Localized: "Выберите другую точку"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489105
+    m_Localized: "Ходовая не пройдёт. Смените маршрут."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489106
+    m_Localized: "Ходовая не работает"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489107
+    m_Localized: "Недостаточно топлива"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489108
+    m_Localized: "Выход недоступен"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489109
+    m_Localized: "Покинуть машину"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489110
+    m_Localized: "Выдвинуться"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489111
+    m_Localized: "Эффекты"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489112
+    m_Localized: "ОПТИЧЕСКИЙ ПОСТ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489113
+    m_Localized: "Зафиксирован звук выстрела. Зона выделена на шкале. Прицельтесь по шкале или отправьте дозор."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489114
+    m_Localized: "Нет зрительного контакта. Отправьте дозор с мостоукладчиком и завершите ход."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489115
+    m_Localized: "Контакт {0:0} м    /    щелчок по цели меняет прицел"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489116
+    m_Localized: "Звуковая отметка    /    {0:0} — {1:0} м"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489117
+    m_Localized: "Поиск    /    дальность по шкале внизу"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489118
+    m_Localized: "Выберите дальность на шкале."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489119
+    m_Localized: "Зелёные кнопки показывают активные приказы."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489120
+    m_Localized: "Пробел завершает ход или ставит на паузу."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489121
+    m_Localized: "Выберите отсек на корпусе для аварийной бригады"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489122
+    m_Localized: "Пробоины {0}    /    пожары {1}    /    пробито стен {2}    /    комплекты {3}    /    заплаты {4}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489123
+    m_Localized: "До взрыва погреба {0} фаз"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489124
+    m_Localized: "Тяжёлые {0}    /    погибли {1}    /    спасены {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489125
+    m_Localized: "Снять приоритет"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489126
+    m_Localized: "Башня"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489127
+    m_Localized: "Курсовое"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489128
+    m_Localized: "{0}  /  {1:0.0}°  /  нагрев {2}  /  БК {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489129
+    m_Localized: "{0}  /  {1:0.0}°  /  нагрев {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489130
+    m_Localized: "Погреб {0}    •    патроны {1}    •    энергия {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489131
+    m_Localized: "Угол авто"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489132
+    m_Localized: "Слежение"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489133
+    m_Localized: "Упрежд."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489134
+    m_Localized: "Цель {0:0} м"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489135
+    m_Localized: "{0:0} м"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489136
+    m_Localized: "Ствол {0:0.0}°    /    полёт {1:0.00} фазы"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489137
+    m_Localized: "Борьба за живучесть"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489138
+    m_Localized: "Исполнение"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489139
+    m_Localized: "Прерывание через одну фазу"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489140
+    m_Localized: "Разведмашина"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489141
+    m_Localized: "Мостоукладчик"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489142
+    m_Localized: "Сапёры пешком"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489143
+    m_Localized: "БТР с сапёрами"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489144
+    m_Localized: "Без приказа"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489145
+    m_Localized: "Выслать дозор"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489146
+    m_Localized: "Отозвать"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489147
+    m_Localized: "{0}    /    {1}    /    {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489148
+    m_Localized: "В ангаре"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489149
+    m_Localized: "В пути"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489150
+    m_Localized: "Дозор"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489151
+    m_Localized: "К базе"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489152
+    m_Localized: "Потерян"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489153
+    m_Localized: "Мост готов"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489154
+    m_Localized: "Мост {0} из {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489155
+    m_Localized: "Разлом"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489156
+    m_Localized: "Назад"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489157
+    m_Localized: "Стоп"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489158
+    m_Localized: "Вперёд"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489159
+    m_Localized: "Аварийные    /    {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489160
+    m_Localized: "Фаз за ход    {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489161
+    m_Localized: "Отойти"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489162
+    m_Localized: "Сдаться"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489163
+    m_Localized: "Завершить ход"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489164
+    m_Localized: "Автоповтор"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489165
+    m_Localized: "Продолжить"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489166
+    m_Localized: "Пауза"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489167
+    m_Localized: "Прервать    /    +1 фаза"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489168
+    m_Localized: "{0}    /    {1} из {2}    /    огонь {3}    /    дым {4}    /    нагрев {5:0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489169
+    m_Localized: "Огонь запрещён"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489170
+    m_Localized: "Перезарядка"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489171
+    m_Localized: "Наведение"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489172
+    m_Localized: "Орудие выведено из строя"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489173
+    m_Localized: "Нет питания"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489174
+    m_Localized: "Нет расчёта"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489175
+    m_Localized: "Цель не видна"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489176
+    m_Localized: "Нет заряда"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489177
+    m_Localized: "Боезапас исчерпан"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489178
+    m_Localized: "Подача недоступна"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489179
+    m_Localized: "Подача"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489180
+    m_Localized: "Перегрев"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489181
+    m_Localized: "Вне сектора"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489182
+    m_Localized: "Вне дальности"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489183
+    m_Localized: "Ствол перекрыт"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489184
+    m_Localized: "Выстрел"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489185
+    m_Localized: "{0}    /    выстрел    /    {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489186
+    m_Localized: "Попадание    /    {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489187
+    m_Localized: "Промах"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489188
+    m_Localized: "{0}    /    бронеплита потеряла {1} прочности"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489189
+    m_Localized: "{0}    /    попадание в пробоину"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489190
+    m_Localized: "{0}    /    рикошет"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489191
+    m_Localized: "{0}    /    повреждён стык плит"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489192
+    m_Localized: "{0}    /    пробитие брони"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489193
+    m_Localized: "{0}    /    осколки брони"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489194
+    m_Localized: "{0}    /    переборка повреждена на {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489195
+    m_Localized: "{0}    /    урон наружной установке {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489196
+    m_Localized: "{0}    /    повреждение модуля {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489197
+    m_Localized: "{0}    /    возгорание"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489198
+    m_Localized: "{0}    /    сильное задымление"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489199
+    m_Localized: "{0}    /    утечка топлива"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489200
+    m_Localized: "{0}    /    угроза взрыва через {1} фазы"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489201
+    m_Localized: "{0}    /    взрыв боезапаса"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489202
+    m_Localized: "Бастион отремонтирован и снабжён"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489203
+    m_Localized: "Выход    /    расход топлива {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489204
+    m_Localized: "Дозор    /    контакт на {1} м"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489205
+    m_Localized: "Контакт потерян"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489206
+    m_Localized: "Слышен выстрел"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489207
+    m_Localized: "Переправа готова"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489208
+    m_Localized: "Потеря дозора"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489209
+    m_Localized: "Выход из боя"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489210
+    m_Localized: "Цель подавлена"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489211
+    m_Localized: "Корпус"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489212
+    m_Localized: "Штаб"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489213
+    m_Localized: "Рулевая"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489214
+    m_Localized: "Радиорубка"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489215
+    m_Localized: "Машинное"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489216
+    m_Localized: "Генератор"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489217
+    m_Localized: "Топливный бак"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489218
+    m_Localized: "Погреб"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489219
+    m_Localized: "Лазарет"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489220
+    m_Localized: "Насосная"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489221
+    m_Localized: "Вентиляция"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489222
+    m_Localized: "Мастерская"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489223
+    m_Localized: "Аккумулятор"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489224
+    m_Localized: "Башенный пост"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489225
+    m_Localized: "Курсовое орудие"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489226
+    m_Localized: "Жилой отсек"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489227
+    m_Localized: "Подъёмник"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489228
+    m_Localized: "Радар"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489229
+    m_Localized: "Ангар"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489230
+    m_Localized: "Личные дела"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489231
+    m_Localized: "Журнал"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489232
+    m_Localized: "Мемориал"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489233
+    m_Localized: "Закрыть"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489234
+    m_Localized: "В строю {0}   /   ранены {1}   /   погибли {2}   /   выезды {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489235
+    m_Localized: "БРИГАДЫ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489236
+    m_Localized: "Готовы"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489237
+    m_Localized: "Бригада № {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489238
+    m_Localized: "Выездов {0}   •   заслуг {1}   •   потерь {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489239
+    m_Localized: "Мораль {0}   •   ранений {1}   •   в живых {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489240
+    m_Localized: "ЛИЧНЫЙ СОСТАВ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489241
+    m_Localized: "Легендарная"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489242
+    m_Localized: "ПОСЛУЖНОЙ СПИСОК"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489243
+    m_Localized: "Выездов {0}   •   заслуг {1}   •   ранений {2}   •   спасено {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489244
+    m_Localized: "Личный № {0}   /   бригада № {1}   /   в строю с фазы {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489245
+    m_Localized: "Место службы   •   {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489246
+    m_Localized: "Последний пост   •   {0}   /   выезд {1}, фаза {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489247
+    m_Localized: "Помощь до фазы {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489248
+    m_Localized: "{0} из {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489249
+    m_Localized: "Весь экипаж жив"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489250
+    m_Localized: "Записей пока нет"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489251
+    m_Localized: "Все события"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489252
+    m_Localized: "Только экипаж"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489253
+    m_Localized: "Фаза {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489254
+    m_Localized: "Вых. {0}   /   ф. {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489255
+    m_Localized: "ПРИКАЗ БРИГАДЕ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489256
+    m_Localized: "Цель   •   {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489257
+    m_Localized: "По обстановке"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489258
+    m_Localized: "Приказ   •   {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489259
+    m_Localized: "Приказы доступны при планировании боя."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489260
+    m_Localized: "Личный приказ снимает бригаду с поста."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489261
+    m_Localized: "Принято   •   {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489262
+    m_Localized: "Нет подходящей задачи или свободного расчёта."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489263
+    m_Localized: "Штатный пост"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489264
+    m_Localized: "Снять приказ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489265
+    m_Localized: "Тушить"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489266
+    m_Localized: "Спасти"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489267
+    m_Localized: "Ремонт"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489268
+    m_Localized: "Заплата"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489269
+    m_Localized: "В строю"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489270
+    m_Localized: "Лёгкое ранение"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489271
+    m_Localized: "Тяжёлое ранение"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489272
+    m_Localized: "Перевязан"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489273
+    m_Localized: "В лазарете"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489274
+    m_Localized: "Потеря"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489275
+    m_Localized: "Вахта"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489276
+    m_Localized: "Переход"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489277
+    m_Localized: "Тушение"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489278
+    m_Localized: "Охлаждение погреба"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489279
+    m_Localized: "Ремонт"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489280
+    m_Localized: "Герметизация"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489281
+    m_Localized: "Первая помощь"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489282
+    m_Localized: "Носилки"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489283
+    m_Localized: "В лазарете"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489284
+    m_Localized: "Эвакуация"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489285
+    m_Localized: "Работа невозможна"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489286
+    m_Localized: "Восстановление"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489287
+    m_Localized: "Бригада погибла"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489288
+    m_Localized: "Зачисление в экипаж"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489289
+    m_Localized: "Выход из гарнизона"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489290
+    m_Localized: "Возвращение на базу"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489291
+    m_Localized: "Лёгкое ранение"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489292
+    m_Localized: "Тяжёлое ранение"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489293
+    m_Localized: "Первая помощь получена"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489294
+    m_Localized: "Помощь в лазарете"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489295
+    m_Localized: "Гибель при ударе"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489296
+    m_Localized: "Смерть от ран"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489297
+    m_Localized: "Попадание расчёта"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489298
+    m_Localized: "Оказана первая помощь"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489299
+    m_Localized: "Полевой ремонт"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489300
+    m_Localized: "Закрыта пробоина"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489301
+    m_Localized: "Пожар потушен"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489302
+    m_Localized: "Погреб спасён"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489303
+    m_Localized: "{0}  /  {1} — лёгкое ранение"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489304
+    m_Localized: "{0}  /  {1} — тяжёлое ранение, нужны медики"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489305
+    m_Localized: "{0}  /  {1} — гибель при ударе"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489306
+    m_Localized: "{0}  /  {1} — смерть от ран"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489307
+    m_Localized: "{0}  /  {1} — первую помощь оказала бригада № {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489308
+    m_Localized: "{0}  /  {1} — эвакуация завершена"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489309
+    m_Localized: "{0}  /  {1} — помощь в лазарете оказана"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489310
+    m_Localized: "{0}  /  охлаждение погреба {1} из 2"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489311
+    m_Localized: "{0}  /  погреб спасён, снарядов {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489312
+    m_Localized: "{0}  /  бригада № {2} снизила силу огня на {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489313
+    m_Localized: "{0}  /  бригада № {2} восстановила {1} прочности"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489314
+    m_Localized: "{0}  /  пробоина закрыта, заплат осталось {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489315
+    m_Localized: "Бригада № {2} стала легендарной за боевые заслуги"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489316
+    m_Localized: "Оптика ×2"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489317
+    m_Localized: "Свой бастион"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489318
+    m_Localized: "Цель в оптике    /    щелчок уточняет точку прицеливания"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489319
+    m_Localized: "{0} бригад • {1} чел. • {2} мест"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489320
+    m_Localized: "{0:0.##}  /  до {1} км"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371489321
+    m_Localized: "Ремкомплекты {0}    /    заплаты {1}    /    отсеков повреждено {2}"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:
