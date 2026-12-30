@@ -21,6 +21,7 @@ namespace BastionMarch.Presentation.Bastions
             private readonly Dust _dust;
             private Sprite _field;
             private float _fieldTime;
+            private float _treadBlur;
 
             internal int AxleCount => _axles.Count;
             internal int FootCount => _legs.Count;
@@ -85,8 +86,15 @@ namespace BastionMarch.Presentation.Bastions
                 if (AxleCount + FootCount > 0)
                 {
                     var axis = _body.right;
-                    foreach (var axle in _axles)
-                        axle.Roll(distance, axis, ground);
+                    if (AxleCount > 0)
+                    {
+                        // React to a dropped frame at once. Let the fine cuts
+                        // reappear gradually as frame times stabilise.
+                        float blur = Axle.Exposure(advance);
+                        _treadBlur = dt <= 0 || speed == 0 ? 0 : Mathf.Max(blur, _treadBlur - 6 * dt);
+                        foreach (var axle in _axles)
+                            axle.Roll(distance, axis, ground, _treadBlur);
+                    }
                     foreach (var leg in _legs)
                         leg.Step(distance, axis, ground, speed, dt > 0 ? _dust : null);
                 }

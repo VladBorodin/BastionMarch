@@ -17,13 +17,18 @@ namespace BastionMarch.Simulation.Turns.Resolution
 
         public int ActionPhaseCount { get; }
 
-        public bool IsLastActionPhase =>
-            ActionPhase == ActionPhaseCount;
+        public bool IsLastActionPhase { get; }
 
         public PersistentWorldPhaseContext(
             int turnNumber,
             int actionPhase,
             int actionPhaseCount)
+            : this(turnNumber, actionPhase, actionPhaseCount, false)
+        {
+        }
+
+        internal PersistentWorldPhaseContext(int turnNumber, int actionPhase, int actionPhaseCount,
+            bool endTurnAfterPhase)
         {
             if (turnNumber < 1)
             {
@@ -47,6 +52,7 @@ namespace BastionMarch.Simulation.Turns.Resolution
             TurnNumber = turnNumber;
             ActionPhase = actionPhase;
             ActionPhaseCount = actionPhaseCount;
+            IsLastActionPhase = endTurnAfterPhase || actionPhase == actionPhaseCount;
         }
     }
 }

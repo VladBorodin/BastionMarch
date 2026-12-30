@@ -60,14 +60,15 @@ namespace BastionMarch.Simulation.Combat
 
         // The coordinator prepares movement before executing any local phase.
         // Do not re-assess propulsion after those phases have changed the world.
-        internal void CommitPreparedMovementPhase(BattleTimeSnapshot expectedTime, BattleMovementResult result)
+        internal void CommitPreparedMovementPhase(BattleTimeSnapshot expectedTime, BattleMovementResult result,
+            bool endTurnAfterPhase = false)
         {
             ValidateExpectedTime(expectedTime);
 
             if (CurrentTime.Stage != TurnStage.ActionResolution || result == null || !result.IsSuccess)
                 throw new InvalidOperationException("Only approved movement in an active phase can be committed.");
 
-            TurnTransitionResult transition = _cycle.TryAdvanceActionPhase();
+            TurnTransitionResult transition = _cycle.TryAdvanceActionPhase(null, endTurnAfterPhase);
 
             if (!transition.IsSuccess)
                 throw new InvalidOperationException("Prepared movement phase could not advance.");
@@ -76,12 +77,15 @@ namespace BastionMarch.Simulation.Combat
             PublishTransition(transition);
         }
 
-        public TurnTransitionResult TryBeginNextTurn(BattleTimeSnapshot expectedTime)
+        public TurnTransitionResult TryBeginNextTurn(BattleTimeSnapshot expectedTime) =>
+            TryBeginNextTurn(expectedTime, CurrentTime.ActionPhaseCount);
+
+        internal TurnTransitionResult TryBeginNextTurn(BattleTimeSnapshot expectedTime, int actionPhaseCount)
         {
             ValidateExpectedTime(expectedTime);
             // Local crew planning snapshots belong to the future coordinator,
             // not to this battle-wide clock.
-            return PublishTransition(_cycle.TryBeginNextTurn(Array.Empty<TurnBrigadeParticipant>()));
+            return PublishTransition(_cycle.TryBeginNextTurn(Array.Empty<TurnBrigadeParticipant>(), null, actionPhaseCount));
         }
 
         private void ValidateExpectedTime(BattleTimeSnapshot expectedTime)

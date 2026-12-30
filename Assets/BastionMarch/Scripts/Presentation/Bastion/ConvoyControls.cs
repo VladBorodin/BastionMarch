@@ -50,7 +50,9 @@ namespace BastionMarch.Presentation.Bastions
             Add(bottom, "cAlarm", 1444, 14, 132, 43, view.ToggleAlarm);
             _post = Label(bottom, "Inspection", 994, 61, 582, 50, 17, Letter, true, TextAnchor.MiddleRight);
             Block(bottom, "Brace", 24, 119, 1552, 1, 0x43504c);
-            _hint = Label(bottom, "Notes", 25, 126, 1370, 42, 17, Muted);
+            _hint = Label(bottom, "Notes", 25, 126, 1000, 42, 17, Muted);
+            Add(bottom, "cPark", 1039, 127, 176, 40, () => view.ToggleParking());
+            Add(bottom, "cHatch", 1220, 127, 183, 40, () => view.ToggleHatch());
             Add(bottom, "cRange", 1410, 127, 166, 40, view.ToggleMode);
         }
 
@@ -90,8 +92,8 @@ namespace BastionMarch.Presentation.Bastions
             _unit = unit;
             _angle = angle;
             _speed = speed;
-            _progress.text = _view.Playing ? T("progress", unit, FirstMarchRoad.End, T(_view.Survey.Route.ToString())) :
-                T("arrived");
+            _progress.text = !_view.Playing ? T("arrived") : _view.Stopped ? T("parked") :
+                T("progress", unit, FirstMarchRoad.End, T(_view.Survey.Route.ToString()));
             _motion.text = T("motion", (speed*.1f).ToString("0.0"), (angle*.1f).ToString("+0.0;-0.0;0.0"));
         }
 
@@ -112,7 +114,10 @@ namespace BastionMarch.Presentation.Bastions
             Key("cHide", M("hide"));
             Key("cLanguage", BastionTexts.CurrentLanguageCode == "ru" ? "EN" : "RU");
             Key("cPause", M(v.Paused ? "resume" : "pause"), v.Paused ? Brass : Face);
-            Key("cReplay", T("restart"));
+            Key("cReplay", T("restart"), Face, !v.HatchLocked);
+            Key("cPark", T(v.Parking ? "driveOn" : "park"), v.Parking ? Mint : Face, v.CanPark);
+            Key("cHatch", T(v.HatchRequested ? "stow" : "deploy"), v.HatchRequested ? Brass : Face,
+                v.HatchRequested || v.CanDeploy);
             Key("cWatch", T("watch"), Face, !v.Alarm);
             Key("cAlarm", T(v.Alarm ? "clear" : "alarm"), v.Alarm ? Fault : Face, !v.Overdrive);
             Key("cRange", T("trial"));
@@ -121,7 +126,7 @@ namespace BastionMarch.Presentation.Bastions
                 var chassis = (MarchChassis)i;
                 var route = (ConvoyRoute)i;
                 Key("c"+chassis, T(chassis.ToString()), chassis == v.Chassis ? Brass : Face);
-                Key("c"+route, T(route.ToString()), survey.Route == route ? Mint : Face);
+                Key("c"+route, T(route.ToString()), survey.Route == route ? Mint : Face, !v.HatchLocked);
                 if (route > ConvoyMobility.Limit(v.Chassis))
                     _buttons["c"+route].label.color = ShowcaseBatch.Paint(Fault);
             }
@@ -139,8 +144,9 @@ namespace BastionMarch.Presentation.Bastions
             _post.text = v.View == MarchView.Exterior ? T("outfit", turret) :
                 BastionTexts.Ui("march.selected", v.Selected.Deck+1, title);
             _hint.color = ShowcaseBatch.Paint(v.Notice != null || v.Alarm ? Fault : Muted);
-            _hint.text = v.Notice != null ? T(v.Notice) :
+            _hint.text = v.HatchLocked ? T("interlock") : v.Notice != null ? T(v.Notice) :
                 v.Overdrive ? T("priority", survey.Generation) : v.Alarm ? T("alert") :
+                v.Stopped ? T(v.Parked ? "parkInfo" : "settling", v.LoweredBy.ToString("0.00")) :
                 v.View != MarchView.Posts ? T("info") :
                 v.Post == battery.Reserve ? T("bank") : v.Post == battery.FirePump ? T("pump") :
                 v.Post == battery.TurretPost ? turret :

@@ -11,6 +11,9 @@ namespace BastionMarch.Presentation.EditorTools
         [MenuItem("BastionMarch/Design/Open Convoy")]
         private static void OpenConvoy() => Load("BastionConvoy");
 
+        [MenuItem("BastionMarch/Design/Open Duel")]
+        private static void OpenDuel() => Load("BastionDuel");
+
         private static void Load(string scene)
         {
             if (!EditorApplication.isPlayingOrWillChangePlaymode &&

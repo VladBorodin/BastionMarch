@@ -59,6 +59,32 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.p
 
 ### Походный осмотр и полигон
 
+Для [дуэли](Duel_RU.md), [стоянки](Convoy_RU.md) и регрессий общего
+времени из корня проекта выполните
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform EditMode -TestFilter 'Convoy;BastionRoofPlacementTests;GameRunningGearTests;FirstMarch;ShowcaseScenarioTests;ReferenceBattery;BastionMissionContourTests;BastionDesignValidatorTests;BastionFireValidatorTests;BastionHabitationPreviewTests;ShowcaseSceneToolsTests;HabitationPlanTests;ShowcaseHabitationTests;BattleCommandWindowTests;BattleTurnCoordinatorTests;BattleSessionTests;DuelRangeTests;MarchSuspensionTests;TurnCycle;BattleTime;BattlePhase;TurnPhaseResolver;BastionTurnSession;BattleSpatial;DefaultModuleWorkPhaseIntegrationTests;MoveBrigadePhaseResolverTests' -ExpectedCount 465
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter 'ConvoyTests;FirstMarchTests;BastionShowcaseTests;BastionLocalizationCatalogTests;ConvoyGearTests;ParkingTests;DuelSceneTests;TechnicalBattle' -ExpectedCount 152
+```
+
+Для проверки видео из двух сцен запустите в отдельном процессе PowerShell
+
+```powershell
+$previous = $env:BASTIONMARCH_CAPTURE_DUEL
+try {
+    $env:BASTIONMARCH_CAPTURE_DUEL = '1'
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter 'DuelSceneTests;ParkingTests;ConvoyGearTests' -ExpectedCount 10
+} finally {
+    $env:BASTIONMARCH_CAPTURE_DUEL = $previous
+}
+```
+
+Ищите пути по строкам `Duel frames` и `Parking frames` в журнале PlayMode.
+Обычная проверка оставляет PNG в отдельных папках в `Library/BastionMarch`
+тестового экземпляра. При записи появятся также `Duel.mp4` и `Parking.mp4`
+по 32 секунды, 1920×1080 при 30 кадрах/с. Новые сцены открываются только
+через редактор. Для полной регрессии отдельно выполните `-Platform All`.
+
 Для [четырёх машин](Convoy_RU.md) вместе с проверками прежних стендов
 выполните из корня проекта
 

@@ -56,6 +56,9 @@ namespace BastionMarch.Simulation.Turns
             private set;
         }
 
+        /// <summary>Completed phases in this turn, including a final reaction phase.</summary>
+        public int ResolvedActionPhaseCount { get; private set; }
+
         public int? CurrentActionPhase
         {
             get;
@@ -220,7 +223,7 @@ namespace BastionMarch.Simulation.Turns
             return TryAdvanceActionPhase(null);
         }
 
-        internal TurnTransitionResult TryAdvanceActionPhase(object authority)
+        internal TurnTransitionResult TryAdvanceActionPhase(object authority, bool endTurnAfterPhase = false)
         {
             RequireTransitionAuthority(authority);
 
@@ -246,8 +249,8 @@ namespace BastionMarch.Simulation.Turns
             int? previousActionPhase =
                 CurrentActionPhase;
 
-            if (CurrentActionPhase.Value <
-                ActionPhaseCount)
+            ResolvedActionPhaseCount = CurrentActionPhase.Value;
+            if (!endTurnAfterPhase && CurrentActionPhase.Value < ActionPhaseCount)
             {
                 CurrentActionPhase =
                     CurrentActionPhase.Value + 1;
@@ -290,9 +293,12 @@ namespace BastionMarch.Simulation.Turns
             return TryBeginNextTurn(activeBrigades, null);
         }
 
-        internal TurnTransitionResult TryBeginNextTurn(IEnumerable<TurnBrigadeParticipant> activeBrigades, object authority)
+        internal TurnTransitionResult TryBeginNextTurn(IEnumerable<TurnBrigadeParticipant> activeBrigades,
+            object authority, int? actionPhaseCount = null)
         {
             RequireTransitionAuthority(authority);
+            if (actionPhaseCount < MinimumActionPhaseCount)
+                throw new ArgumentOutOfRangeException(nameof(actionPhaseCount));
 
             IReadOnlyList<
                 TurnBrigadeParticipant>
@@ -327,6 +333,8 @@ namespace BastionMarch.Simulation.Turns
             TurnNumber =
                 checked(
                     TurnNumber + 1);
+            ActionPhaseCount = actionPhaseCount ?? ActionPhaseCount;
+            ResolvedActionPhaseCount = 0;
 
             Stage =
                 TurnStage.Planning;

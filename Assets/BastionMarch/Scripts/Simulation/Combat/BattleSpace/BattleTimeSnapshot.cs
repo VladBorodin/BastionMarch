@@ -11,6 +11,7 @@ namespace BastionMarch.Simulation.Combat
         public int TurnNumber { get; }
         public TurnStage Stage { get; }
         public int ActionPhaseCount { get; }
+        public int ResolvedActionPhaseCount { get; }
         public int? CurrentActionPhase { get; }
 
         internal BattleTimeSnapshot(TurnCycle cycle)
@@ -18,6 +19,7 @@ namespace BastionMarch.Simulation.Combat
             TurnNumber = cycle.TurnNumber;
             Stage = cycle.Stage;
             ActionPhaseCount = cycle.ActionPhaseCount;
+            ResolvedActionPhaseCount = cycle.ResolvedActionPhaseCount;
             CurrentActionPhase = cycle.CurrentActionPhase;
         }
     }

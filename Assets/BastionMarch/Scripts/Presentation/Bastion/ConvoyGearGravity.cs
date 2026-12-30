@@ -12,7 +12,7 @@ namespace BastionMarch.Presentation.Bastions
             private sealed class FieldUnit
             {
                 private readonly float _x, _width, _offset;
-                private readonly Transform _rail, _reserve, _stand, _pad;
+                private readonly Transform _pod, _rail, _reserve, _stand, _pad;
                 private readonly SpriteRenderer _glow;
 
                 internal FieldUnit(ConvoyGear owner, Press frame, int index, float x, float span)
@@ -20,8 +20,10 @@ namespace BastionMarch.Presentation.Bastions
                     _x = x;
                     _width = span - .177f;
                     _offset = x * .19f;
-                    var pod = owner.Mount("Convoy emitter " + index, Pod(_width));
-                    pod.localPosition = P(x, 0);
+                    _pod = owner.Mount("Convoy emitter " + index, Pod(_width));
+                    _pod.localPosition = P(x, 0);
+                    frame.Panel(x - _width * .5f + .17f, -.346f, x + _width * .5f - .17f,
+                        -.159f, 1.456f, Steel, .066f);
                     frame.Panel(x - .714f, -.517f, x + .714f, -.093f, 1.284f, Moss, .086f);
                     frame.Studs(P(x - .529f, -.292f), P(x + .529f, -.292f), 4, 1.31f);
 
@@ -65,6 +67,15 @@ namespace BastionMarch.Presentation.Bastions
                 internal void Hover(float time, Func<float, float> ground, bool powered, float boost)
                 {
                     float y = ground(_x);
+                    // A long pole shoe can straddle a crest even with its
+                    // centre clear. The cartridge slides inside the fixed yoke.
+                    float end = _width * .5f - .26f;
+                    float ridge = Mathf.Max(y, Mathf.Max(ground(_x - end), ground(_x + end)));
+                    ridge = Mathf.Max(ridge, Mathf.Max(ground(_x - .5f * end), ground(_x + .5f * end)));
+                    float rise = Mathf.Min(.177f, Mathf.Max(0, ridge + 1.312f));
+                    _pod.localPosition = P(_x, rise);
+                    _rail.localPosition = P(_x, rise - 1.087f);
+                    _reserve.localPosition = P(_x, rise - .931f);
                     if (_pad.gameObject.activeSelf == powered || _rail.gameObject.activeSelf != powered)
                     {
                         _pad.gameObject.SetActive(!powered);
@@ -79,14 +90,14 @@ namespace BastionMarch.Presentation.Bastions
                         _pad.localPosition = P(_x, y);
                         _pad.localRotation = Angle(P(1.34f, ground(_x + .67f) - ground(_x - .67f)));
                         _stand.localPosition = P(_x, y + .169f);
-                        _stand.localScale = new Vector3(1, Mathf.Max(.12f, -y - 1.145f), 1);
+                        _stand.localScale = new Vector3(1, Mathf.Max(.12f, rise - y - 1.145f), 1);
                         return;
                     }
 
                     float pulse = .5f + .5f * Mathf.Cos(time * (Mathf.PI * 2) + _offset);
-                    float gap = Mathf.Max(.17f, -y - 1.105f);
+                    float gap = Mathf.Max(.17f, rise - y - 1.105f);
                     var tr = _glow.transform;
-                    tr.localPosition = new Vector3(_x, -1.094f - gap * .49f, -1.784f);
+                    tr.localPosition = new Vector3(_x, rise - 1.094f - gap * .49f, -1.784f);
                     tr.localScale = new Vector3(_width * (1.094f + .169f * boost),
                         gap * (1.744f + .086f * pulse + .171f * boost), 1);
                     _glow.color = new Color(.41f + .24f * boost, .846f + .131f * boost, .863f + .136f * boost,
@@ -100,7 +111,6 @@ namespace BastionMarch.Presentation.Bastions
                     var m = new Press();
                     m.Plate(1.27f, Coal, .913f, .073f, P(-edge, -.281f), P(edge, -.281f),
                         P(edge, -.816f), P(edge - .304f, -1.159f), P(-edge + .304f, -1.159f), P(-edge, -.816f));
-                    m.Panel(-edge + .17f, -.346f, edge - .17f, -.159f, 1.456f, Steel, .066f);
                     m.Panel(-edge + .263f, -1.163f, edge - .262f, -.891f, 1.39f, Shade, .093f);
                     m.Box(-edge + .34f, -1.138f, edge - .34f, -1.034f, 1.411f, Ink);
                     for (int sign = -1; sign <= 1; sign += 2)

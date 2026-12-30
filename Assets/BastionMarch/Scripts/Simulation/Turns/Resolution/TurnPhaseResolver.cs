@@ -73,9 +73,14 @@ namespace BastionMarch.Simulation.Turns.Resolution
             return PreparePhase(expectedActionPhase, null, null).Commit();
         }
 
+        internal PreparedPhase PreparePhase(int expectedActionPhase,
+            IReadOnlyCollection<WeaponActionResourceRequest> fireRequests, object authority) =>
+            PreparePhase(expectedActionPhase, fireRequests, authority, false);
+
         // All local assessments and journal construction precede the first world mutation.
         // Fire requests are already approved by battle preflight; they reserve activity here.
-        internal PreparedPhase PreparePhase(int expectedActionPhase, IReadOnlyCollection<WeaponActionResourceRequest> fireRequests, object authority)
+        internal PreparedPhase PreparePhase(int expectedActionPhase, IReadOnlyCollection<WeaponActionResourceRequest> fireRequests,
+            object authority, bool endTurnAfterPhase)
         {
             _bastion?.RequireTurnSessionAuthority(authority);
             _cycle.RequireTransitionAuthority(authority);
@@ -93,7 +98,8 @@ namespace BastionMarch.Simulation.Turns.Resolution
             var (firingBrigades, coolingMounts) =
                 LocalActionPreparation.CaptureFireAndCooldown(_bastion, fireRequests);
 
-            var context = new PersistentWorldPhaseContext(_cycle.TurnNumber, phase, _cycle.ActionPhaseCount);
+            var context = new PersistentWorldPhaseContext(_cycle.TurnNumber, phase, _cycle.ActionPhaseCount,
+                endTurnAfterPhase);
 
             // Build Order intents before any mutations.
             IReadOnlyList<OrderPhaseIntent> orderIntents = OrderPhaseIntentFactory.CreateForPhase(_plan, phase);
@@ -254,7 +260,7 @@ namespace BastionMarch.Simulation.Turns.Resolution
                 // The battle owner may resolve impacts after all local world
                 // actions, while the old phase and its budgets are still active.
                 RequirePreparedPhase();
-                TurnTransitionResult actualTransition = _cycle.TryAdvanceActionPhase(authority);
+                TurnTransitionResult actualTransition = _cycle.TryAdvanceActionPhase(authority, endTurnAfterPhase);
 
                 if (!actualTransition.IsSuccess)
                 {

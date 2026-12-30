@@ -62,8 +62,30 @@ namespace BastionMarch.Simulation.Bastions
         public static FirstMarchBattery Create(MarchChassis chassis, bool convoy = false) =>
             new FirstMarchBattery(chassis, convoy);
 
-        private FirstMarchBattery(MarchChassis chassis, bool convoy)
+        // Only the range that creates this battery receives the right to pay
+        // for its committed movement. A caller holding Equipment cannot use
+        // the standalone refuelling/drain API after a battle session binds it.
+        internal static FirstMarchBattery CreateDuel(MarchChassis chassis, AmmoPackageDefinition package,
+            out Action payForMovement)
         {
+            var battery = new FirstMarchBattery(chassis, false, package);
+            payForMovement = battery.PayForMovement;
+            return battery;
+        }
+
+        private void PayForMovement()
+        {
+            // Propulsion was admitted before movement. A simultaneous hit to
+            // the fuel tank cannot undo the trip or make it free.
+            int charge = FuelPerTurn;
+            if (charge <= 0 || charge > FuelUnits)
+                throw new InvalidOperationException("The duel movement exceeded its admitted fuel budget.");
+            FuelUnits -= charge;
+        }
+
+        private FirstMarchBattery(MarchChassis chassis, bool convoy, AmmoPackageDefinition package = null)
+        {
+            if (package != null) Package = package;
             Chassis = chassis;
             Convoy = convoy;
             _driveId = FirstMarchCatalog.DriveId(chassis);

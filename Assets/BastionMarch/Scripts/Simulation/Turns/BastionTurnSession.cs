@@ -959,14 +959,14 @@ namespace BastionMarch.Simulation.Turns
         }
 
         internal (Action CommitWorld, Func<PhaseResolutionResult> Complete) PrepareCurrentPhaseForBattle(
-            IReadOnlyCollection<WeaponActionResourceRequest> fireRequests)
+            IReadOnlyCollection<WeaponActionResourceRequest> fireRequests, bool endTurnAfterPhase)
         {
             RequireBattleOwnership();
-            return PrepareCurrentPhaseCore(fireRequests);
+            return PrepareCurrentPhaseCore(fireRequests, endTurnAfterPhase);
         }
 
         private (Action CommitWorld, Func<PhaseResolutionResult> Complete) PrepareCurrentPhaseCore(
-            IReadOnlyCollection<WeaponActionResourceRequest> fireRequests = null)
+            IReadOnlyCollection<WeaponActionResourceRequest> fireRequests = null, bool endTurnAfterPhase = false)
         {
             if (_resolver == null ||
                 Cycle.Stage != TurnStage.ActionResolution ||
@@ -986,7 +986,7 @@ namespace BastionMarch.Simulation.Turns
             var distribution = _managedByBattle ? null : Bastion.PreviewPhasePowerDistribution(
                 resolvedTurn, resolvedActionPhase, DefaultEnergyUnitsPerPowerUnitPerPhase);
 
-            var prepared = _resolver.PreparePhase(resolvedActionPhase, fireRequests, _clockAuthority);
+            var prepared = _resolver.PreparePhase(resolvedActionPhase, fireRequests, _clockAuthority, endTurnAfterPhase);
             _routeSchedule.ValidatePreparedRouteProgress(prepared.Result, ConfirmedPlan);
             _ladderRouteSchedule.ValidatePreparedRouteProgress(prepared.Result, ConfirmedPlan);
             return (CommitWorld, Complete);
@@ -1008,6 +1008,15 @@ namespace BastionMarch.Simulation.Turns
         {
             _routeSchedule.ReflectCompletedPhase(Bastion, result, _clockAuthority);
             _ladderRouteSchedule.ReflectCompletedPhase(Bastion, result);
+            if (Cycle.Stage == TurnStage.TurnEnd && resolvedActionPhase < Cycle.ActionPhaseCount)
+            {
+                // The reaction step has happened. Do not schedule the abandoned
+                // route suffix again when the next draft is created.
+                foreach (var route in _routeSchedule.RoutePlans)
+                    route.CancelRemainingSteps(_clockAuthority);
+                foreach (var route in _ladderRouteSchedule.TraversalRoutePlans)
+                    route.TryCancel();
+            }
 
             // Advance automatic mechanized deliveries only after a SUCCESSFUL
             // world phase. Use the phase that was just resolved, not the next one.
@@ -1044,19 +1053,19 @@ namespace BastionMarch.Simulation.Turns
         public TurnTransitionResult BeginNextTurn()
         {
             RequireStandalone();
-            return BeginNextTurnCore();
+            return BeginNextTurnCore(Cycle.ActionPhaseCount);
         }
 
-        internal TurnTransitionResult BeginNextTurnForBattle()
+        internal TurnTransitionResult BeginNextTurnForBattle(int actionPhaseCount)
         {
             RequireBattleOwnership();
-            return BeginNextTurnCore();
+            return BeginNextTurnCore(actionPhaseCount);
         }
 
-        private TurnTransitionResult BeginNextTurnCore()
+        private TurnTransitionResult BeginNextTurnCore(int actionPhaseCount)
         {
             TurnTransitionResult transition =
-                Cycle.TryBeginNextTurn(CaptureParticipants(), _clockAuthority);
+                Cycle.TryBeginNextTurn(CaptureParticipants(), _clockAuthority, actionPhaseCount);
 
             if (!transition.IsSuccess)
             {

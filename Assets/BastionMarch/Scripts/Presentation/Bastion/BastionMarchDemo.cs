@@ -56,7 +56,7 @@ namespace BastionMarch.Presentation.Bastions
         public ModuleInstance Post =>
             Scenario.Battery.Hull.TryGetModuleAt(Selected, out var m) ? m : null;
         internal string Notice { get; private set; }
-        internal bool CanRefit => !InConvoy && !Playing && Scenario.Speed == 0 &&
+        internal bool CanRefit => !InConvoy && !HatchLocked && !Playing && Scenario.Speed == 0 &&
             !Scenario.Battery.Hull.Modules.Any(m => Scenario.Crew.IsFailed(m) || Scenario.Crew.IsPatched(m));
 
         private void Awake()
@@ -139,6 +139,7 @@ namespace BastionMarch.Presentation.Bastions
             _rooms = _highlight = null;
             _body = Node(_runtime, "Battery 24");
             _exterior = new FirstMarchExterior(_body, Scenario.Battery, _steel, _flat, _sprites);
+            _hatch = Scenario.Battery.Shaft == null ? null : new ConvoyHatch(_body, _steel, _flat);
             _land.Refit(Scenario.Battery);
             Status = null;
             Refresh(true);
@@ -230,7 +231,7 @@ namespace BastionMarch.Presentation.Bastions
 
         public bool DamageOrPrioritize()
         {
-            if (InConvoy) return false;
+            if (InConvoy || HatchLocked) return false;
             var crew = Scenario.Crew;
             bool ok = crew.IsFailed(Post) ? crew.TryPatch(Post) : crew.TryDamage(Post);
             Notice = ok ? null : "noRepair";
@@ -264,7 +265,7 @@ namespace BastionMarch.Presentation.Bastions
 
         public void Issue(MarchOrder order)
         {
-            if (InConvoy) return;
+            if (InConvoy || HatchLocked) return;
             Order = order;
             Paused = false;
             Notice = null;
@@ -308,7 +309,7 @@ namespace BastionMarch.Presentation.Bastions
 
         public void Step()
         {
-            if (InConvoy) return;
+            if (InConvoy || HatchLocked) return;
             Notice = null;
             if (!Playing)
             {
@@ -331,7 +332,7 @@ namespace BastionMarch.Presentation.Bastions
             }
             if (!Playing)
             {
-                _exterior.Sample(Travel, _contact, Status.HasPower, 0, (float)seconds);
+                Pose(Travel, 0, (float)seconds);
                 return;
             }
             _clock += seconds;
@@ -342,7 +343,7 @@ namespace BastionMarch.Presentation.Bastions
                 {
                     _clock = 0;
                     Playing = false;
-                    Pose((float)Scenario.Distance, 0, (float)seconds);
+                    Pose((float)Scenario.Distance, 0, (float)seconds, (float)carry);
                     Report();
                     return;
                 }
@@ -360,8 +361,11 @@ namespace BastionMarch.Presentation.Bastions
                 (float)Math.Max(step.Start, step.End)), speed / (float)PhaseSeconds, (float)seconds);
         }
 
-        private void Pose(float distance, float speed, float dt)
+        private void Pose(float distance, float speed, float dt, float? standing = null)
         {
+            bool couldPark = CanPark;
+            bool couldOpen = CanDeploy;
+            bool locked = HatchLocked;
             _active.Position = distance;
             _active.Velocity = speed;
             var pose = ActiveRoad.At((decimal)distance);
@@ -371,12 +375,16 @@ namespace BastionMarch.Presentation.Bastions
             _cos = Mathf.Cos(angle);
             _deck = (float)pose.DeckY;
             _centerX = distance + FirstMarchRoad.HalfWidth;
+            UpdateSuspension(pose, Stopped ? standing ?? dt : dt);
+            _active.Ramp = Mathf.MoveTowards(_active.Ramp, HatchRequested ? 1 : 0, dt / 1.44f);
+            _hatch?.Sample(_active.Ramp, _contact, Status.HasPower && !Overdrive);
             _body.SetPositionAndRotation(new Vector3(_centerX - 24*_cos, _deck - 24*_sin, 0),
                 Quaternion.AngleAxis(Pitch, Vector3.forward));
             _exterior.Sample(distance, _contact, Status.HasPower, speed, dt,
                 InConvoy ? (float)Survey.FieldStrength((decimal)distance) : 0, Overdrive);
-            _land.Move(distance, _deck);
+            _land.Move(distance, (float)pose.DeckY);
             Follow();
+            if (couldOpen != CanDeploy || locked != HatchLocked || couldPark != CanPark) Report();
             if (Ready && InConvoy) _panel.Telemetry();
             else if (Ready) _controls.Telemetry();
         }
@@ -431,6 +439,8 @@ namespace BastionMarch.Presentation.Bastions
                 if (keys.fKey.wasPressedThisFrame) ToggleMode();
                 if (keys.qKey.wasPressedThisFrame) NextChassis();
                 if (keys.rKey.wasPressedThisFrame) Replay();
+                if (keys.pKey.wasPressedThisFrame) ToggleParking();
+                if (keys.gKey.wasPressedThisFrame) ToggleHatch();
                 if (keys.dKey.wasPressedThisFrame) Issue(MarchOrder.Forward);
                 if (keys.sKey.wasPressedThisFrame) Issue(MarchOrder.Hold);
                 if (keys.aKey.wasPressedThisFrame) Issue(MarchOrder.Reverse);

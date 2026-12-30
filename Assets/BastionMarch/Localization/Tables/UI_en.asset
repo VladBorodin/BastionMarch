@@ -2290,6 +2290,234 @@ MonoBehaviour:
     m_Localized: "Locked"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371488100
+    m_Localized: "Park  P"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488101
+    m_Localized: "Depart  P"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488102
+    m_Localized: "Deploy ramp  G"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488103
+    m_Localized: "Stow ramp  G"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488104
+    m_Localized: "Parked"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488105
+    m_Localized: "Drive locked until the hatch is fully closed."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488106
+    m_Localized: "Hull lowered by {0} units.    Belly hatch below lift   G"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488107
+    m_Localized: "Suspension adjusting to parking height."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488300
+    m_Localized: "01    FIRST BATTERY    /    TRACKS"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488301
+    m_Localized: "02    OPPOSITION    /    WHEELS"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488302
+    m_Localized: "Front  {0}/{1}     Gun  {2}     Fuel  {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488303
+    m_Localized: "Rounds  {0}/8    •    Packs  {1}    /    {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488304
+    m_Localized: "TURN  {0}     /     PHASE  {1} of {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488305
+    m_Localized: "ORDERS    /    TURN  {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488306
+    m_Localized: "Clear distance  {0}     •     In flight  {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488307
+    m_Localized: "Hold position"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488308
+    m_Localized: "Advance"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488309
+    m_Localized: "Reverse"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488310
+    m_Localized: "Hold fire"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488311
+    m_Localized: "Gun"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488312
+    m_Localized: "Upper hull"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488313
+    m_Localized: "Turn length"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488314
+    m_Localized: "Drive"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488315
+    m_Localized: "Target"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488316
+    m_Localized: "End turn"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488317
+    m_Localized: "Interrupt  +1    I"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488318
+    m_Localized: "Crew reacting"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488319
+    m_Localized: "Final phase"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488320
+    m_Localized: "Pause"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488321
+    m_Localized: "Resume"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488322
+    m_Localized: "New duel"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488323
+    m_Localized: "Overview"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488324
+    m_Localized: "Our vehicle"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488325
+    m_Localized: "Opponent"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488326
+    m_Localized: "Line of fire"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488327
+    m_Localized: "Stand by"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488328
+    m_Localized: "Preparing"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488329
+    m_Localized: "Aiming"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488330
+    m_Localized: "Firing"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488331
+    m_Localized: "Reloading"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488332
+    m_Localized: "Feeding"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488333
+    m_Localized: "Unavailable"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488334
+    m_Localized: "Skipped"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488335
+    m_Localized: "Select movement, target and turn length. Both sides execute orders together.    Enter   start    /    Tab   camera    /    H   panel"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488336
+    m_Localized: "Space   pause playback    /    I   regain control after one more phase under the current orders"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488337
+    m_Localized: "Playback paused. Orders are locked. Press Space to resume."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488338
+    m_Localized: "Interrupt received. Both sides will finish the reaction phase under existing orders."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488339
+    m_Localized: "Turn {0} interrupted after phase {1} of {2}. Issue new orders."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488340
+    m_Localized: "Turn {0} complete. Shells in flight and gun crew progress carry over."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488341
+    m_Localized: "Turn {0}  /  {1}       {2}    •    {3}        {4}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488342
+    m_Localized: "{0}   front −{1}   gun −{2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488343
+    m_Localized: "RANGE     /     Both vehicles visible. The opponent is targeting our gun."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488344
+    m_Localized: "Move and fire at the same time. Prepare and aim before the first shot."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488345
+    m_Localized: "LOG  /  US  •  THEM"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488346
+    m_Localized: "Us"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488347
+    m_Localized: "Them"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488348
+    m_Localized: "{0}   contact uncertain"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

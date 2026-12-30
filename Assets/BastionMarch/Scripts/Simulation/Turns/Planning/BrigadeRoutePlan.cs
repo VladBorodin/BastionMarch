@@ -47,8 +47,10 @@ namespace BastionMarch.Simulation.Turns.Planning
 
         public bool IsBlocked { get; private set; }
 
+        public bool IsCancelled { get; private set; }
+
         public bool IsActive =>
-            !IsCompleted && !IsBlocked;
+            !IsCompleted && !IsBlocked && !IsCancelled;
 
         public Guid CurrentModuleId =>
             Route.ModuleIds[CompletedStepCount];
@@ -145,6 +147,13 @@ namespace BastionMarch.Simulation.Turns.Planning
             IsBlocked = true;
 
             return true;
+        }
+
+        internal void CancelRemainingSteps(object authority)
+        {
+            RequireMutationAuthority(authority);
+            if (IsActive)
+                IsCancelled = true;
         }
     }
 }

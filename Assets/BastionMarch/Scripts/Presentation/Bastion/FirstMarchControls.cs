@@ -52,7 +52,8 @@ namespace BastionMarch.Presentation.Bastions
             Add(bottom, "release", 1127, 82, 100, 42, () => owner.Assign(true));
             Add(bottom, "damage", 1246, 82, 171, 42, () => owner.DamageOrPrioritize());
             Add(bottom, "refit", 1422, 82, 154, 42, () => owner.Refit());
-            _hint = Label(bottom, "Orders", 25, 131, 1270, 29, 17, Muted);
+            _hint = Label(bottom, "Orders", 25, 131, 1095, 29, 17, Muted);
+            Add(bottom, "hatch", 1124, 129, 171, 34, () => owner.ToggleHatch());
             Add(bottom, "chassis", 1300, 129, 137, 34, owner.NextChassis);
             Add(bottom, "march", 1442, 129, 134, 34, owner.ToggleMode);
         }
@@ -151,23 +152,28 @@ namespace BastionMarch.Presentation.Bastions
             Key("hide", T("hide"));
             Key("reset", T("reset"));
             Key("language", BastionTexts.CurrentLanguageCode == "ru" ? "EN" : "RU");
-            Key("reverse", T("reverse"), v.Playing && v.Order == MarchOrder.Reverse ? Mint : Face);
-            Key("forward", T("forward"), v.Playing && v.Order == MarchOrder.Forward ? Mint : Face);
-            Key("hold", T("hold"), v.Playing && v.Order == MarchOrder.Hold ? Brass : Face);
+            Key("hatch", BastionTexts.Ui(v.HatchRequested ? "convoy.stow" : "convoy.deploy"),
+                v.HatchRequested ? Brass : Face, v.HatchRequested || v.CanDeploy);
+            Key("reverse", T("reverse"), v.Playing && v.Order == MarchOrder.Reverse ? Mint : Face, !v.HatchLocked);
+            Key("forward", T("forward"), v.Playing && v.Order == MarchOrder.Forward ? Mint : Face, !v.HatchLocked);
+            Key("hold", T("hold"), v.Playing && v.Order == MarchOrder.Hold ? Brass : Face, !v.HatchLocked);
             Key("duration", v.Duration == 0 ? T("continuous") : T("duration", v.Duration));
             Key("pause", T(v.Paused ? "resume" : "pause"), v.Paused ? Brass : Face, v.Playing);
-            Key("step", T(v.Playing ? "finish" : "step"));
+            Key("step", T(v.Playing ? "finish" : "step"), Face, !v.HatchLocked);
             Key("prev", "<");
             Key("next", ">");
             bool posts = v.View == MarchView.Posts;
             Key("assign", T("assign"), Face, posts && crew.IsPost(post));
             Key("release", T("release"), team.PlayerPriority ? Mint : Face, team.PlayerPriority);
             Key("damage", T(crew.IsFailed(post) ? "patch" : "damage"), crew.IsFailed(post) ? Fault : Face,
-                v.View != MarchView.Living && (crew.CanDamage(post) || crew.IsFailed(post)) && !s.Removed.HasValue);
+                !v.HatchLocked && v.View != MarchView.Living &&
+                (crew.CanDamage(post) || crew.IsFailed(post)) && !s.Removed.HasValue);
             Key("refit", T(s.Removed.HasValue ? "restore" : "remove"), s.Removed.HasValue ? Brass : Face,
                 v.CanRefit && (s.Removed.HasValue || posts && post != null));
             _hint.color = ShowcaseBatch.Paint(crew.Alert ? Fault : crew.SlowOnly ? Brass : Muted);
-            if (crew.Alert)
+            if (v.HatchLocked)
+                _hint.text = BastionTexts.Ui("convoy.interlock");
+            else if (crew.Alert)
                 _hint.text = T(crew.Panicked ? "panic" : "repairs", crew.RepairKits);
             else if (crew.SlowOnly)
                 _hint.text = T("retreat");

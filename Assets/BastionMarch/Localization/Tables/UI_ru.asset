@@ -2383,6 +2383,234 @@ MonoBehaviour:
     m_Localized: "Заблокировано"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371488100
+    m_Localized: "Стоянка  P"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488101
+    m_Localized: "В путь  P"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488102
+    m_Localized: "Открыть люк  G"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488103
+    m_Localized: "Убрать трап  G"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488104
+    m_Localized: "Стоянка"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488105
+    m_Localized: "Приводы заблокированы до полного закрытия бронелюка."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488106
+    m_Localized: "Корпус опущен на {0} ед.    Выход под шахтой на днище   G"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488107
+    m_Localized: "Подвеска выставляет высоту стоянки."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488300
+    m_Localized: "01    ПЕРВАЯ БАТАРЕЯ    /    ГУСЕНИЦЫ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488301
+    m_Localized: "02    ПРОТИВНИК    /    КОЛЁСА"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488302
+    m_Localized: "Лоб  {0}/{1}     Орудие  {2}     Топливо  {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488303
+    m_Localized: "Снаряды  {0}/8    •    Укладки  {1}    /    {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488304
+    m_Localized: "ХОД  {0}     /     ФАЗА  {1} из {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488305
+    m_Localized: "ПРИКАЗЫ    /    ХОД  {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488306
+    m_Localized: "Между корпусами  {0}     •     В полёте  {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488307
+    m_Localized: "На месте"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488308
+    m_Localized: "Вперёд"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488309
+    m_Localized: "Назад"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488310
+    m_Localized: "Не стрелять"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488311
+    m_Localized: "Орудие"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488312
+    m_Localized: "Верх борта"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488313
+    m_Localized: "Фаз в ходу"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488314
+    m_Localized: "Ходовая"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488315
+    m_Localized: "Цель"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488316
+    m_Localized: "Завершить ход"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488317
+    m_Localized: "Прервать  +1    I"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488318
+    m_Localized: "Реакция экипажа"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488319
+    m_Localized: "Последняя фаза"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488320
+    m_Localized: "Пауза"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488321
+    m_Localized: "Продолжить"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488322
+    m_Localized: "Новый бой"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488323
+    m_Localized: "Общий план"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488324
+    m_Localized: "Наша машина"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488325
+    m_Localized: "Противник"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488326
+    m_Localized: "Линия огня"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488327
+    m_Localized: "Готовность"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488328
+    m_Localized: "Подготовка"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488329
+    m_Localized: "Наведение"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488330
+    m_Localized: "Выстрел"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488331
+    m_Localized: "Перезарядка"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488332
+    m_Localized: "Подача"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488333
+    m_Localized: "Недоступно"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488334
+    m_Localized: "Не выполнено"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488335
+    m_Localized: "Выберите манёвр, цель и число фаз. Стороны исполнят приказы одновременно.    Enter   начать    /    Tab   камера    /    H   панель"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488336
+    m_Localized: "Пробел   пауза просмотра    /    I   вернуть управление после ещё одной фазы по прежним приказам"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488337
+    m_Localized: "Просмотр на паузе. Приказы закреплены. Нажмите пробел, чтобы продолжить."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488338
+    m_Localized: "Прерывание принято. Обе стороны закончат фазу реакции по прежним приказам."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488339
+    m_Localized: "Ход {0} прерван после фазы {1} из {2}. Можно отдать новые приказы."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488340
+    m_Localized: "Ход {0} завершён. Снаряды в полёте и работа расчётов сохраняются между ходами."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488341
+    m_Localized: "Ход {0}  /  {1}       {2}    •    {3}        {4}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488342
+    m_Localized: "{0}   лоб −{1}   орудие −{2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488343
+    m_Localized: "ПОЛИГОН     /     Обе машины видны. Противник наводится на наше орудие."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488344
+    m_Localized: "Можно двигаться и вести огонь одновременно. До первого выстрела нужны подготовка и наведение."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488345
+    m_Localized: "ЖУРНАЛ  /  МЫ  •  ОНИ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488346
+    m_Localized: "Мы"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488347
+    m_Localized: "Они"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488348
+    m_Localized: "{0}   контакт неясен"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

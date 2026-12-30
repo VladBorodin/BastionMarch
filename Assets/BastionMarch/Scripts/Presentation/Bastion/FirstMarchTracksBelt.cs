@@ -1,4 +1,5 @@
 using System;
+using BastionMarch.Simulation.Bastions;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -71,10 +72,16 @@ namespace BastionMarch.Presentation.Bastions
                     for (int i = 2; i <= axles.Length; i += 2)
                     {
                         float end = i == axles.Length ? idler.x : (axles[i - 1].x + axles[i].x) / 2;
+                        // When this bogie rises into the parked hull the lower
+                        // span shortens. Take up slack on the unloaded return
+                        // run while leaving both carrier contacts in place.
+                        const float neutral = -(float)FirstMarchRoad.Clearance + ShoeHeight + PitchRadius;
+                        float lift = (axles[i - 2].y + axles[i - 1].y) * .5f - neutral;
+                        float sag = .15f + Mathf.Min(.41f, Mathf.Max(0, .9f * lift));
                         for (int j = 1; j <= 4; j++)
                         {
                             float t = j * .25f;
-                            Append(P(Mathf.Lerp(x, end, t), CrownY - .15f * t * (1 - t)));
+                            Append(P(Mathf.Lerp(x, end, t), CrownY - sag * t * (1 - t)));
                         }
                         x = end;
                     }

@@ -41,6 +41,9 @@ namespace BastionMarch.Presentation.Bastions
             internal double Clock;
             internal bool Paused, Playing, Alarm;
             internal float Position, Velocity;
+            internal double Rate = 1;
+            internal bool Park, Open, HatchRoom;
+            internal float Settle, Ramp;
 
             internal Session(MarchChassis chassis, bool convoy)
             {
@@ -56,6 +59,9 @@ namespace BastionMarch.Presentation.Bastions
                 Survey = survey;
                 Road = new FirstMarchRoad(survey.Chassis, survey.Route);
                 Clock = Position = Velocity = 0;
+                Rate = 1;
+                Park = false;
+                Settle = 0;
                 Playing = true;
             }
         }
@@ -102,7 +108,7 @@ namespace BastionMarch.Presentation.Bastions
 
         public bool SelectRoute(ConvoyRoute route)
         {
-            if (!InConvoy) return false;
+            if (!InConvoy || HatchLocked) return false;
             var survey = new ConvoySurvey(Scenario.Battery, route);
             if (!survey.Allowed)
             {
@@ -130,12 +136,13 @@ namespace BastionMarch.Presentation.Bastions
         {
             if (!InConvoy || Overdrive) return;
             _active.Alarm = !_active.Alarm;
+            if (_active.Alarm && HatchRequested) ToggleHatch();
             Refresh(true);
         }
 
         public void Replay()
         {
-            if (!InConvoy) return;
+            if (!InConvoy || HatchLocked) return;
             Paused = false;
             SelectRoute(Survey.Route);
         }
@@ -148,7 +155,10 @@ namespace BastionMarch.Presentation.Bastions
             double v = (double)Survey.Speed;
             double stop = FirstMarchRoad.End / v + ramp;
             double before = _clock;
-            double after = before + seconds;
+            bool wasStopped = Stopped;
+            double braking = Parking ? _active.Rate * 1.6 : 0;
+            double after = before + CruiseSeconds(seconds);
+            double idle = seconds - (after-before);
             bool boost = Overdrive;
             bool changed = false;
             if (Survey.Route == ConvoyRoute.Rift)
@@ -170,18 +180,20 @@ namespace BastionMarch.Presentation.Bastions
                     changed = true;
                 }
             }
-            changed |= _active.Watch.Tick((float)(after-before));
+            changed |= _active.Watch.Tick((float)Math.Max(0, after-before+idle));
             _clock = after;
             double t = Math.Min(after, stop);
             double remain = stop-t;
             float position = (float)(t < ramp ? v*t*t/(2*ramp) : remain < ramp ?
                 FirstMarchRoad.End - v*remain*remain/(2*ramp) : v*(t-ramp/2));
-            float speed = (float)(v*Math.Min(1,Math.Min(t,remain)/ramp));
+            float speed = (float)(_active.Rate*v*Math.Min(1,Math.Min(t,remain)/ramp));
             bool arrived = Playing && after >= stop;
             Playing = after < stop;
-            Pose(position, speed, (float)seconds);
+            if (arrived) _active.Park = false;
+            double standing = arrived ? after-stop : seconds-braking;
+            Pose(position, speed, (float)seconds, (float)Math.Max(0, standing));
             if (changed || boost != Overdrive) Refresh(true);
-            else if (arrived) Report();
+            else if (arrived || wasStopped != Stopped) Report();
         }
     }
 }

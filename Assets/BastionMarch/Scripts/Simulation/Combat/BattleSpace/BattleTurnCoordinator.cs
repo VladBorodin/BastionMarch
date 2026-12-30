@@ -27,6 +27,7 @@ namespace BastionMarch.Simulation.Combat
         public BattleSpace Space => _battle.Space;
         public BattleTimeSnapshot CurrentTime => _battle.CurrentTime;
         public bool IsFaulted { get; private set; }
+        public bool InterruptionRequested { get; private set; }
         private bool _requiresConfirmedFirePlan;
         public IReadOnlyList<BattleFirePlanEntry> ConfirmedFirePlan { get; private set; }
         private BattlePhasePublication _publication = BattlePhasePublication.Empty;
@@ -293,6 +294,17 @@ namespace BastionMarch.Simulation.Combat
             }
         }
 
+        /// <summary>Finish this command window after one more successfully resolved phase.
+        /// No plans, budgets, or clocks change until that phase is actually played.</summary>
+        public bool TryRequestInterruption(BattleTimeSnapshot expectedTime)
+        {
+            ValidateBoundary(expectedTime, TurnStage.ActionResolution);
+            if (InterruptionRequested || expectedTime.CurrentActionPhase == expectedTime.ActionPhaseCount)
+                return false;
+            InterruptionRequested = true;
+            return true;
+        }
+
         public BattleMovementResult TryResolvePhase(BattleTimeSnapshot expectedTime, IEnumerable<BattleMoveRequest> requests)
         {
             var result = TryResolveSpatialPhase(expectedTime, requests, Array.Empty<BattleParticipant>(), Array.Empty<Guid>());
@@ -496,6 +508,7 @@ namespace BastionMarch.Simulation.Combat
 
             // Prepare every local journal and action before committing power, fire or any local phase.
             // Preparation errors are not commit failures: no participant has been advanced.
+            bool endTurnAfterPhase = InterruptionRequested;
             var preparedLocalPhases = new SortedDictionary<Guid,
                 (Action CommitWorld, Func<PhaseResolutionResult> Complete)>();
             foreach (var item in _localSessions)
@@ -503,7 +516,7 @@ namespace BastionMarch.Simulation.Combat
                 var fireRequests = requestsBySource.TryGetValue(item.Key, out var intended) ? intended : Array.Empty<WeaponActionResourceRequest>();
                 try
                 {
-                    preparedLocalPhases.Add(item.Key, item.Value.PrepareCurrentPhaseForBattle(fireRequests));
+                    preparedLocalPhases.Add(item.Key, item.Value.PrepareCurrentPhaseForBattle(fireRequests, endTurnAfterPhase));
                 }
                 catch (Exception exception)
                 {
@@ -588,7 +601,7 @@ namespace BastionMarch.Simulation.Combat
                 foreach (BattleBrigadeTransferRequest transfer in completedTransfers)
                     CommitBrigadeTransfer(transfer);
 
-                _battle.CommitPreparedMovementPhase(expectedTime, BattleMovementResult.Approved(roster.Space));
+                _battle.CommitPreparedMovementPhase(expectedTime, BattleMovementResult.Approved(roster.Space), endTurnAfterPhase);
                 ValidateAlignment();
                 CollectExternalBrigades();
                 // Apply the new phase's commands after all previous-phase world
@@ -597,6 +610,7 @@ namespace BastionMarch.Simulation.Combat
                     session.ApplyBattleShieldOrdersForEnteredPhase();
                 _publication = BattlePhasePublication.Create(Space, movement, roster, encounterResults,
                     fire, executions, delivery, transferOutcomes, nextHistory);
+                InterruptionRequested = false;
                 return _publication.Result;
             }
             catch
@@ -655,9 +669,15 @@ namespace BastionMarch.Simulation.Combat
                 throw new InvalidOperationException("Prepared brigade transfer could not be committed.");
         }
 
-        public void BeginNextTurn(BattleTimeSnapshot expectedTime)
+        public void BeginNextTurn(BattleTimeSnapshot expectedTime) =>
+            BeginNextTurn(expectedTime, CurrentTime.ActionPhaseCount);
+
+        /// <summary>Choose the next turn length before any local drafts or route reservations are created.</summary>
+        public void BeginNextTurn(BattleTimeSnapshot expectedTime, int actionPhaseCount)
         {
             ValidateBoundary(expectedTime, TurnStage.TurnEnd);
+            if (actionPhaseCount < TurnCycle.MinimumActionPhaseCount)
+                throw new ArgumentOutOfRangeException(nameof(actionPhaseCount));
 
             if (expectedTime.TurnNumber == int.MaxValue)
                 throw new OverflowException("Battle turn number cannot advance.");
@@ -666,11 +686,11 @@ namespace BastionMarch.Simulation.Combat
             {
                 foreach (BastionTurnSession session in _localSessions.Values)
                 {
-                    if (!session.BeginNextTurnForBattle().IsSuccess)
+                    if (!session.BeginNextTurnForBattle(actionPhaseCount).IsSuccess)
                         throw new InvalidOperationException("Local session could not begin the next turn.");
                 }
 
-                if (!_battle.TryBeginNextTurn(expectedTime).IsSuccess)
+                if (!_battle.TryBeginNextTurn(expectedTime, actionPhaseCount).IsSuccess)
                     throw new InvalidOperationException("Battle could not begin the next turn.");
 
                 ValidateAlignment();
@@ -708,7 +728,8 @@ namespace BastionMarch.Simulation.Combat
                 BattleTimeSnapshot time = CurrentTime;
 
                 if (cycle.TurnNumber != time.TurnNumber || cycle.Stage != time.Stage ||
-                    cycle.ActionPhaseCount != time.ActionPhaseCount || cycle.CurrentActionPhase != time.CurrentActionPhase)
+                    cycle.ActionPhaseCount != time.ActionPhaseCount || cycle.CurrentActionPhase != time.CurrentActionPhase ||
+                    cycle.ResolvedActionPhaseCount != time.ResolvedActionPhaseCount)
                     throw new InvalidOperationException("Local session time does not match battle time.");
             }
         }

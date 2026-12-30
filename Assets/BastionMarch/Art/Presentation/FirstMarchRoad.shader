@@ -14,6 +14,7 @@ Shader "BastionMarch/First March/Haul road"
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
 
             float4 _Vehicle;
+            float4 _Opponent;
             struct View { float4 pos:SV_POSITION; float2 p:TEXCOORD0; };
             View Vert(float4 vertex:POSITION, float2 uv:TEXCOORD0)
             {
@@ -61,6 +62,10 @@ Shader "BastionMarch/First March/Haul road"
                 float ambient=(1-smoothstep(22,27,abs(x-24)))*(1-smoothstep(.14,1.58,abs(y+.11)));
                 float contact=shadow(x,y,9,9)*_Vehicle.y + shadow(x,y,28.5,4.5)*_Vehicle.z +
                     shadow(x,y,42,6)*_Vehicle.w;
+                float other=_Opponent.x-p.x;
+                ambient+=(1-smoothstep(22,27,abs(other-24)))*(1-smoothstep(.14,1.58,abs(y+.11)))*_Opponent.y;
+                contact+=shadow(other,y,9,9)*_Opponent.y + shadow(other,y,28.5,4.5)*_Opponent.z +
+                    shadow(other,y,42,6)*_Opponent.w;
                 col*=1-.44*ambient-.44*contact;
                 col+=(H(floor(i.pos.xy))-.5)*.025;
                 #ifndef UNITY_COLORSPACE_GAMMA
