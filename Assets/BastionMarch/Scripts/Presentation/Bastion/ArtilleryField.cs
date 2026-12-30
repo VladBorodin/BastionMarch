@@ -214,7 +214,7 @@ namespace BastionMarch.Presentation.Bastions
             var battery=_battle.Own;
             var repair=battery.Repair;
             int appearance = cut ? HashCode.Combine(battery.Power,repair.LocationId,repair.State,
-                battery.Equipment.Hull.ModuleCount) : -1;
+                battery.Equipment.Hull.ModuleCount,view.Hazards.MedicalAt,view.Hazards.TotalWounded) : -1;
             if (appearance == _appearance && (!cut || repair.Hits.Count==0)) return;
             _appearance=appearance;
             _homeFx?.Crew(null,_people);
@@ -241,7 +241,7 @@ namespace BastionMarch.Presentation.Bastions
                 _roads[i].SetVector("_Vehicle",new Vector4(left-i*576,1,1,1));
             if (view.NewLaunch && view.Effects)
             {
-                if (_battle.Last.Work == GunneryWork.Fire && !view.Order.Direct) _blast=0;
+                if (_battle.Last.Roof.Work == GunneryWork.Fire) _blast=0;
                 foreach (var projectile in _battle.Last.Flights)
                     if (!projectile.Friendly && projectile.Age == 0) _otherBlast=0;
             }

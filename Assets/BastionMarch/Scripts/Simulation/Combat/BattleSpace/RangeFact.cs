@@ -8,7 +8,9 @@ namespace BastionMarch.Simulation.Combat
     {
         Fired, Interrupted, Stopped, Contact, Miss, Plate, Compartment, Team,
         Burning, Fighting, Extinguished, Repair, Sound, Acquired, Lost, Bridge,
-        PatrolLost, PatrolHit, Incoming, Depart, Offload, Construction, Board, Return
+        PatrolLost, PatrolHit, Incoming, Depart, Offload, Construction, Board, Return,
+        Smoke, AirClear, Spread, MagazineDrill, Fuse, CookOff, Blast, StockSaved,
+        Wounds, Aid, MedicRoute, OpenBreach, Sealed, SealWork, Emergency
     }
 
     // One observer's immutable stream, scoped to a single engagement. The
@@ -43,18 +45,33 @@ namespace BastionMarch.Simulation.Combat
             ModuleId=module;
         }
 
-        internal static IReadOnlyList<RangeFact> Collect(GunneryReport r,GunneryReport previous,bool firing)
+        private static bool Smoking(RangeHazardReport report,Guid id)
+        {
+            foreach (var site in report.Sites)
+                if (site.ModuleId==id && site.Smoke>0) return true;
+            return false;
+        }
+
+        internal static IReadOnlyList<RangeFact> Collect(GunneryReport r,GunneryReport previous,GunneryBattery battery)
         {
             var list=new List<RangeFact>();
             void Add(RangeTopic topic, RangeNotice notice, decimal time=0, int index=-1,
                 int part=-1, Guid? module=null) =>
                 list.Add(new RangeFact(r,list.Count,topic,notice,time,index,part,module));
 
-            if (r.Work==GunneryWork.Fire) Add(RangeTopic.Weapons,RangeNotice.Fired);
-            else if (firing && r.Work!=previous?.Work && r.Work is GunneryWork.NoPower or GunneryWork.NoCrew
-                or GunneryWork.Empty or GunneryWork.FeedBlocked or GunneryWork.Cooling or GunneryWork.NoFix
-                or GunneryWork.OutOfArc or GunneryWork.Charging or GunneryWork.BeltFeed)
-                Add(RangeTopic.Weapons,RangeNotice.Stopped);
+            void Weapon(RangeMountReport mount,RangeMountReport? old,int slot)
+            {
+                if (!mount.Ordered) return;
+                if (mount.Work==GunneryWork.Fire)
+                    Add(RangeTopic.Weapons,RangeNotice.Fired,part:slot,module:mount.ModuleId);
+                else if ((old?.Work!=mount.Work || old?.Weapon!=mount.Weapon || old?.Ordered!=true) &&
+                    mount.Work is GunneryWork.NoPower or GunneryWork.NoCrew or GunneryWork.Empty
+                    or GunneryWork.FeedBlocked or GunneryWork.Cooling or GunneryWork.NoFix
+                    or GunneryWork.OutOfArc or GunneryWork.Charging or GunneryWork.BeltFeed)
+                    Add(RangeTopic.Weapons,RangeNotice.Stopped,part:slot,module:mount.ModuleId);
+            }
+            Weapon(r.Roof,previous?.Roof,0);
+            Weapon(r.Bow,previous?.Bow,1);
             if (r.Intel.Heard) Add(RangeTopic.Recon,RangeNotice.Sound);
             foreach (var ray in r.Rays)
                 if (!ray.Friendly && ray.Age==0) Add(RangeTopic.Weapons,RangeNotice.Incoming);
@@ -90,6 +107,37 @@ namespace BastionMarch.Simulation.Combat
                 (previous?.Repair.State!=r.Repair.State || previous.Repair.TargetId!=r.Repair.TargetId ||
                  previous.Repair.Work!=r.Repair.Work))
                 Add(RangeTopic.Crew,RangeNotice.Repair,1,module:r.Repair.TargetId ?? r.Repair.LocationId);
+            var hazard=r.Hazards;
+            var earlier=previous?.Hazards ?? RangeHazardReport.Empty;
+            Guid store=battery.Equipment.Store.Id;
+            if (hazard.Emergency!=earlier.Emergency) Add(RangeTopic.Crew,RangeNotice.Emergency);
+            if (hazard.Drill) Add(RangeTopic.Damage,RangeNotice.MagazineDrill,1,module:store);
+            for (int i=0;i<hazard.Sites.Count;i++)
+            {
+                var site=hazard.Sites[i];
+                if (site.Spread) Add(RangeTopic.Damage,RangeNotice.Spread,1,i,module:site.ModuleId);
+                if (site.Blast) Add(RangeTopic.Damage,RangeNotice.Blast,1,i,module:site.ModuleId);
+                if (site.Wounded>0) Add(RangeTopic.Crew,RangeNotice.Wounds,1,i,module:site.ModuleId);
+                if (site.Smoke>0 && !Smoking(earlier,site.ModuleId))
+                    Add(RangeTopic.Damage,RangeNotice.Smoke,1,i,module:site.ModuleId);
+            }
+            foreach (var old in earlier.Sites)
+                if (old.Smoke>0 && !Smoking(hazard,old.ModuleId))
+                    Add(RangeTopic.Damage,RangeNotice.AirClear,1,module:old.ModuleId);
+            if (hazard.MedicalTarget.HasValue && hazard.MedicalTarget!=earlier.MedicalTarget)
+                Add(RangeTopic.Crew,RangeNotice.MedicRoute,1,module:hazard.MedicalTarget);
+            if (hazard.Stabilized>0) Add(RangeTopic.Crew,RangeNotice.Aid,1,module:hazard.MedicalAt);
+            for (int i=0;i<hazard.Breaches.Count;i++)
+            {
+                var opening=hazard.Breaches[i];
+                if (!opening.New && !opening.Sealed) continue;
+                battery.Equipment.Hull.TryGetModuleAt(opening.Face.Cell,out var post);
+                Add(RangeTopic.Damage,opening.Sealed ? RangeNotice.Sealed : RangeNotice.OpenBreach,1,i,module:post?.Id);
+            }
+            if (hazard.Sealing) Add(RangeTopic.Crew,RangeNotice.SealWork,1);
+            if (hazard.MagazineCountdown>0) Add(RangeTopic.Damage,RangeNotice.Fuse,1,module:store);
+            if (hazard.Saved) Add(RangeTopic.Crew,RangeNotice.StockSaved,1,module:store);
+            if (hazard.Detonated) Add(RangeTopic.Damage,RangeNotice.CookOff,1,module:store);
             if (r.Intel.Visual && previous?.Intel.Visual!=true)
                 Add(RangeTopic.Recon,RangeNotice.Acquired,1);
             if (!r.Intel.Visual && previous?.Intel.Visual==true)

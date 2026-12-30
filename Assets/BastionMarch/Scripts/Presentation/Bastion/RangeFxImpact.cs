@@ -16,6 +16,7 @@ namespace BastionMarch.Presentation.Bastions
         // integrity and exact face geometry enter only via the owner's Damage.
         private static float Outward(Vector2 p)
         {
+            if (Mathf.Abs(p.y) < .002f) return -90;
             if (p.y < 0 || Mathf.Abs(p.y - 2 * Mathf.RoundToInt(p.y / 2)) < .002f) return 90;
             return p.x > 24 ? 0 : 180;
         }

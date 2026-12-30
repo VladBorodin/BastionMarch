@@ -121,7 +121,7 @@ namespace BastionMarch.Presentation.Bastions
             }
             int rule=v.Mobile ? 332 : 284;
             Block(_low,"Rule",24,rule,1552,1,Face);
-            _help=Label(_low,"Hints",v.Mobile ? 777 : 24,rule+3,v.Mobile ? 797 : 1552,39,18,Letter);
+            _help=Label(_low,"Hints",v.Mobile ? 1138 : 24,rule+3,v.Mobile ? 441 : 1552,39,18,Letter);
             if (v.Mobile) BuildWindows(v);
         }
 
@@ -136,7 +136,7 @@ namespace BastionMarch.Presentation.Bastions
             if (_arsenal)
             {
                 float k=Mathf.Clamp(free/424,.4f,1);
-                _arsenal.localScale=_history.localScale=Vector3.one*k;
+                _arsenal.localScale=_history.localScale=_board.localScale=Vector3.one*k;
             }
             _receiver.anchoredPosition=new Vector2(1580-504*scale,-88);
         }
@@ -186,6 +186,14 @@ namespace BastionMarch.Presentation.Bastions
             var site=a.PriorityId ?? repair.TargetId;
             _assignment.text=site.HasValue && a.Equipment.Hull.TryGetModule(site.Value,out var part)
                 ? T("repairAt",Name(part)) : T("auto");
+            if (v.Mobile)
+            {
+                var hazard=v.Hazards.Sites.FirstOrDefault(s=>s.ModuleId==m.Id);
+                int holes=v.Hazards.Breaches.Count(b=>b.Open &&
+                    a.Equipment.Hull.TryGetModuleAt(b.Face.Cell,out var post) && post==m);
+                if (hazard.Smoke>0 || hazard.Fire>0 || holes>0)
+                    _assignment.text=T("detailHazard",hazard.Smoke,hazard.Fire,holes);
+            }
             Key("aNext",T("next"));
             bool clear=a.PriorityId==m.Id || !a.CanPrioritize(m.Id);
             Key("aPriority",T(clear && a.PriorityId.HasValue ? "auto" : "priority"),a.PriorityId.HasValue ? Brass : Face,
@@ -274,10 +282,11 @@ namespace BastionMarch.Presentation.Bastions
             var order=v.Order;
             bool plan=v.Planning;
             _name.text=T(range.ShortStart && range.Practice ? "restartShort" : v.Mobile ? range.Practice ? "drill" : "field" : range.Practice ? "practice" : "combat");
-            _gun.text=T("gun",own.Center.ToString("0.#"),v.Health(own.Equipment.TurretPost),T(own.Work.ToString(),order.Direct ? own.DirectDelay : own.ReloadLeft));
+            _gun.text=order.Direct ? T("postStatus",own.Center.ToString("0.#"),v.Health(own.Equipment.Gun),Cycle(own.Bow)) :
+                T("gun",own.Center.ToString("0.#"),v.Health(own.Equipment.TurretPost),Cycle(own.Roof));
             _clock.text=plan ? D("plan",(range.Last?.Turn ?? 0)+1) : D("turn",range.Last.Turn,range.Last.Phase,v.Duration);
             _ammo.text=order.Direct ? T("resources",own.Charge,own.Heat,own.Belt) :
-                T("ammo",own.Rounds,range.Practice ? T("stock") : own.Magazines.ToString(),own.Shots);
+                T("ammo",own.Rounds,range.Practice && !v.Mobile ? T("stock") : v.Magazines.ToString(),own.Shots);
             Key("aMode",T(range.Practice ? "switchCombat" : "switchPractice"),Face,plan);
             Key("aDefense",T(range.Practice ? range.ProofRemaining>0 ? "remaining" : range.Mobile ? "trialBurst" : "returnFire" :
                 range.EnemyEnabled ? "enemyOn" : "enemyOff",range.ProofRemaining),
@@ -354,13 +363,7 @@ namespace BastionMarch.Presentation.Bastions
                 v.Cutaway ? T("repairInfo") : v.Mobile ? T(range.Practice ? "verifyAim" :
                     visible ? "leadInfo" : order.Search || range.Searching ? "searchInfo" : "mHint") :
                     T(range.Practice ? "practiceInfo" : "blindInfo");
-            if (v.Mobile)
-            {
-                Windows(v);
-                if (!v.Paused && !reacting)
-                    _help.text=T(!plan ? "battleTip" : range.ProofRemaining>0 ? "trialTip" :
-                        range.Practice ? "benchTip" : visible ? "leadInfo" : "manualTip");
-            }
+            if (v.Mobile) Windows(v);
             Animate();
         }
     }

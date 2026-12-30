@@ -65,8 +65,24 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.p
 времени из корня проекта выполните
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform EditMode -TestFilter 'Convoy;BastionRoofPlacementTests;GameRunningGearTests;FirstMarch;ShowcaseScenarioTests;ReferenceBattery;BastionMissionContourTests;BastionDesignValidatorTests;BastionFireValidatorTests;BastionHabitationPreviewTests;ShowcaseSceneToolsTests;HabitationPlanTests;ShowcaseHabitationTests;BattleCommandWindowTests;BattleTurnCoordinatorTests;BattleSessionTests;DuelRangeTests;MarchSuspensionTests;TurnCycle;BattleTime;BattlePhase;TurnPhaseResolver;BastionTurnSession;BattleSpatial;DefaultModuleWorkPhaseIntegrationTests;MoveBrigadePhaseResolverTests;Gunnery;DamageControl;RangeIntel;WeaponPreparationSessionTests;WeaponReloadSessionTests;WeaponMount;Brigade;ModuleWork;Maneuver;MobileArcTests;CrossingTests;RangeImpactTests;RangeArsenalTests;EngineerMissionTests;EnergyAccumulatorTests' -ExpectedCount 1114
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter 'ConvoyTests;FirstMarchTests;BastionShowcaseTests;BastionLocalizationCatalogTests;ConvoyGearTests;ParkingTests;DuelSceneTests;TechnicalBattle;ArtilleryTests;ManeuverTests;ArsenalTests;TechnicalContactFactTests' -ExpectedCount 177
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform EditMode -TestFilter 'Convoy;BastionRoofPlacementTests;GameRunningGearTests;FirstMarch;ShowcaseScenarioTests;ReferenceBattery;BastionMissionContourTests;BastionDesignValidatorTests;BastionFireValidatorTests;BastionHabitationPreviewTests;ShowcaseSceneToolsTests;HabitationPlanTests;ShowcaseHabitationTests;BattleCommandWindowTests;BattleTurnCoordinatorTests;BattleSessionTests;DuelRangeTests;MarchSuspensionTests;TurnCycle;BattleTime;BattlePhase;TurnPhaseResolver;BastionTurnSession;BattleSpatial;DefaultModuleWorkPhaseIntegrationTests;MoveBrigadePhaseResolverTests;Gunnery;DamageControl;RangeIntel;WeaponPreparationSessionTests;WeaponReloadSessionTests;WeaponMount;Brigade;ModuleWork;Maneuver;MobileArcTests;CrossingTests;RangeImpactTests;RangeArsenalTests;EngineerMissionTests;EnergyAccumulatorTests;BattleStationTests;RangeHazardTests' -ExpectedCount 1151
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter 'ConvoyTests;FirstMarchTests;BastionShowcaseTests;BastionLocalizationCatalogTests;ConvoyGearTests;ParkingTests;DuelSceneTests;TechnicalBattle;ArtilleryTests;ManeuverTests;ArsenalTests;TechnicalContactFactTests;StationSceneTests;EngineerStrideTests' -ExpectedCount 183
+```
+
+Для записи [двух боевых постов и аварийной службы](BattleStations_RU.md)
+используйте фрагмент ниже. Путь указан в `Stations frames` в журнале
+PlayMode. При обычном прогоне сохраняются 16 кадров. С переменной
+окружения дополнительно записывается `Stations.mp4` длительностью
+75 секунд, 1920×1080 при 30 кадрах/с.
+
+```powershell
+$previous = $env:BASTIONMARCH_CAPTURE_STATIONS
+try {
+    $env:BASTIONMARCH_CAPTURE_STATIONS = '1'
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter 'StationSceneTests;EngineerStrideTests' -ExpectedCount 6
+} finally {
+    $env:BASTIONMARCH_CAPTURE_STATIONS = $previous
+}
 ```
 
 Для отдельной записи [стенда 600](Arsenal_RU.md) выполните

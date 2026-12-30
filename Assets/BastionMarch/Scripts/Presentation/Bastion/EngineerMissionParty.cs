@@ -6,9 +6,20 @@ namespace BastionMarch.Presentation.Bastions
     internal static partial class ShowcaseExterior
     {
         /// <summary>One field party, shown either on foot or aboard its carrier.
-        /// Body and limb transforms sample presentation time without advancing the order.</summary>
+        /// Travel drives the running cycle. Only idle and work poses use presentation time.</summary>
         internal sealed class EngineerParty
         {
+            private const float Stride = 1.4f;
+            private const float Stance = .28f;
+
+            internal static float AdvanceStride(float cycle, float travel, bool turn)
+            {
+                // Reflect around mid-stance when turning. The supporting ankle
+                // must retain its position in the world even on this frame.
+                if (turn) cycle = Stance - cycle;
+                return Mathf.Repeat(cycle + Mathf.Abs(travel) / Stride, 1f);
+            }
+
             private readonly Transform _root, _carrier, _door, _crew;
             private readonly Transform[] _wheels = new Transform[4];
             private readonly Sapper[] _team = new Sapper[3];
@@ -40,22 +51,24 @@ namespace BastionMarch.Presentation.Bastions
 
             internal void Hide() => Visible(_root, false);
 
-            internal void Sample(bool foot, bool dismounted, bool working, float time, float pause, float x)
+            internal void Sample(bool foot, bool dismounted, bool working, float time, float pause,
+                float x, int facing, float stride)
             {
                 Visible(_root, true);
                 if (Visible(_carrier, !foot))
                 {
                     _door.localPosition = P(dismounted ? -.806f : 0, 0);
                     for (int i = 0; i < _wheels.Length; i++)
-                        _wheels[i].localRotation = Turn(i*79 - x/.483f*Mathf.Rad2Deg);
+                        _wheels[i].localRotation = Turn(i*79 - facing*x/.483f*Mathf.Rad2Deg);
                 }
                 if (!Visible(_crew, foot || dismounted)) return;
-                float running = foot ? Mathf.Clamp01(1 - pause*7) : 0;
+                float running = foot && !working ? Mathf.Clamp01(1 - pause*7) : 0;
                 for (int i = 0; i < _team.Length; i++)
                 {
-                    float station = (i - 1) * 1.025f;
-                    if (dismounted || working) station += .967f;
-                    _team[i].Sample(station, time, running, working);
+                    // Keep the three identities in their physical slots on a turn.
+                    float station = (i - 1) * 1.025f * facing;
+                    if (dismounted) station += .967f;
+                    _team[i].Sample(station, time, running, working, stride + facing*i*.317f);
                 }
             }
 
@@ -226,26 +239,39 @@ namespace BastionMarch.Presentation.Bastions
                     }
                 }
 
-                internal void Sample(float station, float time, float running, bool working)
+                internal void Sample(float station, float time, float running, bool working, float stride)
                 {
                     _root.localPosition = new Vector3(station,0,-4.08f-_role*.075f);
-                    float step = time*13.4f + _role*2.39f;
+                    float cycle = Mathf.Repeat(stride, 1f);
                     float pull = Mathf.Sin(time*5.7f + _role*1.41f);
-                    float lean = working ? .16f+.048f*pull : .069f*running;
-                    float hip = .491f + running*(.029f*Mathf.Cos(2*step)-.036f) -
+                    float lean = working ? .16f+.048f*pull : .095f*running;
+                    float hip = .486f - running*(.055f+.031f*Mathf.Cos(4*Mathf.PI*(cycle-Stance*.5f))) -
                         (working ? .098f+.043f*pull : 0);
                     _body.localPosition = P(0,hip);
                     _body.localRotation = Turn(-lean*109 + 1.31f*Mathf.Sin(time*3+_role));
                     for (int i=0; i<2; i++)
                     {
                         float side=i==0 ? -1 : 1;
-                        float swing=running*side*Mathf.Cos(step);
-                        float lift=running*Mathf.Max(0,side*Mathf.Sin(step));
-                        Vector2 boot = P(side*(1-running)*(working?.149f:.095f)+swing*.205f,.065f+lift*.142f);
+                        float t = Mathf.Repeat(cycle + i*.5f, 1f);
+                        // During stance the ankle moves back in local space by
+                        // precisely the distance that the formation advances.
+                        // Transfer has zero endpoint velocity in world space.
+                        float q = Mathf.Clamp01((t-Stance)/(1-Stance));
+                        float transfer = q*q*(3-2*q);
+                        float dx = Stride*(Stance*.5f-t+transfer);
+                        float arc = 4*q*(1-q);
+                        float airborne = running*arc*arc;
+                        float rest = side*(working ? .149f : .095f);
+                        if (t <= Stance) rest = dx;
+                        else if (t >= .5f && t <= .5f+Stance)
+                            rest = (t < .5f+Stance*.5f ? -1 : 1)*.125f;
+                        Vector2 boot = P(Mathf.Lerp(rest,dx,running), .065f+airborne*.16f);
                         Vector2 waist = P(side*.031f,hip);
                         Bend(_thigh[i],_calf[i],waist,boot,.243f,1);
                         _shoe[i].localPosition = boot;
+                        _shoe[i].localRotation = Turn(airborne*(28*q-25));
                         Vector2 shoulder = P(lean*.53f,hip+.249f);
+                        float swing = running*Mathf.Cos(2*Mathf.PI*(t+.11f));
                         Vector2 hand = working
                             ? P(.283f+.058f*pull+side*.044f,hip+.078f-.081f*pull)
                             : P(.114f-swing*.186f,hip-.025f+running*.129f+side*.02f);

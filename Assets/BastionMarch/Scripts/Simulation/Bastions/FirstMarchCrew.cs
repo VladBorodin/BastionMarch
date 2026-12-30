@@ -74,6 +74,17 @@ namespace BastionMarch.Simulation.Bastions
             Refresh();
         }
 
+        // The independent bow station exists only on the two-mount range.
+        // Leave the standard marching roster and relief detail numbering intact.
+        internal void StaffBowGun()
+        {
+            Hull.EnsureTurnSessionAvailable();
+            if (!_battery.Convoy || _battery.RemoteTurret || _crew.Exists(t=>t.Home==_battery.Gun))
+                throw new InvalidOperationException("The secondary gun cannot be staffed twice.");
+            Post(_battery.Gun, BrigadeType.Gunner);
+            Refresh();
+        }
+
         private FirstMarchAssignment Post(ModuleInstance post, BrigadeType type, int people = 3)
         {
             var team = new Brigade(_crew.Count + 1, type, people,

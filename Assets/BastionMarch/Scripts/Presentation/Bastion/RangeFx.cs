@@ -13,6 +13,7 @@ namespace BastionMarch.Presentation.Bastions
     {
         internal static readonly Vector2 Pivot = new((float)RangeArmament.AxisX, (float)RangeArmament.AxisY);
         internal const float Reach = (float)RangeArmament.Barrel;
+        internal const int ContactSlots = 4;
         private const float Interval = .1f;
         private const float Continuous = .94f, Pulse = .22f;
         private readonly Transform _view, _dynamic, _flash;
@@ -40,7 +41,11 @@ namespace BastionMarch.Presentation.Bastions
             _sleeve = _fx.Pool(_flash, 4, Mask.Flame, 13);
             _strip = Strip();
             _flights = new[] { new Flight(_fx, _strip, ""), new Flight(_fx, _strip, "second ") };
-            _contacts = new[] { new Contact(_fx, "Range contact"), new Contact(_fx, "Range second contact") };
+            _contacts = new Contact[ContactSlots]
+            {
+                new(_fx, "Range contact"), new(_fx, "Range second contact"),
+                new(_fx, "Range third contact"), new(_fx, "Range fourth contact")
+            };
             PrepareScars();
             Sample(0, true, false, RangeWeapon.Standard, 0, 2);
         }
@@ -138,6 +143,7 @@ namespace BastionMarch.Presentation.Bastions
         {
             if (_fx.Disposed) return;
             RestoreCrew();
+            _aid?.Release();
             if (_view != null) Visible(_view, false);
             _fx.Dispose();
             if (_strip == null) return;

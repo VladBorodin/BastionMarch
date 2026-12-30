@@ -38,10 +38,14 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
         {
             var r = Field();
             Tick(r, Send(EngineerMission.Foot));
-            Assert.That(r.West.PatrolX, Is.EqualTo(1734m));
+            Assert.That(r.West.PatrolX, Is.EqualTo(1713m));
             Assert.That(r.West.BuildPhases, Is.EqualTo(6));
-            Tick(r);
-            Tick(r);
+            for (int i = 2; i <= 24; i++)
+            {
+                Tick(r);
+                Assert.That(r.West.PatrolX, Is.EqualTo(1710m + 3m * i));
+                Assert.That(r.West.BuildWork, Is.Zero);
+            }
             Assert.That(r.West.PatrolX, Is.EqualTo(1782m));
             Tick(r);
             Assert.That(r.West.BuildWork, Is.Zero);
@@ -55,13 +59,17 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 Assert.That(r.West.BridgeKnown, Is.EqualTo(i == 6));
                 Assert.That(r.West.Dismounted, Is.False);
             }
-            Tick(r);
+            for (int i = 1; i <= 8; i++) Tick(r);
             Assert.That(r.West.PatrolX, Is.EqualTo(1807m));
-            Tick(r);
+            for (int i = 1; i <= 8; i++) Tick(r);
             Assert.That(r.West.PatrolX, Is.EqualTo(1831m));
             Tick(r, new RangeIntelInput(1705, false, ScoutOrder.Recall));
-            Assert.That(r.West.PatrolX, Is.EqualTo(1807m));
+            Assert.That(r.West.PatrolX, Is.EqualTo(1828m));
             for (int i = 1; i <= 6; i++) Tick(r, new RangeIntelInput(1705 - 2 * i, false));
+            Assert.That(r.West.Destination, Is.EqualTo(1693m));
+            for (int i = 0; i < 38; i++) Tick(r, new RangeIntelInput(1693, false));
+            Assert.That(r.West.PatrolX, Is.EqualTo(1696m));
+            Tick(r, new RangeIntelInput(1693, false));
             Assert.That(r.West.Patrol, Is.EqualTo(ScoutStatus.Ready));
             Assert.That(r.West.Engineers, Is.False);
             Assert.That(r.West.BridgeKnown, Is.True);
@@ -128,13 +136,13 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Tick(r, Send(EngineerMission.Foot));
             Tick(r, Send(EngineerMission.Carrier));
             Assert.That(r.West.Mission, Is.EqualTo(EngineerMission.Foot));
-            Assert.That(r.West.PatrolX, Is.EqualTo(1758m));
-            for (int i = 0; i < 5; i++) Tick(r, Send(EngineerMission.BridgeLayer));
+            Assert.That(r.West.PatrolX, Is.EqualTo(1716m));
+            for (int i = 0; i < 26; i++) Tick(r, Send(EngineerMission.BridgeLayer));
             Assert.That(r.West.BuildWork, Is.EqualTo(3));
             Assert.That(r.West.BridgeKnown, Is.False);
             Tick(r, Send(EngineerMission.Carrier, 1650));
             Assert.That(r.West.BuildWork, Is.Zero);
-            Assert.That(r.West.PatrolX, Is.EqualTo(1759m));
+            Assert.That(r.West.PatrolX, Is.EqualTo(1780m));
             Assert.That(r.West.Mission, Is.EqualTo(EngineerMission.Foot));
         }
 
@@ -183,7 +191,7 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             var r = Field();
             Tick(r, Send(EngineerMission.BridgeLayer, 1800),
                 new RangeIntelInput(1890, false, ScoutOrder.Send, 1800, mission: EngineerMission.Foot));
-            for (int i = 0; i < 4; i++) Tick(r);
+            for (int i = 0; i < 29; i++) Tick(r);
             Assert.That(r.West.PatrolX, Is.EqualTo(1800m));
             Assert.That(r.East.PatrolX, Is.EqualTo(1800m));
             var hit = new RangeIntelInput(1890, false, ScoutOrder.Recall, patrolHit: true);

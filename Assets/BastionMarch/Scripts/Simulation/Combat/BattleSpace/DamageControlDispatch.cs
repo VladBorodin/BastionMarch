@@ -56,8 +56,9 @@ namespace BastionMarch.Simulation.Combat
         private DamageControlReport Dispatch(IReadOnlyList<DamageControlHit> hits, bool onWatch)
         {
             var team = _mechanics;
-            var target = PickTarget();
-            bool returning = target == null || Kits == 0;
+            SealWorkGranted = false;
+            var target = SealStation ?? PickTarget();
+            bool returning = target == null || SealStation == null && Kits == 0;
             (team.Target, team.Route) = Access(returning ? team.Home : target);
             team.RepairSite = returning ? null : target;
             team.Blocked = !onWatch || !team.CanAct || team.Route == null;
@@ -71,7 +72,7 @@ namespace BastionMarch.Simulation.Combat
             if (team.Blocked) return Report(DamageControlState.Blocked);
             if (hits.Any(h => h.ModuleId == team.Current.Id || h.ModuleId == target?.Id))
                 return Report(hits.Any(h => h.Destroyed) ? DamageControlState.Destroyed :
-                    Kits == 0 && target != null ? DamageControlState.OutOfKits : DamageControlState.Stabilizing);
+                    Kits == 0 && target != null && SealStation == null ? DamageControlState.OutOfKits : DamageControlState.Stabilizing);
 
             if (team.Route.StepCount > 0)
             {
@@ -98,6 +99,12 @@ namespace BastionMarch.Simulation.Combat
                 }
                 if (target != null) return Report(DamageControlState.OutOfKits);
                 return Report(hits.Any(h => h.Destroyed) ? DamageControlState.Destroyed : DamageControlState.Idle);
+            }
+
+            if (SealStation != null)
+            {
+                SealWorkGranted = true;
+                return Report(DamageControlState.Stabilizing);
             }
 
             // Work is attached to the damaged post. Changing the priority

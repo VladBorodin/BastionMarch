@@ -16,6 +16,7 @@ namespace BastionMarch.Presentation.Bastions
         private FirstMarchBattery _own;
         private RangeFireReport _report;
         private DamageControlReport _repair;
+        private RangeHazardReport _hazards;
         private Sprite _cover;
         private Welding _welder;
         private float _phaseStart;
@@ -23,7 +24,8 @@ namespace BastionMarch.Presentation.Bastions
 
         // Only called on the home projection. Keep the report immutable and
         // bind the actual installed modules once per assembly, not per frame.
-        internal void Damage(RangeFireReport fires, DamageControlReport repair, FirstMarchBattery equipment)
+        internal void Damage(RangeFireReport fires, DamageControlReport repair, FirstMarchBattery equipment,
+            RangeHazardReport hazards = null)
         {
             if (_fx.Disposed) return;
             if (_own != equipment)
@@ -32,6 +34,7 @@ namespace BastionMarch.Presentation.Bastions
                 _stations.Clear();
                 _lastSurvey = _phase = -1;
                 _own = equipment;
+                BindHazards();
                 foreach (var module in equipment.Hull.Modules)
                     _stations.Add(new Station(_fx, module));
                 _welder ??= new Welding(_fx);
@@ -39,6 +42,11 @@ namespace BastionMarch.Presentation.Bastions
             }
             _report = fires;
             _repair = repair;
+            if (!ReferenceEquals(_hazards, hazards))
+            {
+                _hazards = hazards;
+                ReadHazards();
+            }
             // Simulation resolves the whole phase before the replay reaches
             // the projectile. Preserve the last disclosed state until Damage
             // is called again at contact, including during a camera change.
@@ -71,7 +79,11 @@ namespace BastionMarch.Presentation.Bastions
                     !name.StartsWith("In cover ", StringComparison.Ordinal)) continue;
                 if (!int.TryParse(name.AsSpan(name.LastIndexOf(' ') + 1), out var number)) continue;
                 var sprite = child.GetComponent<SpriteRenderer>();
-                if (sprite != null) _watch.Add(new Watch(sprite, number));
+                if (sprite == null) continue;
+                int rank = 0;
+                foreach (var other in _watch)
+                    if (other.Number == number) rank++;
+                _watch.Add(new Watch(sprite, number, rank));
             }
             DamageFrame();
         }
@@ -83,34 +95,54 @@ namespace BastionMarch.Presentation.Bastions
 
         private sealed class Watch
         {
-            internal readonly int Number;
+            internal readonly int Number, Rank;
             private readonly SpriteRenderer _member;
             private readonly Sprite _rest;
+            private readonly bool _facingLeft;
             internal readonly Vector3 At;
             private bool _changed;
+            internal bool InCare { get; private set; }
             internal bool Valid => _member != null;
-            internal Watch(SpriteRenderer member, int number)
+            internal Watch(SpriteRenderer member, int number, int rank)
             {
                 _member = member;
                 At = member.transform.localPosition;
                 Number = number;
+                Rank = rank;
                 _rest = member.sprite;
+                _facingLeft = member.flipX;
             }
 
             internal void Shelter(Sprite cover, float x)
             {
-                if (!Valid) return;
+                if (!Valid || InCare) return;
                 _changed = true;
                 _member.sprite = cover;
                 _member.transform.localPosition = new Vector3(x, At.y, At.z);
             }
 
+            internal void Dress(Sprite pose, bool severe)
+            {
+                if (!Valid) return;
+                _changed = true;
+                InCare = severe;
+                _member.sprite = pose;
+                _member.transform.localPosition = At;
+            }
+
+            internal void Attend(Sprite pose, float x, bool left)
+            {
+                Shelter(pose, x);
+                _member.flipX = left;
+            }
+
             internal void Restore()
             {
                 if (!_changed || !Valid) return;
-                _changed = false;
+                _changed = InCare = false;
                 _member.transform.localPosition = At;
                 _member.sprite = _rest;
+                _member.flipX = _facingLeft;
             }
         }
 
@@ -121,10 +153,13 @@ namespace BastionMarch.Presentation.Bastions
             {
                 _phase = _repair.Phase;
                 _phaseStart = _time;
+                _showEvents = _enabled;
+                if (_showEvents && _hazards?.Detonated == true) _magazine.Detonate(_time);
             }
             RestoreCrew();
             if (!_enabled) return;
             float since = _time - _phaseStart;
+            HazardFrame(since);
             if (_cutaway && since >= 0 && since < .641f)
             {
                 for (int i = 0; i < _repair.Hits.Count; i++)
@@ -157,19 +192,21 @@ namespace BastionMarch.Presentation.Bastions
                     int j = 0;
                     foreach (var w in _watch)
                     {
-                        if (w.Number != fire.TeamNumber || !w.Valid || w.At.x < x || w.At.x > x + width) continue;
+                        if (w.Number != fire.TeamNumber || !w.Valid || w.InCare || w.At.x < x || w.At.x > x + width ||
+                            w.At.y < y || w.At.y > y + 2) continue;
                         float pos = seat.x - .941f - j * .531f;
                         pos = Mathf.Max(pos, x + .284f);
                         w.Shelter(_cover, pos);
                         if (j++ == 0) nozzle = new Vector2(pos + .142f, w.At.y + .018f);
                     }
                 }
-                _fires[i].Sample(fire, seat, nozzle, _time, since, _cutaway);
+                _fires[i].Sample(fire, seat, nozzle, _time, since, _cutaway, Ignition(fire.ModuleId, since));
             }
             foreach (var station in _stations) station.Sample(_time, _cutaway);
             bool work = _repair.State == DamageControlState.Repairing ||
                 _repair.State == DamageControlState.Stabilizing && _repair.RemainingSteps == 0;
-            if (work && _repair.TargetId is Guid target && _own.Hull.TryGetModule(target, out var post))
+            if (work && _hazards?.SealTarget == null && _repair.TargetId is Guid target &&
+                _own.Hull.TryGetModule(target, out var post))
             {
                 var at = new Vector2((post.Position.X + .5f * post.Definition.Size.Width) * 3,
                     post.Position.Deck * 2 + (_cutaway ? .853f : .671f));
@@ -208,9 +245,9 @@ namespace BastionMarch.Presentation.Bastions
                     return;
                 }
                 float t = Mathf.Repeat(time * .65f + _at.x * .712f + _at.y, 1);
-                float r = (cut ? .861f : 1.651f) * (.742f + t) * (.613f + loss);
+                float r = (cut ? .481f : 1.651f) * (.742f + t) * (.613f + loss);
                 float a = Mathf.Sin(t * Mathf.PI) * loss;
-                var pos = _at + new Vector2(-.531f * t * t, t * (cut ? .59f : 2.19f));
+                var pos = _at + new Vector2(-.531f * t * t, t * (cut ? .426f : 2.19f));
                 Draw(_vent, pos, 167 * t, r, r, new Color(.169f, .159f, .138f, a));
                 Draw(_glint, _at + new Vector2(.275f * t, .719f * t - t * t), 28 - 92 * t,
                     .371f, .116f, new Color(1, .779f, .362f, loss < .56f ? 0 : 1 - t));

@@ -114,6 +114,14 @@ namespace BastionMarch.Presentation.Bastions
             }
         }
 
+        private static float PlateAngle(BastionHullFace face) => face.Direction switch
+        {
+            GridDirection.Left => 90,
+            GridDirection.Right => -90,
+            GridDirection.Down => 180,
+            _ => 0
+        };
+
         private sealed class Plate
         {
             private readonly BastionHullFace _face;
@@ -129,14 +137,7 @@ namespace BastionMarch.Presentation.Bastions
                 _width = (b - a).magnitude;
                 _wear = Node(parent, "Range plate " + index);
                 _wear.localPosition = (a + b) * .5f;
-                float angle = face.Direction switch
-                {
-                    GridDirection.Left => 90,
-                    GridDirection.Right => -90,
-                    GridDirection.Down => 180,
-                    _ => 0
-                };
-                _wear.localRotation = Quaternion.AngleAxis(angle, Vector3.forward);
+                _wear.localRotation = Quaternion.AngleAxis(PlateAngle(face), Vector3.forward);
 
                 var marks = new ShowcaseBatch();
                 marks.Rect(-.49f, -.158f, .98f, .138f, -3.711f, 0x392f28);

@@ -17,11 +17,13 @@ namespace BastionMarch.Presentation.Bastions
         private readonly List<(GunneryReport report,RangeFact fact)> _entries=new();
         private int _page, _filter;
         internal bool LogOpen => _history && _history.gameObject.activeSelf;
+        private bool? _chooseBow;
         private bool Picking => _arsenal && _arsenal.gameObject.activeSelf;
 
         internal void CloseWeapons()
         {
             if (_arsenal) _arsenal.gameObject.SetActive(false);
+            if (_board) _board.gameObject.SetActive(false);
         }
 
         internal void ResetWindows()
@@ -32,9 +34,11 @@ namespace BastionMarch.Presentation.Bastions
             _page=_filter=0;
         }
 
-        internal void Window(BastionArtillery v,bool log)
+        internal void Window(BastionArtillery v,bool log,bool? chooseBow=null)
         {
+            _chooseBow=chooseBow;
             bool open=log ? !LogOpen : !Picking;
+            _board.gameObject.SetActive(false);
             _history.gameObject.SetActive(open && log);
             _arsenal.gameObject.SetActive(open && !log);
             _page=0;
@@ -42,6 +46,7 @@ namespace BastionMarch.Presentation.Bastions
         }
 
         private bool WindowContains(Vector2 p,Camera camera) =>
+            StationsOpen && RectTransformUtility.RectangleContainsScreenPoint(_board,p,camera) ||
             LogOpen && RectTransformUtility.RectangleContainsScreenPoint(_history,p,camera) ||
             Picking && RectTransformUtility.RectangleContainsScreenPoint(_arsenal,p,camera);
 
@@ -60,6 +65,7 @@ namespace BastionMarch.Presentation.Bastions
                 Block(sheet.transform,"Seam",14,44,1000,1,Face);
                 return sheet.rectTransform;
             }
+            BuildStations(v,Sheet("Station controls"));
             _arsenal=Sheet("Armament desk");
             _catalog=Label(_arsenal,"Armament",20,2,840,40,22,Brass,true);
             Add(_arsenal,"wClose",880,6,135,32,()=>Window(v,false));
@@ -70,7 +76,9 @@ namespace BastionMarch.Presentation.Bastions
                 int n=i,x=i<4 ? 21 : 529,y=89+74*(i%4);
                 Add(_arsenal,"wType"+i,x,y,484,35,()=>
                 {
-                    if (v.SelectWeapon((RangeWeapon)n)) Window(v,false);
+                    if (!v.SelectWeapon((RangeWeapon)n,_chooseBow.HasValue)) return;
+                    if (_chooseBow.HasValue) ToggleStations(v);
+                    else Window(v,false);
                 });
                 _descriptions[i]=Label(_arsenal,"Profile "+i,x,y+35,484,31,17,Letter);
             }
@@ -116,7 +124,7 @@ namespace BastionMarch.Presentation.Bastions
             Key("wFx",T(v.Effects ? "effectsOn" : "effectsOff"),v.Effects ? Face : Brass);
             if (Picking)
             {
-                _catalog.text=T("weaponTitle");
+                _catalog.text=T(_chooseBow.HasValue ? _chooseBow.Value ? "bowStation" : "roofStation" : "weaponTitle");
                 _tip.text=T("weaponHelp");
                 _shells.text=T("roofTitle");
                 _beam.text=T("directTitle");
@@ -124,16 +132,23 @@ namespace BastionMarch.Presentation.Bastions
                 for (int i=0;i<8;i++)
                 {
                     var weapon=(RangeWeapon)i;
-                    Key("wType"+i,T(weapon.ToString()),weapon==v.Order.Weapon ? Brass : Face,v.Planning);
+                    bool bow=RangeArmament.Direct(weapon);
+                    var focus=_chooseBow switch { true=>v.BowOrder, false=>v.RoofOrder, _=>v.Order };
+                    Key("wType"+i,T(weapon.ToString()),weapon==focus.Weapon ? Brass : Face,
+                        v.Planning && (!_chooseBow.HasValue || bow==_chooseBow));
                     _descriptions[i].text=T("desc"+weapon);
                 }
             }
             if (LogOpen) History(v);
+            Stations(v);
         }
 
         private static bool Disclosed(BastionArtillery v,GunneryReport report,RangeFact f)
         {
             if (!v.Playing || report!=v.Battle.Last) return true;
+            // The phase-end loss must replace the last countdown as soon as the
+            // explosion is visible, including when paused during the flash.
+            if (f.Notice==RangeNotice.CookOff) return !v.BeforeHit;
             if (v.ShellTime<=0 || v.ShellTime<(float)f.Time) return false;
             return v.Sighting.HasValue || f.Notice!=RangeNotice.Incoming &&
                 (f.Notice!=RangeNotice.Contact || !report.Events[f.Index].Friendly);
@@ -194,8 +209,30 @@ namespace BastionMarch.Presentation.Bastions
             {
                 case RangeNotice.Depart:
                 case RangeNotice.Construction: return T(word,T(r.Intel.Mission.ToString()));
-                case RangeNotice.Fired: return T(word,T(r.Weapon.ToString()));
-                case RangeNotice.Stopped: return T(word,T(r.Work.ToString()));
+                case RangeNotice.Fired:
+                case RangeNotice.Stopped:
+                    var mount=f.Part==0 ? r.Roof : r.Bow;
+                    return T(f.Notice==RangeNotice.Fired ? "mountShot" : "mountBlocked",
+                        f.Part==0 ? 9 : 12,T(mount.Weapon.ToString()),Cycle(mount));
+                case RangeNotice.Smoke:
+                case RangeNotice.Spread:
+                case RangeNotice.Wounds:
+                case RangeNotice.Blast:
+                    var hazard=r.Hazards.Sites[i];
+                    return T(word,module,f.Notice==RangeNotice.Smoke ? hazard.Smoke :
+                        f.Notice==RangeNotice.Wounds ? hazard.Wounded : hazard.Damage,
+                        string.Join(", ",hazard.WoundedTeams));
+                case RangeNotice.MedicRoute:
+                case RangeNotice.AirClear: return T(word,module);
+                case RangeNotice.OpenBreach:
+                case RangeNotice.Sealed:
+                    var breach=r.Hazards.Breaches[i];
+                    return T(word,breach.Face.Cell.X+1,breach.Face.Cell.Deck+1,module);
+                case RangeNotice.Fuse: return T(word,r.Hazards.MagazineCountdown,r.Hazards.MagazineProgress);
+                case RangeNotice.CookOff: return T(word,r.Hazards.LostPackages);
+                case RangeNotice.SealWork: return T(word,r.Hazards.SealProgress);
+                case RangeNotice.Aid: return T(word,r.Hazards.AidedTeam);
+                case RangeNotice.Emergency: return T(word,T(r.Hazards.Emergency.ToString()));
                 case RangeNotice.Miss: return T(word,r.Events[i].Strike.Point.X.ToString("0.#"));
                 case RangeNotice.Contact:
                     var e=r.Events[i];

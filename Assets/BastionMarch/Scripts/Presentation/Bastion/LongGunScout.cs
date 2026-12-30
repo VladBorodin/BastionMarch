@@ -21,7 +21,8 @@ namespace BastionMarch.Presentation.Bastions
         private readonly SpriteRenderer[] _dust;
         private readonly SpriteRenderer _lamp, _beam;
         private bool _visible;
-        private float _x, _time, _lastMotion, _mastLevel;
+        private float _x, _time, _lastMotion, _mastLevel, _stride;
+        private int _facing;
 
         internal LongGunScout(Transform root, Material steel, Material flat, Material sprites, bool enemy)
         {
@@ -64,16 +65,26 @@ namespace BastionMarch.Presentation.Bastions
             }
 
             float at = x.Value;
-            int sign = _enemy == returning ? 1 : -1;
             // Do not infer motion across a gap in visibility or a time reset.
             if (!_visible || time < _time)
             {
                 _lastMotion = time - 2;
                 _mastLevel = 0;
+                _stride = 0;
+                _facing = _enemy == returning ? 1 : -1;
             }
             else
             {
-                if (Mathf.Abs(at - _x) > .0001f) _lastMotion = time;
+                float travel = at - _x;
+                if (travel != 0)
+                {
+                    // A redirected patrol may move homewards without Recall.
+                    // Preserve its last real heading while halted or building.
+                    int next = travel > 0 ? 1 : -1;
+                    _stride = ShowcaseExterior.EngineerParty.AdvanceStride(_stride, travel, next != _facing);
+                    _facing = next;
+                    _lastMotion = time;
+                }
                 // Fold faster than the motor extends the mast. A frame at
                 // rest during a turn must not pop the aerial upright.
                 float rate = time - _lastMotion > .19f ? 1.29f : -2.91f;
@@ -82,6 +93,7 @@ namespace BastionMarch.Presentation.Bastions
             _x = at;
             _time = time;
             _visible = true;
+            int sign = _facing;
             _truck.localPosition = new Vector3(at, 0, -3.64f);
             _truck.localScale = new Vector3(sign, 1, 1);
             bool foot = _mission == EngineerMission.Foot;
@@ -90,7 +102,7 @@ namespace BastionMarch.Presentation.Bastions
             if (team)
             {
                 _party ??= new ShowcaseExterior.EngineerParty(_truck, _steel, _enemy);
-                _party.Sample(foot, _dismounted, _working, time, time - _lastMotion, sign * at);
+                _party.Sample(foot, _dismounted, _working, time, time - _lastMotion, at, sign, _stride);
             }
             else _party?.Hide();
             for (int i = 0; i < _wheels.Length; i++)

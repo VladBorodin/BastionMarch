@@ -3390,6 +3390,214 @@ MonoBehaviour:
     m_Localized: "Firefighting"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371488900
+    m_Localized: "B    Stations"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488901
+    m_Localized: "K    Enable #{0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488902
+    m_Localized: "K    #{0} active"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488903
+    m_Localized: "BATTLE STATIONS     /     NO. 24"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488904
+    m_Localized: "09    /    TURRET"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488905
+    m_Localized: "12    /    DIRECT FIRE"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488906
+    m_Localized: "{0}   •   {1}   •   Shots {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488907
+    m_Localized: "Select    /    {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488908
+    m_Localized: "Inspect"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488909
+    m_Localized: "Shells {0}/8   •   Turret packs {1}   •   Elevation {2}°"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488910
+    m_Localized: "DAMAGE CONTROL"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488911
+    m_Localized: "Ignite magazine drill"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488912
+    m_Localized: "Ignition ordered for phase 1"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488913
+    m_Localized: "Practice only. The drill holds both weapons and sets one phase to allow a response."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488914
+    m_Localized: "Use the 600 range for a magazine drill. In battle the threat comes from actual damage."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488915
+    m_Localized: "Automatic"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488916
+    m_Localized: "Cool magazine"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488917
+    m_Localized: "Seal breach"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488918
+    m_Localized: "Priority takes effect next phase. Cooling the magazine takes two phases of pump operation."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488919
+    m_Localized: "A patch closes the opening. Another hit can tear it off."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488920
+    m_Localized: "Fires {0}    •    Smoky rooms {1}    •    Breaches {2}    •    Patches {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488921
+    m_Localized: "Wounded {0}   /   severe {1}    •    Medics    {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488922
+    m_Localized: "BLAST IN   {0}    /    Cooling {1} of 2"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488923
+    m_Localized: "Magazine    /    Packs {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488924
+    m_Localized: "Tab   cutaway    /    V   patrol    /    Space   pause"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488925
+    m_Localized: "W   select weapon    /    K   other station"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488926
+    m_Localized: "#9  {0}     /     #12  {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488927
+    m_Localized: "Drill queued. End the turn."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488928
+    m_Localized: "Fires {0}   •   Smoke {1}   •   Breaches {2}   •   Wounded {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488929
+    m_Localized: "Smoke {0}/8   •   Fire {1}/6   •   Breaches {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488930
+    m_Localized: "Turret out of arc. Move the marker or hold #9."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488931
+    m_Localized: "#{0}    /    {1}    •    Fired"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488932
+    m_Localized: "#{0}    /    {1}    •    {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488933
+    m_Localized: "Smoke detected    •    {0}   {1}/8"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488934
+    m_Localized: "Air cleared    •    {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488935
+    m_Localized: "Fire spread    •    {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488936
+    m_Localized: "Drill    •    Magazine fire"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488937
+    m_Localized: "Magazine fire    •    Blast in {0}    •    Cooling {1}/2"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488938
+    m_Localized: "Magazine exploded    •    Packs lost {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488939
+    m_Localized: "Internal blast    •    {0}   −{1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488940
+    m_Localized: "Magazine cooled    •    Detonation averted"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488941
+    m_Localized: "{0}    •    Wounded {1}    •    Crew {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488942
+    m_Localized: "Medical team dispatched    •    {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488943
+    m_Localized: "Medics stabilized a casualty    •    Crew {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488944
+    m_Localized: "Breach    •    {0} / {1}    •    {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488945
+    m_Localized: "Breach sealed    •    {0} / {1}    •    {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488946
+    m_Localized: "Sealing breach    •    {0}/2"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488947
+    m_Localized: "Damage control    /    {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488948
+    m_Localized: "Supply blocked"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488949
+    m_Localized: "Magazine    /    Lost"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488950
+    m_Localized: "Inspect store"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488951
+    m_Localized: "No. 24    X {0}    •    Post {1}    /    {2}"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

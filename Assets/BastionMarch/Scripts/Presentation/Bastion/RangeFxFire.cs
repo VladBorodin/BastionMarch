@@ -31,7 +31,8 @@ namespace BastionMarch.Presentation.Bastions
 
             internal void Hide() => Visible(_at, false);
 
-            internal void Sample(RangeFireSite site, Vector2 seat, Vector2? nozzle, float time, float age, bool cut)
+            internal void Sample(RangeFireSite site, Vector2 seat, Vector2? nozzle, float time, float age,
+                bool cut, float growth)
             {
                 bool lit = site.Intensity > 0;
                 if (!Visible(_at, lit || age < .91f && !site.Destroyed)) return;
@@ -48,7 +49,7 @@ namespace BastionMarch.Presentation.Bastions
 
                 float strength = Mathf.Clamp01(site.Intensity / 6f);
                 float pulse = .813f + .104f * Mathf.Cos(t * 17.76f) + .083f * Mathf.Sin(t * 42);
-                float scale = (cut ? .734f : 1.391f) * (.59f + .51f * strength);
+                float scale = (cut ? .734f : 1.391f) * (.59f + .51f * strength) * growth;
                 float size = scale * (1.59f + 1.733f * pulse);
                 Draw(_heat, new Vector2(0, .262f * scale), 0, size, size,
                     new Color(1, .273f, .053f, lit ? pulse : 0));
@@ -66,10 +67,10 @@ namespace BastionMarch.Presentation.Bastions
                 {
                     float f = Mathf.Repeat(t * .662f + .2f * i, 1);
                     float x = cut ? -.558f * f * f : -1.613f * f * f;
-                    float y = cut ? 1.398f * f : 5.811f * f;
+                    float y = cut ? 1.118f * f : 5.811f * f;
                     float radius = scale * (.54f + (cut ? 1.14f : 2.178f) * f);
                     float c = lit ? .121f + i * .052f : .671f;
-                    float alpha = Mathf.Clamp01(f * 9) * (1 - f) * left;
+                    float alpha = Mathf.Clamp01(f * 9) * (1 - f) * left * growth;
                     Draw(_smoke[i], new Vector2(x, y), 157 * i + 71 * f, radius * (cut ? 1.41f : 1),
                         radius, new Color(c, c * .943f, c * .821f, alpha));
                 }

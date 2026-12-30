@@ -64,7 +64,7 @@ namespace BastionMarch.Simulation.Combat
 
     /// <summary>One manual roof mount at the rated turret station. It has its
     /// own magazine and takes ballistic packages from the real ammunition bay.
-    /// The fixed nose gun and its two packages are not used in this exercise.</summary>
+    /// The independent bow mount uses a separate detail, belt and capacitor.</summary>
     public sealed partial class GunneryBattery
     {
         private const string Shell = "range.shell", Crate = "range.crate";
@@ -86,11 +86,24 @@ namespace BastionMarch.Simulation.Combat
         public decimal Center { get; private set; }
         public decimal Origin { get; }
         public bool Mobile { get; }
+        public bool BattleStations { get; }
+        public bool DirectOperable { get; private set; }
+        internal bool CanMan(RangeWeapon weapon) => RangeArmament.Direct(weapon) ? DirectOperable : Operable;
         public int Extent => Mobile ? GunneryRange.MobileLength : GunneryRange.Length;
         public FirstMarchScenario Layout { get; }
         public FirstMarchBattery Equipment => Layout.Battery;
         public DamageControlReport Repair => _control.Last;
         public Guid? PriorityId => _control.PriorityId;
+        public int Packages
+        {
+            get
+            {
+                var store=Equipment.Store.AmmoStorage;
+                int total=0;
+                foreach (var id in store.StoredPackageIds) total+=store.GetFullPackageCount(id);
+                return total;
+            }
+        }
         public int Magazines => Equipment.Store.AmmoStorage.GetFullPackageCount(Crate);
         public int Rounds => _mount.Magazine.RemainingRounds;
         public int Shots => _mount.RecordedShotCount;
@@ -105,16 +118,18 @@ namespace BastionMarch.Simulation.Combat
         public bool Operable { get; private set; }
         public bool CanPrioritize(Guid id) => _control.CanPrioritize(id);
 
-        internal GunneryBattery(decimal center, bool east, bool practice, bool mobile=false)
+        internal GunneryBattery(decimal center, bool east, bool practice, bool mobile=false,bool battleStations=false)
         {
             Origin = Center = center;
             Mobile = mobile;
+            BattleStations=battleStations;
             Motion = BatteryMove.Stationary(center);
             East = east;
             _trainingSupply = practice;
             _randomKey = east ? new Guid("24306127-ca44-41cd-a08b-8a736aa8cf67") :
                 new Guid("cdb21aa0-28bf-43f3-a844-3284e34091b0");
             Layout = new FirstMarchScenario(MarchChassis.Tracked, convoy: true);
+            if (BattleStations) Layout.Crew.StaffBowGun();
             _control = new DamageControl(Equipment, Layout.Crew);
             if (mobile)
             {
@@ -123,6 +138,7 @@ namespace BastionMarch.Simulation.Combat
             }
             Require(_mount.Magazine.TryInstallFullPackage(Package));
             Require(Equipment.Store.AmmoStorage.TryStoreFullPackages(Package, 2));
+            if (BattleStations) EnableHazards();
             CheckPosts();
         }
 
@@ -147,12 +163,13 @@ namespace BastionMarch.Simulation.Combat
             Power = _stations.HasPower;
             Radio = Power && _control.CanOperate(Equipment.Radio, WorkType.Communications);
             Operable = Power && _control.CanOperate(Equipment.TurretPost);
+            DirectOperable = BattleStations ? Power && _control.CanOperate(Equipment.Gun) : Operable;
         }
 
         internal GunneryArc? Execute(GunneryOrder order, BattleRandomSource rolls, int turn, int phase,
             BatteryMove motion, RangeWeather weather, bool calibrated = false)
         {
-            _tracking = false;
+            if (!BattleStations) _tracking = false;
             if (!Power) return Wait(GunneryWork.NoPower);
             if (!Operable) return Wait(GunneryWork.NoCrew);
             if (_mount.IsReloading)

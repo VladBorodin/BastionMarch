@@ -14,6 +14,7 @@ namespace BastionMarch.Simulation.Combat
         public const int MobileLength = 3600;
         public bool Mobile { get; }
         public bool ShortStart { get; }
+        public bool BattleStations { get; }
         private RangeWeapon _proof;
         private int _proofDeck;
         public int Extent => Mobile ? MobileLength : Length;
@@ -29,6 +30,7 @@ namespace BastionMarch.Simulation.Combat
         private readonly List<GunneryReport> _journal = new();
         private TurnCycle _clock;
         private GunneryOrder _order;
+        private GunneryOrder? _second;
         private bool _recall;
         private GunneryOrder? _mission;
         private MarchOrder _enemyCourse = MarchOrder.Forward;
@@ -53,13 +55,15 @@ namespace BastionMarch.Simulation.Combat
         public IReadOnlyList<GunneryReport> Journal { get; }
         public GunneryReport Last => _journal.Count == 0 ? null : _journal[_journal.Count-1];
 
-        public GunneryRange(bool practice, ulong seed, bool mobile=false, bool shortStart=false)
+        public GunneryRange(bool practice, ulong seed, bool mobile=false, bool shortStart=false, bool battleStations=false)
         {
             _random = new BattleRandomSource(seed);
             Practice = practice;
             Mobile = mobile;
             if (shortStart && !mobile) throw new ArgumentException("Close start requires the maneuver field.");
             ShortStart=shortStart;
+            if (battleStations && !mobile) throw new ArgumentException("Battle stations require the maneuver field.");
+            BattleStations=battleStations;
             EnemyEnabled = !practice;
             decimal Coordinate(int start, int span, uint channel) =>
                 start + (int)(_random.SampleUInt64(1, 1, Survey, channel) % (uint)span);
@@ -67,8 +71,8 @@ namespace BastionMarch.Simulation.Combat
                 : practice ? 180 : Coordinate(110, 251, 71);
             decimal east = shortStart ? 2100 : mobile ? practice ? 3240 : Coordinate(3000, 421, 72)
                 : practice ? 1380 : Coordinate(1160, 341, 72);
-            Own = new GunneryBattery(west, false, practice, mobile);
-            _opponent = new GunneryBattery(east, true, practice, mobile);
+            Own = new GunneryBattery(west, false, practice, mobile,battleStations);
+            _opponent = new GunneryBattery(east, true, practice, mobile,battleStations);
             _intel = new RangeIntel(0, Extent, Own.Center, _opponent.Center, Own.Equipment.Hull.Id,
                 _opponent.Equipment.Hull.Id, mobile);
             Journal = _journal.AsReadOnly();
@@ -143,7 +147,8 @@ namespace BastionMarch.Simulation.Combat
 
         // Practice only. Both rounds still require loading, laying, a working
         // station and physical travel. The crew can interrupt the exercise.
-        public bool CanDemonstrate(RangeWeapon weapon) => CanOrderPair &&
+        public bool CanDemonstrate(RangeWeapon weapon) => Practice && ProofRemaining==0 &&
+            _opponent.CanMan(weapon) &&
             weapon>=RangeWeapon.Standard && weapon<=RangeWeapon.MachineGun &&
             (Mobile || weapon==RangeWeapon.Standard) &&
             (RangeArmament.Cost(weapon)==0 || _opponent.BankOnline) &&
@@ -162,10 +167,22 @@ namespace BastionMarch.Simulation.Combat
             return true;
         }
 
-        public bool Issue(BattleTimeSnapshot time, int length, GunneryOrder order)
+        public bool DrillQueued { get; private set; }
+
+        public bool DrillMagazine(BattleTimeSnapshot time)
+        {
+            if (!Practice || !Planning(time) || !Own.TryDrillMagazine()) return false;
+            DrillQueued=true;
+            return true;
+        }
+
+        public bool SetEmergency(BattleTimeSnapshot time,RangeEmergency order) =>
+            Planning(time) && Own.TrySetEmergency(order);
+
+        public bool Issue(BattleTimeSnapshot time, int length, GunneryOrder order, GunneryOrder? second=null)
         {
             if (!Planning(time) || length < 1 || length > DuelRange.MaximumDuration ||
-                !order.ValidFor(Own) || order.Fire && !order.Direct && !order.CanReach(Own) ||
+                !Own.CanEngage(order,second) ||
                 order.Scout != ScoutOrder.Keep && (!Own.Radio || Practice && !Mobile) ||
                 order.Scout == ScoutOrder.Recall && !Intel.CanRecall ||
                 order.Scout == ScoutOrder.Send && !Intel.CanSend) return false;
@@ -176,6 +193,7 @@ namespace BastionMarch.Simulation.Combat
             if (!_clock.TryConfirmPlanning().IsSuccess)
                 throw new InvalidOperationException("Artillery turn was not confirmed.");
             _order = order;
+            _second = second;
             Time = new BattleTimeSnapshot(_clock);
             return true;
         }
@@ -198,11 +216,17 @@ namespace BastionMarch.Simulation.Combat
             var east = ProofRemaining > 0
                 ? _mission.Value
                 : Decide(_opponent, _intel.East, EnemyEnabled, ref _mission, Weather, _eastObservation);
+            GunneryOrder? assistant=null;
             if (Mobile && EnemyEnabled && previousEast.HasValue && _opponent.Center-previousEast<=800)
             {
                 // Both officers require a real fix on each step of the beam.
-                east=new GunneryOrder(previousEast.Value,weapon:RangeWeapon.ContinuousLaser,deck:0);
-                _mission=null;
+                var beamOrder=new GunneryOrder(previousEast.Value,weapon:RangeWeapon.ContinuousLaser);
+                if (BattleStations) assistant=beamOrder;
+                else
+                {
+                    east=beamOrder;
+                    _mission=null;
+                }
             }
             _eastObservation=previousEast;
             var westScout = phase == 1 ? _order.Scout : ScoutOrder.Keep;
@@ -224,10 +248,10 @@ namespace BastionMarch.Simulation.Combat
             if (eastMove.Restriction==MarchRestriction.Boundary) _enemyCourse=MarchOrder.Forward;
             Own.Cycle(turn,phase);
             _opponent.Cycle(turn,phase);
-            var outgoing = _order.Direct ? null : Own.Execute(_order, _random, turn, phase, westMove, Weather);
-            var incoming = east.Direct ? null : _opponent.Execute(east, _random, turn, phase, eastMove, Weather, ProofRemaining > 0);
-            var beam=Own.Direct(_order,_order.Intercept ? Intel.EnemyPatrolX : previousFix,tick,true);
-            var counter=_opponent.Direct(east,Practice ? Own.Center : previousEast,tick,previousFix.HasValue);
+            var (outgoing,beam)=Own.Engage(_order,_second,_random,turn,phase,tick,westMove,
+                Weather,previousFix,Intel.EnemyPatrolX,true);
+            var (incoming,counter)=_opponent.Engage(east,assistant,_random,turn,phase,tick,eastMove,
+                Weather,Practice ? Own.Center : previousEast,_intel.East.EnemyPatrolX,previousFix.HasValue,ProofRemaining>0);
             if (beam!=null) _direct.Add(beam);
             if (counter!=null) _direct.Add(counter);
             Own.Move(westMove);
@@ -236,12 +260,12 @@ namespace BastionMarch.Simulation.Combat
             {
                 if (ProofRemaining > 0) ProofRemaining--;
                 if (Mobile && EnemyEnabled) _relocate=4;
-                _mission = null;
+                if (incoming.HasValue || east.Direct) _mission = null;
             }
-            if (outgoing.HasValue) _rounds.Add(new GunneryRound(outgoing.Value, true, tick, _opponent,_order.Weapon));
+            if (outgoing.HasValue) _rounds.Add(new GunneryRound(outgoing.Value, true, tick, _opponent,Own.Roof.Weapon));
             if (incoming.HasValue)
             {
-                var hostile = new GunneryRound(incoming.Value, false, tick, Own,east.Weapon);
+                var hostile = new GunneryRound(incoming.Value, false, tick, Own,_opponent.Roof.Weapon);
                 _rounds.Add(hostile);
                 if (Mobile && previousFix.HasValue) _observedLaunches.Add(hostile);
             }
@@ -288,8 +312,9 @@ namespace BastionMarch.Simulation.Combat
             }
 
             Own.Recover(tick);
+            DrillQueued=false;
             _opponent.Recover(tick);
-            if (ProofRemaining > 0 && (!_opponent.Operable ||
+            if (ProofRemaining > 0 && (!_opponent.CanMan(_proof) ||
                 _opponent.Work is GunneryWork.NoPower or GunneryWork.FeedBlocked or GunneryWork.OutOfArc or GunneryWork.Empty))
                 ProofRemaining = 0;
             if (!_intel.Advance(tick,
@@ -482,6 +507,9 @@ namespace BastionMarch.Simulation.Combat
         public IReadOnlyList<RangeRay> Rays { get; }
         public RangeWeapon Weapon { get; }
         public RangeFireReport Fires { get; }
+        public RangeMountReport Roof { get; }
+        public RangeMountReport Bow { get; }
+        public RangeHazardReport Hazards { get; }
         public IReadOnlyList<RangeFact> Facts { get; }
 
         internal GunneryReport(BattleTimeSnapshot time, bool reaction, GunneryRange range,
@@ -504,8 +532,11 @@ namespace BastionMarch.Simulation.Combat
             Flights = flights.AsReadOnly();
             Weapon=order.Weapon;
             Fires=range.Own.Fires;
+            Roof=range.Own.Roof;
+            Bow=range.Own.Bow;
+            Hazards=range.Own.Hazards;
             Rays=rays.AsReadOnly();
-            Facts=RangeFact.Collect(this,range.Last,order.Fire);
+            Facts=RangeFact.Collect(this,range.Last,range.Own);
         }
     }
 }

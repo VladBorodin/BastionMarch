@@ -64,6 +64,7 @@ namespace BastionMarch.Simulation.Combat
             internal readonly ModuleInstance Module;
             internal readonly int Started;
             internal int Intensity;
+            internal bool Spread;
             internal Guid? Resume;
 
             internal Fire(ModuleInstance module, int started)
@@ -115,8 +116,16 @@ namespace BastionMarch.Simulation.Combat
             if (_pending != null || tick <= 0 || tick-1 != _control.Phase || Fires.Phase != _control.Phase)
                 throw new InvalidOperationException("Fire watch is out of sequence.");
             Cool();
+            if (HazardsEnabled) BeginHazards();
             _pending = new(_fires.Count);
-            if (_fires.Count == 0) return;
+            if (_fires.Count == 0 && !HazardsEnabled) return;
+            bool foam = false;
+            if (HazardsEnabled)
+            {
+                foam = (_fires.Count > 0 || Hazards.MagazineCountdown > 0) && PumpOnline();
+                ResolveMagazine(ref foam);
+                SpreadFires(tick,foam);
+            }
 
             // Only teams already inside the affected compartment can stand
             // down for suppression. The mobile maintenance team has its own job.
@@ -129,15 +138,16 @@ namespace BastionMarch.Simulation.Combat
                 fire.Resume = team.Brigade.Id;
             }
 
-            bool foam = PumpOnline();
-            foreach (var fire in _fires.Values.OrderByDescending(f => f.Intensity)
-                         .ThenBy(f => f.Module.Position.Deck).ThenBy(f => f.Module.Position.X))
+            if (!HazardsEnabled) foam = PumpOnline();
+            foreach (var fire in SuppressionOrder())
             {
                 var post = fire.Module;
                 int before = post.CurrentDurability;
                 var team = before > 0 ? LocalTeam(post) : null;
-                bool active = before > 0 && tick > fire.Started;
-                bool pump = active && foam;
+                bool magazine = HazardsEnabled && post == _battery.Store;
+                bool active = before > 0 && tick > fire.Started && !(magazine && _frame.Saved);
+                bool pump = active && foam && !(magazine && _frame.Countdown > 0);
+                if (HazardsEnabled && pump) _frame.Pump = true;
                 if (active)
                 {
                     // Burn once, then reduce intensity. One powered foam
@@ -147,13 +157,20 @@ namespace BastionMarch.Simulation.Combat
                     fire.Intensity = Math.Max(0,fire.Intensity-suppression);
                     if (pump) foam = false;
                 }
+                if (magazine && _frame.Countdown > 0) fire.Intensity = Math.Max(3,fire.Intensity);
+                if (magazine && _frame.Saved) fire.Intensity = 0;
                 if (post.CurrentDurability == 0) fire.Intensity = 0;
                 if (fire.Intensity == 0 && team != null && fire.Resume == team.Brigade.Id &&
                     FirstMarchReadiness.Intact(post) && !team.Panicked)
                     Hull.TryStartBrigadeWork(team.Brigade.Id);
-                _pending.Add((fire,team,before-post.CurrentDurability,pump));
+                _pending.Add((fire,team,before-post.CurrentDurability,pump || magazine && _frame.Cooling > 0));
             }
+            if (HazardsEnabled) FinishHazards();
         }
+
+        private IOrderedEnumerable<Fire> SuppressionOrder() =>
+            _fires.Values.OrderByDescending(f => f.Intensity)
+                .ThenBy(f => f.Module.Position.Deck).ThenBy(f => f.Module.Position.X);
 
         internal void PublishFires()
         {
@@ -167,6 +184,7 @@ namespace BastionMarch.Simulation.Combat
                 if (fire.Intensity == 0) _fires.Remove(fire.Module.Id);
             }
             Fires = new RangeFireReport(_control.Phase,sites);
+            if (HazardsEnabled) PublishHazards();
             _pending = null;
         }
     }

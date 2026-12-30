@@ -93,7 +93,7 @@ namespace BastionMarch.Presentation.Bastions
             }
             if (angle == _lastPitch) return;
             _lastPitch = angle;
-            _telemetry.text = T("telemetry", s.Speed.ToString("0.0"), (angle*.1f).ToString("+0.0;-0.0;0.0"),
+            _telemetry.text = T("telemetry", s.Speed.ToString("0.0#"), (angle*.1f).ToString("+0.0;-0.0;0.0"),
                 _owner.Status.AvailableHorsePower.ToString("0"), s.Battery.FuelUnits);
         }
 

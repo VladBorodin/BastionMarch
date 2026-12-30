@@ -105,8 +105,9 @@ namespace BastionMarch.Simulation.Combat
                 if (!Hull.TryGetBaseArmor(panel,out var layer))
                     throw new InvalidOperationException("The exterior plate is missing.");
                 var result = ArmorDirectedContactCalculator.Assess(layer,kind,units);
-                Record(panel,layer,result.IntegrityLoss,result.ResidualUnits>0,plates);
-                return result.ResidualUnits;
+                long passed = ThroughSeal(panel,result.ResidualUnits);
+                Record(panel,layer,result.IntegrityLoss,passed>0,plates);
+                return passed;
             }
 
             switch (weapon)
@@ -114,10 +115,21 @@ namespace BastionMarch.Simulation.Combat
                 case RangeWeapon.Standard:
                     // Legacy spall: an empty cell admits a single downward search.
                     // A plate hit and a module hit may coexist without penetration.
-                    Record(face,armor,profile.KineticUnits,armor.IsDestroyed,plates);
                     var cell = face.Cell;
                     if (!Hull.TryGetModuleAt(cell,out var post) && cell.Deck>0)
                         Hull.TryGetModuleAt(new GridPosition(cell.X,cell.Deck-1),out post);
+                    if (HazardsEnabled)
+                    {
+                        // The reinforced drill distinguishes behind-plate spall,
+                        // the strike opening a hole and a strike already inside.
+                        int severity = armor.IsDestroyed ? 65 : armor.CurrentIntegrity < profile.KineticUnits
+                            ? 35 : armor.IsIntact ? 8 : 18;
+                        long dose = ThroughSeal(face,Math.Max(1,(post?.Definition.MaxDurability ?? 100)*severity/100));
+                        Record(face,armor,profile.KineticUnits,armor.CurrentIntegrity < profile.KineticUnits && dose > 0,plates);
+                        if (post != null) DoseAt(post.Position,dose);
+                        break;
+                    }
+                    Record(face,armor,profile.KineticUnits,armor.IsDestroyed,plates);
                     if (post != null)
                     {
                         int percent = armor.IsDestroyed ? 59 : armor.CurrentIntegrity < 75 ? 45 : 39;
@@ -174,11 +186,25 @@ namespace BastionMarch.Simulation.Combat
             {
                 int before = dose.Module.CurrentDurability;
                 dose.Module.ApplyDamage(dose.Damage);
+                if (HazardsEnabled && plates[0].Penetrated && before-dose.Module.CurrentDurability >= 30)
+                    _spall.Add(dose.Module);
                 bool ignited = dose.Fire > 0 && dose.Module.CurrentDurability > 0;
                 if (ignited) Ignite(dose.Module,dose.Fire);
                 modules.Add(new RangeImpactModule(dose.Module,before,ignited));
             }
             return new RangeImpact(weapon,point,plates,modules,HeatAt(face),burn);
+        }
+
+        // A temporary closure has a finite reserve against the residual
+        // effect, not the resistance or the hit points of a new plate.
+        private long ThroughSeal(BastionHullFace face, long units)
+        {
+            if (!HazardsEnabled || units <= 0 ||
+                !Hull.TryGetEmergencySeal(face,out var seal) || seal.IsDestroyed) return units;
+            long absorbed = Math.Min(units,seal.CurrentIntegrity);
+            if (!Hull.TryApplyEmergencySealDamage(face,absorbed,out _))
+                throw new InvalidOperationException("The emergency seal changed during a confirmed hit.");
+            return units-absorbed;
         }
 
         private void Record(BastionHullFace face, ArmorLayerState before, long damage, bool penetrated,

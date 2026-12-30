@@ -9,7 +9,7 @@ namespace BastionMarch.Presentation.Bastions
         private readonly RangeFx _homeFx, _remoteFx;
         private readonly HashSet<(int,int,int)> _played=new();
         private int _tick;
-        private readonly Flare[] _homeHits=new Flare[2], _awayHits=new Flare[2];
+        private readonly Flare[] _homeHits=new Flare[RangeFx.ContactSlots], _awayHits=new Flare[RangeFx.ContactSlots];
         private int _homeNext,_awayNext;
 
         private struct Flare
@@ -27,7 +27,7 @@ namespace BastionMarch.Presentation.Bastions
         {
             var report=_battle.Last;
             bool seen=view.EnemyX.HasValue;
-            if (!seen) _awayHits[0]=_awayHits[1]=default;
+            if (!seen) System.Array.Clear(_awayHits,0,_awayHits.Length);
             if (_tick!=_battle.Tick)
             {
                 _tick=_battle.Tick;
@@ -35,13 +35,14 @@ namespace BastionMarch.Presentation.Bastions
             }
             var own=_battle.Own;
             var active=view.Playing && report!=null;
-            if (!view.BeforeHit) _homeFx.Damage(own.Fires,own.Repair,own.Equipment);
+            if (!view.BeforeHit) _homeFx.Damage(own.Fires,own.Repair,own.Equipment,own.Hazards);
             float age=active ? view.Progress*(float)BastionArtillery.PhaseSeconds : 2;
             float left=2,right=2,angle=0,other=0;
             var hostile=RangeWeapon.Standard;
-            if (view.Order.Direct && (view.Order.Intercept ? view.OtherPatrol : view.EnemyX) is float x)
+            var bow=view.BowOrder;
+            if ((view.Order.Direct || bow.Fire) && (bow.Intercept ? view.OtherPatrol : view.EnemyX) is float x)
             {
-                float y=view.Order.Intercept ? 1-(float)GunneryArc.Deck : view.Order.Deck*2+1;
+                float y=bow.Intercept ? 1-(float)GunneryArc.Deck : bow.Deck*2+1;
                 angle=Mathf.Clamp(Mathf.Atan2(y-(float)RangeArmament.AxisY,
                     Mathf.Max(1,x-view.HomeX+24-(float)RangeArmament.AxisX))*Mathf.Rad2Deg,-24,18);
             }
@@ -53,7 +54,7 @@ namespace BastionMarch.Presentation.Bastions
                     else if (seen) {right=age;hostile=r.Weapon;other=(float)r.Degrees;}
                 }
 
-            _homeFx.Sample(_time,view.Effects,view.Cutaway,view.Order.Weapon,angle,left);
+            _homeFx.Sample(_time,view.Effects,view.Cutaway,bow.Weapon,angle,left);
             _remoteFx.Sample(_time,view.Effects,false,hostile,other,right,seen);
 
             if (active)
@@ -73,7 +74,7 @@ namespace BastionMarch.Presentation.Bastions
                     if (e.Strike.Hit) fx.Scar(p,e.Weapon);
                     if (!view.Effects) continue;
                     var hits=e.Friendly ? _awayHits : _homeHits;
-                    int slot=e.Friendly ? _awayNext++%2 : _homeNext++%2;
+                    int slot=e.Friendly ? _awayNext++%RangeFx.ContactSlots : _homeNext++%RangeFx.ContactSlots;
                     hits[slot]=new Flare {Valid=true,Local=p,Weapon=e.Weapon,At=_time};
                 }
                 if (view.Effects)
@@ -84,7 +85,7 @@ namespace BastionMarch.Presentation.Bastions
                         if (seen) Project(_remoteFx,ray,false,view.EnemyX.Value,age,view.ShellTime);
                     }
             }
-            for (int i=0;i<2;i++)
+            for (int i=0;i<RangeFx.ContactSlots;i++)
             {
                 Flare a=_homeHits[i],b=_awayHits[i];
                 if (a.Valid && view.Effects) _homeFx.Impact(a.Local,a.Weapon,_time-a.At,i);

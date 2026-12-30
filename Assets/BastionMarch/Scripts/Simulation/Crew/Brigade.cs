@@ -240,6 +240,18 @@ namespace BastionMarch.Simulation.Crew
             SeverelyWoundedPersonnel += severelyWounded;
         }
 
+        // First aid in a standalone exercise changes the category of an
+        // existing wound only. A live battle session retains sole authority.
+        internal bool TryStabilizeWound(Bastion owner)
+        {
+            if (owner == null || !ReferenceEquals(_rosterOwner, owner)) return false;
+            owner.EnsureTurnSessionAvailable();
+            if (SeverelyWoundedPersonnel == 0) return false;
+            SeverelyWoundedPersonnel--;
+            LightlyWoundedPersonnel++;
+            return true;
+        }
+
         /// <summary>Apply an assessment in standalone mode. A battle-owned
         /// brigade requires the live authority of its roster owner's session.</summary>
         public void ApplyInjuryAssessment(CrewBrigadeInjuryAssessment assessment)

@@ -144,7 +144,7 @@ namespace BastionMarch.Simulation.Combat
         public GunneryWork DirectGate(GunneryOrder order,decimal? fix)
         {
             if (!Power || RangeArmament.Cost(order.Weapon)>0 && !BankOnline) return GunneryWork.NoPower;
-            if (!Operable) return GunneryWork.NoCrew;
+            if (!DirectOperable) return GunneryWork.NoCrew;
             if (!fix.HasValue) return GunneryWork.NoFix;
             decimal range=(East ? -1 : 1)*(fix.Value-Center);
             if (range<(order.Intercept ? 42 : 70) || range>RangeArmament.Reach(order.Weapon))
@@ -205,7 +205,7 @@ namespace BastionMarch.Simulation.Combat
                 _scoutAim=order.Intercept;
                 ContinuousSteps=0;
                 Work=GunneryWork.Tracking;
-                _mount.TryCancelPreparation();
+                if (!BattleStations) _mount.TryCancelPreparation();
                 return null;
             }
             int cost=RangeArmament.Cost(_selected);

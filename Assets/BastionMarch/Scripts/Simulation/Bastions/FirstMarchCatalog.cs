@@ -140,7 +140,9 @@ namespace BastionMarch.Simulation.Bastions
             int consumption = source.Id switch
             {
                 ModuleDefinitionIds.WheeledMachineRoom => 16,
-                ModuleDefinitionIds.WalkingMachineRoom => 24,
+                // Three drives plus the generator draw 174 at 8.53 units per
+                // phase. This preserves the 882-unit road range of the walker.
+                ModuleDefinitionIds.WalkingMachineRoom => 48,
                 ModuleDefinitionIds.GravityMachineRoom => 36,
                 _ => 0
             };

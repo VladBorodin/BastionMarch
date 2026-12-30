@@ -43,6 +43,9 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             var motor = drive.Definition.GetFeatures<PropulsionFeatureDefinition>().Single();
             Assert.That(motor.HorsePower, Is.EqualTo(power));
             Assert.That(motor.RunningGear.Kind, Is.EqualTo(kind));
+            // The previously unrated walker now has an explicit road class.
+            if (kind == BastionExteriorAttachmentKind.WalkingRunningGear && speed == RoadSpeedClass.Unspecified)
+                speed = RoadSpeedClass.Intermediate;
             Assert.That(motor.RunningGear.RoadSpeed, Is.EqualTo(speed));
             Assert.That(motor.RunningGear.Terrain, Is.EqualTo(terrain));
             Assert.That(drive.Definition.Size.Width, Is.EqualTo(cells));

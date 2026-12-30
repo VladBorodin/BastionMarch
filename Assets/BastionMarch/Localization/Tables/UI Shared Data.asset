@@ -3363,6 +3363,214 @@ MonoBehaviour:
     m_Key: arty.suppress
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371488900
+    m_Key: arty.stations
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488901
+    m_Key: arty.otherOff
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488902
+    m_Key: arty.otherOn
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488903
+    m_Key: arty.boardTitle
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488904
+    m_Key: arty.roofStation
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488905
+    m_Key: arty.bowStation
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488906
+    m_Key: arty.stationOrder
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488907
+    m_Key: arty.stationSelect
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488908
+    m_Key: arty.stationOpen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488909
+    m_Key: arty.stockData
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488910
+    m_Key: arty.controlTitle
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488911
+    m_Key: arty.drill
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488912
+    m_Key: arty.drillWait
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488913
+    m_Key: arty.drillHelp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488914
+    m_Key: arty.offDrill
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488915
+    m_Key: arty.Automatic
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488916
+    m_Key: arty.SaveMagazine
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488917
+    m_Key: arty.SealBreach
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488918
+    m_Key: arty.emergencyHelp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488919
+    m_Key: arty.sealHelp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488920
+    m_Key: arty.caseState
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488921
+    m_Key: arty.triage
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488922
+    m_Key: arty.magazineRisk
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488923
+    m_Key: arty.magazineClear
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488924
+    m_Key: arty.watchHelp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488925
+    m_Key: arty.orderTip
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488926
+    m_Key: arty.twinStatus
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488927
+    m_Key: arty.trainingAlert
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488928
+    m_Key: arty.actionAlarm
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488929
+    m_Key: arty.detailHazard
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488930
+    m_Key: arty.pairedGate
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488931
+    m_Key: arty.mountShot
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488932
+    m_Key: arty.mountBlocked
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488933
+    m_Key: arty.Smoke
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488934
+    m_Key: arty.AirClear
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488935
+    m_Key: arty.Spread
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488936
+    m_Key: arty.MagazineDrill
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488937
+    m_Key: arty.Fuse
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488938
+    m_Key: arty.CookOff
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488939
+    m_Key: arty.Blast
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488940
+    m_Key: arty.StockSaved
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488941
+    m_Key: arty.Wounds
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488942
+    m_Key: arty.MedicRoute
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488943
+    m_Key: arty.Aid
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488944
+    m_Key: arty.OpenBreach
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488945
+    m_Key: arty.Sealed
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488946
+    m_Key: arty.SealWork
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488947
+    m_Key: arty.Emergency
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488948
+    m_Key: arty.faultTitle
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488949
+    m_Key: arty.stockOut
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488950
+    m_Key: arty.toMagazine
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488951
+    m_Key: arty.postStatus
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

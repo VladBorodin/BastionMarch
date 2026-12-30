@@ -107,7 +107,7 @@ namespace BastionMarch.Presentation.Bastions
                 Line(vh,b,0,b,top,2,Rust);
             }
             // The chosen fire zone is independent of the contact estimate.
-            var order=Owner.Order;
+            var order=Owner.Order.Direct && Owner.RoofOrder.Fire ? Owner.RoofOrder : Owner.Order;
             if (battle.TryForecast(order, out var preview))
             {
                 if (order.Radius > 0)
@@ -144,9 +144,9 @@ namespace BastionMarch.Presentation.Bastions
             Mark(vh,aim,top-5,Brass,5);
             float cross=grid*.09f;
             Line(vh,aim-cross,24,aim+cross,24,2,Brass);
-            if (order.Direct)
+            if (Owner.Order.Direct || Owner.BowOrder.Fire)
             {
-                float reach=Mathf.Min(end,Owner.HomeX+RangeArmament.Reach(order.Weapon));
+                float reach=Mathf.Min(end,Owner.HomeX+RangeArmament.Reach(Owner.BowOrder.Weapon));
                 Line(vh,Owner.HomeX,29,reach,29,2,Aqua,110);
                 Line(vh,reach,22,reach,36,2,Aqua);
             }

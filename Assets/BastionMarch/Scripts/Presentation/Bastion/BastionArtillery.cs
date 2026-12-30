@@ -35,6 +35,11 @@ namespace BastionMarch.Presentation.Bastions
         private readonly Dictionary<Guid,(int health,int team,bool working,int morale)> _stations=new();
         private DamageControlReport _lastRepair;
         private RangeFireReport _lastFires;
+        private RangeHazardReport _lastHazards;
+        private int _lastPackages,_lastMagazines;
+        internal int Packages => BeforeHit ? _lastPackages : Battle.Own.Packages;
+        internal int Magazines => BeforeHit ? _lastMagazines : Battle.Own.Magazines;
+        internal RangeHazardReport Hazards => BeforeHit ? _lastHazards : Battle.Own.Hazards;
         private float _impactTime;
         internal bool BeforeHit => Mobile && Playing && ShellTime<_impactTime;
         internal RangeFireReport FireReport => BeforeHit ? _lastFires : Battle.Own.Fires;
@@ -65,6 +70,18 @@ namespace BastionMarch.Presentation.Bastions
         public int Duration { get; private set; } = 12;
         public ModuleInstance Selected { get; private set; }
         public GunneryOrder Order { get; private set; }
+        private RangeWeapon _roofType, _bowType;
+        private bool _patrolTarget;
+        public bool OtherEnabled { get; private set; }
+
+        // Selecting a station changes the edit focus. The other station keeps
+        // its own shell type or deck/interception order. Only the primary
+        // command has authority over travel, weather and the patrol.
+        public GunneryOrder RoofOrder => !Order.Direct ? Order :
+            new GunneryOrder(Order.X,Order.Radius,Order.Angle,OtherEnabled,weapon:_roofType);
+        public GunneryOrder BowOrder => Order.Direct ? Order :
+            new GunneryOrder(Order.X,fire:OtherEnabled,weapon:_bowType,deck:Order.Deck,intercept:_patrolTarget);
+        private GunneryOrder? Companion => !OtherEnabled ? null : Order.Direct ? RoofOrder : BowOrder;
         public float Progress => Playing ? (float)(_clock/PhaseSeconds) : 1;
         public float ShellTime => Mathf.Clamp01((Progress-.12f)/.88f);
         internal bool NewLaunch => Playing && _previousShell<=0 && ShellTime>0;
@@ -99,7 +116,7 @@ namespace BastionMarch.Presentation.Bastions
                 return (now-1+Progress)/RangeIntel.BridgePhases;
             }
         }
-        internal bool CanIssue => Planning && (!Order.Fire || Order.Direct || Battle.TryForecast(Order,out _));
+        internal bool CanIssue => Planning && (!RoofOrder.Fire || Battle.TryForecast(RoofOrder,out _));
         public float? Patrol
         {
             get
@@ -140,11 +157,15 @@ namespace BastionMarch.Presentation.Bastions
             if (shortStart && !_mobile) return false;
             _panel.ResetWindows();
             _field?.Dispose();
-            Battle=new GunneryRange(practice,seed ?? BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(),0),_mobile,shortStart);
+            Battle=new GunneryRange(practice,seed ?? BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(),0),_mobile,shortStart,battleStations:_mobile);
             _field=new ArtilleryField(_runtime,_camera,_steel,_flat,_sky,_bed,_sprites,Battle);
             _panel.Bind(_field.Image);
             _manualSelection=Cutaway=FollowScout=Repeat=false;
             _clock=0;
+            _impactTime=0;
+            OtherEnabled=_patrolTarget=false;
+            _roofType=RangeWeapon.Standard;
+            _bowType=RangeWeapon.ContinuousLaser;
             _previousPatrol=null;
             _previousIntel=null;
             Duration=12;
@@ -165,6 +186,12 @@ namespace BastionMarch.Presentation.Bastions
                 order.Scout==ScoutOrder.Send && !Battle.Intel.CanSend ||
                 order.Scout==ScoutOrder.Recall && !Battle.Intel.CanRecall) return false;
             Order=order;
+            if (order.Direct)
+            {
+                _bowType=order.Weapon;
+                _patrolTarget=order.Intercept;
+            }
+            else _roofType=order.Weapon;
             Duration=duration;
             _field.Sample(this,0);
             Refresh();
@@ -179,8 +206,47 @@ namespace BastionMarch.Presentation.Bastions
                 search ?? (!scout.HasValue && Order.Search),weapon ?? Order.Weapon,deck ?? Order.Deck,
                 intercept ?? Order.Intercept,mission ?? Order.Mission),duration ?? Duration);
 
-        public bool SelectWeapon(RangeWeapon weapon) =>
-            _mobile && Amend(weapon:weapon,intercept:false);
+        public bool SelectWeapon(RangeWeapon weapon,bool keepStationOrders=false)
+        {
+            if (!_mobile || !Planning || weapon<RangeWeapon.Standard || weapon>RangeWeapon.MachineGun)
+                return false;
+            bool switching=Order.Direct!=RangeArmament.Direct(weapon);
+            bool transfer=switching && (OtherEnabled || keepStationOrders);
+            bool fire=transfer ? OtherEnabled : Order.Fire;
+            if (transfer) OtherEnabled=Order.Fire;
+            return Amend(weapon:weapon,fire:fire,
+                intercept:weapon==RangeWeapon.MachineGun && _patrolTarget);
+        }
+
+        public bool ToggleStation(bool bow)
+        {
+            if (!_mobile || !Planning) return false;
+            if (bow==Order.Direct) return Amend(fire:!Order.Fire);
+            OtherEnabled=!OtherEnabled;
+            _field.Sample(this,0);
+            Refresh();
+            return true;
+        }
+
+        public bool Emergency(RangeEmergency request)
+        {
+            if (!Planning || !Battle.SetEmergency(Battle.Time,request)) return false;
+            Refresh();
+            return true;
+        }
+
+        public bool MagazineDrill()
+        {
+            if (!Planning || !Battle.DrillMagazine(Battle.Time)) return false;
+            _panel.ResetWindows();
+            FollowScout=Repeat=false;
+            OtherEnabled=false;
+            // Pause for the first alarm before requesting further action.
+            Plan(new GunneryOrder(Order.X,fire:false,mission:Order.Mission),1);
+            GoTo(Battle.Own.Equipment.Store.Id);
+            Refresh();
+            return true;
+        }
 
         public void ToggleEffects()
         {
@@ -273,7 +339,7 @@ namespace BastionMarch.Presentation.Bastions
 
         public bool Issue()
         {
-            if (!CanIssue || !Battle.Issue(Battle.Time,Duration,Order)) return false;
+            if (!CanIssue || !Battle.Issue(Battle.Time,Duration,Order,Companion)) return false;
             _panel.CloseWeapons();
             Playing=true;
             BeginPhase();
@@ -289,6 +355,9 @@ namespace BastionMarch.Presentation.Bastions
             {
                 _lastRepair=Battle.Own.Repair;
                 _lastFires=Battle.Own.Fires;
+                _lastHazards=Battle.Own.Hazards;
+                _lastPackages=Battle.Own.Packages;
+                _lastMagazines=Battle.Own.Magazines;
                 _stations.Clear();
                 foreach (var m in Battle.Own.Equipment.Hull.Modules) _stations[m.Id]=Station(m);
             }
@@ -297,6 +366,7 @@ namespace BastionMarch.Presentation.Bastions
             _clock=0;
             _previousShell=0;
             if (!Battle.Advance(Battle.Time)) throw new InvalidOperationException("Artillery playback lost its phase.");
+            if (Battle.Own.Hazards.Detonated) _impactTime=.24f;
             if (!Battle.Intel.PatrolX.HasValue) FollowScout=false;
             if (Order.Scout!=ScoutOrder.Keep)
                 Order=new GunneryOrder(Order.X,Order.Radius,Order.Angle,Order.Fire,ScoutOrder.Keep,
@@ -391,12 +461,12 @@ namespace BastionMarch.Presentation.Bastions
                 seconds-=step;
                 _field.Sample(this,(float)step);
                 if (pending && !BeforeHit) ShowDamage();
-                if (previous!=Observer || sighted!=OtherPatrol.HasValue || Battle.Last.Events.Any(e=>Crossed((float)e.Time)) ||
+                if (pending!=BeforeHit || previous!=Observer || sighted!=OtherPatrol.HasValue || Battle.Last.Events.Any(e=>Crossed((float)e.Time)) ||
                     Mobile && (NewLaunch || Crossed(1))) Refresh();
                 else _panel.Animate();
                 if (_clock<PhaseSeconds-1e-8) return;
                 if (Battle.Resolving) BeginPhase();
-                else if (Repeat && !Battle.Last.Interrupted && Battle.Issue(Battle.Time,Duration,Order))
+                else if (Repeat && !Battle.Last.Interrupted && Battle.Issue(Battle.Time,Duration,Order,Companion))
                 {
                     BeginPhase();
                 }
@@ -437,6 +507,8 @@ namespace BastionMarch.Presentation.Bastions
                 if (_mobile)
                 {
                     if (keys.jKey.wasPressedThisFrame) ToggleLog();
+                    if (keys.bKey.wasPressedThisFrame && HudVisible) _panel.ToggleStations(this);
+                    if (keys.kKey.wasPressedThisFrame) ToggleStation(!Order.Direct);
                     if (keys.wKey.wasPressedThisFrame && HudVisible) _panel.Window(this,false);
                     if (keys.fKey.wasPressedThisFrame) ToggleEffects();
                     if (keys.escapeKey.wasPressedThisFrame) _panel.ResetWindows();

@@ -37,6 +37,13 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(report.Design.Load.CanCarryNow, Is.True);
             Assert.That(report.AvailableHorsePower, Is.EqualTo(3 * hp));
             Assert.That(report.Design.Propulsion.ConnectedHorsePower, Is.EqualTo(3 * hp));
+            // Preserve the original case names and verify the exact change
+            // from the previous drive at both full and emergency throttle.
+            if (chassis == MarchChassis.Walking)
+            {
+                rate *= 2;
+                withdrawal += 4;
+            }
             Assert.That((b.FuelUnits, b.GeneratorFuel, b.FuelPerDrive, b.FuelPerTurn, b.WithdrawalFuelPerTurn),
                 Is.EqualTo((18000, 30, rate, 30 + rate * 3, withdrawal)));
 

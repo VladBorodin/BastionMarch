@@ -86,7 +86,7 @@ namespace BastionMarch.Presentation.Bastions
         internal void Telemetry()
         {
             int unit = Mathf.RoundToInt(_view.Travel), angle = Mathf.RoundToInt(_view.Pitch*10),
-                speed = Mathf.RoundToInt(_view.TransitSpeed*10);
+                speed = Mathf.RoundToInt(_view.TransitSpeed*100);
             _bar.sizeDelta = new Vector2(_view.Travel * (1600f/FirstMarchRoad.End), 4);
             if (unit == _unit && angle == _angle && speed == _speed) return;
             _unit = unit;
@@ -94,7 +94,7 @@ namespace BastionMarch.Presentation.Bastions
             _speed = speed;
             _progress.text = !_view.Playing ? T("arrived") : _view.Stopped ? T("parked") :
                 T("progress", unit, FirstMarchRoad.End, T(_view.Survey.Route.ToString()));
-            _motion.text = T("motion", (speed*.1f).ToString("0.0"), (angle*.1f).ToString("+0.0;-0.0;0.0"));
+            _motion.text = T("motion", (speed*.01f).ToString("0.0#"), (angle*.1f).ToString("+0.0;-0.0;0.0"));
         }
 
         internal void Refresh()

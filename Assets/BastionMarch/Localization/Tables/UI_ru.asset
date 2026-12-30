@@ -3483,6 +3483,214 @@ MonoBehaviour:
     m_Localized: "Тушение"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371488900
+    m_Localized: "B    Посты"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488901
+    m_Localized: "K    Подключить № {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488902
+    m_Localized: "K    № {0} в бою"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488903
+    m_Localized: "БОЕВЫЕ ПОСТЫ     /     № 24"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488904
+    m_Localized: "09    /    БАШНЯ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488905
+    m_Localized: "12    /    ПРЯМАЯ НАВОДКА"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488906
+    m_Localized: "{0}   •   {1}   •   Выстрелов {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488907
+    m_Localized: "Выбор    /    {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488908
+    m_Localized: "К посту"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488909
+    m_Localized: "Снаряды {0}/8   •   Укладки башни {1}   •   Угол {2}°"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488910
+    m_Localized: "АВАРИЙНАЯ СЛУЖБА"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488911
+    m_Localized: "Учебный поджог погреба"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488912
+    m_Localized: "Поджог назначен на шаг 1"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488913
+    m_Localized: "Учения в пристрелке. Поджог снимает огонь и оставляет одну фазу до решения."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488914
+    m_Localized: "Выберите «Стенд 600» для испытания погреба. В бою угроза возникает от повреждений."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488915
+    m_Localized: "Автоматически"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488916
+    m_Localized: "Охладить погреб"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488917
+    m_Localized: "Заделать брешь"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488918
+    m_Localized: "Приоритет действует со следующей фазы. Охлаждение погреба требует двух фаз работы помпы."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488919
+    m_Localized: "Аварийная заплата закрывает отверстие. Повторный удар может сорвать её."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488920
+    m_Localized: "Очаги {0}    •    Дым в отсеках {1}    •    Пробоины {2}    •    Заплаты {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488921
+    m_Localized: "Ранено {0}   /   тяжело {1}    •    Медики    {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488922
+    m_Localized: "ДО ВЗРЫВА   {0}    /    Охлаждение {1} из 2"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488923
+    m_Localized: "Погреб    /    Укладок {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488924
+    m_Localized: "Tab   отсеки    /    V   дозор    /    Пробел   пауза"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488925
+    m_Localized: "W   выбор ствола    /    K   огонь второго поста"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488926
+    m_Localized: "№ 9  {0}     /     № 12  {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488927
+    m_Localized: "Поджог назначен. Завершите ход."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488928
+    m_Localized: "Пожары {0}   •   Дым {1}   •   Пробоины {2}   •   Ранено {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488929
+    m_Localized: "Дым {0}/8   •   Огонь {1}/6   •   Пробоины {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488930
+    m_Localized: "Прицел башни вне сектора. Смените точку или снимите огонь № 9."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488931
+    m_Localized: "№ {0}    /    {1}    •    Выстрел"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488932
+    m_Localized: "№ {0}    /    {1}    •    {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488933
+    m_Localized: "Задымление    •    {0}   {1}/8"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488934
+    m_Localized: "Дым рассеялся    •    {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488935
+    m_Localized: "Огонь перекинулся в отсек    •    {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488936
+    m_Localized: "Учебная тревога    •    Загорелся погреб"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488937
+    m_Localized: "Погреб горит    •    До взрыва {0}    •    Охлаждение {1}/2"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488938
+    m_Localized: "Детонация погреба    •    Потеряно укладок {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488939
+    m_Localized: "Внутренний взрыв    •    {0}   −{1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488940
+    m_Localized: "Погреб охлаждён    •    Детонация предотвращена"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488941
+    m_Localized: "{0}    •    Ранено {1}    •    Бригада {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488942
+    m_Localized: "Медики направляются в отсек    •    {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488943
+    m_Localized: "Медики стабилизировали бойца    •    Бригада {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488944
+    m_Localized: "Брешь    •    {0} / {1}    •    {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488945
+    m_Localized: "Брешь заделана    •    {0} / {1}    •    {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488946
+    m_Localized: "Установка заплаты    •    {0}/2"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488947
+    m_Localized: "Аварийная служба    /    {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488948
+    m_Localized: "Нет подачи"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488949
+    m_Localized: "Погреб    /    Взрыв"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488950
+    m_Localized: "К погребу"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488951
+    m_Localized: "№ 24    X {0}    •    Пост {1}    /    {2}"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

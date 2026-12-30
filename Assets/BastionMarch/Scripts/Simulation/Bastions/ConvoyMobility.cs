@@ -18,7 +18,7 @@ namespace BastionMarch.Simulation.Bastions
         {
             MarchChassis.Tracked => 7.5m,
             MarchChassis.Wheeled => 9.5m,
-            MarchChassis.Walking => 5m,
+            MarchChassis.Walking => 8.53m,
             MarchChassis.Gravity => 3.75m,
             _ => throw new ArgumentOutOfRangeException(nameof(chassis))
         };

@@ -13,7 +13,7 @@ namespace BastionMarch.Simulation.Combat
     {
         internal static decimal Speed(this EngineerMission mission) => mission switch
         {
-            EngineerMission.Foot => 24m,
+            EngineerMission.Foot => 3m,
             EngineerMission.Carrier => 75m,
             _ => RangeIntel.PatrolSpeed
         };
