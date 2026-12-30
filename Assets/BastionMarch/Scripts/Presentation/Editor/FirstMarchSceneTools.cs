@@ -17,6 +17,9 @@ namespace BastionMarch.Presentation.EditorTools
         [MenuItem("BastionMarch/Design/Open Artillery Range")]
         private static void OpenArtillery() => Load("BastionArtillery");
 
+        [MenuItem("BastionMarch/Design/Open Maneuver Range")]
+        private static void OpenManeuver() => Load("BastionManeuver");
+
         private static void Load(string scene)
         {
             if (!EditorApplication.isPlayingOrWillChangePlaymode &&

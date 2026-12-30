@@ -10,7 +10,7 @@ namespace BastionMarch.Presentation.Bastions
     {
         private const float Radius = .436f;
         private readonly bool _enemy;
-        private readonly Transform _truck, _mast, _binoculars;
+        private readonly Transform _truck, _mast, _binoculars, _engineers;
         private readonly Transform[] _wheels = new Transform[3];
         private readonly LongGunEffects _effects;
         private readonly SpriteRenderer[] _dust;
@@ -24,10 +24,17 @@ namespace BastionMarch.Presentation.Bastions
             _truck = Node(root, enemy ? "Long gun enemy scout" : "Long gun scout");
             Visible(_truck, false);
             ShowcaseExterior.ScoutCar(_truck, steel, flat, enemy, _wheels, out _mast, out _binoculars);
+            _engineers = ShowcaseExterior.ScoutHoist(_truck, steel);
+            Visible(_engineers, false);
             _effects = new LongGunEffects(_truck, sprites);
             _dust = _effects.Pool(_truck, 6, Mask.Smoke, 3);
             _lamp = _effects.SpriteView(_truck, Mask.Glow, 5);
             _beam = _effects.SpriteView(_truck, Mask.Flame, 4);
+        }
+
+        internal void Engineers(bool active)
+        {
+            if (!_effects.Disposed) Visible(_engineers, active);
         }
 
         internal void Sample(float? x, float time, bool returning)

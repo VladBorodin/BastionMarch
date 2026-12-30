@@ -2843,6 +2843,126 @@ MonoBehaviour:
     m_Key: arty.patrolLabel
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371488600
+    m_Key: arty.field
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488601
+    m_Key: arty.drill
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488602
+    m_Key: arty.OutOfArc
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488603
+    m_Key: arty.reverse
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488604
+    m_Key: arty.stop
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488605
+    m_Key: arty.ahead
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488606
+    m_Key: arty.motion
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488607
+    m_Key: arty.bank
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488608
+    m_Key: arty.limit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488609
+    m_Key: arty.dry
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488610
+    m_Key: arty.disabled
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488611
+    m_Key: arty.Calm
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488612
+    m_Key: arty.EastWind
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488613
+    m_Key: arty.WestWind
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488614
+    m_Key: arty.Rain
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488615
+    m_Key: arty.sappers
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488616
+    m_Key: arty.light
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488617
+    m_Key: arty.lead
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488618
+    m_Key: arty.sweep
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488619
+    m_Key: arty.sweeping
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488620
+    m_Key: arty.fixed
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488621
+    m_Key: arty.movingTarget
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488622
+    m_Key: arty.readyBridge
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488623
+    m_Key: arty.laying
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488624
+    m_Key: arty.needKit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488625
+    m_Key: arty.solution
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488626
+    m_Key: arty.mHint
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488627
+    m_Key: arty.leadInfo
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488628
+    m_Key: arty.searchInfo
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488629
+    m_Key: arty.verifyAim
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

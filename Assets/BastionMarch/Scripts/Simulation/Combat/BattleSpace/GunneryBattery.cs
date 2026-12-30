@@ -6,7 +6,7 @@ using BastionMarch.Simulation.Modules.Features;
 
 namespace BastionMarch.Simulation.Combat
 {
-    public enum GunneryWork { Idle, Prepare, Aim, Fire, Reload, Supply, NoPower, NoCrew, FeedBlocked, Empty }
+    public enum GunneryWork { Idle, Prepare, Aim, Fire, Reload, Supply, NoPower, NoCrew, FeedBlocked, Empty, OutOfArc }
 
     public readonly struct GunneryOrder
     {
@@ -15,37 +15,47 @@ namespace BastionMarch.Simulation.Combat
         public int Angle { get; }
         public bool Fire { get; }
         public ScoutOrder Scout { get; }
+        public MarchOrder Course { get; }
+        public bool Engineers { get; }
+        public bool Search { get; }
 
         public GunneryOrder(decimal x, decimal radius = 0, int angle = 50, bool fire = true,
-            ScoutOrder scout = ScoutOrder.Keep)
+            ScoutOrder scout = ScoutOrder.Keep, MarchOrder course = MarchOrder.Hold, bool engineers = false,
+            bool search = false)
         {
             X = x;
             Radius = radius;
             Angle = angle;
             Fire = fire;
             Scout = scout;
+            Course = course;
+            Engineers = engineers;
+            Search = search;
         }
 
-        internal bool Valid =>
-            X >= 0 && X <= GunneryRange.Length && Radius >= 0 && Radius <= 180 &&
+        public bool ValidFor(GunneryBattery side) =>
+            X >= 0 && X <= side.Extent && Radius >= 0 && Radius <= 180 &&
+            Course >= MarchOrder.Hold && Course <= MarchOrder.Reverse &&
+            (side.Mobile || Course == MarchOrder.Hold && !Engineers) &&
+            (!Search || side.Mobile && Scout == ScoutOrder.Send) &&
             (Angle == 38 || Angle == 50 || Angle == 65) &&
             Scout >= ScoutOrder.Keep && Scout <= ScoutOrder.Recall;
 
         internal bool CanReach(GunneryBattery side) =>
-            Valid && (side.East ? side.Center-X : X-side.Center) >= 70;
+            ValidFor(side) && (side.East ? side.Center-X : X-side.Center) >= 70;
 
         public decimal Lower(GunneryBattery side) => Math.Max(X-Radius, side.East ? 0 : side.Center+70);
-        public decimal Upper(GunneryBattery side) => Math.Min(X+Radius, side.East ? side.Center-70 : GunneryRange.Length);
+        public decimal Upper(GunneryBattery side) => Math.Min(X+Radius, side.East ? side.Center-70 : side.Extent);
     }
 
     /// <summary>One manual roof mount at the rated turret station. It has its
     /// own magazine and takes ballistic packages from the real ammunition bay.
     /// The fixed nose gun and its two packages are not used in this exercise.</summary>
-    public sealed class GunneryBattery
+    public sealed partial class GunneryBattery
     {
         private const string Shell = "range.shell", Crate = "range.crate";
         private static readonly WeaponDeliveryProfile Delivery =
-            new(WeaponDeliveryMode.BallisticProjectile, GunneryRange.Length, 320);
+            new(WeaponDeliveryMode.BallisticProjectile, GunneryRange.MobileLength, 450);
         private static readonly AmmoPackageDefinition Package = new(Crate,
             new AmmunitionDefinition(Shell, Shell, 1, 1, 0, Delivery), 8, 8, 8, 0, Crate);
         private static readonly WeaponMountFeatureDefinition Howitzer = new(
@@ -59,7 +69,10 @@ namespace BastionMarch.Simulation.Combat
         private readonly Guid _randomKey;
         private int _feeding;
         internal bool East { get; }
-        public decimal Center { get; }
+        public decimal Center { get; private set; }
+        public decimal Origin { get; }
+        public bool Mobile { get; }
+        public int Extent => Mobile ? GunneryRange.MobileLength : GunneryRange.Length;
         public FirstMarchScenario Layout { get; }
         public FirstMarchBattery Equipment => Layout.Battery;
         public DamageControlReport Repair => _control.Last;
@@ -68,6 +81,8 @@ namespace BastionMarch.Simulation.Combat
         public int Rounds => _mount.Magazine.RemainingRounds;
         public int Shots => _mount.RecordedShotCount;
         public int ReloadLeft => _mount.RemainingReloadPhases;
+        internal int DelayToFire => ReloadLeft + (_mount.Magazine.IsEmpty ? 2-_feeding : 0) +
+            (_mount.Stage == WeaponMountStage.Idle || _mount.IsReloading ? 2 : 1);
         public int FeedProgress => _feeding;
         public int Angle { get; private set; } = 50;
         public GunneryWork Work { get; private set; }
@@ -76,9 +91,11 @@ namespace BastionMarch.Simulation.Combat
         public bool Operable { get; private set; }
         public bool CanPrioritize(Guid id) => _control.CanPrioritize(id);
 
-        internal GunneryBattery(decimal center, bool east, bool practice)
+        internal GunneryBattery(decimal center, bool east, bool practice, bool mobile=false)
         {
-            Center = center;
+            Origin = Center = center;
+            Mobile = mobile;
+            Motion = BatteryMove.Stationary(center);
             East = east;
             _trainingSupply = practice;
             _randomKey = east ? new Guid("24306127-ca44-41cd-a08b-8a736aa8cf67") :
@@ -105,13 +122,14 @@ namespace BastionMarch.Simulation.Combat
 
         private void CheckPosts()
         {
-            Power = Layout.Crew.Assess().HasPower;
+            _stations = Layout.Crew.Assess();
+            Power = _stations.HasPower;
             Radio = Power && _control.CanOperate(Equipment.Radio, WorkType.Communications);
             Operable = Power && _control.CanOperate(Equipment.TurretPost);
         }
 
         internal GunneryArc? Execute(GunneryOrder order, BattleRandomSource rolls, int turn, int phase,
-            bool calibrated = false)
+            BatteryMove motion, RangeWeather weather, bool calibrated = false)
         {
             if (!Power) return Wait(GunneryWork.NoPower);
             if (!Operable) return Wait(GunneryWork.NoCrew);
@@ -121,6 +139,7 @@ namespace BastionMarch.Simulation.Combat
                 return Wait(GunneryWork.Reload);
             }
             if (!order.Fire) return Wait(GunneryWork.Idle);
+            if (!order.CanReach(this)) return Wait(GunneryWork.OutOfArc);
 
             if (_mount.Magazine.IsEmpty)
             {
@@ -138,7 +157,10 @@ namespace BastionMarch.Simulation.Combat
                 return Wait(GunneryWork.Supply);
             }
 
-            decimal lower = order.Lower(this), upper = order.Upper(this);
+            // The mount lays on a world order. The near limit slides while
+            // driving and clips the sample only when the shot actually leaves.
+            decimal lower = Math.Max(0, order.X-order.Radius);
+            decimal upper = Math.Min(Extent, order.X+order.Radius);
             var target = lower == upper
                 ? BattleAimTarget.AtWorldPoint(new BattlePosition(order.X, GunneryArc.AimHeight))
                 : BattleAimTarget.AtWorldArea(new BattleBounds(
@@ -155,11 +177,15 @@ namespace BastionMarch.Simulation.Combat
 
             // Separate, replay-stable channels for laying within a zone and
             // mechanical dispersion. No selection is made during preview.
+            lower = order.Lower(this);
+            upper = order.Upper(this);
             decimal intended = lower + (upper-lower)*(decimal)rolls.SampleUnit(turn, phase, _randomKey, 74);
             decimal error = (decimal)(2*rolls.SampleUnit(turn, phase, _randomKey, 75)-1);
-            decimal dispersion = calibrated ? .25m : GunneryRange.Spread(Center, intended);
-            decimal actual = Math.Clamp(intended + error*dispersion, 0, GunneryRange.Length);
-            var shot = new GunneryArc(Center, East, actual, Angle);
+            if (Mobile && !calibrated)
+                error = (error+(decimal)(2*rolls.SampleUnit(turn, phase, _randomKey, 76)-1))/2;
+            decimal dispersion = calibrated ? .25m : Dispersion(intended, motion, weather);
+            decimal actual = Math.Clamp(intended + error*dispersion, 0, Extent);
+            var shot = new GunneryArc(Center, East, actual, Angle, weather);
             Require(_mount.Magazine.TryConsumeRounds(1));
             Require(_mount.TryRecordShot());
             Work = GunneryWork.Fire;

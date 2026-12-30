@@ -6,7 +6,10 @@ namespace BastionMarch.Simulation.Combat
     public enum ScoutOrder { Keep, Send, Recall }
     public enum ScoutStatus { Ready, Outbound, Watching, Returning, Lost }
 
-    /// <summary>Trusted inputs from a completed phase. Fired means an actual loud launch.</summary>
+    /// <summary>
+    /// Trusted inputs from a completed phase. LaunchX is the battery centre
+    /// before movement, X after movement. Fired means an actual loud launch.
+    /// </summary>
     public readonly struct RangeIntelInput
     {
         public decimal X { get; }
@@ -14,15 +17,21 @@ namespace BastionMarch.Simulation.Combat
         public ScoutOrder Order { get; }
         public decimal Destination { get; }
         public bool RadioOffline { get; }
+        public bool Engineers { get; }
+        public decimal? LaunchX { get; }
+        public decimal Sight { get; }
 
         public RangeIntelInput(decimal x, bool fired, ScoutOrder order = ScoutOrder.Keep, decimal destination = 0,
-            bool radioOffline = false)
+            bool radioOffline = false, bool engineers = false, decimal? launchX = null, decimal sight = RangeIntel.Sight)
         {
             X = x;
             Fired = fired;
             Order = order;
             Destination = destination;
             RadioOffline = radioOffline;
+            Engineers = engineers;
+            LaunchX = launchX;
+            Sight = sight;
         }
     }
 
@@ -47,6 +56,11 @@ namespace BastionMarch.Simulation.Combat
         public int ReserveIn => Squad.ReserveIn;
         public bool CanSend => Patrol != ScoutStatus.Lost;
         public bool CanRecall => Patrol == ScoutStatus.Outbound || Patrol == ScoutStatus.Watching;
+        public bool Engineers => Squad.Engineers;
+        public bool BridgeKnown => BridgeWork == RangeIntel.BridgePhases;
+        public int BridgeWork { get; }
+        public bool WaitingAtGap => Squad.AtBarrier && !BridgeKnown;
+        public decimal SightRadius { get; }
 
         // A report-constrained choice of world X. Free map orders are independent.
         public bool CanAim(decimal x) => x >= MinX && x <= MaxX;
@@ -55,13 +69,15 @@ namespace BastionMarch.Simulation.Combat
         internal RangePatrol Squad { get; }
 
         internal RangeIntelView(BattleIntelSnapshot snapshot, int tick, int age,
-            RangePatrol squad, decimal? enemyPatrolX)
+            RangePatrol squad, decimal? enemyPatrolX, int bridgeWork = 0, decimal sight = RangeIntel.Sight)
         {
             Snapshot = snapshot;
             Tick = tick;
             Age = age;
             Squad = squad;
             EnemyPatrolX = enemyPatrolX;
+            BridgeWork = bridgeWork;
+            SightRadius = sight;
         }
     }
 
@@ -72,16 +88,25 @@ namespace BastionMarch.Simulation.Combat
         internal decimal? X { get; }
         internal decimal? Destination { get; }
         internal int ReserveIn { get; }
+        internal bool Engineers { get; }
+        internal bool AtBarrier { get; }
+        internal int Work { get; }
+        internal bool UsedBridge { get; }
 
-        private RangePatrol(ScoutStatus status, decimal? x = null, decimal? destination = null, int reserveIn = 0)
+        private RangePatrol(ScoutStatus status, decimal? x = null, decimal? destination = null, int reserveIn = 0,
+            bool engineers = false, bool atBarrier = false, int work = 0, bool usedBridge = false)
         {
             Status = status;
             X = x;
             Destination = destination;
             ReserveIn = reserveIn;
+            Engineers = engineers;
+            AtBarrier = atBarrier;
+            Work = work;
+            UsedBridge = usedBridge;
         }
 
-        internal RangePatrol Advance(RangeIntelInput own, IReadOnlyList<decimal> blasts)
+        internal RangePatrol Advance(RangeIntelInput own, IReadOnlyList<decimal> blasts, bool crossing, bool bridge)
         {
             if (Status == ScoutStatus.Lost)
                 return ReserveIn > 1 ? new RangePatrol(ScoutStatus.Lost, reserveIn: ReserveIn - 1) : default;
@@ -91,8 +116,17 @@ namespace BastionMarch.Simulation.Combat
             bool returning = own.Order == ScoutOrder.Recall ||
                              own.Order == ScoutOrder.Keep && Status == ScoutStatus.Returning;
             decimal goal = returning ? own.X : own.Order == ScoutOrder.Send ? own.Destination : Destination.Value;
-            decimal x = X ?? own.X;
-            x += Math.Max(-RangeIntel.PatrolSpeed, Math.Min(RangeIntel.PatrolSpeed, goal - x));
+            // Equipment is chosen at departure only. The home position can change
+            // during a sortie, so returning always tracks the end-of-phase battery.
+            bool engineers = X.HasValue ? Engineers : crossing && own.Engineers;
+            decimal from = X ?? own.LaunchX ?? own.X;
+            decimal limit = goal;
+            if (crossing && !bridge)
+            {
+                if (from <= RangeIntel.StopWest) limit = Math.Min(goal, RangeIntel.StopWest);
+                if (from >= RangeIntel.StopEast) limit = Math.Max(goal, RangeIntel.StopEast);
+            }
+            decimal x = from + Math.Clamp(limit - from, -RangeIntel.PatrolSpeed, RangeIntel.PatrolSpeed);
 
             // Both sides use the same end-of-movement blasts, including friendly fire.
             if (blasts != null)
@@ -100,9 +134,18 @@ namespace BastionMarch.Simulation.Combat
                     if (blasts[i] >= x - RangeIntel.BlastRadius && blasts[i] <= x + RangeIntel.BlastRadius)
                         return new RangePatrol(ScoutStatus.Lost, reserveIn: RangeIntel.ReserveDelay);
 
-            if (returning)
-                return x == goal ? default : new RangePatrol(ScoutStatus.Returning, x, goal);
-            return new RangePatrol(x == goal ? ScoutStatus.Watching : ScoutStatus.Outbound, x, goal);
+            if (returning && x == goal) return default;
+
+            // Arrival is a movement phase. Only a surviving, stationary team
+            // can extend its own span. Abandoning the bank retracts it.
+            bool blocked = x == limit && goal != limit;
+            int work = blocked && engineers && from == x ? Work + 1 : 0;
+            bool used = UsedBridge || bridge &&
+                Math.Min(from, x) <= RangeIntel.StopEast && Math.Max(from, x) >= RangeIntel.StopWest;
+            var status = returning ? ScoutStatus.Returning :
+                x == limit ? ScoutStatus.Watching : ScoutStatus.Outbound;
+            return new RangePatrol(status, x, goal, engineers: engineers, atBarrier: blocked,
+                work: work, usedBridge: used);
         }
     }
 }

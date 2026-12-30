@@ -2963,6 +2963,126 @@ MonoBehaviour:
     m_Localized: "Дозор   •   X {0}"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371488600
+    m_Localized: "МАНЁВР   /   ВСТРЕЧНЫЙ БОЙ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488601
+    m_Localized: "МАНЁВР   /   ПРИСТРЕЛКА"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488602
+    m_Localized: "Вне сектора"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488603
+    m_Localized: "Назад   A"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488604
+    m_Localized: "Стоп   S"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488605
+    m_Localized: "Вперёд   D"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488606
+    m_Localized: "Ход {0}    •    Топливо {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488607
+    m_Localized: "Край разрыва"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488608
+    m_Localized: "Граница полигона"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488609
+    m_Localized: "Нет топлива"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488610
+    m_Localized: "Ход недоступен"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488611
+    m_Localized: "Штиль"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488612
+    m_Localized: "Ветер вправо"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488613
+    m_Localized: "Ветер влево"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488614
+    m_Localized: "Дождь"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488615
+    m_Localized: "С сапёрами"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488616
+    m_Localized: "Без сапёров"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488617
+    m_Localized: "Упреждение"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488618
+    m_Localized: "Поиск дозором"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488619
+    m_Localized: "Идёт поиск"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488620
+    m_Localized: "Цель стоит"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488621
+    m_Localized: "Цель движется"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488622
+    m_Localized: "Мост наведён"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488623
+    m_Localized: "Укладка моста   {0} / {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488624
+    m_Localized: "Разрыв. Отзовите дозор и возьмите сапёров."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488625
+    m_Localized: "X {0}    Дальность {1}    Разброс ±{2}    Снос {3}    Заряд {4}    Полёт {5} фаз"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488626
+    m_Localized: "«Поиск дозором» отправит разведку за разрыв. «Послать дозор» задаёт точку на шкале. Приказы начнут действовать после завершения хода."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488627
+    m_Localized: "Упреждение учитывает ветер и последние наблюдения. Прицел остаётся на выбранной точке. Высота траектории на схеме сжата."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488628
+    m_Localized: "Дозор идёт за разрыв. V переключает камеру. Для непрерывного движения включите серию. Дождь сокращает обзор до 95."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488629
+    m_Localized: "Упреждение выставляется до залпа. Смена ветра не меняет полёт выпущенных снарядов. На шкале высота сжата."
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

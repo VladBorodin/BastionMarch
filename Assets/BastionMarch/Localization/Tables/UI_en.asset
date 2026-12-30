@@ -2870,6 +2870,126 @@ MonoBehaviour:
     m_Localized: "Patrol   •   X {0}"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371488600
+    m_Localized: "MANEUVER   /   COUNTERFIRE"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488601
+    m_Localized: "MANEUVER   /   CALIBRATION"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488602
+    m_Localized: "Outside arc"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488603
+    m_Localized: "Back   A"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488604
+    m_Localized: "Stop   S"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488605
+    m_Localized: "Ahead   D"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488606
+    m_Localized: "Speed {0}    •    Fuel {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488607
+    m_Localized: "Quarry edge"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488608
+    m_Localized: "Range limit"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488609
+    m_Localized: "Out of fuel"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488610
+    m_Localized: "Drive offline"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488611
+    m_Localized: "Calm"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488612
+    m_Localized: "Wind right"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488613
+    m_Localized: "Wind left"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488614
+    m_Localized: "Rain"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488615
+    m_Localized: "Engineers"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488616
+    m_Localized: "No engineers"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488617
+    m_Localized: "Lead target"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488618
+    m_Localized: "Scout sweep"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488619
+    m_Localized: "Sweeping"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488620
+    m_Localized: "Fixed target"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488621
+    m_Localized: "Moving target"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488622
+    m_Localized: "Bridge ready"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488623
+    m_Localized: "Laying bridge   {0} / {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488624
+    m_Localized: "Gap ahead. Recall patrol and take engineers."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488625
+    m_Localized: "X {0}    Range {1}    Spread ±{2}    Drift {3}    Charge {4}    Flight {5} phases"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488626
+    m_Localized: "Scout sweep searches the far bank. Send patrol uses the selected point. End turn to execute orders."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488627
+    m_Localized: "Lead uses wind and the latest sightings. Aim stays at the chosen point. The plot compresses height."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488628
+    m_Localized: "Patrol heading across the gap. V switches cameras. Enable the loop for continuous movement. Rain cuts sight to 95."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488629
+    m_Localized: "Set lead before firing. Changing wind leaves airborne shots on their original path. Plot height is compressed."
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

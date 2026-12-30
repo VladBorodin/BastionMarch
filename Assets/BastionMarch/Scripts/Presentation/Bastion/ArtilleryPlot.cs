@@ -29,10 +29,10 @@ namespace BastionMarch.Presentation.Bastions
             if (e.button == PointerEventData.InputButton.Left &&
                 RectTransformUtility.ScreenPointToLocalPointInRectangle(rectTransform, e.position,
                     e.pressEventCamera, out var p))
-                Owner.SetAim(Mathf.RoundToInt(Mathf.Clamp01(p.x/rectTransform.rect.width)*GunneryRange.Length));
+                Owner.SetAim(Mathf.RoundToInt(Mathf.Clamp01(p.x/rectTransform.rect.width)*Owner.Battle.Extent));
         }
 
-        private Vector2 V(float x, float y) => new(x*rectTransform.rect.width/GunneryRange.Length, _base+y);
+        private Vector2 V(float x, float y) => new(x*rectTransform.rect.width/Owner.Battle.Extent, _base+y);
 
         private static void Quad(VertexHelper vh, Vector2 a, Vector2 b, Vector2 c, Vector2 d, int color, byte alpha=255)
         {
@@ -61,7 +61,8 @@ namespace BastionMarch.Presentation.Bastions
 
         private void Mark(VertexHelper vh, float x, float y, int color, float r)
         {
-            Quad(vh,V(x-r,y),V(x,y+r),V(x+r,y),V(x,y-r),color);
+            float half=r*Owner.Battle.Extent/rectTransform.rect.width;
+            Quad(vh,V(x-half,y),V(x,y+r),V(x+half,y),V(x,y-r),color);
         }
 
         private void Arc(VertexHelper vh, GunneryArc arc, float start, float stop, int ink, bool dashed)
@@ -87,14 +88,16 @@ namespace BastionMarch.Presentation.Bastions
             var phase = battle.Last;
             _base = -rectTransform.rect.height+21;
             float top = -_base-10;
-            _yScale = (top-9)/870f;
-            Band(vh,0,1600,-21,top+10,0x101c1f);
-            for (int x=0;x<=1600;x+=20)
+            int end=battle.Extent;
+            int grid=battle.Mobile ? 200 : 100;
+            _yScale = (top-9)/(battle.Mobile ? 1950f : 870f);
+            Band(vh,0,end,-21,top+10,0x101c1f);
+            for (int x=0;x<=end;x+=grid/5)
             {
-                bool major = x%100 == 0;
+                bool major = x%grid == 0;
                 Line(vh,x,0,x,major ? top : 5,1,major ? 0x36484a : 0x486063);
             }
-            for (int y=200;y<=800;y+=200) Line(vh,0,y*_yScale,1600,y*_yScale,1,0x263839);
+            for (int y=2*grid;y<=8*grid;y+=2*grid) Line(vh,0,y*_yScale,end,y*_yScale,1,0x263839);
             if (!battle.Practice && intel.MinX.HasValue && !intel.Visual)
             {
                 float a=(float)intel.MinX.Value, b=(float)intel.MaxX.Value;
@@ -110,21 +113,37 @@ namespace BastionMarch.Presentation.Bastions
                 if (order.Radius > 0)
                     Band(vh,(float)order.Lower(battle.Own),(float)order.Upper(battle.Own),0,top,Brass,42);
                 Arc(vh,preview,0,(float)preview.Duration,Brass,true);
+                if (battle.Mobile)
+                {
+                    float strike=(float)preview.Endpoint;
+                    float error=(float)battle.ForecastSpread(order);
+                    Band(vh,Mathf.Clamp(strike-error,0,end),Mathf.Clamp(strike+error,0,end),0,11,Brass,155);
+                }
             }
-            Line(vh,0,0,1600,0,2,0x687777);
+            Line(vh,0,0,end,0,2,0x687777);
+            if (battle.Mobile)
+            {
+                const float a=(float)RangeIntel.GapWest, b=(float)RangeIntel.GapEast;
+                int bridge=intel.BridgeKnown ? Aqua : Rust;
+                Band(vh,a,b,-5,6,0x101c1f);
+                Line(vh,a,-4,a,8,2,bridge);
+                Line(vh,b,-4,b,8,2,bridge);
+                if (intel.BridgeKnown) Line(vh,a,3,b,3,3,Aqua);
+            }
             void Hull(float x, int tone)
             {
                 Band(vh,x-24,x+24,0,8,tone);
                 Band(vh,x-11,x+11,8,13,tone);
             }
-            Hull((float)battle.Own.Center,Aqua);
-            if (Owner.Sighting is decimal enemy) Hull((float)enemy,Rust);
+            Hull(Owner.HomeX,Aqua);
+            if (Owner.EnemyX is float enemy) Hull(enemy,Rust);
             if (Owner.Patrol is float own) Mark(vh,own,17,Aqua,6);
-            if (intel.EnemyPatrolX is decimal other) Mark(vh,(float)other,16,Rust,6);
+            if (Owner.OtherPatrol is float other) Mark(vh,other,16,Rust,6);
             float aim = (float)order.X;
             Line(vh,aim,0,aim,top,2,Brass);
             Mark(vh,aim,top-5,Brass,5);
-            Line(vh,aim-9,24,aim+9,24,2,Brass);
+            float cross=grid*.09f;
+            Line(vh,aim-cross,24,aim+cross,24,2,Brass);
             if (phase == null) return;
             for (int i=0;i<phase.Flights.Count;i++)
             {
@@ -145,7 +164,7 @@ namespace BastionMarch.Presentation.Bastions
                 if (hit.Friendly && hit.Strike.Hit && !Owner.Sighting.HasValue) continue;
                 if (Owner.ShellTime < (float)hit.Time) continue;
                 float x=(float)hit.Strike.Point.X;
-                for (int j=-1;j<=1;j++) Line(vh,x,5,x+j*13,29-Mathf.Abs(j)*8,3,hit.Strike.Hit ? Rust : Paper);
+                for (int j=-1;j<=1;j++) Line(vh,x,5,x+j*grid*.13f,29-Mathf.Abs(j)*8,3,hit.Strike.Hit ? Rust : Paper);
             }
         }
     }

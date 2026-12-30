@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using BastionMarch.Presentation.Localization;
+using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Combat;
 using BastionMarch.Simulation.Modules;
 using UnityEngine;
@@ -11,12 +12,13 @@ namespace BastionMarch.Presentation.Bastions
     internal sealed class ArtilleryControls : RangeInstruments
     {
         internal const int Header=78, Bottom=340;
+        internal static int Height(bool mobile) => mobile ? 376 : Bottom;
         private const TextAnchor Center=TextAnchor.MiddleCenter;
         private readonly RectTransform _top, _low, _receiver, _cursor;
         private readonly RawImage _optic;
         private readonly ArtilleryPlot _plot;
         private readonly Text _name, _gun, _clock, _ammo, _reticle, _intel, _detail, _status, _crew;
-        private readonly Text _post, _team, _mechanics, _assignment, _solution, _log, _patrol, _help;
+        private readonly Text _post, _team, _mechanics, _assignment, _solution, _log, _patrol, _help, _drive;
         private readonly GameObject _blind;
         private static string T(string key,params object[] args) => BastionTexts.Ui("arty."+key,args);
         private static string D(string key,params object[] args) => BastionTexts.Ui("duel."+key,args);
@@ -25,7 +27,7 @@ namespace BastionMarch.Presentation.Bastions
         internal ArtilleryControls(BastionArtillery v, Transform root) : base(root,v.ViewCamera)
         {
             _top=Band(true,Header);
-            _low=Band(false,Bottom);
+            _low=Band(false,Height(v.Mobile));
             Block(_top,"Unit",0,0,9,Header,Mint);
             _name=Label(_top,"Exercise",25,7,490,30,22,Brass,true);
             _gun=Label(_top,"Roof battery",25,39,475,29,18,Letter);
@@ -65,8 +67,10 @@ namespace BastionMarch.Presentation.Bastions
 
             _plot=Slot(_low,"Firing coordinates",24,2,1552,133).gameObject.AddComponent<ArtilleryPlot>();
             _plot.Owner=v;
-            for (int i=0;i<=8;i++)
-                Label(_low,"Datum",Mathf.Clamp(24+i*194-30,10,1534),115,58,18,14,Muted,false,Center).text=(i*200).ToString();
+            int divisions=v.Mobile ? 9 : 8;
+            for (int i=0;i<=divisions;i++)
+                Label(_low,"Datum",Mathf.Clamp(24+i*1552f/divisions-30,10,1534),115,58,18,14,Muted,false,Center)
+                    .text=(i*(v.Mobile ? 400 : 200)).ToString();
             _solution=Label(_low,"Solution",24,137,932,33,19,Brass,true);
             _log=Label(_low,"Journal",962,137,614,33,18,Letter,true,TextAnchor.MiddleRight);
             Add(_low,"aMinus",24,176,53,43,()=>v.SetAim(v.Order.X-1));
@@ -83,7 +87,7 @@ namespace BastionMarch.Presentation.Bastions
             Add(_low,"aPause",1170,176,157,43,v.TogglePause);
             Add(_low,"aIssue",1334,176,242,43,()=>{ if (v.Planning) v.Issue(); else v.Interrupt(); });
 
-            Add(_low,"aSend",24,229,195,43,()=>v.Amend(scout:v.Order.Scout==ScoutOrder.Send ?
+            Add(_low,"aSend",24,229,195,43,()=>v.Amend(scout:v.Order.Scout==ScoutOrder.Send && !v.Order.Search ?
                 ScoutOrder.Keep : ScoutOrder.Send));
             Add(_low,"aRecall",225,229,154,43,()=>v.Amend(scout:v.Order.Scout==ScoutOrder.Recall ?
                 ScoutOrder.Keep : ScoutOrder.Recall));
@@ -91,8 +95,20 @@ namespace BastionMarch.Presentation.Bastions
             _patrol=Label(_low,"Scouts",572,230,717,42,18,Letter,true,Center);
             Add(_low,"aView",1300,229,167,43,v.ToggleCutaway);
             Add(_low,"aSpeed",1474,229,102,43,v.ChangeSpeed);
-            Block(_low,"Rule",24,284,1552,1,Face);
-            _help=Label(_low,"Hints",24,289,1552,43,18,Letter);
+            if (v.Mobile)
+            {
+                Add(_low,"mBack",24,282,123,43,()=>v.Amend(course:MarchOrder.Reverse));
+                Add(_low,"mStop",153,282,123,43,()=>v.Amend(course:MarchOrder.Hold));
+                Add(_low,"mGo",282,282,128,43,()=>v.Amend(course:MarchOrder.Forward));
+                _drive=Label(_low,"Drive",417,282,349,43,18,Mint,true,Center);
+                Add(_low,"mWeather",774,282,200,43,()=>v.SetWeather((RangeWeather)(((int)v.Battle.Weather+1)%4)));
+                Add(_low,"mKit",980,282,194,43,()=>v.Amend(engineers:!v.Order.Engineers));
+                Add(_low,"mLead",1180,282,168,43,()=>v.AimAhead());
+                Add(_low,"mTarget",1354,282,222,43,v.ToggleExercise);
+            }
+            int rule=v.Mobile ? 332 : 284;
+            Block(_low,"Rule",24,rule,1552,1,Face);
+            _help=Label(_low,"Hints",24,rule+3,1552,39,18,Letter);
         }
 
         internal void Bind(RenderTexture texture) => _optic.texture=texture;
@@ -100,7 +116,7 @@ namespace BastionMarch.Presentation.Bastions
 
         internal void Resize(float aspect)
         {
-            float free=1600/Mathf.Max(.1f,aspect)-Header-Bottom-20;
+            float free=1600/Mathf.Max(.1f,aspect)-Header-_low.rect.height-20;
             float scale=Mathf.Clamp(free/458,.42f,1);
             _receiver.localScale=Vector3.one*scale;
             _receiver.anchoredPosition=new Vector2(1580-504*scale,-88);
@@ -174,6 +190,42 @@ namespace BastionMarch.Presentation.Bastions
             return T("noReports");
         }
 
+        private void Maneuver(BastionArtillery v, bool radio)
+        {
+            var range=v.Battle;
+            var order=v.Order;
+            var intel=v.Observer;
+            bool plan=v.Planning;
+            var battery=range.Own;
+            var step=plan ? battery.PreviewMove(order.Course) : battery.Motion;
+            _drive.text=step.Restriction switch
+            {
+                MarchRestriction.Terrain => T("bank"),
+                MarchRestriction.Boundary => T("limit"),
+                MarchRestriction.Fuel => T("dry"),
+                MarchRestriction.Stations => T("disabled"),
+                _ => T("motion",battery.Speed.ToString("+0.0;-0.0;0"),battery.Fuel)
+            };
+            Key("mBack",T("reverse"),order.Course==MarchOrder.Reverse ? Mint : Face,plan);
+            Key("mStop",T("stop"),order.Course==MarchOrder.Hold ? Mint : Face,plan);
+            Key("mGo",T("ahead"),order.Course==MarchOrder.Forward ? Mint : Face,plan);
+            Key("mWeather",T(range.Weather.ToString()),range.Weather==RangeWeather.Calm ? Face : Brass,plan);
+            bool ready=intel.Patrol==ScoutStatus.Ready;
+            bool engineers=ready ? order.Engineers : intel.Engineers;
+            Key("mKit",T(engineers ? "sappers" : "light"),engineers ? Mint : Face,plan && ready);
+            Key("mLead",T("lead"),Face,plan && v.Sighting.HasValue);
+            if (range.Practice)
+                Key("mTarget",T(range.MovingTarget ? "movingTarget" : "fixed"),range.MovingTarget ? Mint : Face,plan);
+            else
+                Key("mTarget",T(order.Search ? "cancel" : range.Searching ? "sweeping" : "sweep"),
+                    order.Search || range.Searching ? Mint : Face,radio && intel.CanSend && !range.Searching);
+
+            if (intel.WaitingAtGap && !intel.Engineers) _patrol.text=T("needKit");
+            else if (intel.BridgeWork>0 && !intel.BridgeKnown)
+                _patrol.text=T("laying",intel.BridgeWork,RangeIntel.BridgePhases);
+            else if (intel.BridgeKnown && !intel.EnemyPatrolX.HasValue) _patrol.text+="    /    "+T("readyBridge");
+        }
+
         internal void Show(BastionArtillery v)
         {
             var range=v.Battle;
@@ -181,8 +233,8 @@ namespace BastionMarch.Presentation.Bastions
             var intel=v.Observer;
             var order=v.Order;
             bool plan=v.Planning;
-            _name.text=T(range.Practice ? "practice" : "combat");
-            _gun.text=T("gun",own.Center,own.Equipment.TurretPost.CurrentDurability,T(own.Work.ToString(),own.ReloadLeft));
+            _name.text=T(v.Mobile ? range.Practice ? "drill" : "field" : range.Practice ? "practice" : "combat");
+            _gun.text=T("gun",own.Center.ToString("0.#"),own.Equipment.TurretPost.CurrentDurability,T(own.Work.ToString(),own.ReloadLeft));
             _clock.text=plan ? D("plan",(range.Last?.Turn ?? 0)+1) : D("turn",range.Last.Turn,range.Last.Phase,v.Duration);
             _ammo.text=T("ammo",own.Rounds,range.Practice ? T("stock") : own.Magazines.ToString(),own.Shots);
             Key("aMode",T(range.Practice ? "switchCombat" : "switchPractice"),Face,plan);
@@ -195,26 +247,34 @@ namespace BastionMarch.Presentation.Bastions
             string patrol=!own.Radio ? T("noRadio") : intel.PatrolX is decimal x ?
                 T("sight",x.ToString("0"),T(intel.Patrol.ToString())) : T(intel.Patrol.ToString(),intel.ReserveIn);
             if (intel.EnemyPatrolX is decimal foe) patrol+="    /    "+T("enemyScout",foe.ToString("0"));
-            _patrol.text=range.Practice ? T("scope") : patrol;
-            _status.text=v.Sighting is decimal fix ? T(range.Practice ? "target" : "fix",fix) : T("scope");
+            _patrol.text=range.Practice && !v.Mobile ? T("scope") : patrol;
+            _status.text=v.Sighting is decimal fix ? T(range.Practice ? "target" : "fix",fix.ToString("0.#")) : T("scope");
             bool visible=v.Sighting.HasValue;
             _blind.SetActive(!visible);
             _optic.enabled=visible;
             _intel.text=T(intel.Heard ? "sound" : intel.MinX.HasValue ? "last" : "silent");
-            _detail.text=intel.MinX.HasValue ? T("location",intel.MinX,intel.MaxX,intel.Age) : T("unknown");
+            _detail.text=intel.MinX.HasValue ? T("location",intel.MinX.Value.ToString("0"),intel.MaxX.Value.ToString("0"),intel.Age) : T("unknown");
             _reticle.text=patrol;
             decimal offset=order.X-(v.Sighting ?? 0);
             _cursor.gameObject.SetActive(visible && Math.Abs(offset)<=26m);
             _cursor.anchoredPosition=new Vector2(232+(float)offset*(484*460f/26000),-35);
             Crew(v);
 
-            _solution.text=range.TryForecast(order,out var curve) ?
-                T("plot",order.X.ToString("0.#"),(order.X-own.Center).ToString("0.#"),
-                    GunneryRange.Spread(own.Center,order.X).ToString("0.0"),curve.Charge.ToString("0"),
-                    curve.Duration.ToString("0.0")) : T("blocked",order.X);
+            string aim=order.X.ToString("0.#");
+            string distance=(order.X-own.Center).ToString("0.#");
+            if (range.TryForecast(order,out var curve))
+            {
+                string spread=range.ForecastSpread(order).ToString("0.0");
+                string flight=curve.Duration.ToString("0.0");
+                string charge=curve.Charge.ToString("0");
+                string drift=(curve.Wind*curve.Duration*curve.Duration/2).ToString("+0.0;-0.0;0");
+                _solution.text=v.Mobile ? T("solution",aim,distance,spread,drift,charge,flight) :
+                    T("plot",aim,distance,spread,charge,flight);
+            }
+            else _solution.text=T("blocked",aim);
             _log.text=Latest(v);
             Key("aMinus","−1",Face,plan && order.X>0);
-            Key("aPlus","+1",Face,plan && order.X<GunneryRange.Length);
+            Key("aPlus","+1",Face,plan && order.X<range.Extent);
             Key("aAngle",T("elevation",order.Angle),Face,plan);
             Key("aZone",order.Radius==0 ? T("point") : T("zone",order.Radius),order.Radius>0 ? Brass : Face,plan);
             Key("aLock",T("lock"),Face,plan && (visible || intel.MinX.HasValue));
@@ -227,9 +287,10 @@ namespace BastionMarch.Presentation.Bastions
             bool reacting=range.Interrupting || range.Last?.Interrupted==true && v.Playing;
             Key("aIssue",D(plan ? "issue" : reacting ? "pending" : range.CanInterrupt ? "interrupt" : "last"),
                 plan ? Brass : Fault,v.CanIssue || v.CanInterrupt);
-            bool radio=own.Radio && !range.Practice && plan;
-            Key("aSend",T(order.Scout==ScoutOrder.Send ? "cancel" : "send"),
-                order.Scout==ScoutOrder.Send ? Mint : Face,radio && intel.CanSend);
+            bool radio=own.Radio && (!range.Practice || v.Mobile) && plan;
+            if (v.Mobile) Maneuver(v,radio);
+            Key("aSend",T(order.Scout==ScoutOrder.Send && !order.Search ? "cancel" : "send"),
+                order.Scout==ScoutOrder.Send && !order.Search ? Mint : Face,radio && intel.CanSend);
             Key("aRecall",T(order.Scout==ScoutOrder.Recall ? "cancel" : "recall"),
                 order.Scout==ScoutOrder.Recall ? Brass : Face,radio && intel.CanRecall);
             Key("aScout",T(v.FollowScout ? "own" : "follow"),v.FollowScout ? Mint : Face,
@@ -238,7 +299,9 @@ namespace BastionMarch.Presentation.Bastions
             Key("aSpeed","× "+v.Speed);
             _help.text=v.Paused ? D("paused") : reacting ? D("reaction") :
                 !plan ? T("clockInfo") : range.ProofRemaining>0 ? T("pairInfo") :
-                v.Cutaway ? T("repairInfo") : T(range.Practice ? "practiceInfo" : "blindInfo");
+                v.Cutaway ? T("repairInfo") : v.Mobile ? T(range.Practice ? "verifyAim" :
+                    visible ? "leadInfo" : order.Search || range.Searching ? "searchInfo" : "mHint") :
+                    T(range.Practice ? "practiceInfo" : "blindInfo");
             Animate();
         }
     }

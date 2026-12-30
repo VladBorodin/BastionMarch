@@ -18,11 +18,22 @@ namespace BastionMarch.Simulation.Combat
         public decimal Charge { get; }
         public decimal Duration { get; }
         public int Angle { get; }
+        public RangeWeather Weather { get; }
+        public decimal Wind { get; }
         public decimal Peak => Muzzle.Y + SpeedY*SpeedY/(2*Gravity);
         public decimal Endpoint => At(Duration).X;
 
-        internal GunneryArc(decimal center, bool east, decimal x, int angle)
+        public GunneryArc(decimal center, bool east, decimal x, int angle,
+            RangeWeather weather = RangeWeather.Calm)
         {
+            if (center < 24 || center > GunneryRange.MobileLength-24)
+                throw new ArgumentOutOfRangeException(nameof(center));
+            if (x < 0 || x > GunneryRange.MobileLength)
+                throw new ArgumentOutOfRangeException(nameof(x));
+            if (angle != 38 && angle != 50 && angle != 65)
+                throw new ArgumentOutOfRangeException(nameof(angle));
+            Weather = weather;
+            Wind = GunneryWeather.Acceleration(weather);
             Angle = angle;
             int sign = east ? -1 : 1;
             double radians = Math.PI * angle / 180;
@@ -30,10 +41,11 @@ namespace BastionMarch.Simulation.Combat
             Muzzle = new BattlePosition(center + sign * (AxisX-24 + Barrel*cos), Deck + AxisY + Barrel*sin);
             decimal distance = sign*(x-Muzzle.X);
             if (distance <= 0) throw new ArgumentOutOfRangeException(nameof(x));
-            // Solve y(x) at the nominal roof aim line. The first intersection
-            // with actual armour can be earlier than this point.
+            // Solve the charge in still air. Only subsequent motion is
+            // affected by wind, so initial velocity follows the barrel.
             decimal horizontal = Root(Gravity*distance*distance /
                 (2*(Muzzle.Y - AimHeight + distance*sin/cos)));
+            if (horizontal == 0) throw new ArgumentOutOfRangeException(nameof(x));
             SpeedX = sign*horizontal;
             SpeedY = horizontal*sin/cos;
             Charge = horizontal/cos;
@@ -42,27 +54,108 @@ namespace BastionMarch.Simulation.Combat
 
         private static decimal Root(decimal value) => (decimal)Math.Sqrt((double)value);
 
+        public decimal VelocityXAt(decimal t) => SpeedX + Wind*Math.Clamp(t, 0, Duration);
+
         public BattlePosition At(decimal phaseTime)
         {
             var t = Math.Clamp(phaseTime, 0, Duration);
-            return new BattlePosition(Muzzle.X + SpeedX*t, t == Duration ? 0 :
+            return new BattlePosition(Muzzle.X + SpeedX*t + Wind*t*t/2, t == Duration ? 0 :
                 Muzzle.Y + t*(SpeedY-Gravity*t/2));
         }
 
         internal decimal DescentAt(decimal height) =>
             (SpeedY + Root(SpeedY*SpeedY + 2*Gravity*(Muzzle.Y-height)))/Gravity;
+
+        /// <summary>
+        /// Sweep one phase against an opposing hull with 3-by-2 cells.
+        /// Age and the returned contact time are relative to launch. The
+        /// centre moves linearly from age to age+1, even in a partial flight.
+        /// </summary>
+        public bool TryHullContact(BastionHullMask mask, int age, decimal fromCenter, decimal toCenter,
+            out decimal contact, out BastionHullFace face)
+        {
+            if (mask == null) throw new ArgumentNullException(nameof(mask));
+            if (age < 0) throw new ArgumentOutOfRangeException(nameof(age));
+            decimal half = mask.Width*1.5m, roof = Deck + 2m*mask.DeckCount;
+            // The muzzle starts above the entire range hull. Only the
+            // descending branch can reach a roof or a vertical plate.
+            if (roof > Muzzle.Y) throw new ArgumentOutOfRangeException(nameof(mask));
+            if (fromCenter < half || fromCenter > GunneryRange.MobileLength-half)
+                throw new ArgumentOutOfRangeException(nameof(fromCenter));
+            if (toCenter < half || toCenter > GunneryRange.MobileLength-half)
+                throw new ArgumentOutOfRangeException(nameof(toCenter));
+            contact = Duration;
+            face = default;
+            if (age >= Duration || age+1m < DescentAt(roof)) return false;
+
+            // In target-local space x(t) = origin + v*t + a*t²/2.
+            // Subtract the translation of this phase, not the whole flight.
+            int sign = SpeedX > 0 ? -1 : 1;
+            decimal shift = toCenter-fromCenter;
+            decimal origin = half + sign*(Muzzle.X-fromCenter+age*shift);
+            decimal v = sign*(SpeedX-shift), a = sign*Wind;
+            bool hit = false;
+            foreach (var panel in mask.EnumerateExteriorFaces())
+            {
+                if (panel.Direction == GridDirection.Down) continue;
+                decimal low = Deck + 2*panel.Cell.Deck;
+                decimal left = 3*panel.Cell.X;
+                decimal t;
+                if (panel.Direction == GridDirection.Up)
+                {
+                    t = DescentAt(low+2);
+                    decimal x = origin + v*t + a*t*t/2;
+                    if (x < left || x > left+3) continue;
+                }
+                else
+                {
+                    bool right = panel.Direction == GridDirection.Right;
+                    decimal offset = origin - (right ? left+3 : left);
+                    if (!Crossing(offset, v, a, right, out t) ||
+                        t < DescentAt(low+2) || t > DescentAt(low)) continue;
+                }
+                if (t < age || t > age+1m || t > contact) continue;
+                // Stable cell order at seams. A top corner of the same
+                // cell belongs to the roof, as in the stationary exercise.
+                if (hit && t == contact &&
+                    (face.Cell != panel.Cell || panel.Direction != GridDirection.Up)) continue;
+                hit = true;
+                contact = t;
+                face = panel;
+            }
+            return hit;
+        }
+
+        private bool Crossing(decimal offset, decimal v, decimal a, bool right, out decimal t)
+        {
+            t = 0;
+            if (a == 0)
+            {
+                if (right ? v >= 0 : v <= 0) return false;
+                if (Math.Abs(offset) > Math.Abs(v)*Duration) return false;
+                t = -offset/v;
+                return true;
+            }
+            decimal discriminant = v*v - 2*a*offset;
+            if (discriminant < 0) return false;
+            // At a root the relative velocity is ±sqrt(discriminant).
+            // Choose the entering direction and avoid cancellation.
+            decimal speed = (right ? -1 : 1)*Root(discriminant);
+            t = v*speed > 0 ? -2*offset/(v+speed) : (speed-v)/a;
+            return true;
+        }
     }
 
-    // Artillery on this range engages a stationary hull. Sweep every
-    // potentially crossed cell instead of testing the end of each phase.
     internal sealed class GunneryRound
     {
         internal readonly GunneryArc Arc;
         internal readonly bool Friendly;
         internal readonly int Launch;
-        internal readonly decimal Contact;
-        internal readonly BastionHullFace? Face;
-        internal bool Applied;
+        private readonly GunneryBattery _target;
+        private bool _arrived;
+        internal decimal Contact { get; private set; }
+        internal BastionHullFace? Face { get; private set; }
+        internal bool Applied { get; private set; }
 
         internal GunneryRound(GunneryArc arc, bool friendly, int launch, GunneryBattery target)
         {
@@ -70,25 +163,28 @@ namespace BastionMarch.Simulation.Combat
             Friendly = friendly;
             Launch = launch;
             Contact = arc.Duration;
-            int sign = friendly ? -1 : 1;
-            decimal origin = target.Center - 24*sign;
-            foreach (var cell in target.Equipment.Hull.HullMask.EnumerateCells())
+            _target = target ?? throw new ArgumentNullException(nameof(target));
+        }
+
+        internal bool Arrives(int tick, GunneryBattery target, decimal fromCenter, decimal toCenter)
+        {
+            if (Applied || tick < Launch || !ReferenceEquals(target, _target)) return false;
+            if (_arrived) return true;
+            int age = tick-Launch;
+            if (Arc.TryHullContact(target.Equipment.Hull.HullMask, age, fromCenter, toCenter,
+                out var contact, out var face))
             {
-                // Both targets are approached from their front (local +X).
-                decimal near = (origin + sign*3*(cell.X+1) - arc.Muzzle.X)/arc.SpeedX;
-                decimal far = (origin + sign*3*cell.X - arc.Muzzle.X)/arc.SpeedX;
-                decimal low = GunneryArc.Deck+2*cell.Deck;
-                decimal top = arc.DescentAt(low+2);
-                decimal t = Math.Max(near, top);
-                if (t <= 0 || t >= Contact || t > far || t > arc.DescentAt(low)) continue;
-                Contact = t;
-                Face = new BastionHullFace(cell, top >= near ? GridDirection.Up : GridDirection.Right);
+                Contact = contact;
+                Face = face;
             }
+            _arrived = age+1m >= Contact;
+            return _arrived;
         }
 
         internal GunneryStrike Apply(GunneryBattery target)
         {
-            if (Applied) throw new InvalidOperationException("Artillery round already spent.");
+            if (!_arrived || Applied || !ReferenceEquals(target, _target))
+                throw new InvalidOperationException("Artillery round cannot be applied.");
             Applied = true;
             var point = Arc.At(Contact);
             if (!Face.HasValue) return new GunneryStrike(point, false, 0, null, 0);

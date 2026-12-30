@@ -1,4 +1,5 @@
 using System;
+using BastionMarch.Simulation.Combat;
 using UnityEngine;
 
 namespace BastionMarch.Presentation.Bastions
@@ -7,8 +8,8 @@ namespace BastionMarch.Presentation.Bastions
     /// the shot clock. Sampling a frame is independent of playback order.</summary>
     internal sealed class LongGun : IDisposable
     {
-        internal static readonly Vector2 Pivot = new(31.5f, 10.65f);
-        internal const float Length = 10.5f;
+        internal static readonly Vector2 Pivot = new((float)GunneryArc.AxisX, (float)GunneryArc.AxisY);
+        internal const float Length = (float)GunneryArc.Barrel;
         internal float Recoil { get; private set; }
         internal Vector2 Muzzle { get; private set; }
         private readonly ShowcaseExterior.LongCarriage _mount;
