@@ -61,7 +61,7 @@ namespace BastionMarch.Simulation.Combat
             // changes the next movement phase for both sides, never this one.
             RangePatrol a = West.Squad.Advance(west, blasts, _crossing, _bridge);
             RangePatrol b = East.Squad.Advance(east, blasts, _crossing, _bridge);
-            bool bridge = _bridge || a.Work == BridgePhases || b.Work == BridgePhases;
+            bool bridge = _bridge || a.Sections == BridgePhases || b.Sections == BridgePhases;
             var westView = Observe(true, West, west, a, east, b, tick, turn, number, bridge);
             var eastView = Observe(false, East, east, b, west, a, tick, turn, number, bridge);
             _bridge = bridge;
@@ -87,6 +87,8 @@ namespace BastionMarch.Simulation.Combat
             (!_crossing || west <= GapWest - HalfHull && east >= GapEast + HalfHull);
 
         private bool Valid(RangeIntelInput input) =>
+            input.Mission >= EngineerMission.Scout && input.Mission <= EngineerMission.Carrier &&
+            (_crossing || input.Mission <= EngineerMission.BridgeLayer) &&
             input.Sight >= 0 && (input.Order == ScoutOrder.Keep || input.Order == ScoutOrder.Recall ||
             input.Order == ScoutOrder.Send && input.Destination >= _min && input.Destination <= _max);
 
@@ -96,13 +98,14 @@ namespace BastionMarch.Simulation.Combat
             bool Visible(decimal x) => home.Sight > 0 && (Math.Abs(home.X - x) <= home.Sight ||
                 !home.RadioOffline && own.X.HasValue && Math.Abs(own.X.Value - x) <= home.Sight);
 
-            decimal? enemyScout = other.X.HasValue && Visible(other.X.Value) ? other.X : null;
+            bool enemyScout = other.X.HasValue && Visible(other.X.Value);
+            bool ownReport = !home.RadioOffline || own.X.HasValue && Visible(own.X.Value);
             int bridgeWork = 0;
             if (bridge)
             {
                 bool report = !home.RadioOffline && (own.UsedBridge || own.AtBarrier);
                 bool debrief = own.Status == ScoutStatus.Ready &&
-                    (previous.Squad.UsedBridge || previous.Squad.Work == BridgePhases);
+                    (previous.Squad.UsedBridge || previous.Squad.Sections == BridgePhases);
                 if (previous.BridgeKnown || report || debrief || Visible((GapWest + GapEast) / 2m))
                     bridgeWork = BridgePhases;
             }
@@ -110,8 +113,8 @@ namespace BastionMarch.Simulation.Combat
             {
                 // Incomplete spans belong to their teams. Concurrent work
                 // never stacks or discloses an unobserved builder.
-                if (!home.RadioOffline || own.X.HasValue && Visible(own.X.Value)) bridgeWork = own.Work;
-                if (enemyScout.HasValue) bridgeWork = Math.Max(bridgeWork, other.Work);
+                if (ownReport) bridgeWork = own.Sections;
+                if (enemyScout) bridgeWork = Math.Max(bridgeWork, other.Sections);
             }
             var contacts = Array.Empty<BattleIntelContact>();
             var areas = Array.Empty<BattleIntelAreaObservation>();
@@ -155,7 +158,8 @@ namespace BastionMarch.Simulation.Combat
 
             var snapshot = new BattleIntelSnapshot(previous.Snapshot.ObserverSideId, turn, phase,
                 contacts, areas, Array.Empty<BattleIntelThreatObservation>(), events);
-            return new RangeIntelView(snapshot, tick, age, own, enemyScout, bridgeWork, home.Sight);
+            return new RangeIntelView(snapshot, tick, age, own, enemyScout ? other : null,
+                bridgeWork, home.Sight, ownReport ? own.Work : 0);
         }
 
         // Align bins to the far edge, mirrored for each observer. Even at an edge

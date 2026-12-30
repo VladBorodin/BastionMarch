@@ -14,6 +14,17 @@ namespace BastionMarch.Presentation.Battle
         private TechnicalBattleDeliveryFrame _frame;
         private BattleBounds _bounds;
         private bool _overview;
+        private TechnicalBattleContactEffects _effects;
+        private float _pulseProgress = 1f;
+
+        internal void ShowContactEffects(TechnicalBattleContactEffects effects)
+        {
+            _effects = effects;
+            if (_pulseProgress == effects.Progress)
+                return;
+            _pulseProgress = effects.Progress;
+            SetVerticesDirty();
+        }
 
         // A step can lie entirely between the cameras. Give that same step a
         // compact, independent frame based only on disclosed coordinates.
@@ -103,17 +114,38 @@ namespace BastionMarch.Presentation.Battle
                         }
                     }
                 }
-                foreach (var contact in trace.Contacts)
-                    if (_bounds.Contains(contact.Point))
-                    {
-                        var p = Project(contact.Point);
-                        var x = Vector2.right * 6f;
-                        var y = Vector2.up * 6f;
-                        Stroke(mesh, p - x - y, p + x - y, 2f, Color.white);
-                        Stroke(mesh, p + x - y, p + x + y, 2f, Color.white);
-                        Stroke(mesh, p + x + y, p - x + y, 2f, Color.white);
-                        Stroke(mesh, p - x + y, p - x - y, 2f, Color.white);
-                    }
+            }
+            foreach (var contact in _frame.Contacts)
+            {
+                if (!_bounds.Contains(contact.Point))
+                    continue;
+                var p = Project(contact.Point);
+                var x = Vector2.right * 6f;
+                var y = Vector2.up * 6f;
+                Stroke(mesh, p - x - y, p + x - y, 2f, Color.white);
+                Stroke(mesh, p + x - y, p + x + y, 2f, Color.white);
+                Stroke(mesh, p + x + y, p - x + y, 2f, Color.white);
+                Stroke(mesh, p - x + y, p - x - y, 2f, Color.white);
+            }
+
+            if (_effects == null || !ReferenceEquals(_effects.Active, _frame.Contacts))
+                return;
+            foreach (var contact in _effects.Active)
+                if (_bounds.Contains(contact.Point))
+                    Pulse(mesh, Project(contact.Point), contact.Id, _pulseProgress);
+        }
+
+        private static void Pulse(VertexHelper mesh, Vector2 center, TechnicalBattleContactId id, float t)
+        {
+            // Offset spokes for coincident rounds without moving the contact.
+            float angle = id.Delivery.IndividualIndex * 0.52f + id.Occurrence * 0.29f;
+            float radius = 9f + 20f * t;
+            var amber = new Color(1f, 0.79f, 0.28f, 1f - t * t);
+            for (int i = 0; i < 6; i++)
+            {
+                float a = angle + i * (Mathf.PI / 3f);
+                var direction = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                Stroke(mesh, center + radius * direction, center + (radius + 9f - 6f * t) * direction, 2f, amber);
             }
         }
 

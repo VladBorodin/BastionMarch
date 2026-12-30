@@ -9,7 +9,7 @@ using UnityEngine.UI;
 
 namespace BastionMarch.Presentation.Bastions
 {
-    internal sealed class ArtilleryControls : RangeInstruments
+    internal sealed partial class ArtilleryControls : RangeInstruments
     {
         internal const int Header=78, Bottom=340;
         internal static int Height(bool mobile) => mobile ? 376 : Bottom;
@@ -33,9 +33,9 @@ namespace BastionMarch.Presentation.Bastions
             _gun=Label(_top,"Roof battery",25,39,475,29,18,Letter);
             _clock=Label(_top,"Orders",510,5,440,34,23,Mint,true,Center);
             _ammo=Label(_top,"Bay",500,39,460,29,18,Letter,false,Center);
-            Add(_top,"aMode",981,16,182,45,()=>v.Restart(!v.Battle.Practice));
+            Add(_top,"aMode",981,16,182,45,()=>v.Restart(!v.Battle.Practice,null,v.Battle.ShortStart));
             Add(_top,"aDefense",1170,16,170,45,()=>v.Defense());
-            Add(_top,"aNew",1347,16,147,45,()=>v.Restart(v.Battle.Practice));
+            Add(_top,"aNew",1347,16,147,45,()=>v.Restart(v.Battle.Practice,null,v.Battle.ShortStart));
             Add(_top,"aLang",1501,16,75,45,()=>
                 BastionTexts.TrySetLanguage(BastionTexts.CurrentLanguageCode=="ru" ? "en" : "ru"));
 
@@ -75,9 +75,16 @@ namespace BastionMarch.Presentation.Bastions
             _log=Label(_low,"Journal",962,137,614,33,18,Letter,true,TextAnchor.MiddleRight);
             Add(_low,"aMinus",24,176,53,43,()=>v.SetAim(v.Order.X-1));
             Add(_low,"aPlus",82,176,53,43,()=>v.SetAim(v.Order.X+1));
-            Add(_low,"aAngle",141,176,137,43,()=>v.Amend(angle:v.Order.Angle==38 ? 50 : v.Order.Angle==50 ? 65 : 38));
-            Add(_low,"aZone",284,176,154,43,()=>v.Amend(radius:v.Order.Radius switch
-                { 0=>30, 30=>90, 90=>180, _=>0 }));
+            Add(_low,"aAngle",141,176,137,43,()=>
+            {
+                if (v.Order.Direct) v.Amend(deck:(v.Order.Deck+1)%4);
+                else v.Amend(angle:v.Order.Angle==38 ? 50 : v.Order.Angle==50 ? 65 : 38);
+            });
+            Add(_low,"aZone",284,176,154,43,()=>
+            {
+                if (v.Order.Direct) v.Amend(intercept:!v.Order.Intercept);
+                else v.Amend(radius:v.Order.Radius switch { 0=>30, 30=>90, 90=>180, _=>0 });
+            });
             Add(_low,"aLock",444,176,164,43,()=>v.AimContact());
             Add(_low,"aFire",614,176,149,43,()=>v.Amend(fire:!v.Order.Fire));
             Add(_low,"aLess",789,176,49,43,()=>v.Amend(duration:v.Duration-1));
@@ -102,13 +109,20 @@ namespace BastionMarch.Presentation.Bastions
                 Add(_low,"mGo",282,282,128,43,()=>v.Amend(course:MarchOrder.Forward));
                 _drive=Label(_low,"Drive",417,282,349,43,18,Mint,true,Center);
                 Add(_low,"mWeather",774,282,200,43,()=>v.SetWeather((RangeWeather)(((int)v.Battle.Weather+1)%4)));
-                Add(_low,"mKit",980,282,194,43,()=>v.Amend(engineers:!v.Order.Engineers));
+                Add(_low,"mKit",980,282,194,43,()=>v.Amend(mission:v.Order.Mission switch
+                {
+                    EngineerMission.Scout=>EngineerMission.Foot,
+                    EngineerMission.Foot=>EngineerMission.Carrier,
+                    EngineerMission.Carrier=>EngineerMission.BridgeLayer,
+                    _=>EngineerMission.Scout
+                }));
                 Add(_low,"mLead",1180,282,168,43,()=>v.AimAhead());
                 Add(_low,"mTarget",1354,282,222,43,v.ToggleExercise);
             }
             int rule=v.Mobile ? 332 : 284;
             Block(_low,"Rule",24,rule,1552,1,Face);
-            _help=Label(_low,"Hints",24,rule+3,1552,39,18,Letter);
+            _help=Label(_low,"Hints",v.Mobile ? 777 : 24,rule+3,v.Mobile ? 797 : 1552,39,18,Letter);
+            if (v.Mobile) BuildWindows(v);
         }
 
         internal void Bind(RenderTexture texture) => _optic.texture=texture;
@@ -119,10 +133,16 @@ namespace BastionMarch.Presentation.Bastions
             float free=1600/Mathf.Max(.1f,aspect)-Header-_low.rect.height-20;
             float scale=Mathf.Clamp(free/458,.42f,1);
             _receiver.localScale=Vector3.one*scale;
+            if (_arsenal)
+            {
+                float k=Mathf.Clamp(free/424,.4f,1);
+                _arsenal.localScale=_history.localScale=Vector3.one*k;
+            }
             _receiver.anchoredPosition=new Vector2(1580-504*scale,-88);
         }
 
         internal bool Contains(Vector2 p, Camera camera) =>
+            WindowContains(p,camera) ||
             RectTransformUtility.RectangleContainsScreenPoint(_top,p,camera) ||
             RectTransformUtility.RectangleContainsScreenPoint(_low,p,camera) ||
             RectTransformUtility.RectangleContainsScreenPoint(_receiver,p,camera);
@@ -151,15 +171,17 @@ namespace BastionMarch.Presentation.Bastions
         private void Crew(BastionArtillery v)
         {
             var a=v.Battle.Own;
-            var repair=a.Repair;
+            var repair=v.VisibleRepair;
             var m=v.Selected;
-            _crew.text=T("crew",repair.Kits);
-            _post.text=T("post",Name(m),m.CurrentDurability,m.Definition.MaxDurability,m.Position.Deck+1);
-            _post.color=ShowcaseBatch.Paint(m.CurrentDurability<=m.Definition.CriticalDurabilityThreshold ?
-                Fault : m.CurrentDurability<m.Definition.MaxDurability ? Brass : Letter);
-            var team=a.Layout.Crew.Assignments.FirstOrDefault(b=>b.Current==m && b.Brigade.Id!=repair.RepairTeamId);
-            _team.text=team==null ? T("unmanned") :
-                T("team",team.Brigade.Number,T(team.Working ? "working" : "shelter"),team.Brigade.Morale);
+            var station=v.Station(m);
+            _crew.text=v.VisibleFires>0 ? T("fireReport",v.VisibleFires,repair.Kits) : T("crew",repair.Kits);
+            _crew.color=ShowcaseBatch.Paint(v.VisibleFires>0 ? Fault : Brass);
+            _post.text=T("post",Name(m),station.health,m.Definition.MaxDurability,m.Position.Deck+1);
+            _post.color=ShowcaseBatch.Paint(station.health<=m.Definition.CriticalDurabilityThreshold ?
+                Fault : station.health<m.Definition.MaxDurability ? Brass : Letter);
+            bool fighting=v.FireReport.Sites.Any(f=>f.ModuleId==m.Id && f.TeamNumber==station.team && f.Intensity>0);
+            _team.text=station.team==0 ? T("unmanned") :
+                T("team",station.team,T(fighting ? "suppress" : station.working ? "working" : "shelter"),station.morale);
             _mechanics.text=T("mechanic",repair.RepairTeamNumber,RepairState(repair));
             var site=a.PriorityId ?? repair.TargetId;
             _assignment.text=site.HasValue && a.Equipment.Hull.TryGetModule(site.Value,out var part)
@@ -176,11 +198,28 @@ namespace BastionMarch.Presentation.Bastions
             for (int i=range.Journal.Count-1;i>=0;i--)
             {
                 var report=range.Journal[i];
+                if (v.Mobile)
+                {
+                    for (int j=report.Facts.Count-1;j>=0;j--)
+                    {
+                        var f=report.Facts[j];
+                        if (!Disclosed(v,report,f)) continue;
+                        if (f.Notice==RangeNotice.Team)
+                        {
+                            var h=report.Repair.Hits[f.Index];
+                            return T("postAlarm",h.TeamNumber,T(h.LostPatch ? "breachAgain" :
+                                h.Critical || h.Destroyed ? "casualty" : "damageAlarm"));
+                        }
+                        return Message(v,report,f);
+                    }
+                    continue;
+                }
                 if (report.Events.Count==0) continue;
                 var e=report.Events[report.Events.Count-1];
                 if (report==range.Last && (v.ShellTime<(float)e.Time ||
-                    e.Friendly && e.Strike.Hit && !v.Sighting.HasValue)) continue;
+                    e.Friendly && e.Strike.Hit && !e.Intercept && !v.Sighting.HasValue)) continue;
                 var hit=e.Strike;
+                if (e.Intercept) return T("PatrolHit");
                 if (!hit.Hit) return T("miss",report.Tick,hit.Point.X.ToString("0"));
                 if (e.Friendly) return T("hit",report.Tick);
                 if (hit.ModuleId.HasValue && range.Own.Equipment.Hull.TryGetModule(hit.ModuleId.Value,out var post))
@@ -211,9 +250,9 @@ namespace BastionMarch.Presentation.Bastions
             Key("mGo",T("ahead"),order.Course==MarchOrder.Forward ? Mint : Face,plan);
             Key("mWeather",T(range.Weather.ToString()),range.Weather==RangeWeather.Calm ? Face : Brass,plan);
             bool ready=intel.Patrol==ScoutStatus.Ready;
-            bool engineers=ready ? order.Engineers : intel.Engineers;
-            Key("mKit",T(engineers ? "sappers" : "light"),engineers ? Mint : Face,plan && ready);
-            Key("mLead",T("lead"),Face,plan && v.Sighting.HasValue);
+            var mission=ready ? order.Mission : intel.Mission;
+            Key("mKit",T(mission.ToString()),mission!=EngineerMission.Scout ? Mint : Face,plan && ready);
+            Key("mLead",T("lead"),Face,plan && !order.Direct && v.Sighting.HasValue);
             if (range.Practice)
                 Key("mTarget",T(range.MovingTarget ? "movingTarget" : "fixed"),range.MovingTarget ? Mint : Face,plan);
             else
@@ -221,9 +260,10 @@ namespace BastionMarch.Presentation.Bastions
                     order.Search || range.Searching ? Mint : Face,radio && intel.CanSend && !range.Searching);
 
             if (intel.WaitingAtGap && !intel.Engineers) _patrol.text=T("needKit");
-            else if (intel.BridgeWork>0 && !intel.BridgeKnown)
-                _patrol.text=T("laying",intel.BridgeWork,RangeIntel.BridgePhases);
-            else if (intel.BridgeKnown && !intel.EnemyPatrolX.HasValue) _patrol.text+="    /    "+T("readyBridge");
+            else if (intel.BuildWork>0 && !intel.BridgeKnown)
+                _patrol.text=T("laying",intel.BuildWork,intel.BuildPhases);
+            else if (intel.Dismounted) _patrol.text=T("dismount");
+            else if (intel.BridgeKnown && !v.OtherPatrol.HasValue) _patrol.text+="    /    "+T("readyBridge");
         }
 
         internal void Show(BastionArtillery v)
@@ -233,20 +273,21 @@ namespace BastionMarch.Presentation.Bastions
             var intel=v.Observer;
             var order=v.Order;
             bool plan=v.Planning;
-            _name.text=T(v.Mobile ? range.Practice ? "drill" : "field" : range.Practice ? "practice" : "combat");
-            _gun.text=T("gun",own.Center.ToString("0.#"),own.Equipment.TurretPost.CurrentDurability,T(own.Work.ToString(),own.ReloadLeft));
+            _name.text=T(range.ShortStart && range.Practice ? "restartShort" : v.Mobile ? range.Practice ? "drill" : "field" : range.Practice ? "practice" : "combat");
+            _gun.text=T("gun",own.Center.ToString("0.#"),v.Health(own.Equipment.TurretPost),T(own.Work.ToString(),order.Direct ? own.DirectDelay : own.ReloadLeft));
             _clock.text=plan ? D("plan",(range.Last?.Turn ?? 0)+1) : D("turn",range.Last.Turn,range.Last.Phase,v.Duration);
-            _ammo.text=T("ammo",own.Rounds,range.Practice ? T("stock") : own.Magazines.ToString(),own.Shots);
+            _ammo.text=order.Direct ? T("resources",own.Charge,own.Heat,own.Belt) :
+                T("ammo",own.Rounds,range.Practice ? T("stock") : own.Magazines.ToString(),own.Shots);
             Key("aMode",T(range.Practice ? "switchCombat" : "switchPractice"),Face,plan);
-            Key("aDefense",T(range.Practice ? range.ProofRemaining>0 ? "remaining" : "returnFire" :
+            Key("aDefense",T(range.Practice ? range.ProofRemaining>0 ? "remaining" : range.Mobile ? "trialBurst" : "returnFire" :
                 range.EnemyEnabled ? "enemyOn" : "enemyOff",range.ProofRemaining),
-                range.EnemyEnabled ? Fault : Face,plan && (!range.Practice || range.CanOrderPair));
+                range.EnemyEnabled ? Fault : Face,plan && (!range.Practice || range.CanDemonstrate(order.Weapon)));
             Key("aNew",T("new"),Face,plan);
             Key("aLang",BastionTexts.CurrentLanguageCode=="ru" ? "EN" : "RU");
 
             string patrol=!own.Radio ? T("noRadio") : intel.PatrolX is decimal x ?
                 T("sight",x.ToString("0"),T(intel.Patrol.ToString())) : T(intel.Patrol.ToString(),intel.ReserveIn);
-            if (intel.EnemyPatrolX is decimal foe) patrol+="    /    "+T("enemyScout",foe.ToString("0"));
+            if (v.OtherPatrol is float foe) patrol+="    /    "+T("enemyScout",foe.ToString("0"));
             _patrol.text=range.Practice && !v.Mobile ? T("scope") : patrol;
             _status.text=v.Sighting is decimal fix ? T(range.Practice ? "target" : "fix",fix.ToString("0.#")) : T("scope");
             bool visible=v.Sighting.HasValue;
@@ -256,7 +297,7 @@ namespace BastionMarch.Presentation.Bastions
             _detail.text=intel.MinX.HasValue ? T("location",intel.MinX.Value.ToString("0"),intel.MaxX.Value.ToString("0"),intel.Age) : T("unknown");
             _reticle.text=patrol;
             decimal offset=order.X-(v.Sighting ?? 0);
-            _cursor.gameObject.SetActive(visible && Math.Abs(offset)<=26m);
+            _cursor.gameObject.SetActive(visible && !order.Direct && Math.Abs(offset)<=26m);
             _cursor.anchoredPosition=new Vector2(232+(float)offset*(484*460f/26000),-35);
             Crew(v);
 
@@ -271,13 +312,24 @@ namespace BastionMarch.Presentation.Bastions
                 _solution.text=v.Mobile ? T("solution",aim,distance,spread,drift,charge,flight) :
                     T("plot",aim,distance,spread,charge,flight);
             }
+            else if (order.Direct)
+            {
+                decimal? target=order.Intercept ? (decimal?)v.OtherPatrol : v.Sighting;
+                var gate=own.DirectGate(order,target);
+                _solution.text=T("gate",T(order.Weapon.ToString()),target.HasValue ?
+                    (target.Value-own.Center).ToString("0.#") : "—",RangeArmament.Reach(order.Weapon),
+                    gate==GunneryWork.Fire ? T("onTarget") : T(gate.ToString(),own.DirectDelay));
+            }
             else _solution.text=T("blocked",aim);
             _log.text=Latest(v);
             Key("aMinus","−1",Face,plan && order.X>0);
             Key("aPlus","+1",Face,plan && order.X<range.Extent);
-            Key("aAngle",T("elevation",order.Angle),Face,plan);
-            Key("aZone",order.Radius==0 ? T("point") : T("zone",order.Radius),order.Radius>0 ? Brass : Face,plan);
-            Key("aLock",T("lock"),Face,plan && (visible || intel.MinX.HasValue));
+            Key("aAngle",order.Direct ? T("deckAim",order.Deck+1) : T("elevation",order.Angle),Face,plan && !order.Intercept);
+            if (order.Direct)
+                Key("aZone",T(order.Intercept ? "antiPatrol" : "silhouette"),order.Intercept ? Brass : Face,
+                    plan && order.Weapon==RangeWeapon.MachineGun);
+            else Key("aZone",order.Radius==0 ? T("point") : T("zone",order.Radius),order.Radius>0 ? Brass : Face,plan);
+            Key("aLock",T("lock"),Face,plan && !order.Direct && (visible || intel.MinX.HasValue));
             Key("aFire",T(order.Fire ? "fire" : "hold"),order.Fire ? Brass : Face,plan);
             Key("aLess","−",Face,plan && v.Duration>1);
             Key("aLength",T("phases",v.Duration),Face,plan);
@@ -302,6 +354,13 @@ namespace BastionMarch.Presentation.Bastions
                 v.Cutaway ? T("repairInfo") : v.Mobile ? T(range.Practice ? "verifyAim" :
                     visible ? "leadInfo" : order.Search || range.Searching ? "searchInfo" : "mHint") :
                     T(range.Practice ? "practiceInfo" : "blindInfo");
+            if (v.Mobile)
+            {
+                Windows(v);
+                if (!v.Paused && !reacting)
+                    _help.text=T(!plan ? "battleTip" : range.ProofRemaining>0 ? "trialTip" :
+                        range.Practice ? "benchTip" : visible ? "leadInfo" : "manualTip");
+            }
             Animate();
         }
     }

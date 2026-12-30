@@ -59,13 +59,29 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.p
 
 ### Походный осмотр и полигон
 
-Для [манёвра](Maneuver_RU.md), [артиллерии](Artillery_RU.md), [дуэли](Duel_RU.md),
+Для [вооружения и живучести](Arsenal_RU.md), [манёвра](Maneuver_RU.md),
+[артиллерии](Artillery_RU.md), [дуэли](Duel_RU.md),
 [стоянки](Convoy_RU.md) и регрессий общего
 времени из корня проекта выполните
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform EditMode -TestFilter 'Convoy;BastionRoofPlacementTests;GameRunningGearTests;FirstMarch;ShowcaseScenarioTests;ReferenceBattery;BastionMissionContourTests;BastionDesignValidatorTests;BastionFireValidatorTests;BastionHabitationPreviewTests;ShowcaseSceneToolsTests;HabitationPlanTests;ShowcaseHabitationTests;BattleCommandWindowTests;BattleTurnCoordinatorTests;BattleSessionTests;DuelRangeTests;MarchSuspensionTests;TurnCycle;BattleTime;BattlePhase;TurnPhaseResolver;BastionTurnSession;BattleSpatial;DefaultModuleWorkPhaseIntegrationTests;MoveBrigadePhaseResolverTests;Gunnery;DamageControl;RangeIntel;WeaponPreparationSessionTests;WeaponReloadSessionTests;WeaponMount;Brigade;ModuleWork;Maneuver;MobileArcTests;CrossingTests' -ExpectedCount 1040
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter 'ConvoyTests;FirstMarchTests;BastionShowcaseTests;BastionLocalizationCatalogTests;ConvoyGearTests;ParkingTests;DuelSceneTests;TechnicalBattle;ArtilleryTests;ManeuverTests' -ExpectedCount 163
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform EditMode -TestFilter 'Convoy;BastionRoofPlacementTests;GameRunningGearTests;FirstMarch;ShowcaseScenarioTests;ReferenceBattery;BastionMissionContourTests;BastionDesignValidatorTests;BastionFireValidatorTests;BastionHabitationPreviewTests;ShowcaseSceneToolsTests;HabitationPlanTests;ShowcaseHabitationTests;BattleCommandWindowTests;BattleTurnCoordinatorTests;BattleSessionTests;DuelRangeTests;MarchSuspensionTests;TurnCycle;BattleTime;BattlePhase;TurnPhaseResolver;BastionTurnSession;BattleSpatial;DefaultModuleWorkPhaseIntegrationTests;MoveBrigadePhaseResolverTests;Gunnery;DamageControl;RangeIntel;WeaponPreparationSessionTests;WeaponReloadSessionTests;WeaponMount;Brigade;ModuleWork;Maneuver;MobileArcTests;CrossingTests;RangeImpactTests;RangeArsenalTests;EngineerMissionTests;EnergyAccumulatorTests' -ExpectedCount 1114
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter 'ConvoyTests;FirstMarchTests;BastionShowcaseTests;BastionLocalizationCatalogTests;ConvoyGearTests;ParkingTests;DuelSceneTests;TechnicalBattle;ArtilleryTests;ManeuverTests;ArsenalTests;TechnicalContactFactTests' -ExpectedCount 177
+```
+
+Для отдельной записи [стенда 600](Arsenal_RU.md) выполните
+следующий блок. После `Arsenal frames` в журнале PlayMode указан каталог
+16 кадров и ролика `Arsenal.mp4` длительностью 75 секунд.
+Обычный прогон сохраняет только кадры.
+
+```powershell
+$previous = $env:BASTIONMARCH_CAPTURE_ARSENAL
+try {
+    $env:BASTIONMARCH_CAPTURE_ARSENAL = '1'
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter 'ArsenalTests;TechnicalContactFactTests' -ExpectedCount 14
+} finally {
+    $env:BASTIONMARCH_CAPTURE_ARSENAL = $previous
+}
 ```
 
 Пять проверок [манёвра](Maneuver_RU.md) также входят в полный прогон.

@@ -987,6 +987,7 @@ namespace BastionMarch.Presentation.Battle
         private void OnDisable()
         {
             Canvas.preWillRenderCanvases -= RefreshTrajectories;
+            ClearContactEffects();
             CloseRoster();
             CloseWeapons();
             ResetDiagnostics();

@@ -32,15 +32,43 @@ namespace BastionMarch.Presentation.Battle
         Unresolved
     }
 
+    // Both the flight and the observation have their own clock. Coincident
+    // points are not a safe key, even within a single projectile's path.
+    public readonly struct TechnicalBattleContactId : IEquatable<TechnicalBattleContactId>
+    {
+        public TechnicalBattleDeliveryId Delivery { get; }
+        public int TurnNumber { get; }
+        public int ActionPhase { get; }
+        public BattleProtectionContactKind Kind { get; }
+        public int Occurrence { get; }
+
+        public TechnicalBattleContactId(TechnicalBattleDeliveryId delivery, int turnNumber, int actionPhase,
+            BattleProtectionContactKind kind, int occurrence)
+        {
+            Delivery = delivery;
+            TurnNumber = turnNumber;
+            ActionPhase = actionPhase;
+            Kind = kind;
+            Occurrence = occurrence;
+        }
+
+        public bool Equals(TechnicalBattleContactId other) => Delivery.Equals(other.Delivery) &&
+            TurnNumber == other.TurnNumber && ActionPhase == other.ActionPhase &&
+            Kind == other.Kind && Occurrence == other.Occurrence;
+        public override bool Equals(object obj) => obj is TechnicalBattleContactId other && Equals(other);
+        public override int GetHashCode() => HashCode.Combine(Delivery, TurnNumber, ActionPhase, Kind, Occurrence);
+    }
+
     public readonly struct TechnicalBattleDeliveryContact
     {
+        public TechnicalBattleContactId Id { get; }
         public BattlePosition Point { get; }
-        public BattleProtectionContactKind Kind { get; }
+        public BattleProtectionContactKind Kind => Id.Kind;
 
-        internal TechnicalBattleDeliveryContact(BattlePosition point, BattleProtectionContactKind kind)
+        internal TechnicalBattleDeliveryContact(TechnicalBattleContactId id, BattlePosition point)
         {
+            Id = id;
             Point = point;
-            Kind = kind;
         }
     }
 
@@ -55,7 +83,7 @@ namespace BastionMarch.Presentation.Battle
         public IReadOnlyList<TechnicalBattleDeliveryContact> Contacts { get; }
 
         internal TechnicalBattleDeliveryTrace(BattleDeliverySegment segment, BattleDeliveryImpactResolution impact,
-            bool active)
+            bool active, BattleTimeSnapshot time)
         {
             Id = new TechnicalBattleDeliveryId(segment.Launch, segment.ImpactBefore.IndividualIndex.Value);
             Mode = segment.Launch.Action.DeliveryProfile.Mode;
@@ -77,6 +105,7 @@ namespace BastionMarch.Presentation.Battle
                 // One boundary may have entries for multiple damage channels.
                 // Keep distinct coincident boundaries and each round separate.
                 var seen = new HashSet<BattleDeliveryPathContact>();
+                var occurrences = new Dictionary<BattleProtectionContactKind, int>();
                 foreach (var entry in path.Entries)
                 {
                     if (!seen.Add(entry.Contact))
@@ -84,8 +113,13 @@ namespace BastionMarch.Presentation.Battle
                     var contact = entry.Contact.ProtectionContact;
                     var point = entry.ShieldReaction?.Contact?.BoundaryContact?.Contact.EntryPoint ??
                         contact?.BastionContact?.BoundaryContact?.Contact.EntryPoint;
-                    if (contact != null && point.HasValue)
-                        contacts.Add(new TechnicalBattleDeliveryContact(point.Value, contact.Kind));
+                    if (contact == null || !point.HasValue)
+                        continue;
+                    occurrences.TryGetValue(contact.Kind, out int occurrence);
+                    occurrences[contact.Kind] = occurrence + 1;
+                    var id = new TechnicalBattleContactId(Id, time.TurnNumber, time.CurrentActionPhase.Value,
+                        contact.Kind, occurrence);
+                    contacts.Add(new TechnicalBattleDeliveryContact(id, point.Value));
                 }
             }
             Contacts = contacts.AsReadOnly();
@@ -102,12 +136,17 @@ namespace BastionMarch.Presentation.Battle
         public int TurnNumber { get; }
         public int ActionPhase { get; }
         public IReadOnlyList<TechnicalBattleDeliveryTrace> Traces { get; }
+        public IReadOnlyList<TechnicalBattleDeliveryContact> Contacts { get; }
 
         private TechnicalBattleDeliveryFrame(BattleTimeSnapshot time, List<TechnicalBattleDeliveryTrace> traces)
         {
             TurnNumber = time.TurnNumber;
             ActionPhase = time.CurrentActionPhase.Value;
             Traces = traces.AsReadOnly();
+            var contacts = new List<TechnicalBattleDeliveryContact>();
+            foreach (var trace in traces)
+                contacts.AddRange(trace.Contacts);
+            Contacts = contacts.AsReadOnly();
         }
 
         internal static TechnicalBattleDeliveryFrame FromOpenRange(BattleTimeSnapshot time,
@@ -118,7 +157,7 @@ namespace BastionMarch.Presentation.Battle
             {
                 if (segment?.Launch.SourceParticipantId == ownParticipantId &&
                     segment.ImpactBefore?.IndividualIndex != null)
-                    traces.Add(new TechnicalBattleDeliveryTrace(segment, impact, active));
+                    traces.Add(new TechnicalBattleDeliveryTrace(segment, impact, active, time));
             }
 
             foreach (var step in phase.DirectFlightSteps)

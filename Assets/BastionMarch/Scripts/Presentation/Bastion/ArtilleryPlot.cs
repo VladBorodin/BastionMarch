@@ -144,7 +144,29 @@ namespace BastionMarch.Presentation.Bastions
             Mark(vh,aim,top-5,Brass,5);
             float cross=grid*.09f;
             Line(vh,aim-cross,24,aim+cross,24,2,Brass);
-            if (phase == null) return;
+            if (order.Direct)
+            {
+                float reach=Mathf.Min(end,Owner.HomeX+RangeArmament.Reach(order.Weapon));
+                Line(vh,Owner.HomeX,29,reach,29,2,Aqua,110);
+                Line(vh,reach,22,reach,36,2,Aqua);
+            }
+            if (phase == null || !Owner.Effects) return;
+            foreach (var ray in phase.Rays)
+            {
+                if (!Owner.Playing || !ray.Friendly && !Owner.Sighting.HasValue) continue;
+                float t=Owner.ShellTime;
+                if (t<=0) continue;
+                int hue=ray.Friendly ? Aqua : Rust;
+                if (ray.Weapon==RangeWeapon.Plasma)
+                {
+                    if (t>(float)ray.Until) continue;
+                    float x=Mathf.Lerp((float)ray.Start.X,(float)ray.End.X,t/(float)ray.Until);
+                    Mark(vh,x,14,hue,7);
+                    Mark(vh,x,14,Paper,3);
+                }
+                else if (ray.Weapon!=RangeWeapon.Laser || t<.24f)
+                    Line(vh,(float)ray.Start.X,11,(float)ray.End.X,9,3,hue);
+            }
             for (int i=0;i<phase.Flights.Count;i++)
             {
                 var shot = phase.Flights[i];

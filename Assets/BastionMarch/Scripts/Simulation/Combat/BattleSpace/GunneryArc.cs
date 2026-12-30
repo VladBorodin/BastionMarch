@@ -151,17 +151,20 @@ namespace BastionMarch.Simulation.Combat
         internal readonly GunneryArc Arc;
         internal readonly bool Friendly;
         internal readonly int Launch;
+        internal readonly RangeWeapon Weapon;
         private readonly GunneryBattery _target;
         private bool _arrived;
         internal decimal Contact { get; private set; }
         internal BastionHullFace? Face { get; private set; }
         internal bool Applied { get; private set; }
 
-        internal GunneryRound(GunneryArc arc, bool friendly, int launch, GunneryBattery target)
+        internal GunneryRound(GunneryArc arc, bool friendly, int launch, GunneryBattery target,
+            RangeWeapon weapon = RangeWeapon.Standard)
         {
             Arc = arc;
             Friendly = friendly;
             Launch = launch;
+            Weapon = weapon;
             Contact = arc.Duration;
             _target = target ?? throw new ArgumentNullException(nameof(target));
         }
@@ -189,25 +192,7 @@ namespace BastionMarch.Simulation.Combat
             var point = Arc.At(Contact);
             if (!Face.HasValue) return new GunneryStrike(point, false, 0, null, 0);
 
-            var face = Face.Value;
-            var hull = target.Equipment.Hull;
-            long shield = hull.TryGetBaseArmor(face, out var armor) ? armor.CurrentIntegrity : 0;
-            long lost = Math.Min(42, shield);
-            if (lost > 0 && !hull.TryApplyBaseArmorDamage(face, lost, out _))
-                throw new InvalidOperationException("Range armour could not record a confirmed hit.");
-
-            // Spalling reaches at most one deck below an empty cell. Do not
-            // search sideways for a more valuable module on a miss.
-            var cell = face.Cell;
-            if (!hull.TryGetModuleAt(cell, out var module) && cell.Deck > 0)
-                hull.TryGetModuleAt(new GridPosition(cell.X, cell.Deck-1), out module);
-            int before = module?.CurrentDurability ?? 0;
-            if (before > 0)
-            {
-                int percent = shield == 0 ? 59 : shield < 75 ? 45 : 39;
-                module.ApplyDamage(Math.Max(1, module.Definition.MaxDurability*percent/100));
-            }
-            return new GunneryStrike(point, true, lost, module?.Id, before-(module?.CurrentDurability ?? 0));
+            return new GunneryStrike(target.Impact(Face.Value,point,Weapon));
         }
     }
 
@@ -218,10 +203,19 @@ namespace BastionMarch.Simulation.Combat
         public long PlateDamage { get; }
         public Guid? ModuleId { get; }
         public int Damage { get; }
+        // Never set on the remote, silhouette-only version of a strike.
+        public RangeImpact Impact { get; }
+
+        internal GunneryStrike(RangeImpact impact) :
+            this(impact.Point,true,impact.PlateDamage,impact.ModuleId,impact.Damage)
+        {
+            Impact=impact;
+        }
 
         internal GunneryStrike(BattlePosition point, bool hit, long plate, Guid? module, int damage)
         {
             Point = point;
+            Impact=null;
             Hit = hit;
             PlateDamage = plate;
             ModuleId = module;

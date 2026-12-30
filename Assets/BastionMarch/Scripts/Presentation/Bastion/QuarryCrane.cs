@@ -37,7 +37,7 @@ namespace BastionMarch.Presentation.Bastions
         internal sealed partial class BridgeRig
         {
             private static readonly Vector2 Pivot = Hoist + P((float)(RangeIntel.StopWest - RangeIntel.GapWest), 0);
-            private readonly Transform _span, _crane, _rope, _hook, _leg, _foot, _line;
+            private readonly Transform _span, _crane, _rope, _hook, _leg, _foot, _line, _roller;
             private readonly Transform[] _segments = new Transform[Bays];
             private readonly Transform[] _boom = new Transform[5];
 
@@ -80,9 +80,19 @@ namespace BastionMarch.Presentation.Bastions
                 shoe.Panel(-.323f, -.132f, .316f, .076f, 10.081f, Steel, .053f);
                 shoe.Stud(0, 0, 10.103f, .063f);
                 _foot = Part(_crane, "Outrigger pad", shoe);
+
+                var roller = new Press();
+                roller.Panel(-1.38f, 0, -.26f, .106f, 7.18f, Coal, .026f);
+                roller.Bar(P(-1.24f, .075f), P(-.82f, .47f), .1f, 7.22f, Ochre, .015f);
+                roller.Bar(P(-.38f, .075f), P(-.82f, .47f), .1f, 7.22f, Ochre, .015f);
+                roller.Disk(-.82f, .4f, .234f, 7.28f, Bare, 14, .02f, .085f);
+                roller.Disk(-.82f, .4f, .164f, 7.31f, Shade, 14);
+                roller.Stud(-.82f, .4f, 7.34f, .073f);
+                roller.Bar(P(-.83f, .4f), P(-.055f, .06f), .037f, 7.26f, Steel);
+                _roller = Part(parent, "Field hand winch", roller);
             }
 
-            internal void Pose(float progress)
+            internal void Pose(float progress, bool manual)
             {
                 float Ramp(float a, float b) => Mathf.SmoothStep(0, 1, (progress - a) / (b - a));
                 // First the bundled bays tilt out of the roadside pocket.
@@ -90,7 +100,12 @@ namespace BastionMarch.Presentation.Bastions
                 // rotation seats the nose and leaves a flush running surface.
                 float lift = Ramp(.088f, 1f / 3);
                 float settle = Ramp(.822f, .915f);
-                float angle = -90 + 94 * lift - 4 * settle;
+                // Hand teams feed the bays horizontally over a roller shoe,
+                // lowering the under-bracing only when the far end is seated.
+                float angle = manual ? 0 : -90 + 94 * lift - 4 * settle;
+                Visible(_roller, manual && progress > 0 && progress < 1);
+                _span.localPosition = manual ? P(-Length * (1 - Ramp(0, .28f)), 0) : Vector2.zero;
+                _span.localScale = new Vector3(1, manual ? .48f + .52f * Ramp(.77f, 1) : 1, 1);
                 _span.localRotation = Turn(angle);
                 Visible(_span, progress > 0);
                 float offset = 0;
@@ -100,7 +115,7 @@ namespace BastionMarch.Presentation.Bastions
                     offset += PitchX * Ramp(start, start + .21f);
                     _segments[i].localPosition = P(offset, 0);
                 }
-                if (!Visible(_crane, progress > 0 && progress < 1)) return;
+                if (!Visible(_crane, !manual && progress > 0 && progress < 1)) return;
 
                 float reach = Ramp(0, .056f) * (1 - Ramp(.937f, 1));
                 Vector2 eye = Polar(angle * Mathf.Deg2Rad) * (Length - .273f);

@@ -3083,6 +3083,406 @@ MonoBehaviour:
     m_Localized: "Упреждение выставляется до залпа. Смена ветра не меняет полёт выпущенных снарядов. На шкале высота сжата."
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371488700
+    m_Localized: "Штатный снаряд"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488701
+    m_Localized: "Бронебойный"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488702
+    m_Localized: "Осколочно-фугасный"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488703
+    m_Localized: "Зажигательный"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488704
+    m_Localized: "Импульсный лазер"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488705
+    m_Localized: "Непрерывный луч"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488706
+    m_Localized: "Плазмомёт"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488707
+    m_Localized: "Пулемёт"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488708
+    m_Localized: "Нет оптики"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488709
+    m_Localized: "Зарядка"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488710
+    m_Localized: "Охлаждение"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488711
+    m_Localized: "Сопровождение"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488712
+    m_Localized: "Смена ленты"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488713
+    m_Localized: "ВООРУЖЕНИЕ    /    БАТАРЕЯ № 24"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488714
+    m_Localized: "НАВЕСНОЙ ОГОНЬ    /    Общий боезапас"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488715
+    m_Localized: "ПРЯМАЯ НАВОДКА    /    Нужна оптика"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488716
+    m_Localized: "Удар по одной плите. За бронёй возможен скол."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488717
+    m_Localized: "Пробивает борт и бьёт в глубину корпуса."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488718
+    m_Localized: "Взрыв и осколки поражают соседние участки."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488719
+    m_Localized: "Поджигает отсек. Бригада покидает пост для тушения."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488720
+    m_Localized: "Импульс и прожиг. Дальность 950, заряд 30."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488721
+    m_Localized: "Держите луч на одной плите. До 950, заряд 25 за фазу."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488722
+    m_Localized: "Оплавляет несколько плит. Дальность 800, заряд 30."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488723
+    m_Localized: "Очередь по дозору или пробоине. До 670, расход 6."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488724
+    m_Localized: "Угол меняет навесную траекторию. Для прямого огня выберите палубу. «Стенд 600» начнёт новый опыт."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488725
+    m_Localized: "Палуба {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488726
+    m_Localized: "По корпусу"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488727
+    m_Localized: "По дозору"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488728
+    m_Localized: "W    {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488729
+    m_Localized: "J    Журнал"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488730
+    m_Localized: "F    Эффекты"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488731
+    m_Localized: "F    Без эффектов"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488732
+    m_Localized: "Стенд 600"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488733
+    m_Localized: "Дальний старт"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488734
+    m_Localized: "Стенд    /    600"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488735
+    m_Localized: "Огонь по нам"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488736
+    m_Localized: "Назначен обстрел выбранным оружием. Для наблюдения снимите свой огонь, откройте отсеки и завершите ход."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488737
+    m_Localized: "Заряд {0}/120   •   Нагрев {1}/100   •   Лента {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488738
+    m_Localized: "{0}    /    Дистанция {1} из {2}    /    {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488739
+    m_Localized: "Цель в секторе"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488740
+    m_Localized: "Огонь при контакте"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488741
+    m_Localized: "«Огонь по нам» проверяет выбранное оружие на своём корпусе. Tab открывает отсеки."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488742
+    m_Localized: "Дозор идёт к отметке. Для поиска цели за обрывом выбирайте сапёров и «Поиск дозором»."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488743
+    m_Localized: "Пробел   пауза    /    I   прервать    /    Tab   отсеки    /    V   дозор    /    H   панель"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488744
+    m_Localized: "Без сапёров"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488745
+    m_Localized: "Мостоукладчик"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488746
+    m_Localized: "Сапёры пешком"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488747
+    m_Localized: "БТР с сапёрами"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488748
+    m_Localized: "Сапёры спешились"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488749
+    m_Localized: "Пожары {0}    /    Ремкомплекты {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488750
+    m_Localized: "БОЕВОЙ ЖУРНАЛ   /   {0} записей"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488751
+    m_Localized: "Все"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488752
+    m_Localized: "Огонь"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488753
+    m_Localized: "Урон"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488754
+    m_Localized: "Бригады"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488755
+    m_Localized: "Разведка"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488756
+    m_Localized: "Выберите отмеченную строку, чтобы открыть свой отсек. История за последние 64 фазы."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488757
+    m_Localized: "Ход {0}   /   Фаза {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488758
+    m_Localized: "Открыт огонь    •    {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488759
+    m_Localized: "Зафиксирован пуск с борта противника"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488760
+    m_Localized: "Исполнение прервано после реакции экипажа"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488761
+    m_Localized: "Огонь приостановлен    •    {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488762
+    m_Localized: "Попадание в цель   X {0}    •    {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488763
+    m_Localized: "Удар по нашему корпусу    •    {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488764
+    m_Localized: "Разрыв вне корпуса   X {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488765
+    m_Localized: "Броня   {0} / {1}    −{2}    Остаток {3}    •    {4}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488766
+    m_Localized: "   Нагрев {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488767
+    m_Localized: "Пробитие"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488768
+    m_Localized: "Прожиг"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488769
+    m_Localized: "Удержала"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488770
+    m_Localized: "{0}    −{1}    Остаток {2}{3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488771
+    m_Localized: "    •    Возгорание"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488772
+    m_Localized: "Бригада {0}    /    {1}    •    Мораль {2}    •    {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488773
+    m_Localized: "Пост выбыл"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488774
+    m_Localized: "Срыв заплаты"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488775
+    m_Localized: "Тревога"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488776
+    m_Localized: "Горит   {0}    •    Сила {1}    Урон {2}{3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488777
+    m_Localized: "Бригада {4} тушит   {0}    •    Сила {1}    Урон {2}{3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488778
+    m_Localized: "   + пена"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488779
+    m_Localized: "Пожар потушен    •    {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488780
+    m_Localized: "Бригада {0}    /    {1}    •    {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488781
+    m_Localized: "Звуковая отметка    /    Сектор {0} — {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488782
+    m_Localized: "Слышен выстрел противника"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488783
+    m_Localized: "Цель обнаружена    •    X {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488784
+    m_Localized: "Визуальный контакт потерян"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488785
+    m_Localized: "Мост готов к проходу малой техники"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488786
+    m_Localized: "Дозор потерян"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488787
+    m_Localized: "Поражён дозор противника"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488788
+    m_Localized: "Открыть"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488789
+    m_Localized: "Закрыть"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488790
+    m_Localized: "{0} из {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488800
+    m_Localized: "Плита разрушена"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488801
+    m_Localized: "Отряд вышел    •    {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488802
+    m_Localized: "Сапёры высадились из БТР"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488803
+    m_Localized: "Сапёры вернулись в БТР"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488804
+    m_Localized: "Сапёры начали укладку моста    •    {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488805
+    m_Localized: "Отряд вернулся на борт"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488806
+    m_Localized: "Нет событий по этому фильтру"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488807
+    m_Localized: "Бригада {0}    •    {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488808
+    m_Localized: "Тушение"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

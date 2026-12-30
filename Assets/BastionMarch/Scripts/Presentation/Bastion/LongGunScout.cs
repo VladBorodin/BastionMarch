@@ -1,4 +1,5 @@
 using System;
+using BastionMarch.Simulation.Combat;
 using UnityEngine;
 using static BastionMarch.Presentation.Bastions.LongGunEffects;
 
@@ -10,7 +11,11 @@ namespace BastionMarch.Presentation.Bastions
     {
         private const float Radius = .436f;
         private readonly bool _enemy;
-        private readonly Transform _truck, _mast, _binoculars, _engineers;
+        private readonly Transform _truck, _standard, _mast, _binoculars, _engineers;
+        private readonly Material _steel;
+        private ShowcaseExterior.EngineerParty _party;
+        private EngineerMission _mission;
+        private bool _dismounted, _working;
         private readonly Transform[] _wheels = new Transform[3];
         private readonly LongGunEffects _effects;
         private readonly SpriteRenderer[] _dust;
@@ -21,10 +26,12 @@ namespace BastionMarch.Presentation.Bastions
         internal LongGunScout(Transform root, Material steel, Material flat, Material sprites, bool enemy)
         {
             _enemy = enemy;
+            _steel = steel;
             _truck = Node(root, enemy ? "Long gun enemy scout" : "Long gun scout");
             Visible(_truck, false);
-            ShowcaseExterior.ScoutCar(_truck, steel, flat, enemy, _wheels, out _mast, out _binoculars);
-            _engineers = ShowcaseExterior.ScoutHoist(_truck, steel);
+            _standard = Node(_truck, "Reconnaissance chassis");
+            ShowcaseExterior.ScoutCar(_standard, steel, flat, enemy, _wheels, out _mast, out _binoculars);
+            _engineers = ShowcaseExterior.ScoutHoist(_standard, steel);
             Visible(_engineers, false);
             _effects = new LongGunEffects(_truck, sprites);
             _dust = _effects.Pool(_truck, 6, Mask.Smoke, 3);
@@ -32,9 +39,13 @@ namespace BastionMarch.Presentation.Bastions
             _beam = _effects.SpriteView(_truck, Mask.Flame, 4);
         }
 
-        internal void Engineers(bool active)
+        internal void Mission(EngineerMission mission, bool dismounted, bool working = false)
         {
-            if (!_effects.Disposed) Visible(_engineers, active);
+            if (_effects.Disposed) return;
+            _mission = mission;
+            _dismounted = dismounted;
+            _working = working;
+            Visible(_engineers, mission == EngineerMission.BridgeLayer);
         }
 
         internal void Sample(float? x, float time, bool returning)
@@ -73,6 +84,15 @@ namespace BastionMarch.Presentation.Bastions
             _visible = true;
             _truck.localPosition = new Vector3(at, 0, -3.64f);
             _truck.localScale = new Vector3(sign, 1, 1);
+            bool foot = _mission == EngineerMission.Foot;
+            bool team = foot || _mission == EngineerMission.Carrier;
+            Visible(_standard, !team);
+            if (team)
+            {
+                _party ??= new ShowcaseExterior.EngineerParty(_truck, _steel, _enemy);
+                _party.Sample(foot, _dismounted, _working, time, time - _lastMotion, sign * at);
+            }
+            else _party?.Hide();
             for (int i = 0; i < _wheels.Length; i++)
             {
                 float angle = sign * (i * 131 - at / Radius * Mathf.Rad2Deg);
@@ -85,14 +105,15 @@ namespace BastionMarch.Presentation.Bastions
             _mast.localRotation = Quaternion.AngleAxis(-12 - 72 * parked + sway, Vector3.forward);
             _binoculars.localRotation = Quaternion.AngleAxis(3 + 5.1f * parked * Mathf.Sin(time * 1.87f),
                 Vector3.forward);
-            Draw(_lamp, new Vector2(1.951f, .963f), 0, .89f, .71f, new Color(1, .796f, .376f, .73f));
-            Draw(_beam, new Vector2(3.128f, .658f), -14, 2.891f, .917f, new Color(1, .78f, .342f, .181f));
+            float lamp = _mission == EngineerMission.Carrier ? 2.44f : 1.951f;
+            Draw(_lamp, new Vector2(lamp, .963f), 0, .89f, .71f, new Color(1, .796f, .376f, foot ? 0 : .73f));
+            Draw(_beam, new Vector2(lamp+1.177f, .658f), -14, 2.891f, .917f, new Color(1, .78f, .342f, foot ? 0 : .181f));
             float dust = Mathf.Clamp01(1 - pause * 1.83f);
             for (int i = 0; i < _dust.Length; i++)
             {
                 float f = Mathf.Repeat(time * 1.39f + i / (float)_dust.Length, 1);
                 float y = .098f + (.44f + (i % 3) * .084f) * f;
-                float r = .326f + .991f * f;
+                float r = (.326f + .991f * f) * (foot ? .39f : 1);
                 Draw(_dust[i], new Vector2(-1.55f - f * 2.17f, y), i * 137 + 51 * f,
                     r * 1.64f, r, new Color(.767f, .61f, .407f, .53f * dust * (1 - f)));
             }

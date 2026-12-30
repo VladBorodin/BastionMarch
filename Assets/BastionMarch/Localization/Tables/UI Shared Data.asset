@@ -2963,6 +2963,406 @@ MonoBehaviour:
     m_Key: arty.verifyAim
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371488700
+    m_Key: arty.Standard
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488701
+    m_Key: arty.Piercing
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488702
+    m_Key: arty.HighExplosive
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488703
+    m_Key: arty.Incendiary
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488704
+    m_Key: arty.Laser
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488705
+    m_Key: arty.ContinuousLaser
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488706
+    m_Key: arty.Plasma
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488707
+    m_Key: arty.MachineGun
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488708
+    m_Key: arty.NoFix
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488709
+    m_Key: arty.Charging
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488710
+    m_Key: arty.Cooling
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488711
+    m_Key: arty.Tracking
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488712
+    m_Key: arty.BeltFeed
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488713
+    m_Key: arty.weaponTitle
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488714
+    m_Key: arty.roofTitle
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488715
+    m_Key: arty.directTitle
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488716
+    m_Key: arty.descStandard
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488717
+    m_Key: arty.descPiercing
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488718
+    m_Key: arty.descHighExplosive
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488719
+    m_Key: arty.descIncendiary
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488720
+    m_Key: arty.descLaser
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488721
+    m_Key: arty.descContinuousLaser
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488722
+    m_Key: arty.descPlasma
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488723
+    m_Key: arty.descMachineGun
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488724
+    m_Key: arty.weaponHelp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488725
+    m_Key: arty.deckAim
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488726
+    m_Key: arty.silhouette
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488727
+    m_Key: arty.antiPatrol
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488728
+    m_Key: arty.arsenal
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488729
+    m_Key: arty.openLog
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488730
+    m_Key: arty.effectsOn
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488731
+    m_Key: arty.effectsOff
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488732
+    m_Key: arty.bench
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488733
+    m_Key: arty.longStart
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488734
+    m_Key: arty.restartShort
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488735
+    m_Key: arty.trialBurst
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488736
+    m_Key: arty.trialTip
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488737
+    m_Key: arty.resources
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488738
+    m_Key: arty.gate
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488739
+    m_Key: arty.onTarget
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488740
+    m_Key: arty.waiting
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488741
+    m_Key: arty.benchTip
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488742
+    m_Key: arty.manualTip
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488743
+    m_Key: arty.battleTip
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488744
+    m_Key: arty.Scout
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488745
+    m_Key: arty.BridgeLayer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488746
+    m_Key: arty.Foot
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488747
+    m_Key: arty.Carrier
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488748
+    m_Key: arty.dismount
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488749
+    m_Key: arty.fireReport
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488750
+    m_Key: arty.logTitle
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488751
+    m_Key: arty.allFacts
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488752
+    m_Key: arty.Weapons
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488753
+    m_Key: arty.Damage
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488754
+    m_Key: arty.Crew
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488755
+    m_Key: arty.Recon
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488756
+    m_Key: arty.logHelp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488757
+    m_Key: arty.stamp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488758
+    m_Key: arty.Fired
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488759
+    m_Key: arty.Incoming
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488760
+    m_Key: arty.Interrupted
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488761
+    m_Key: arty.Stopped
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488762
+    m_Key: arty.Contact
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488763
+    m_Key: arty.ownImpact
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488764
+    m_Key: arty.Miss
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488765
+    m_Key: arty.Plate
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488766
+    m_Key: arty.plateHeat
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488767
+    m_Key: arty.through
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488768
+    m_Key: arty.melted
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488769
+    m_Key: arty.resisted
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488770
+    m_Key: arty.Compartment
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488771
+    m_Key: arty.lit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488772
+    m_Key: arty.Team
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488773
+    m_Key: arty.casualty
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488774
+    m_Key: arty.breachAgain
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488775
+    m_Key: arty.damageAlarm
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488776
+    m_Key: arty.Burning
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488777
+    m_Key: arty.Fighting
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488778
+    m_Key: arty.foam
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488779
+    m_Key: arty.Extinguished
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488780
+    m_Key: arty.Repair
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488781
+    m_Key: arty.Sound
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488782
+    m_Key: arty.loud
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488783
+    m_Key: arty.Acquired
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488784
+    m_Key: arty.LostFix
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488785
+    m_Key: arty.Bridge
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488786
+    m_Key: arty.PatrolLost
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488787
+    m_Key: arty.PatrolHit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488788
+    m_Key: arty.goPost
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488789
+    m_Key: arty.closePanel
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488790
+    m_Key: arty.page
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488800
+    m_Key: arty.broken
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488801
+    m_Key: arty.Depart
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488802
+    m_Key: arty.Offload
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488803
+    m_Key: arty.Board
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488804
+    m_Key: arty.Construction
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488805
+    m_Key: arty.Return
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488806
+    m_Key: arty.quietLog
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488807
+    m_Key: arty.postAlarm
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488808
+    m_Key: arty.suppress
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

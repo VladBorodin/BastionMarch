@@ -40,7 +40,7 @@ namespace BastionMarch.Presentation.Bastions
     /// <summary>The opponent scope has its own projection and is fed only
     /// a disclosed silhouette. No enemy model or transform follows a hidden
     /// target in the camera used for the player's firing line.</summary>
-    internal sealed class ArtilleryField : IDisposable
+    internal sealed partial class ArtilleryField : IDisposable
     {
         internal readonly RenderTexture Image;
         internal readonly Transform Body;
@@ -103,7 +103,8 @@ namespace BastionMarch.Presentation.Bastions
             _ours = new FirstMarchExterior(Body, range.Own.Equipment, steel, flat, sprites, true);
             _mount = new LongGun(Body,steel,flat,sprites);
             _detail = new ArtilleryDetail(Body,range.Own,_people,flat,sprites);
-            _damage = new LongGunDamage(Body,flat,sprites);
+            if (range.Mobile) _homeFx=new RangeFx(Body,steel,flat,sprites);
+            else _damage = new LongGunDamage(Body,flat,sprites);
             _patrol = new LongGunScout(_root,steel,flat,sprites,false);
             _intruder = new LongGunScout(_root,steel,flat,sprites,true);
 
@@ -134,7 +135,8 @@ namespace BastionMarch.Presentation.Bastions
                 steel,flat,sprites,true);
             _ = new DuelLivery(_target,true,flat);
             _otherMount = new LongGun(_target,steel,flat,sprites);
-            _strike = new LongGunDamage(_target,flat,sprites);
+            if (range.Mobile) _remoteFx=new RangeFx(_target,steel,flat,sprites);
+            else _strike = new LongGunDamage(_target,flat,sprites);
             Image = new RenderTexture(1000,460,24,RenderTextureFormat.ARGB32)
                 { name = "Optical range", hideFlags = HideFlags.DontSave };
             Image.Create();
@@ -215,6 +217,7 @@ namespace BastionMarch.Presentation.Bastions
                 battery.Equipment.Hull.ModuleCount) : -1;
             if (appearance == _appearance && (!cut || repair.Hits.Count==0)) return;
             _appearance=appearance;
+            _homeFx?.Crew(null,_people);
             Clear(_rooms);
             _rooms=null;
             _kit.BeginLayout();
@@ -222,6 +225,7 @@ namespace BastionMarch.Presentation.Bastions
             _rooms=Node(Body,"Action stations");
             ShowcaseRooms.March(_rooms,battery.Layout,_kit,_people,_steel,_sprites,battery.Power,
                 repairTeam:repair.RepairTeamId);
+            _homeFx?.Crew(_rooms,_people);
         }
 
         internal void Sample(BastionArtillery view, float dt)
@@ -235,13 +239,13 @@ namespace BastionMarch.Presentation.Bastions
             Body.localPosition=new Vector3(left,(float)GunneryArc.Deck);
             for (int i=0;i<_roads.Length;i++)
                 _roads[i].SetVector("_Vehicle",new Vector4(left-i*576,1,1,1));
-            if (view.NewLaunch)
+            if (view.NewLaunch && view.Effects)
             {
-                if (_battle.Last.Work == GunneryWork.Fire) _blast=0;
+                if (_battle.Last.Work == GunneryWork.Fire && !view.Order.Direct) _blast=0;
                 foreach (var projectile in _battle.Last.Flights)
                     if (!projectile.Friendly && projectile.Age == 0) _otherBlast=0;
             }
-            if (view.Playing)
+            if (view.Playing && !view.Mobile)
             {
                 foreach (var e in _battle.Last.Events)
                 {
@@ -263,11 +267,11 @@ namespace BastionMarch.Presentation.Bastions
             }
 
             _ours.Sample(view.HomeX-(float)own.Origin,_ground,own.Power,view.Playing ? (float)own.Motion.Travel : 0,dt);
-            _mount.Sample(view.Order.Angle,_blast,own.Operable);
-            _damage.Sample(_time,own.Equipment,own.Repair.State == DamageControlState.Repairing ||
+            _mount.Sample(view.Order.Angle,view.Effects ? _blast : 5,own.Operable);
+            _damage?.Sample(_time,own.Equipment,own.Repair.State == DamageControlState.Repairing ||
                 own.Repair.State == DamageControlState.Stabilizing && own.Repair.RemainingSteps==0
                 ? own.Repair.TargetId : null,view.Cutaway);
-            _damage.Impact(_localPoint,_hit);
+            _damage?.Impact(_localPoint,_hit);
             bool seen = view.Sighting.HasValue;
             if (_remote.gameObject.activeSelf != seen) _remote.gameObject.SetActive(seen);
             if (seen)
@@ -284,8 +288,8 @@ namespace BastionMarch.Presentation.Bastions
                 }
                 float travel=(_lastFix-view.EnemyX) ?? 0;
                 _theirs.Sample(_theirs.Distance+travel,_ground,true,dt>0 ? travel/dt : 0,dt);
-                _otherMount.Sample(_battle.EnemyAngle ?? 50,_otherBlast,true);
-                _strike.Impact(_remotePoint,_splash);
+                _otherMount.Sample(_battle.EnemyAngle ?? 50,view.Effects ? _otherBlast : 5,true);
+                _strike?.Impact(_remotePoint,_splash);
             }
             else _splash=_otherBlast=5;
 
@@ -295,13 +299,18 @@ namespace BastionMarch.Presentation.Bastions
                 var intel=view.Observer;
                 if (intel.BridgeWork>0 && intel.BridgeWork<RangeIntel.BridgePhases)
                     _fromEast=!(intel.Engineers && intel.PatrolX==RangeIntel.StopWest);
-                _crossing.Sample(view.BridgeProgress,_fromEast,_time);
-                _patrol.Engineers(intel.Engineers);
+                var mission=_fromEast ? intel.EnemyMission : intel.Mission;
+                _crossing.Sample(view.BridgeProgress,_fromEast,_time,
+                    mission is EngineerMission.Foot or EngineerMission.Carrier);
+                _patrol.Mission(intel.Mission,intel.Dismounted,intel.BuildWork>0);
+                _intruder.Mission(intel.EnemyMission ?? EngineerMission.Scout,intel.EnemyDismounted,
+                    intel.BridgeWork>0 && !intel.BridgeKnown && intel.EnemyPatrolX==RangeIntel.StopEast);
+                Effects(view);
             }
             _patrol.Sample(view.Patrol,_time,_battle.Intel.Patrol==ScoutStatus.Returning);
             _intruder.Sample(view.OtherPatrol,_time,false);
             int next=0;
-            if (view.Playing)
+            if (view.Playing && view.Effects)
             {
                 foreach (var shell in _battle.Last.Flights)
                 {
@@ -361,8 +370,10 @@ namespace BastionMarch.Presentation.Bastions
             _theirs.Dispose();
             _mount.Dispose();
             _otherMount.Dispose();
-            _damage.Dispose();
-            _strike.Dispose();
+            _damage?.Dispose();
+            _strike?.Dispose();
+            _homeFx?.Dispose();
+            _remoteFx?.Dispose();
             _patrol.Dispose();
             _intruder.Dispose();
             _crossing?.Dispose();

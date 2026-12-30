@@ -40,13 +40,13 @@ namespace BastionMarch.Presentation.Bastions
             Sample(0, false, 0);
         }
 
-        internal void Sample(float progress, bool fromEast, float time)
+        internal void Sample(float progress, bool fromEast, float time, bool manual = false)
         {
             if (_effects.Disposed) return;
             float p = Mathf.Clamp01(progress);
             _launcher.localPosition = new Vector3(fromEast ? Span : 0, 0, 0);
             _launcher.localScale = new Vector3(fromEast ? -1 : 1, 1, 1);
-            _rig.Pose(p);
+            _rig.Pose(p, manual);
 
             for (int i = 0; i < _lights.Length; i++)
             {

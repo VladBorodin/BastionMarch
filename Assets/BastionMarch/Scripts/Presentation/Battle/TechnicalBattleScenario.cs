@@ -270,7 +270,7 @@ namespace BastionMarch.Presentation.Battle
             _publishedTime = time;
             _published = new TechnicalBattleScenarioSnapshot(owned, intel, _ownGridLayouts, _ownExternalVisualProfiles,
                 _firePlanning.Capture(confirmed), confirmed, _firePlanning.CaptureWork(_phaseProgression.WorkResults),
-                _phaseProgression.Capture(), _phaseProgression.LastDelivery);
+                _phaseProgression.Capture(), _phaseProgression.LastDelivery, _phaseProgression.ContactHistory);
             return _published;
         }
 

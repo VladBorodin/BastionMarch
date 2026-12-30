@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using BastionMarch.Presentation.Localization;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Combat;
@@ -17,6 +18,8 @@ namespace BastionMarch.Presentation.Bastions
         public const double PhaseSeconds = .94;
         [SerializeField] private bool _mobile;
         public bool Mobile => _mobile;
+        public bool Effects { get; private set; }=true;
+        public bool LogOpen => _mobile && _panel.LogOpen;
         [SerializeField] private Camera _camera;
         [SerializeField] private Shader _steelShader, _skyShader, _spriteShader, _bedShader;
         private Material _steel, _flat, _sky, _sprites, _bed;
@@ -29,6 +32,24 @@ namespace BastionMarch.Presentation.Bastions
         private float? _previousPatrol;
         private RangeIntelView _previousIntel;
         private bool _manualSelection;
+        private readonly Dictionary<Guid,(int health,int team,bool working,int morale)> _stations=new();
+        private DamageControlReport _lastRepair;
+        private RangeFireReport _lastFires;
+        private float _impactTime;
+        internal bool BeforeHit => Mobile && Playing && ShellTime<_impactTime;
+        internal RangeFireReport FireReport => BeforeHit ? _lastFires : Battle.Own.Fires;
+        internal int VisibleFires => FireReport.Count;
+        internal DamageControlReport VisibleRepair => BeforeHit ? _lastRepair : Battle.Own.Repair;
+        internal int Health(ModuleInstance post) => BeforeHit ? _stations[post.Id].health : post.CurrentDurability;
+
+        internal (int health,int team,bool working,int morale) Station(ModuleInstance post)
+        {
+            if (BeforeHit) return _stations[post.Id];
+            var own=Battle.Own;
+            var duty=own.Layout.Crew.Assignments.FirstOrDefault(b=>b.Current==post &&
+                b.Brigade.Id!=own.Repair.RepairTeamId);
+            return (post.CurrentDurability,duty?.Brigade.Number ?? 0,duty?.Working ?? false,duty?.Brigade.Morale ?? 0);
+        }
         public Camera ViewCamera => _camera;
         public GunneryRange Battle { get; private set; }
         public bool Ready => Battle != null && _locale != null;
@@ -50,9 +71,10 @@ namespace BastionMarch.Presentation.Bastions
         internal bool Crossed(float t) => _previousShell<t && ShellTime>=t;
         // The resolver already knows the end of the move. Wait until the
         // animation reaches sight range before opening the optical relay.
+        private bool InSight(float x) => Mathf.Abs(x-HomeX)<=(float)Battle.Sight ||
+            Battle.Own.Radio && Patrol is float p && Mathf.Abs(x-p)<=(float)Battle.Sight;
         internal RangeIntelView Observer => Playing && !_previousIntel.Visual &&
-            Battle.Intel.IdentifiedX is decimal x && Mathf.Abs((float)x-HomeX)>(float)Battle.Sight &&
-            (!Patrol.HasValue || Mathf.Abs((float)x-Patrol.Value)>(float)Battle.Sight)
+            Battle.Intel.IdentifiedX is decimal x && !InSight((float)x)
             ? _previousIntel : Battle.Intel;
         internal decimal? Sighting => Battle.Practice ? Battle.IdentifiedX : Observer.IdentifiedX;
         internal float HomeX => Mathf.Lerp((float)Battle.Own.Motion.From,(float)Battle.Own.Center,ShellTime);
@@ -61,10 +83,11 @@ namespace BastionMarch.Presentation.Bastions
         {
             get
             {
-                float? current=(float?)Observer.EnemyPatrolX;
-                if (!_mobile || !Playing || !current.HasValue ||
-                    _previousIntel.EnemyPatrolX is not decimal previous) return current;
-                return Mathf.Lerp((float)previous,current.Value,Progress);
+                float? current=(float?)Battle.Intel.EnemyPatrolX;
+                if (!_mobile || !Playing || !current.HasValue) return current;
+                if (_previousIntel.EnemyPatrolX is decimal previous)
+                    return Mathf.Lerp((float)previous,current.Value,Progress);
+                return InSight(current.Value) ? current : null;
             }
         }
         internal float BridgeProgress
@@ -76,7 +99,7 @@ namespace BastionMarch.Presentation.Bastions
                 return (now-1+Progress)/RangeIntel.BridgePhases;
             }
         }
-        internal bool CanIssue => Planning && (!Order.Fire || Battle.TryForecast(Order,out _));
+        internal bool CanIssue => Planning && (!Order.Fire || Order.Direct || Battle.TryForecast(Order,out _));
         public float? Patrol
         {
             get
@@ -111,16 +134,19 @@ namespace BastionMarch.Presentation.Bastions
 
         // A disclosed calibration target can never be carried into a new
         // blind engagement. Changing exercise creates a fresh sensor history.
-        public bool Restart(bool practice, ulong? seed=null)
+        public bool Restart(bool practice, ulong? seed=null, bool shortStart=false)
         {
             if (Playing) return false;
+            if (shortStart && !_mobile) return false;
+            _panel.ResetWindows();
             _field?.Dispose();
-            Battle=new GunneryRange(practice,seed ?? BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(),0),_mobile);
+            Battle=new GunneryRange(practice,seed ?? BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(),0),_mobile,shortStart);
             _field=new ArtilleryField(_runtime,_camera,_steel,_flat,_sky,_bed,_sprites,Battle);
             _panel.Bind(_field.Image);
             _manualSelection=Cutaway=FollowScout=Repeat=false;
             _clock=0;
             _previousPatrol=null;
+            _previousIntel=null;
             Duration=12;
             Speed=1;
             Selected=Battle.Own.Equipment.TurretPost;
@@ -146,10 +172,40 @@ namespace BastionMarch.Presentation.Bastions
         }
 
         internal bool Amend(decimal? x=null, decimal? radius=null, int? angle=null, bool? fire=null,
-            ScoutOrder? scout=null, int? duration=null, MarchOrder? course=null, bool? engineers=null, bool? search=null) =>
+            ScoutOrder? scout=null, int? duration=null, MarchOrder? course=null, EngineerMission? mission=null, bool? search=null,
+            RangeWeapon? weapon=null,int? deck=null,bool? intercept=null) =>
             Plan(new GunneryOrder(x ?? Order.X,radius ?? Order.Radius,angle ?? Order.Angle,
-                fire ?? Order.Fire,scout ?? Order.Scout,course ?? Order.Course,engineers ?? Order.Engineers,
-                search ?? (!scout.HasValue && Order.Search)),duration ?? Duration);
+                fire ?? Order.Fire,scout ?? Order.Scout,course ?? Order.Course,false,
+                search ?? (!scout.HasValue && Order.Search),weapon ?? Order.Weapon,deck ?? Order.Deck,
+                intercept ?? Order.Intercept,mission ?? Order.Mission),duration ?? Duration);
+
+        public bool SelectWeapon(RangeWeapon weapon) =>
+            _mobile && Amend(weapon:weapon,intercept:false);
+
+        public void ToggleEffects()
+        {
+            if (!_mobile) return;
+            Effects=!Effects;
+            _field.Sample(this,0);
+            Refresh();
+        }
+
+        public void ToggleLog()
+        {
+            if (!_mobile) return;
+            if (!HudVisible) ToggleHud();
+            _panel.Window(this,true);
+        }
+
+        internal void GoTo(Guid post)
+        {
+            if (!Battle.Own.Equipment.Hull.TryGetModule(post,out var module)) return;
+            _panel.ResetWindows();
+            FollowScout=false;
+            if (!Cutaway) ToggleCutaway();
+            Inspect(module.Position);
+            Frame();
+        }
 
         public bool SetAim(decimal x) => Amend(x:Math.Clamp(x,0,Battle.Extent));
 
@@ -161,7 +217,7 @@ namespace BastionMarch.Presentation.Bastions
             return true;
         }
 
-        public bool AimAhead() => Battle.LeadPoint(Order.Angle) is decimal x && Amend(x:x,radius:0);
+        public bool AimAhead() => !Order.Direct && Battle.LeadPoint(Order.Angle) is decimal x && Amend(x:x,radius:0);
 
         internal void ToggleExercise()
         {
@@ -182,7 +238,7 @@ namespace BastionMarch.Presentation.Bastions
         public bool Defense()
         {
             if (!Planning) return false;
-            bool ok = Battle.Practice ? Battle.OrderPair(Battle.Time) :
+            bool ok = Battle.Practice ? Battle.OrderPair(Battle.Time,Order.Weapon,Order.Deck) :
                 Battle.SetEnemy(Battle.Time,!Battle.EnemyEnabled);
             Refresh();
             return ok;
@@ -201,7 +257,7 @@ namespace BastionMarch.Presentation.Bastions
         public void NextPost()
         {
             var list=Battle.Own.Equipment.Hull.Modules
-                .Where(m=>m.CurrentDurability<m.Definition.MaxDurability || m==Battle.Own.Equipment.TurretPost)
+                .Where(m=>Health(m)<m.Definition.MaxDurability || m==Battle.Own.Equipment.TurretPost)
                 .OrderBy(m=>m.Position.Deck).ThenBy(m=>m.Position.X).ToArray();
             Inspect(list[(Array.IndexOf(list,Selected)+1)%list.Length].Position);
         }
@@ -218,6 +274,7 @@ namespace BastionMarch.Presentation.Bastions
         public bool Issue()
         {
             if (!CanIssue || !Battle.Issue(Battle.Time,Duration,Order)) return false;
+            _panel.CloseWeapons();
             Playing=true;
             BeginPhase();
             return true;
@@ -225,6 +282,16 @@ namespace BastionMarch.Presentation.Bastions
 
         private void BeginPhase()
         {
+            // Simulation commits the whole phase at once. Keep the pre-hit
+            // values for any station the player may inspect during flight.
+            _impactTime=0;
+            if (Mobile)
+            {
+                _lastRepair=Battle.Own.Repair;
+                _lastFires=Battle.Own.Fires;
+                _stations.Clear();
+                foreach (var m in Battle.Own.Equipment.Hull.Modules) _stations[m.Id]=Station(m);
+            }
             _previousIntel=Battle.Intel;
             _previousPatrol=(float?)_previousIntel.PatrolX;
             _clock=0;
@@ -233,12 +300,20 @@ namespace BastionMarch.Presentation.Bastions
             if (!Battle.Intel.PatrolX.HasValue) FollowScout=false;
             if (Order.Scout!=ScoutOrder.Keep)
                 Order=new GunneryOrder(Order.X,Order.Radius,Order.Angle,Order.Fire,ScoutOrder.Keep,
-                    Order.Course,Order.Engineers);
+                    Order.Course,false,false,Order.Weapon,Order.Deck,Order.Intercept,Order.Mission);
+            if (Mobile)
+                foreach (var e in Battle.Last.Events)
+                    if (!e.Friendly && e.Strike.Hit) _impactTime=Mathf.Max(_impactTime,(float)e.Time);
             _field.Sample(this,0);
+            if (!BeforeHit) ShowDamage();
+            Refresh();
+        }
+
+        private void ShowDamage()
+        {
             if (!_manualSelection && Battle.Last.Repair.Hits.Count>0 &&
                 Battle.Own.Equipment.Hull.TryGetModule(Battle.Last.Repair.Hits[0].ModuleId,out var post)) Selected=post;
             _field.Reveal(this);
-            Refresh();
         }
 
         public bool Interrupt()
@@ -308,12 +383,16 @@ namespace BastionMarch.Presentation.Bastions
             while (Playing && seconds>0)
             {
                 var previous=Observer;
+                bool pending=BeforeHit;
+                bool sighted=OtherPatrol.HasValue;
                 _previousShell=ShellTime;
                 double step=Math.Min(PhaseSeconds-_clock,seconds);
                 _clock+=step;
                 seconds-=step;
                 _field.Sample(this,(float)step);
-                if (previous!=Observer || Battle.Last.Events.Any(e=>Crossed((float)e.Time))) Refresh();
+                if (pending && !BeforeHit) ShowDamage();
+                if (previous!=Observer || sighted!=OtherPatrol.HasValue || Battle.Last.Events.Any(e=>Crossed((float)e.Time)) ||
+                    Mobile && (NewLaunch || Crossed(1))) Refresh();
                 else _panel.Animate();
                 if (_clock<PhaseSeconds-1e-8) return;
                 if (Battle.Resolving) BeginPhase();
@@ -357,6 +436,10 @@ namespace BastionMarch.Presentation.Bastions
                 if (keys.vKey.wasPressedThisFrame) TrackScout();
                 if (_mobile)
                 {
+                    if (keys.jKey.wasPressedThisFrame) ToggleLog();
+                    if (keys.wKey.wasPressedThisFrame && HudVisible) _panel.Window(this,false);
+                    if (keys.fKey.wasPressedThisFrame) ToggleEffects();
+                    if (keys.escapeKey.wasPressedThisFrame) _panel.ResetWindows();
                     if (keys.aKey.wasPressedThisFrame) Amend(course:MarchOrder.Reverse);
                     if (keys.sKey.wasPressedThisFrame) Amend(course:MarchOrder.Hold);
                     if (keys.dKey.wasPressedThisFrame) Amend(course:MarchOrder.Forward);

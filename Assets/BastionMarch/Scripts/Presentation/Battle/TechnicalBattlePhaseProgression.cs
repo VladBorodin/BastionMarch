@@ -162,6 +162,8 @@ namespace BastionMarch.Presentation.Battle
         // The last observed step survives planning, including a change of turn.
         // It is replaced only by the next successfully resolved common phase.
         internal TechnicalBattleDeliveryFrame LastDelivery { get; private set; }
+        internal IReadOnlyList<TechnicalBattleDeliveryContact> ContactHistory { get; private set; }
+            = Array.Empty<TechnicalBattleDeliveryContact>();
 
         internal TechnicalBattlePhaseProgression(BattleTurnCoordinator coordinator, Guid ownParticipantId,
             bool discloseDeliveries = false)
@@ -198,7 +200,13 @@ namespace BastionMarch.Presentation.Battle
                 return TechnicalBattlePlanningFailure.CoordinatorRejected;
 
             if (_discloseDeliveries)
+            {
                 LastDelivery = TechnicalBattleDeliveryFrame.FromOpenRange(time, result, _ownParticipantId);
+                // Publish once, after acceptance. Previously captured snapshots
+                // retain the exact prefix they were originally allowed to read.
+                if (LastDelivery != null && LastDelivery.Contacts.Count > 0)
+                    ContactHistory = Array.AsReadOnly(ContactHistory.Concat(LastDelivery.Contacts).ToArray());
+            }
             RecordWeaponWork(time, work);
             var fired = result.FireExecutions.Select(item => item.OrderId).ToHashSet();
             var skipped = (result.FireAssessment?.FailedOrders ?? Array.Empty<BattleFireReadinessResult>())

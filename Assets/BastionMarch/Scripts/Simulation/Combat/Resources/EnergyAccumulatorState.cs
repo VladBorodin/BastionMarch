@@ -24,6 +24,7 @@ namespace BastionMarch.Simulation.Combat.Resources
         private int _lastChargedTurnNumber;
         private int _lastChargedActionPhase;
         private long _chargedEnergyUnitsThisPhase;
+        private bool _canPrime;
 
         public EnergyAccumulatorState(
             EnergyAccumulatorFeatureDefinition definition,
@@ -40,6 +41,17 @@ namespace BastionMarch.Simulation.Combat.Resources
             }
 
             StoredEnergyUnits = initialStoredEnergyUnits;
+            _canPrime = initialStoredEnergyUnits == 0;
+        }
+
+        // Scenario setup only, before a fresh installed bank has taken part
+        // in a phase. This never renews an exhausted or previously used bank.
+        internal void PrimeBeforeDeployment()
+        {
+            if (!_canPrime || _lastChargedTurnNumber!=0 || StoredEnergyUnits!=0)
+                throw new InvalidOperationException("The accumulator has already been commissioned.");
+            _canPrime=false;
+            StoredEnergyUnits=Definition.CapacityEnergyUnits;
         }
         public long GetRemainingChargeCapacityForPhase(
             int turnNumber,

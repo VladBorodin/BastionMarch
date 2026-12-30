@@ -6,7 +6,8 @@ using BastionMarch.Simulation.Modules.Features;
 
 namespace BastionMarch.Simulation.Combat
 {
-    public enum GunneryWork { Idle, Prepare, Aim, Fire, Reload, Supply, NoPower, NoCrew, FeedBlocked, Empty, OutOfArc }
+    public enum GunneryWork { Idle, Prepare, Aim, Fire, Reload, Supply, NoPower, NoCrew, FeedBlocked, Empty, OutOfArc,
+        NoFix, Charging, Cooling, Tracking, BeltFeed }
 
     public readonly struct GunneryOrder
     {
@@ -18,10 +19,16 @@ namespace BastionMarch.Simulation.Combat
         public MarchOrder Course { get; }
         public bool Engineers { get; }
         public bool Search { get; }
+        public EngineerMission Mission { get; }
+        public RangeWeapon Weapon { get; }
+        public int Deck { get; }
+        public bool Intercept { get; }
+        public bool Direct => RangeArmament.Direct(Weapon);
 
         public GunneryOrder(decimal x, decimal radius = 0, int angle = 50, bool fire = true,
             ScoutOrder scout = ScoutOrder.Keep, MarchOrder course = MarchOrder.Hold, bool engineers = false,
-            bool search = false)
+            bool search = false, RangeWeapon weapon = RangeWeapon.Standard, int deck = 0,
+            bool intercept = false, EngineerMission mission = EngineerMission.Scout)
         {
             X = x;
             Radius = radius;
@@ -29,14 +36,21 @@ namespace BastionMarch.Simulation.Combat
             Fire = fire;
             Scout = scout;
             Course = course;
-            Engineers = engineers;
+            Mission = engineers && mission==EngineerMission.Scout ? EngineerMission.BridgeLayer : mission;
+            Engineers = Mission!=EngineerMission.Scout;
+            Weapon = weapon;
+            Deck = deck;
+            Intercept = intercept;
             Search = search;
         }
 
         public bool ValidFor(GunneryBattery side) =>
             X >= 0 && X <= side.Extent && Radius >= 0 && Radius <= 180 &&
             Course >= MarchOrder.Hold && Course <= MarchOrder.Reverse &&
-            (side.Mobile || Course == MarchOrder.Hold && !Engineers) &&
+            Mission >= EngineerMission.Scout && Mission <= EngineerMission.Carrier &&
+            Weapon >= RangeWeapon.Standard && Weapon <= RangeWeapon.MachineGun &&
+            Deck>=0 && Deck<4 && (!Intercept || Weapon==RangeWeapon.MachineGun) &&
+            (side.Mobile || Course == MarchOrder.Hold && !Engineers && Weapon==RangeWeapon.Standard) &&
             (!Search || side.Mobile && Scout == ScoutOrder.Send) &&
             (Angle == 38 || Angle == 50 || Angle == 65) &&
             Scout >= ScoutOrder.Keep && Scout <= ScoutOrder.Recall;
@@ -102,6 +116,11 @@ namespace BastionMarch.Simulation.Combat
                 new Guid("cdb21aa0-28bf-43f3-a844-3284e34091b0");
             Layout = new FirstMarchScenario(MarchChassis.Tracked, convoy: true);
             _control = new DamageControl(Equipment, Layout.Crew);
+            if (mobile)
+            {
+                Require(Equipment.Reserve.TryGetEnergyAccumulator("reserve",out _bank));
+                _bank.PrimeBeforeDeployment();
+            }
             Require(_mount.Magazine.TryInstallFullPackage(Package));
             Require(Equipment.Store.AmmoStorage.TryStoreFullPackages(Package, 2));
             CheckPosts();
@@ -116,7 +135,9 @@ namespace BastionMarch.Simulation.Combat
 
         internal void Recover(int tick)
         {
+            if (Mobile) AdvanceFires(tick);
             Require(_control.TryAdvance(tick));
+            if (Mobile) PublishFires();
             CheckPosts();
         }
 
@@ -131,6 +152,7 @@ namespace BastionMarch.Simulation.Combat
         internal GunneryArc? Execute(GunneryOrder order, BattleRandomSource rolls, int turn, int phase,
             BatteryMove motion, RangeWeather weather, bool calibrated = false)
         {
+            _tracking = false;
             if (!Power) return Wait(GunneryWork.NoPower);
             if (!Operable) return Wait(GunneryWork.NoCrew);
             if (_mount.IsReloading)

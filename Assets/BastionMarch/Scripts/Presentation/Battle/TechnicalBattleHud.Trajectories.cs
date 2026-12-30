@@ -13,6 +13,19 @@ namespace BastionMarch.Presentation.Battle
         private RectTransform _trajectories;
         private TechnicalBattleTrajectoryGraphic _ownTrace, _targetTrace, _overviewTrace;
         private Text _traceLegend;
+        private RectTransform _reports;
+        private Text _reportText;
+        private readonly TechnicalBattleContactEffects _effects = new();
+        [SerializeField] private bool _contactEffectsEnabled = true;
+        public bool ContactEffectsEnabled
+        {
+            get => _contactEffectsEnabled;
+            set
+            {
+                _contactEffectsEnabled = value;
+                if (!value) ClearContactEffects();
+            }
+        }
         private TechnicalBattleScenarioSnapshot _traceSnapshot;
         private TechnicalBattleAimDraft _traceDraft;
         private TechnicalBattleTrajectoryPrediction _prediction;
@@ -49,6 +62,27 @@ namespace BastionMarch.Presentation.Battle
             _traceLegend = MakeText("Trajectory legend", strip, 0.015f, 0.04f, 0.985f, 0.96f, TextAnchor.MiddleLeft);
             _traceLegend.resizeTextMaxSize = 16;
             _trajectories.gameObject.SetActive(false);
+            _reports = MakeRect("Observed contacts", _canvasRoot.transform, 0.505f, 0.01f, 0.995f, 0.055f);
+            var backing = _reports.gameObject.AddComponent<Image>();
+            backing.color = new Color(0.055f, 0.085f, 0.12f, 0.91f);
+            backing.raycastTarget = false;
+            _reportText = MakeText("Contact reports", _reports, 0.015f, 0f, 0.985f, 1f, TextAnchor.MiddleLeft);
+            _reportText.resizeTextMaxSize = 15;
+            _reportText.color = new Color(1f, 0.83f, 0.52f);
+            _reports.gameObject.SetActive(false);
+        }
+
+        public void ClearContactEffects()
+        {
+            _effects.Clear();
+            ShowContactEffects();
+        }
+
+        private void ShowContactEffects()
+        {
+            if (_ownTrace != null) _ownTrace.ShowContactEffects(_effects);
+            if (_targetTrace != null) _targetTrace.ShowContactEffects(_effects);
+            if (_overviewTrace != null) _overviewTrace.ShowContactEffects(_effects);
         }
 
         private void RefreshTrajectories()
@@ -71,6 +105,15 @@ namespace BastionMarch.Presentation.Battle
 
             var frame = snapshot?.LastDelivery;
             bool show = frame != null || _prediction != null;
+            _effects.Sample(view != null ? view.State?.LastDelivery : null, Time.unscaledTime,
+                visible && ContactEffectsEnabled);
+            ShowContactEffects();
+            bool ready = BastionTexts.IsReady;
+            string locale = ready ? BastionTexts.CurrentLanguageCode : null;
+            bool refreshText = changed || _traceLocale != locale;
+            _traceLocale = locale;
+            if (refreshText)
+                ShowReports(snapshot, ready, frame != null ? 0.165f : show ? 0.085f : 0.01f);
             if (_trajectories.gameObject.activeSelf != show)
                 _trajectories.gameObject.SetActive(show);
             if (!show)
@@ -94,11 +137,8 @@ namespace BastionMarch.Presentation.Battle
                 else
                     overview.SetActive(false);
             }
-            bool ready = BastionTexts.IsReady;
-            string locale = ready ? BastionTexts.CurrentLanguageCode : null;
-            if (!changed && _traceLocale == locale)
+            if (!refreshText)
                 return;
-            _traceLocale = locale;
 
             string forecast = _prediction == null ? "" :
                 Label(ready, UiTextKeys.BattleForecast, "Forecast only") + "   " +
@@ -106,6 +146,25 @@ namespace BastionMarch.Presentation.Battle
                     .Select(kind => ready ? BastionTexts.EnumLabel(kind) : kind.ToString()));
             _traceLegend.text = forecast + (frame == null ? "" :
                 (forecast.Length > 0 ? "\n" : "") + FormatDelivery(frame, ready));
+        }
+
+        private void ShowReports(TechnicalBattleScenarioSnapshot snapshot, bool ready, float bottom)
+        {
+            var history = snapshot?.ContactHistory;
+            bool show = history != null && history.Count > 0;
+            _reports.gameObject.SetActive(show);
+            if (!show)
+                return;
+            _reports.anchorMin = new Vector2(0.505f, bottom);
+            _reports.anchorMax = new Vector2(0.995f, bottom + 0.045f);
+            string text = Label(ready, UiTextKeys.BattlePathContacts, "Contacts") + " " + history.Count;
+            for (int i = Mathf.Max(0, history.Count - 3); i < history.Count; i++)
+            {
+                var item = history[i];
+                text += $"    {item.Id.TurnNumber}/{item.Id.ActionPhase}  #{item.Id.Delivery.IndividualIndex + 1}" +
+                    $"  X {item.Point.X:0.#}  Y {item.Point.Y:0.#}";
+            }
+            _reportText.text = text;
         }
 
         private static string FormatDelivery(TechnicalBattleDeliveryFrame frame, bool ready)
