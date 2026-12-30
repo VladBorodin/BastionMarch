@@ -7,12 +7,15 @@ namespace BastionMarch.Presentation.Bastions
     internal static partial class ShowcaseRooms
     {
         internal static void BuildLiving(Transform parent, ShowcaseScenario s, ShowcaseInterior kit,
-            Material plating, Material sprites)
+            Material plating, Material sprites) =>
+            BuildLiving(parent, s.Hull, s.Habitation, s.Shaft, kit, plating, sprites,
+                s.GeneratorOnline, s.Alarm, s.FeedCompleted, false);
+
+        internal static void BuildLiving(Transform parent, Bastion hull, HabitationPlan plan, ModuleInstance shaft,
+            ShowcaseInterior kit, Material plating, Material sprites, bool power, bool alarm, bool loaded, bool march)
         {
-            var hull = s.Hull;
             var frame = new ShowcaseBatch();
-            bool power = s.GeneratorOnline;
-            foreach (var room in s.Habitation.Rooms)
+            foreach (var room in plan.Rooms)
             {
                 float x = 3 * room.Position.X, y = 2 * room.Position.Deck, width = 3 * room.Width;
                 bool lit = power && !room.Damaged;
@@ -29,7 +32,7 @@ namespace BastionMarch.Presentation.Bastions
                 // Independent red alarm repeater and amber damage tag.
                 float end = x + width - .27f;
                 frame.Plate(end - .135f, y + 1.49f, .25f, .28f, -.66f, 0x2b2c2a);
-                frame.Disc(end, y + 1.63f, .076f, .076f, -.68f, s.Alarm ? 0xff4c28 : lit ? 0x85e0c3 : 0x684d38);
+                frame.Disc(end, y + 1.63f, .076f, .076f, -.68f, alarm ? 0xff4c28 : lit ? 0x85e0c3 : 0x684d38);
                 if (room.Damaged)
                 {
                     frame.Rect(x + .12f, y + .09f, width - .24f, .12f, -.87f, 0x40241f);
@@ -42,14 +45,15 @@ namespace BastionMarch.Presentation.Bastions
             // stays a single through volume. No extra cutaway floor or hidden bunk.
             foreach (var m in hull.Modules)
             {
-                if (s.Habitation.RoomAt(m.Position) != null) continue;
+                if (plan.RoomAt(m.Position) != null) continue;
                 float x = 3 * m.Position.X, y = 2 * m.Position.Deck;
-                if (m == s.Shaft)
+                if (m == shaft)
                 {
                     Shaft(frame, x, y, 2 * m.Definition.Size.Height, power);
                     continue;
                 }
-                var equipment = kit.Get(m.Definition.Id, m.Definition.Size.Width, false, s.FeedCompleted);
+                var equipment = march ? kit.MarchEquipment(m.Definition.Id, m.Definition.Size.Width, false) :
+                    kit.Get(m.Definition.Id, m.Definition.Size.Width, false, loaded);
                 if (equipment != null)
                     Picture(parent, "Behind grille " + m.Definition.Id, x + 1.5f * m.Definition.Size.Width,
                         y + 1, .02f, equipment, sprites, new Color(.42f, .46f, .48f));
@@ -58,12 +62,12 @@ namespace BastionMarch.Presentation.Bastions
             foreach (var cell in hull.HullMask.EnumerateCells())
             {
                 float x = 3 * cell.X, y = 2 * cell.Deck;
-                var room = s.Habitation.RoomAt(cell);
+                var room = plan.RoomAt(cell);
                 hull.TryGetModuleAt(cell, out var module);
-                if (room == null && module != s.Shaft) Grille(frame, x, y, module == null);
+                if (room == null && (shaft == null || module != shaft)) Grille(frame, x, y, module == null);
                 if (cell.X == 0 || !hull.IsHullCell(new GridPosition(cell.X - 1, cell.Deck)))
                     EndCap(frame, x, y);
-                var right = s.Habitation.RoomAt(new GridPosition(cell.X + 1, cell.Deck));
+                var right = plan.RoomAt(new GridPosition(cell.X + 1, cell.Deck));
                 if (room == null || room != right)
                 {
                     if (room != null && right != null)
@@ -73,7 +77,7 @@ namespace BastionMarch.Presentation.Bastions
                     }
                     else EndCap(frame, x + 3, y);
                 }
-                if (module != s.Shaft || cell.Deck == hull.DeckCount - 1) Rail(frame, x, y + 2, 3);
+                if ((shaft == null || module != shaft) || cell.Deck == hull.DeckCount - 1) Rail(frame, x, y + 2, 3);
             }
             foreach (var face in hull.HullMask.EnumerateExteriorFaces())
                 if (face.Direction == GridDirection.Down) Rail(frame, face.Cell.X * 3, face.Cell.Deck * 2, 3);

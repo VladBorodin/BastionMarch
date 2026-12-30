@@ -13,13 +13,14 @@ Shader "BastionMarch/Showcase/Quarry"
             #pragma target 3.0
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
+            float2 _Observer;
             struct View {float4 pos:SV_POSITION; float2 p:TEXCOORD0;};
             View Vert(float4 vertex:POSITION)
             {
                 View o;
                 float3 world = TransformObjectToWorld(vertex.xyz);
                 o.pos = TransformWorldToHClip(world);
-                o.p = world.xy;
+                o.p = world.xy - _Observer;
                 return o;
             }
             float H(float2 p)

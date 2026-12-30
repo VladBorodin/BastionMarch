@@ -82,6 +82,46 @@ MonoBehaviour:
     m_Localized: "Turret crew station"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371486000
+    m_Localized: "Fuel tanks"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371486001
+    m_Localized: "Diesel generator"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371486002
+    m_Localized: "Cargo shaft"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371486003
+    m_Localized: "Air filtration"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371486004
+    m_Localized: "Gun automation"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371486005
+    m_Localized: "Hospital"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371486006
+    m_Localized: "Headquarters"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371486007
+    m_Localized: "Helm"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371486008
+    m_Localized: "Radio room"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371486009
+    m_Localized: "Service ladder"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

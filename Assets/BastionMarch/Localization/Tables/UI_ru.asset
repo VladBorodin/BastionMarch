@@ -1947,6 +1947,274 @@ MonoBehaviour:
     m_Localized: "Оборудование занимает всю глубину."
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371485000
+    m_Localized: "БАСТИОН  № 24"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485001
+    m_Localized: "МАРШ   /   КАРЬЕР"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485002
+    m_Localized: "Броня"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485003
+    m_Localized: "Посты"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485004
+    m_Localized: "Быт"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485005
+    m_Localized: "Крупнее"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485006
+    m_Localized: "Общий вид"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485007
+    m_Localized: "Скрыть · H"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485008
+    m_Localized: "Сначала"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485009
+    m_Localized: "Готов к маршу"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485010
+    m_Localized: "Вперёд"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485011
+    m_Localized: "Тормоз"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485012
+    m_Localized: "Назад"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485013
+    m_Localized: "Пауза"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485014
+    m_Localized: "Продолжить"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485015
+    m_Localized: "+1 фаза"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485016
+    m_Localized: "До конца фазы"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485017
+    m_Localized: "Без лимита"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485018
+    m_Localized: "Фаз за приказ  {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485019
+    m_Localized: "ФАЗА  {0}     /     ПУТЬ  {1} из {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485020
+    m_Localized: "{0} ед/ф     {1}°     {2} л.с.     Топливо  {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485021
+    m_Localized: "№ {0}   {1}  ·  {2} чел.    /    {3}  ·  {4}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485022
+    m_Localized: "Приказ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485023
+    m_Localized: "Авто"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485024
+    m_Localized: "На посту"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485025
+    m_Localized: "В резерве"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485026
+    m_Localized: "В пути · {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485027
+    m_Localized: "Нет пути"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485028
+    m_Localized: "Назначить"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485029
+    m_Localized: "Авто"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485030
+    m_Localized: "Авария"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485031
+    m_Localized: "Чинить первым"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485032
+    m_Localized: "Снять"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485033
+    m_Localized: "Вернуть"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485034
+    m_Localized: "Свободный отсек"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485035
+    m_Localized: "Палуба {0}   /   {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485036
+    m_Localized: "A / S / D   Ход      ·      Пробел   Пауза      ·      Tab   Посты      ·      B   Быт      ·      Колесо   Масштаб      ·      ПКМ   Камера      ·      Home   Общий вид"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485037
+    m_Localized: "Выберите бригаду стрелками, затем отсек мышью и нажмите «Назначить». «Авто» снимает приоритет приказа."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485038
+    m_Localized: "Вахта на постах    /    Экипаж  {0}    ·    Коек  {1}    ·    Вентиляция  {2}    ·    Комфорт  {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485039
+    m_Localized: "Бригада не может занять этот пост. Проверьте проходы и выберите доступный отсек."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485040
+    m_Localized: "Изменить приоритет ремонта этого отсека сейчас нельзя."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485041
+    m_Localized: "Конец маршрута"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485042
+    m_Localized: "Путь непроходим"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485043
+    m_Localized: "Путь занят"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485044
+    m_Localized: "Марш запрещён"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485045
+    m_Localized: "Нет подачи топлива"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485046
+    m_Localized: "Только отход"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485047
+    m_Localized: "Генератор отключён"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485048
+    m_Localized: "Нет рулевого поста"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485049
+    m_Localized: "Штаб не работает"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485050
+    m_Localized: "Не хватает воздуха"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485051
+    m_Localized: "Не хватает тяги"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485052
+    m_Localized: "Нет общей шахты"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485053
+    m_Localized: "Борьба за живучесть   /   Комплектов  {0}. Дайте бригадам время кнопкой «+1 фаза»."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485054
+    m_Localized: "Паника   /   Бригада борется за живучесть. Продолжите по фазам. Комплектов  {0}."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485055
+    m_Localized: "Временная заплата. Для отхода нажмите «Назад». Полный ремонт доступен при новом запуске полигона."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485056
+    m_Localized: "Заплата"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485057
+    m_Localized: "Ремонт"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485058
+    m_Localized: "Тревога"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485059
+    m_Localized: "Автоматика"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485060
+    m_Localized: "Расчёт"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485061
+    m_Localized: "Нет связи"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485062
+    m_Localized: "Связь"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485063
+    m_Localized: "Огонь"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485064
+    m_Localized: "Без досылки"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485065
+    m_Localized: "Нет огня"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485066
+    m_Localized: "Цель бригады   /   {0}"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

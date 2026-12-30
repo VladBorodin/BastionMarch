@@ -1854,6 +1854,274 @@ MonoBehaviour:
     m_Localized: "Equipment occupies the full depth."
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371485000
+    m_Localized: "BASTION  No. 24"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485001
+    m_Localized: "MARCH   /   QUARRY"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485002
+    m_Localized: "Armour"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485003
+    m_Localized: "Stations"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485004
+    m_Localized: "Quarters"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485005
+    m_Localized: "Detail"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485006
+    m_Localized: "Overview"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485007
+    m_Localized: "Hide · H"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485008
+    m_Localized: "Restart"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485009
+    m_Localized: "Ready to march"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485010
+    m_Localized: "Forward"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485011
+    m_Localized: "Brake"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485012
+    m_Localized: "Reverse"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485013
+    m_Localized: "Pause"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485014
+    m_Localized: "Resume"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485015
+    m_Localized: "+1 phase"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485016
+    m_Localized: "Finish phase"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485017
+    m_Localized: "Continuous"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485018
+    m_Localized: "Order length  {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485019
+    m_Localized: "PHASE  {0}     /     ROUTE  {1} of {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485020
+    m_Localized: "{0} u/ph     {1}°     {2} hp     Fuel  {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485021
+    m_Localized: "No. {0}   {1}  ·  {2} crew    /    {3}  ·  {4}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485022
+    m_Localized: "Ordered"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485023
+    m_Localized: "Auto"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485024
+    m_Localized: "On station"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485025
+    m_Localized: "Standby"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485026
+    m_Localized: "In transit · {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485027
+    m_Localized: "No route"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485028
+    m_Localized: "Assign"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485029
+    m_Localized: "Auto"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485030
+    m_Localized: "Damage"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485031
+    m_Localized: "Repair first"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485032
+    m_Localized: "Remove"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485033
+    m_Localized: "Reinstall"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485034
+    m_Localized: "Empty bay"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485035
+    m_Localized: "Deck {0}   /   {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485036
+    m_Localized: "A / S / D   Drive      ·      Space   Pause      ·      Tab   Stations      ·      B   Quarters      ·      Wheel   Zoom      ·      RMB   Pan      ·      Home   Overview"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485037
+    m_Localized: "Use the arrows to select a team, click a compartment and choose Assign. Auto releases the standing order."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485038
+    m_Localized: "All hands on duty    /    Crew  {0}    ·    Berths  {1}    ·    Ventilation  {2}    ·    Comfort  {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485039
+    m_Localized: "This team cannot take the station. Check the passages and select a reachable compartment."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485040
+    m_Localized: "This compartment cannot be given repair priority now."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485041
+    m_Localized: "End of route"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485042
+    m_Localized: "Route impassable"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485043
+    m_Localized: "Route occupied"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485044
+    m_Localized: "March denied"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485045
+    m_Localized: "No fuel supply"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485046
+    m_Localized: "Withdraw only"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485047
+    m_Localized: "Generator offline"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485048
+    m_Localized: "Helm unavailable"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485049
+    m_Localized: "HQ unavailable"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485050
+    m_Localized: "Insufficient air"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485051
+    m_Localized: "Insufficient power"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485052
+    m_Localized: "Shaft missing"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485053
+    m_Localized: "Damage control   /   {0} kits left. Use +1 phase to give the teams time."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485054
+    m_Localized: "Panic   /   The crew is securing the compartment. Advance in steps. Kits left  {0}."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485055
+    m_Localized: "Temporary patch. Select Reverse to withdraw. Restart the range for a full overhaul."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485056
+    m_Localized: "Patched"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485057
+    m_Localized: "Repairing"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485058
+    m_Localized: "Alarm"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485059
+    m_Localized: "Automatic"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485060
+    m_Localized: "Manual crew"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485061
+    m_Localized: "Radio offline"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485062
+    m_Localized: "Radio"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485063
+    m_Localized: "Fire ready"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485064
+    m_Localized: "Magazine only"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485065
+    m_Localized: "Fire disabled"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371485066
+    m_Localized: "Team destination   /   {0}"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

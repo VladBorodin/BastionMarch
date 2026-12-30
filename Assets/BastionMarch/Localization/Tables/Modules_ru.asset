@@ -86,6 +86,46 @@ MonoBehaviour:
     m_Localized: "\u041f\u043e\u0434\u0431\u0430\u0448\u0435\u043d\u043d\u044b\u0439 \u043f\u043e\u0441\u0442"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371486000
+    m_Localized: "Топливные цистерны"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371486001
+    m_Localized: "Дизельная электростанция"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371486002
+    m_Localized: "Грузовая шахта"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371486003
+    m_Localized: "Вентиляция и фильтры"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371486004
+    m_Localized: "Автоматика орудия"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371486005
+    m_Localized: "Госпиталь"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371486006
+    m_Localized: "Штаб"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371486007
+    m_Localized: "Рулевая рубка"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371486008
+    m_Localized: "Радиорубка"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371486009
+    m_Localized: "Сервисный трап"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

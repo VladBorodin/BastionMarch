@@ -1,8 +1,10 @@
 #if UNITY_EDITOR
+using System;
 using System.Collections;
 using System.IO;
 using BastionMarch.Presentation.Bastions;
 using BastionMarch.Presentation.Localization;
+using BastionMarch.Simulation.Bastions;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.Media;
@@ -21,6 +23,66 @@ namespace BastionMarch.Presentation.PlayModeTests
         {
             var path = Path.Combine(directory, living ? "Bastion-17-Living.mp4" : "Bastion-17.mp4");
             var camera = view.ViewCamera;
+            return Record(camera, path, living ? 42 : 44, () =>
+            {
+                view.ResetDrill();
+                if (view.HudVisible) view.ToggleControls();
+            }, frame =>
+            {
+                if (living) LivingTour(view, frame);
+                else Direct(view, frame);
+            });
+        }
+
+        internal static IEnumerator March(BastionMarchDemo view, string directory)
+        {
+            return Record(view.ViewCamera, Path.Combine(directory, "First-March-24.mp4"), 51, () =>
+            {
+                view.ResetRange();
+                if (view.HudVisible) view.ToggleHud();
+            }, frame =>
+            {
+                float t = (float)frame / Fps;
+                var home = new Vector2(25.3f, 2.26f);
+                var wheels = new Vector2(42,-1);
+                var helm = new Vector2(30,4.85f);
+                void Travel(float start, float end, Vector2 a, Vector2 b, float from, float to)
+                {
+                    if (t < start || t > end) return;
+                    float u = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(start, end, t));
+                    view.SetCamera(Vector2.Lerp(a, b, u), Mathf.Lerp(from, to, u));
+                }
+                if (frame == Fps) view.Issue(MarchOrder.Forward);
+                Travel(1.6f, 4, home, wheels, 1, 4);
+                Travel(9, 12, wheels, home, 4, 1);
+                if (frame == 17*Fps) view.SetView(MarchView.Posts);
+                Travel(17.5f, 20, home, helm, 1, 4.1f);
+                Travel(23, 25, helm, home, 4.1f, 1);
+                if (frame == 26*Fps) view.SetView(MarchView.Living);
+                if (frame == 29*Fps) view.SetView(MarchView.Exterior);
+                if (frame == 32*Fps) view.ToggleHud();
+                if (frame == 34*Fps)
+                {
+                    view.SetView(MarchView.Posts);
+                    Assert.That(view.DamageOrPrioritize(), Is.True);
+                }
+                Travel(34, 36, home, helm, 1, 3.6f);
+                Travel(38, 40, helm, home, 3.6f, 1);
+                if (frame == 41*Fps)
+                {
+                    Assert.That(view.Scenario.Crew.SlowOnly, Is.True);
+                    view.SetView(MarchView.Exterior);
+                    view.Issue(MarchOrder.Reverse);
+                }
+                if (frame == 43*Fps) view.ToggleHud();
+                Travel(43, 45, home, wheels, 1, 3.5f);
+                Travel(47, 49, wheels, home, 3.5f, 1);
+            });
+        }
+
+        private static IEnumerator Record(Camera camera, string path, int duration,
+            System.Action initialize, System.Action<int> direct)
+        {
             var oldTarget = camera.targetTexture;
             float oldStep = Time.captureDeltaTime;
             var target = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32);
@@ -35,15 +97,13 @@ namespace BastionMarch.Presentation.PlayModeTests
                 camera.targetTexture = target;
                 Time.captureFramerate = Fps;
                 BastionTexts.TrySetLanguage("ru");
-                view.ResetDrill();
-                if (view.HudVisible) view.ToggleControls();
+                initialize();
                 yield return null;
                 yield return null;
                 using var encoder = new MediaEncoder(path, video);
-                for (int frame = 0; frame < (living ? 42 : 44) * Fps; frame++)
+                for (int frame = 0; frame < duration * Fps; frame++)
                 {
-                    if (living) LivingTour(view, frame);
-                    else Direct(view, frame);
+                    direct(frame);
                     yield return null;
                     var previous = RenderTexture.active;
                     try
@@ -65,6 +125,47 @@ namespace BastionMarch.Presentation.PlayModeTests
             }
             Assert.That(new FileInfo(path).Length, Is.GreaterThan(1024));
             Debug.Log("Showcase recording: " + path);
+        }
+
+        internal static IEnumerator Frame(Camera camera, string output, string label,int w=1920,int h=1080)
+        {
+            var old=camera.targetTexture;
+            var target=new RenderTexture(w,h,24,RenderTextureFormat.ARGB32);
+            var read=new Texture2D(w,h,TextureFormat.RGB24,false);
+            try
+            {
+                camera.targetTexture=target;
+                yield return null;
+                Canvas.ForceUpdateCanvases();
+                yield return null;
+                var prev=RenderTexture.active;
+                try
+                {
+                    RenderTexture.active=target;
+                    read.ReadPixels(new Rect(0,0,w,h),0,0,false);
+                    read.Apply(false,false);
+                }
+                finally { RenderTexture.active=prev; }
+                File.WriteAllBytes(Path.Combine(output,label+".png"),read.EncodeToPNG());
+                int min=255,max=0,pink=0;
+                for(int y=0;y<h;y+=17)
+                for(int x=0;x<w;x+=17)
+                {
+                    Color32 c=read.GetPixel(x,y);
+                    if(c.r>230 && c.b>220 && c.g<30) pink++;
+                    min=Math.Min(min,(int)c.g);
+                    max=Math.Max(max,(int)c.g);
+                }
+                Assert.That(max-min,Is.GreaterThan(65),label+" is blank");
+                Assert.That(pink,Is.LessThan(3),label+" shader fallback");
+            }
+            finally
+            {
+                camera.targetTexture=old;
+                target.Release();
+                Object.Destroy(target);
+                Object.Destroy(read);
+            }
         }
 
         private static void LivingTour(BastionShowcase view, int frame)

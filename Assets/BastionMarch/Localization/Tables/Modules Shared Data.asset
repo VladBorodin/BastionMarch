@@ -79,6 +79,46 @@ MonoBehaviour:
     m_Key: module.turret_station.crewed.name
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371486000
+    m_Key: module.march.fuel
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371486001
+    m_Key: module.march.generator
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371486002
+    m_Key: module.march.shaft
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371486003
+    m_Key: module.march.vent
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371486004
+    m_Key: module.march.automation
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371486005
+    m_Key: module.march.hospital
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371486006
+    m_Key: module.march.headquarters
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371486007
+    m_Key: module.march.helm
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371486008
+    m_Key: module.march.radio
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371486009
+    m_Key: module.march.access
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

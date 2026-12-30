@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using BastionMarch.Presentation.Localization;
 using BastionMarch.Simulation.Bastions;
@@ -9,37 +8,16 @@ using UnityEngine.UI;
 namespace BastionMarch.Presentation.Bastions
 {
     /// <summary>Owner-only drill controls. Route hints always come from the current assessment.</summary>
-    internal sealed partial class ShowcaseControls
+    internal sealed partial class ShowcaseControls : RangeInstruments
     {
-        private const int Ink=0x171f20, Face=0x314042, Letter=0xf3ebd7, Muted=0xb3beb4;
-        private const int Brass=0xf3b65b, Mint=0x85e0c3, Fault=0xff805f;
         private static readonly string[] Profiles={"square","compact","balanced","extended"};
         private readonly BastionShowcase _owner;
-        private readonly GameObject _canvas;
-        private readonly Font _font;
-        private readonly Dictionary<string,(Button button,Text label)> _buttons = new();
         private readonly Text _title, _subtitle, _status, _hint, _detail, _inventory, _keys;
         private readonly Image _led;
 
-        internal bool Visible { set => _canvas.SetActive(value); }
-
-        internal ShowcaseControls(BastionShowcase owner,Transform runtime)
+        internal ShowcaseControls(BastionShowcase owner,Transform runtime) : base(runtime, owner.ViewCamera)
         {
             _owner=owner;
-            _font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            _canvas=new GameObject("Showcase instruments",typeof(RectTransform),typeof(Canvas),
-                typeof(CanvasScaler),typeof(GraphicRaycaster));
-            _canvas.transform.SetParent(runtime,false);
-            var view=_canvas.GetComponent<Canvas>();
-            view.renderMode=RenderMode.ScreenSpaceCamera;
-            view.worldCamera=owner.ViewCamera;
-            view.planeDistance=2;
-            view.sortingOrder=30;
-            var scale=_canvas.GetComponent<CanvasScaler>();
-            scale.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scale.referenceResolution=new Vector2(1600,900);
-            scale.matchWidthOrHeight=0;
-
             var top=Band(true,84);
             var bottom=Band(false,150);
             Block(top,"Datum",28,16,5,50,Brass);
@@ -88,82 +66,7 @@ namespace BastionMarch.Presentation.Bastions
         private void Switch(ShowcaseRoute route) =>
             _owner.ShowRoute(_owner.Cutaway && _owner.Highlight==route ? ShowcaseRoute.None : route);
 
-        private RectTransform Band(bool top,float height)
-        {
-            var bar=Block(_canvas.transform,top?"Command":"Diagnostics",0,0,1600,height,Ink);
-            bar.color=new Color32(20,29,30,246);
-            var t=bar.rectTransform;
-            if(!top)
-            {
-                t.anchorMin=t.anchorMax=new Vector2(0,0);
-                t.pivot=new Vector2(0,0);
-                t.anchoredPosition=Vector2.zero;
-            }
-            Block(t,"Edge",0,top ? height-2:0,1600,2,0x73705b);
-            return t;
-        }
-
-        private static RectTransform Slot(Transform parent,string name,float x,float y,float w,float h)
-        {
-            var t=new GameObject(name,typeof(RectTransform)).GetComponent<RectTransform>();
-            t.SetParent(parent,false);
-            t.anchorMin=t.anchorMax=t.pivot=new Vector2(0,1);
-            t.anchoredPosition=new Vector2(x,-y);
-            t.sizeDelta=new Vector2(w,h);
-            return t;
-        }
-
-        private static Image Block(Transform parent,string name,float x,float y,float w,float h,int color)
-        {
-            var image=Slot(parent,name,x,y,w,h).gameObject.AddComponent<Image>();
-            image.color=ShowcaseBatch.Paint(color);
-            image.raycastTarget=false;
-            return image;
-        }
-
-        private Text Label(Transform parent,string name,float x,float y,float w,float h,int size,int color,
-            bool bold=false,TextAnchor align=TextAnchor.MiddleLeft)
-        {
-            var label=Slot(parent,name,x,y,w,h).gameObject.AddComponent<Text>();
-            label.raycastTarget=false;
-            label.font=_font;
-            label.alignment=align;
-            label.fontSize=size;
-            label.fontStyle=bold ? FontStyle.Bold:FontStyle.Normal;
-            label.color=ShowcaseBatch.Paint(color);
-            label.resizeTextForBestFit=true;
-            label.resizeTextMinSize=Math.Max(12,size-4);
-            label.resizeTextMaxSize=size;
-            return label;
-        }
-
-        private void Add(Transform band,string key,float x,float y,float w,float h,Action action)
-        {
-            var image=Block(band,"Command "+key,x,y,w,h,Face);
-            image.raycastTarget=true;
-            var button=image.gameObject.AddComponent<Button>();
-            var colors=button.colors;
-            colors.highlightedColor=new Color(1.23f,1.22f,1.1f,1);
-            colors.pressedColor=new Color(.73f,.78f,.76f,1);
-            colors.selectedColor=Color.white;
-            colors.fadeDuration=.075f;
-            button.colors=colors;
-            button.targetGraphic=image;
-            button.navigation=new Navigation { mode=Navigation.Mode.None };
-            button.onClick.AddListener(()=>action());
-            _buttons.Add(key,(button,Label(image.transform,"Text",4,0,w-8,h,18,Letter,true,TextAnchor.MiddleCenter)));
-        }
-
         private static string T(string key) => BastionTexts.Ui("showcase."+key);
-        private void Key(string key,string label,int fill=Face,bool enabled=true)
-        {
-            var p=_buttons[key];
-            p.label.text=label;
-            p.label.color=ShowcaseBatch.Paint(fill==Face ? Letter : Ink);
-            p.button.image.color=ShowcaseBatch.Paint(fill);
-            p.button.interactable=enabled;
-        }
-
         internal void Refresh()
         {
             var s=_owner.Scenario;

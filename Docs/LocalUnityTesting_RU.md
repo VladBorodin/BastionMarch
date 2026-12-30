@@ -57,6 +57,34 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.p
 Точный путь есть в `EditMode.log` по строке `Armor preview:`.
 Для чтения SVG запускать вторую копию в редакторе не требуется.
 
+### Марш на машине № 24
+
+Для [проверки допуска и движения](FirstMarch_RU.md) вместе с № 17 и
+обеими таблицами локализации используйте из корня проекта
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform EditMode -TestFilter 'FirstMarch;ShowcaseScenarioTests;ReferenceBattery;BastionMissionContourTests;BastionDesignValidatorTests;BastionFireValidatorTests;BastionHabitationPreviewTests;ShowcaseSceneToolsTests;HabitationPlanTests;ShowcaseHabitationTests' -ExpectedCount 145
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter 'FirstMarchTests;BastionShowcaseTests;BastionLocalizationCatalogTests' -ExpectedCount 25
+```
+
+В `PlayMode.log` ищите строку `First March frames:`. Десять PNG лежат в
+`Library/BastionMarch/FirstMarch/<UTC-id>` тестовой копии. Для необязательного
+видео из камеры Unity с ускоренной записью 30 кадров в секунду запустите
+отдельную проверку в том же окружении, где доступен MediaEncoder.
+
+```powershell
+$previous = $env:BASTIONMARCH_CAPTURE_MARCH
+try {
+    $env:BASTIONMARCH_CAPTURE_MARCH = '1'
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter FirstMarchTests -ExpectedCount 7
+    if ($LASTEXITCODE) { throw 'March recording failed' }
+} finally {
+    $env:BASTIONMARCH_CAPTURE_MARCH = $previous
+}
+```
+
+### Демонстрация № 17
+
 Для [машины № 17](BastionShowcase_RU.md) PlayMode сохраняет 23 PNG в
 `Library/BastionMarch/Showcase/<UTC-id>` изолированного проекта.
 Путь есть в `PlayMode.log` по строке `Showcase frames:`. Съёмка идёт

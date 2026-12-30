@@ -615,47 +615,8 @@ namespace BastionMarch.Presentation.PlayModeTests
                 yield return ShowcaseRecording.Capture(_view,_output,true);
         }
 
-        private IEnumerator Frame(string label,int w=1920,int h=1080)
-        {
-            var camera=_view.ViewCamera;
-            var old=camera.targetTexture;
-            var target=new RenderTexture(w,h,24,RenderTextureFormat.ARGB32);
-            var read=new Texture2D(w,h,TextureFormat.RGB24,false);
-            try
-            {
-                camera.targetTexture=target;
-                yield return null;
-                Canvas.ForceUpdateCanvases();
-                yield return null;
-                var prev=RenderTexture.active;
-                try
-                {
-                    RenderTexture.active=target;
-                    read.ReadPixels(new Rect(0,0,w,h),0,0,false);
-                    read.Apply(false,false);
-                }
-                finally { RenderTexture.active=prev; }
-                File.WriteAllBytes(Path.Combine(_output,label+".png"),read.EncodeToPNG());
-                int min=255,max=0,pink=0;
-                for(int y=0;y<h;y+=17)
-                for(int x=0;x<w;x+=17)
-                {
-                    Color32 c=read.GetPixel(x,y);
-                    if(c.r>230 && c.b>220 && c.g<30) pink++;
-                    min=Math.Min(min,(int)c.g);
-                    max=Math.Max(max,(int)c.g);
-                }
-                Assert.That(max-min,Is.GreaterThan(65),label+" is blank");
-                Assert.That(pink,Is.LessThan(3),label+" shader fallback");
-            }
-            finally
-            {
-                camera.targetTexture=old;
-                target.Release();
-                Object.Destroy(target);
-                Object.Destroy(read);
-            }
-        }
+        private IEnumerator Frame(string label,int w=1920,int h=1080) =>
+            ShowcaseRecording.Frame(_view.ViewCamera, _output, label, w, h);
     }
 }
 #endif

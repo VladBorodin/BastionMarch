@@ -49,6 +49,19 @@ namespace BastionMarch.Presentation.Bastions
                 }
             }
 
+            Structure(frame, hull, state.Shaft, state.Gun, power);
+
+            // The overhead feed crosses the bulkhead independently of the door below.
+            float feedX = state.Gun.Position.X*3;
+            float feedY = state.Gun.Position.Deck*2+1.48f;
+            frame.Plate(feedX-.27f,feedY-.082f,.54f,.164f,-1.06f,0x645745);
+            frame.Rect(feedX-.3f,feedY-.02f,.6f,.054f,-1.09f,Orange);
+            frame.Finish(parent,"Cutaway structure",plating);
+        }
+
+        private static void Structure(ShowcaseBatch frame, Bastion hull, ModuleInstance shaft,
+            ModuleInstance gun, bool power)
+        {
             var shaftCorridors = hull.CargoShaftCorridorPassages.Select(p => p.CorridorSection.ShaftCell).ToArray();
             foreach (var cell in hull.HullMask.EnumerateCells())
             {
@@ -72,11 +85,11 @@ namespace BastionMarch.Presentation.Bastions
 
                 var up = new GridPosition(cell.X,cell.Deck+1);
                 var segment = new GridBoundarySegment(cell,up);
-                if (module == state.Shaft && hull.TryGetModuleAt(up,out var above) && module == above)
+                if (module != null && module == shaft && hull.TryGetModuleAt(up,out var above) && module == above)
                     continue;
                 if (hull.TryGetPassageAtBoundary(segment,out var hatch) && hatch.Type == ModulePassageType.Ladder)
                 {
-                    float axis = LadderOffset(state, cell.X);
+                    float axis = cell.X == gun?.Position.X ? .45f : 1.5f;
                     Rail(frame,x,y+2,axis-.29f);
                     Rail(frame,x+axis+.29f,y+2,3f-axis-.29f);
                     Ladder(frame,x+axis,y+.1f,2.4f,-.23f);
@@ -88,13 +101,6 @@ namespace BastionMarch.Presentation.Bastions
             foreach (var face in hull.HullMask.EnumerateExteriorFaces())
                 if (face.Direction == GridDirection.Down)
                     Rail(frame,face.Cell.X*3,face.Cell.Deck*2,3);
-
-            // The overhead feed crosses the bulkhead independently of the door below.
-            float feedX = state.Gun.Position.X*3;
-            float feedY = state.Gun.Position.Deck*2+1.48f;
-            frame.Plate(feedX-.27f,feedY-.082f,.54f,.164f,-1.06f,0x645745);
-            frame.Rect(feedX-.3f,feedY-.02f,.6f,.054f,-1.09f,Orange);
-            frame.Finish(parent,"Cutaway structure",plating);
         }
 
         internal static float LadderOffset(ShowcaseScenario state,int x) =>

@@ -6,7 +6,7 @@ namespace BastionMarch.Presentation.Bastions
     // Decorative silhouettes only. The test range has no obstacles or additional targets.
     internal static class ShowcaseLandscape
     {
-        internal static Transform Build(Transform root, Material atmosphere, Material paint)
+        internal static Transform Build(Transform root, Material atmosphere, Material paint, bool moving = false)
         {
             var backdrop = new ShowcaseBatch();
             backdrop.Rect(-180,-92,400,200,42,0xffffff);
@@ -92,6 +92,7 @@ namespace BastionMarch.Presentation.Bastions
             Wire(32.4f,5.85f,43.1f,4.65f);
             Wire(43.1f,4.65f,55,7);
             skyline.Finish(far,"Ore processing district",paint);
+            if (moving) return far;
 
             var ground = new ShowcaseBatch();
             for(int j=0;j<1900;j++)
