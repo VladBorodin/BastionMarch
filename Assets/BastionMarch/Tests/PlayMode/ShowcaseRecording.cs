@@ -17,9 +17,9 @@ namespace BastionMarch.Presentation.PlayModeTests
     {
         private const int Width = 1920, Height = 1080, Fps = 30;
 
-        internal static IEnumerator Capture(BastionShowcase view, string directory)
+        internal static IEnumerator Capture(BastionShowcase view, string directory, bool living = false)
         {
-            var path = Path.Combine(directory, "Bastion-17.mp4");
+            var path = Path.Combine(directory, living ? "Bastion-17-Living.mp4" : "Bastion-17.mp4");
             var camera = view.ViewCamera;
             var oldTarget = camera.targetTexture;
             float oldStep = Time.captureDeltaTime;
@@ -40,9 +40,10 @@ namespace BastionMarch.Presentation.PlayModeTests
                 yield return null;
                 yield return null;
                 using var encoder = new MediaEncoder(path, video);
-                for (int frame = 0; frame < 44 * Fps; frame++)
+                for (int frame = 0; frame < (living ? 42 : 44) * Fps; frame++)
                 {
-                    Direct(view, frame);
+                    if (living) LivingTour(view, frame);
+                    else Direct(view, frame);
                     yield return null;
                     var previous = RenderTexture.active;
                     try
@@ -64,6 +65,52 @@ namespace BastionMarch.Presentation.PlayModeTests
             }
             Assert.That(new FileInfo(path).Length, Is.GreaterThan(1024));
             Debug.Log("Showcase recording: " + path);
+        }
+
+        private static void LivingTour(BastionShowcase view, int frame)
+        {
+            float t = (float)frame / Fps;
+            var home = new Vector2(19.05f, 2.1f);
+            var mess = new Vector2(3.13f, .97f);
+            var dorm = new Vector2(10.47f, 3.92f);
+            var lounge = new Vector2(22.5f, 1f);
+            void Travel(float start, float end, Vector2 a, Vector2 b, float from, float to)
+            {
+                if (t < start || t > end) return;
+                float u = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(start, end, t));
+                view.SetCamera(Vector2.Lerp(a, b, u), Mathf.Lerp(from, to, u));
+            }
+            if (frame == Fps) view.SetView(true);
+            if (frame == 2 * Fps) view.ShowLiving();
+            Travel(2.6f, 5, home, mess, 1, 5.6f);
+            Travel(9, 12, mess, dorm, 5.6f, 4.1f);
+            if (frame == 14 * Fps) view.ChangeWatch();
+            Travel(16, 19, dorm, lounge, 4.1f, 5.6f);
+            Travel(21, 23, lounge, home, 5.6f, 1);
+            if (frame == 23 * Fps) view.ToggleControls();
+            if (frame == 24 * Fps) Assert.That(view.RefitQuarters(), Is.True);
+            if (frame == 26 * Fps) Assert.That(view.RefitQuarters(), Is.True);
+            if (frame == 27 * Fps) view.ToggleAlarm();
+            if (frame == 28 * Fps) view.SetView(false);
+            if (frame == 29 * Fps)
+            {
+                Assert.That(view.HitLiving(), Is.True);
+                view.ToggleJournal();
+            }
+            if (frame == 32 * Fps)
+            {
+                view.ToggleJournal();
+                view.ShowLiving();
+            }
+            Travel(32, 34, home, mess, 1, 5.5f);
+            if (frame == 36 * Fps) Assert.That(view.RepairLiving(), Is.True);
+            if (frame == 37 * Fps)
+            {
+                view.SelectLiving(null);
+                view.ToggleAlarm();
+                view.ToggleControls();
+            }
+            Travel(39, 41, mess, home, 5.5f, 1);
         }
 
         private static void Direct(BastionShowcase view, int frame)

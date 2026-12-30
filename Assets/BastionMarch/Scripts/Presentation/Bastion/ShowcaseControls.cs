@@ -9,7 +9,7 @@ using UnityEngine.UI;
 namespace BastionMarch.Presentation.Bastions
 {
     /// <summary>Owner-only drill controls. Route hints always come from the current assessment.</summary>
-    internal sealed class ShowcaseControls
+    internal sealed partial class ShowcaseControls
     {
         private const int Ink=0x171f20, Face=0x314042, Letter=0xf3ebd7, Muted=0xb3beb4;
         private const int Brass=0xf3b65b, Mint=0x85e0c3, Fault=0xff805f;
@@ -43,13 +43,19 @@ namespace BastionMarch.Presentation.Bastions
             var top=Band(true,84);
             var bottom=Band(false,150);
             Block(top,"Datum",28,16,5,50,Brass);
-            _title=Label(top,"Hull number",49,10,295,36,26,Letter,true);
-            _subtitle=Label(top,"Range",50,46,270,24,15,Muted);
-            Add(top,"exterior",317,19,144,46,()=>owner.SetView(false));
-            Add(top,"interior",464,19,144,46,()=>owner.SetView(true));
+            _title=Label(top,"Hull number",49,10,210,36,26,Letter,true);
+            _subtitle=Label(top,"Range",50,46,210,24,15,Muted);
+            Add(top,"exterior",265,19,116,46,()=>owner.SetView(false));
+            Add(top,"interior",384,19,116,46,()=>owner.SetView(true));
+            Add(top,"living",503,19,116,46,owner.ShowLiving);
             Add(top,"slope",636,19,208,46,()=>owner.SetProfile(
                 (ArmorSlopeProfile)(((int)owner.Profile+1)%Profiles.Length)));
-            Add(top,"detail",854,19,156,46,()=> { if(owner.Magnification>1.01f) owner.Fit(); else owner.InspectGun(); });
+            Add(top,"detail",854,19,156,46,()=>
+            {
+                if(owner.Magnification>1.01f) owner.Fit();
+                else if(owner.Living) owner.InspectLiving();
+                else owner.InspectGun();
+            });
             _led=Block(top,"Ready lamp",1046,35,13,13,Mint);
             _status=Label(top,"Clearance",1071,18,229,47,17,Mint,true);
             Add(top,"language",1304,20,69,44,()=>
@@ -68,13 +74,15 @@ namespace BastionMarch.Presentation.Bastions
             Add(bottom,"preview",1259,76,129,45,owner.TogglePreview);
             Add(bottom,"reset",1394,76,177,45,owner.ResetDrill);
             _keys=Label(bottom,"Keys",29,123,1542,25,14,Muted,false,TextAnchor.MiddleLeft);
+            BuildLivingControls(bottom);
         }
 
         internal bool Contains(Vector2 point)
         {
             var c=_owner.ViewCamera;
             float px=c.pixelWidth/1600f;
-            return point.y < 150*px || point.y > c.pixelHeight-84*px;
+            return point.y < 150*px || point.y > c.pixelHeight-84*px ||
+                (_owner.JournalOpen && RectTransformUtility.RectangleContainsScreenPoint(_journal,point,c));
         }
 
         private void Switch(ShowcaseRoute route) =>
@@ -164,28 +172,37 @@ namespace BastionMarch.Presentation.Bastions
             _subtitle.text=T("subtitle");
             _status.text=T(s.Report.CanDeploy?"ready":"caution");
             _led.color=_status.color=ShowcaseBatch.Paint(s.Report.CanDeploy?Mint:Fault);
-            Key("exterior",T("exterior"),!cut?Brass:Face);
+            Key("exterior",T("exterior"),!cut && !_owner.Living?Brass:Face);
             Key("interior",T("interior"),cut?Brass:Face);
+            Key("living",T("living"),_owner.Living?Brass:s.Alarm?Fault:Face);
             Key("slope",T(Profiles[(int)_owner.Profile]));
-            Key("detail",T(_owner.Magnification>1.01f?"fit":"focus"));
+            Key("detail",T(_owner.Magnification>1.01f?"fit":_owner.Living?"inspect":"focus"));
             Key("language",BastionTexts.CurrentLanguageCode=="ru"?"EN":"RU");
             Key("hide",T("sky"));
+            Key("power",T(s.GeneratorOnline?"powerOff":"powerOn"),!s.GeneratorOnline?Fault:Face);
+            Key("reset",T("reset"));
+            RefreshJournal();
+            foreach(var key in DrillKeys) _buttons[key].button.gameObject.SetActive(!_owner.Living);
+            foreach(var key in LivingKeys) _buttons[key].button.gameObject.SetActive(_owner.Living);
+            if(_owner.Living)
+            {
+                RefreshLiving();
+                return;
+            }
             Key("crew",T("route"),cut && _owner.Highlight==ShowcaseRoute.Crew?Brass:Face);
             Key("feed",T("supply"),cut && _owner.Highlight==ShowcaseRoute.Feed?Mint:Face);
             Key("ladder",T(s.LadderBlocked?"unblock":"block"),s.LadderBlocked?Fault:Face);
             Key("door",T(s.StoreDoorOpen?"close":"open"),s.StoreDoorOpen?Mint:Face);
             Key("charge",T(s.FeedCompleted?"loaded":"load"),s.FeedCompleted?Mint:Face,s.FeedAvailable);
-            Key("power",T(s.GeneratorOnline?"powerOff":"powerOn"),!s.GeneratorOnline?Fault:Face);
             string action = _owner.PreviewRunning ? "pause" : _owner.PreviewComplete ? "replay" :
                 _owner.PreviewPhase>0 ? "resume" : "preview";
             Key("preview",T(action),_owner.PreviewRunning?Brass:Face,s.HasCrewRoute);
-            Key("reset",T("reset"));
 
             string route=s.HasCrewRoute ? s.TravelPhases+" "+T("phases") : T("blocked");
             _inventory.text=$"{T("power")}  {s.Report.Propulsion.AvailableHorsePower:0} {T("hp")}      "+
                 $"{T("crew")}  {s.Hull.CalculateCrewRosterSummary().TotalPersonnel}      "+
                 $"{T("store")}  {s.StoredPackages}      {T("magazine")}  {s.LoadedRounds}      {T("passage")}  {route}";
-            _keys.text=T("hintKey");
+            _keys.text=T("hintKey")+"     /     "+T("journalKey");
             _detail.text=T("title")+"    /    "+T(cut?"interior":"exterior");
             string hint=cut?"insideHint":"defaultHint";
             string inspection=string.Empty;

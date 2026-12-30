@@ -1731,6 +1731,222 @@ MonoBehaviour:
     m_Localized: "Резерв под оборудование. Для установки нужно проверить размер и доступ к проходам."
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371484054
+    m_Localized: "Быт"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484055
+    m_Localized: "К отсеку"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484056
+    m_Localized: "Кубрик"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484057
+    m_Localized: "Столовая"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484058
+    m_Localized: "Санузел"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484059
+    m_Localized: "Кают-компания"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484060
+    m_Localized: "Прачечная"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484061
+    m_Localized: "Повреждение  ·  {0}   /   П{1}   С{2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484062
+    m_Localized: "Ремонт  ·  {0}   /   П{1}   С{2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484063
+    m_Localized: "Журнал бытовых отсеков"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484064
+    m_Localized: "За это упражнение записей пока нет."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484065
+    m_Localized: "Нажмите на запись, чтобы осмотреть секцию."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484066
+    m_Localized: "Недоступно для быта"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484067
+    m_Localized: "Учебный удар  ·  {0}  /  П{1}  С{2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484068
+    m_Localized: "Записать быт"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484069
+    m_Localized: "Открыть заново"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484070
+    m_Localized: "Один слот. Открытие начнёт новое упражнение."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484071
+    m_Localized: "Записаны план, повреждения, вахта и тревога."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484072
+    m_Localized: "Быт восстановлен. Начато новое упражнение."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484073
+    m_Localized: "Не удалось прочитать или записать план."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484074
+    m_Localized: "ТРЕВОГА\nВСЕ НА ПОСТАХ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484075
+    m_Localized: "ВАХТА {0}\nПосты {1}   /   Отдых {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484076
+    m_Localized: "Сменить вахту"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484077
+    m_Localized: "Тревога"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484078
+    m_Localized: "Отбой"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484079
+    m_Localized: "+ Верхняя казарма"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484080
+    m_Localized: "− Верхняя казарма"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484081
+    m_Localized: "Удар по столовой"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484082
+    m_Localized: "Учебный удар"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484083
+    m_Localized: "Ремонт  ·  1 ед."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484084
+    m_Localized: "Журнал  J"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484085
+    m_Localized: "J   Журнал быта"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484086
+    m_Localized: "ЭКИПАЖ  {0}      КОЙКИ  {1}      КОМФОРТ  {2}      ВОЗДУХ  {3}      ОТДЫХ  +{4}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484087
+    m_Localized: "Одна казарма"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484088
+    m_Localized: "Две казармы"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484089
+    m_Localized: "Обе смены на постах. Для смены вахты и перестройки дайте отбой."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484090
+    m_Localized: "Выберите помещение. За решётками оставлен доступ к технике."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484091
+    m_Localized: "Нет питания экипажа. Восстановите столовую."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484092
+    m_Localized: "Нет доступа к воде и гигиене. Нужен ремонт санузла."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484093
+    m_Localized: "Большей смене не хватает коек — {0}."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484094
+    m_Localized: "Теснота. Без личной койки — {0} чел."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484095
+    m_Localized: "Не хватает воздуха. Проверьте питание и мощность вентиляции."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484096
+    m_Localized: "Запас личных мест +{0}  ·  С учётом вентиляции до {1} чел."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484097
+    m_Localized: "ЛКМ   Выбор     /     Колесо   Масштаб     /     ПКМ   Камера     /     Tab   Борт     /     H   Интерфейс     /     Esc   Снять выбор"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484098
+    m_Localized: "Отсек выведен из строя. Для ремонта нужна {0} ед. работы."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484099
+    m_Localized: "На срезе {0} × 4 ряда = {1} коек. В две смены до {2} чел."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484100
+    m_Localized: "Горячее питание обеих смен. Обязательное помещение."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484101
+    m_Localized: "Умывальники и санитарные кабины для обеих смен."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484102
+    m_Localized: "Чтение и отдых после вахты. При полном обеспечении +1 к отдыху."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484103
+    m_Localized: "Стирка и сушка формы. При полном обеспечении +1 к отдыху."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484104
+    m_Localized: "Изоляция"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484105
+    m_Localized: "За переборкой боеприпасы или оружие. Жилые места исключены."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484106
+    m_Localized: "Нужен свободный проход для обслуживания оборудования."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484107
+    m_Localized: "Оборудование занимает всю глубину."
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

@@ -8,7 +8,7 @@ namespace BastionMarch.Presentation.Bastions
 {
     // One equipment sprite per module. The structural shell, doors and ladders
     // are built separately from the physical grid, including unoccupied bays.
-    internal static class ShowcaseRooms
+    internal static partial class ShowcaseRooms
     {
         private const int Ink = 0x171d1e;
         private const int Rim = 0x787566;
@@ -43,7 +43,8 @@ namespace BastionMarch.Presentation.Bastions
                 {
                     if (!hull.TryGetBrigade(id,out var crew)) continue;
                     var figure = people.Get(crew.Type);
-                    Picture(parent,"Crew " + crew.Type,CrewX(state,m),y+.555f,-.41f,figure,sprites,
+                    float offset = m == state.Quarters && crew.Number == 2 ? -1.35f : 0f;
+                    Picture(parent,"Crew " + crew.Type,CrewX(state,m)+offset,y+.555f,-.41f,figure,sprites,
                         power ? Color.white : new Color(.79f,.72f,.68f));
                 }
             }

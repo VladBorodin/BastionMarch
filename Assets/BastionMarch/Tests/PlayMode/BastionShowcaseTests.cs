@@ -320,6 +320,8 @@ namespace BastionMarch.Presentation.PlayModeTests
         public IEnumerator DisablingAndUnloadingTheSceneReleasesRuntimePresentationAssets()
         {
             Press("preview");
+            Press("living");
+            yield return null;
             var canvas=_view.GetComponentInChildren<Canvas>();
             _view.enabled=false;
             Assert.That(canvas.isActiveAndEnabled,Is.False);
@@ -339,6 +341,190 @@ namespace BastionMarch.Presentation.PlayModeTests
             yield return null;
             yield return null;
             Assert.That(labels.Where((_,i)=>owned[i]!=null).ToArray(),Is.Empty);
+        }
+
+        private SpriteRenderer[] OffWatch() => _view.GetComponentsInChildren<SpriteRenderer>()
+            .Where(r => r.name.StartsWith("Resting ", StringComparison.Ordinal)).ToArray();
+
+        [UnityTest]
+        public IEnumerator RepeatedLivingViewChangesKeepPlanWatchAndFunctionalDrill()
+        {
+            Press("crew");
+            _view.InspectPhase(3);
+            var s = _view.Scenario;
+            var plan = s.Habitation;
+            Press("living");
+            var figures = OffWatch();
+            Assert.That(figures.Length, Is.EqualTo(9));
+            Assert.That(figures.Select(r => r.name.Split(' ').Last()).Distinct().Count(), Is.EqualTo(5));
+            var poses = figures.Select(r => r.sprite).ToArray();
+            yield return new WaitForSecondsRealtime(.42f);
+            Assert.That(figures.Select(r => r.sprite).SequenceEqual(poses), Is.False);
+            for (int i = 0; i < 3; i++)
+            {
+                Press("interior");
+                Assert.That(_view.PreviewPhase, Is.EqualTo(3));
+                Assert.That(OffWatch(), Is.Empty);
+                Press("exterior");
+                Assert.That(_view.GetComponentsInChildren<SpriteRenderer>(), Is.Empty);
+                Press("living");
+                Assert.That(OffWatch(), Is.EqualTo(figures));
+                Assert.That(_view.Scenario.Habitation, Is.SameAs(plan));
+                Assert.That(s.StoredPackages, Is.EqualTo(2));
+            }
+            Press("watch");
+            Assert.That(OffWatch().Length, Is.EqualTo(9));
+            Assert.That(OffWatch().All(r => r.name.StartsWith("Resting 1.")), Is.True);
+            Press("alarm");
+            Assert.That(OffWatch(), Is.Empty);
+            Assert.That(Command("watch").interactable || Command("refit").interactable, Is.False);
+            Press("alarm");
+            Assert.That(OffWatch().Length, Is.EqualTo(9));
+            Assert.That(s.WatchIndex, Is.EqualTo(1));
+            Assert.That(s.Hull.BrigadeCount, Is.EqualTo(6));
+            Assert.That(s.Habitation, Is.SameAs(plan));
+            Assert.That(s.Journal, Is.Empty);
+        }
+
+        [UnityTest]
+        public IEnumerator EmptyRoomHitFromHullOpensTheSameDamageAndRepairInTheLog()
+        {
+            var s = _view.Scenario;
+            var room = s.Habitation.Rooms.Single(r => r.Kind == HabitationKind.Galley);
+            Press("living");
+            Sprite Mess() => _view.GetComponentsInChildren<SpriteRenderer>().Single(r => r.name == "Living Galley").sprite;
+            var intact = Mess();
+            Press("exterior");
+            _view.ToggleJournal();
+            Press("logHit");
+            Assert.That(_view.Living || _view.Cutaway, Is.False);
+            Assert.That(s.Alarm && room.Damaged, Is.True);
+            Assert.That(s.Journal.Single().Position, Is.EqualTo(room.Position));
+            Press("entry0");
+            Assert.That(_view.Living && !_view.JournalOpen, Is.True);
+            Assert.That(_view.SelectedRoom, Is.SameAs(room));
+            Assert.That(_view.Magnification, Is.GreaterThan(3));
+            Assert.That(OffWatch(), Is.Empty);
+            Assert.That(Mess(), Is.Not.SameAs(intact));
+            Assert.That(s.LivingConditions.HasGalley, Is.False);
+            Press("alarm");
+            Assert.That(OffWatch().Any(r => r.name.EndsWith("Galley")), Is.False);
+            Press("power");
+            Press("slope");
+            Press("power");
+            Assert.That(s.Journal.Count, Is.EqualTo(1));
+            Assert.That(s.Hull.CalculateCrewRosterSummary().TotalPersonnel, Is.EqualTo(18));
+            Press("repair");
+            Assert.That(s.Journal.Count, Is.EqualTo(2));
+            Assert.That(s.Journal.Last().Damaged || room.Damaged, Is.False);
+            Assert.That(Mess(), Is.SameAs(intact));
+            Assert.That(s.LivingConditions.IsComfortable, Is.True);
+            Assert.That(OffWatch().Count(r => r.name.EndsWith("Galley")), Is.EqualTo(1));
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator RefitKeepsLoadedMagazineAndRestoresSerializedLayoutInANewDrill()
+        {
+            Press("charge");
+            Press("living");
+            var s = _view.Scenario;
+            var crew = s.UpperQuarters.OccupyingBrigadeIds.Single();
+            Press("refit");
+            Assert.That(s.UpperQuarters, Is.Null);
+            Assert.That(s.Quarters.OccupyingBrigadeIds, Does.Contain(crew));
+            Assert.That(s.LivingConditions.Beds, Is.EqualTo(72));
+            Assert.That(s.FeedCompleted, Is.True);
+            Press("interior");
+            var gunners = _view.GetComponentsInChildren<SpriteRenderer>().Where(r => r.name == "Crew Gunner");
+            Assert.That(gunners.Select(r => r.transform.position).Distinct().Count(), Is.EqualTo(2));
+            Press("living");
+            Press("watch");
+            _view.SelectLiving(s.Quarters.Position);
+            Press("hit");
+            var saved = JsonUtility.ToJson(s.CaptureLiving());
+            Assert.That(ShowcaseScenario.TryOpenLiving(JsonUtility.FromJson<ShowcaseLivingRecord>(saved),
+                out var reopened), Is.True);
+            Assert.That(JsonUtility.ToJson(reopened.CaptureLiving()), Is.EqualTo(saved));
+            // In an interactive editor never write the author's local slot.
+            if (Application.isBatchMode)
+            {
+                Press("journal");
+                Press("savePlan");
+                Press("reset");
+                _view.ToggleJournal();
+                Press("openPlan");
+                Assert.That(_view.Living, Is.True);
+                Assert.That(_view.Scenario, Is.Not.SameAs(s));
+                Assert.That(JsonUtility.ToJson(_view.Scenario.CaptureLiving()), Is.EqualTo(saved));
+                Assert.That(_view.Scenario.FeedCompleted, Is.False);
+                Assert.That(OffWatch(), Is.Empty);
+                Press("closeLog");
+                Press("alarm");
+                Press("refit");
+                Assert.That(_view.Scenario.Habitation.RoomAt(s.Quarters.Position).Damaged, Is.True);
+                Assert.That(_view.Scenario.LivingConditions.Beds, Is.EqualTo(56));
+            }
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator LivingDetailsDeficitsAndLogAreLocalizedAndControlsReachable()
+        {
+            Press("living");
+            var s = _view.Scenario;
+            foreach (string language in new[] { "ru", "en" })
+            {
+                Assert.That(BastionTexts.TrySetLanguage(language), Is.True);
+                yield return null;
+                yield return null;
+                foreach (var cell in s.Hull.HullMask.EnumerateCells())
+                {
+                    _view.SelectLiving(cell);
+                    Assert.That(Command("hit").interactable, Is.EqualTo(s.Habitation.RoomAt(cell) != null));
+                    CheckLivingLabels();
+                }
+                _view.SelectLiving(new GridPosition(4, 1));
+                Press("hit");
+                Press("journal");
+                // Raycast after Unity has registered the newly visible graphics.
+                yield return null;
+                CheckLivingLabels();
+                Canvas.ForceUpdateCanvases();
+                var hits = new System.Collections.Generic.List<RaycastResult>();
+                foreach (var button in _view.GetComponentsInChildren<Button>())
+                {
+                    var r = (RectTransform)button.transform;
+                    var pt = RectTransformUtility.WorldToScreenPoint(_view.ViewCamera, r.TransformPoint(r.rect.center));
+                    EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) {position = pt}, hits);
+                    Assert.That(hits, Is.Not.Empty, $"{button.name} at {pt}, depth {button.image.depth}, {Screen.width}×{Screen.height}");
+                    Assert.That(hits[0].gameObject, Is.SameAs(button.gameObject), button.name);
+                }
+                Press("closeLog");
+                Press("repair");
+                Press("alarm");
+            }
+            foreach (var room in s.Habitation.Rooms.Where(r => r.Kind == HabitationKind.Bunks))
+            {
+                _view.SelectLiving(room.Position);
+                Press("hit");
+                CheckLivingLabels();
+            }
+            Assert.That(s.LivingConditions.BedShortage, Is.EqualTo(9));
+            Assert.That(s.LivingConditions.Personnel, Is.EqualTo(18));
+            Assert.That(_view.GetComponentsInChildren<Text>().Single(t => t.name == "Guidance").text,
+                Does.Contain("9"));
+        }
+
+        private void CheckLivingLabels()
+        {
+            foreach (var label in _view.GetComponentsInChildren<Text>())
+            {
+                Assert.That(label.text, Is.Not.Empty, label.name);
+                Assert.That(label.text, Does.Not.Contain("No translation"), label.name);
+                Assert.That(label.text, Does.Not.Contain("showcase."), label.name);
+                Assert.That(label.text, Does.Not.Contain("{"), label.text);
+            }
         }
 
         [UnityTest]
@@ -392,6 +578,41 @@ namespace BastionMarch.Presentation.PlayModeTests
             yield return Frame("13-quarters",1280,720);
             if(Environment.GetEnvironmentVariable("BASTIONMARCH_CAPTURE_SHOWCASE")=="1")
                 yield return ShowcaseRecording.Capture(_view,_output);
+            if (!_view.HudVisible) _view.ToggleControls();
+            Press("reset");
+            Press("living");
+            yield return Frame("14-living");
+            _view.SetCamera(new Vector2(3.21f, .88f), 5.6f);
+            _view.ToggleControls();
+            yield return Frame("15-mess");
+            _view.SetCamera(new Vector2(10.47f, 3.92f), 4.1f);
+            yield return Frame("16-bunks");
+            _view.SetCamera(new Vector2(22.5f, .98f), 5.7f);
+            yield return Frame("17-lounge");
+            _view.ToggleControls();
+            _view.Fit();
+            Press("watch");
+            Press("refit");
+            Press("language");
+            yield return Frame("18-refit-en",1280,720);
+            Press("language");
+            Press("refit");
+            Press("alarm");
+            yield return Frame("19-alarm",1280,720);
+            Press("hit");
+            Press("journal");
+            yield return Frame("20-journal");
+            Press("entry0");
+            yield return Frame("21-damaged");
+            Press("repair");
+            Press("alarm");
+            yield return Frame("22-repair",1280,720);
+            _view.SelectLiving(null);
+            _view.SetCamera(new Vector2(8.96f, 2.92f), 4.6f);
+            Press("power");
+            yield return Frame("23-night");
+            if(Environment.GetEnvironmentVariable("BASTIONMARCH_CAPTURE_HABITATION")=="1")
+                yield return ShowcaseRecording.Capture(_view,_output,true);
         }
 
         private IEnumerator Frame(string label,int w=1920,int h=1080)

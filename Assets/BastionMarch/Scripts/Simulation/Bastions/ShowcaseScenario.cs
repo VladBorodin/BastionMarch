@@ -13,7 +13,7 @@ namespace BastionMarch.Simulation.Bastions
     /// movement order. Only explicit controls modify this assembly. Create a fresh
     /// instance to restart the drill, never attach a live battle to it.
     /// </summary>
-    public sealed class ShowcaseScenario
+    public sealed partial class ShowcaseScenario
     {
         private readonly ShowcaseBattery _battery;
         private readonly WeaponMagazineState _magazine;
@@ -22,7 +22,7 @@ namespace BastionMarch.Simulation.Bastions
         public ModuleInstance Gun => _battery.Gun;
         public ModuleInstance Beam => _battery.Beam;
         public ModuleInstance Quarters => _battery.Quarters;
-        public ModuleInstance UpperQuarters => _battery.UpperQuarters;
+        public ModuleInstance UpperQuarters { get; private set; }
         public ModuleInstance Generator => _battery.Generator;
         public ModuleInstance Shaft => _battery.Shaft;
         public ModuleInstance Store => _battery.Store;
@@ -64,11 +64,13 @@ namespace BastionMarch.Simulation.Bastions
         private ShowcaseScenario()
         {
             _battery = ShowcaseBattery.CreateThreeDeck();
+            UpperQuarters = _battery.UpperQuarters;
             if (!Gun.TryGetWeaponMount("projectile", out var mount) || mount.Magazine == null)
                 throw new InvalidOperationException("The training assembly requires a magazine.");
             _magazine = mount.Magazine;
             var gunners = Deploy(Quarters, BrigadeType.Gunner, 1);
             var beamCrew = Deploy(UpperQuarters, BrigadeType.Gunner, 2);
+            _beamCrewId = beamCrew.Id;
             var engineers = Deploy(Generator, BrigadeType.Engineer, 3);
             var logistics = Deploy(Store, BrigadeType.Logistics, 4);
             for (int i = 0; i < Drives.Count; i++)
@@ -89,6 +91,7 @@ namespace BastionMarch.Simulation.Bastions
                 new BastionPostRequirement(Generator.Id, engineers.Id, WorkType.Engineering),
                 new BastionPostRequirement(Store.Id, logistics.Id, WorkType.Logistics)
             }, requireMovement: true, grossMassKg: 200000, kilogramsPerHorsePower: 100);
+            Habitation = HabitationPlan.Create(Hull, insulated: true);
             Refresh();
         }
 

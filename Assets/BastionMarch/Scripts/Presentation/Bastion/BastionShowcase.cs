@@ -14,7 +14,7 @@ namespace BastionMarch.Presentation.Bastions
 
     /// <summary>One isolated machine. Camera, locale and section changes leave the drill intact.</summary>
     [DisallowMultipleComponent]
-    public sealed class BastionShowcase : MonoBehaviour
+    public sealed partial class BastionShowcase : MonoBehaviour
     {
         [SerializeField] private Camera _camera;
         [SerializeField] private Shader _steelShader;
@@ -121,6 +121,7 @@ namespace BastionMarch.Presentation.Bastions
                 Destroy(_runtime.gameObject);
             }
             _kit.Dispose();
+            _watch.Dispose();
             _people.Dispose();
             foreach (var m in new[] { _steel,_inside,_flat,_sky,_sprites })
                 if (m != null) Destroy(m);
@@ -130,6 +131,7 @@ namespace BastionMarch.Presentation.Bastions
         {
             if (Scenario == null || _camera == null) return;
             _kit.Tick(Time.deltaTime);
+            if (Living) _watch.Tick(Time.deltaTime);
             if (Cutaway && _preview != null && _preview.Advance(Time.deltaTime))
                 RefreshControls();
             if (!Mathf.Approximately(_aspect,_camera.aspect))
@@ -142,19 +144,26 @@ namespace BastionMarch.Presentation.Bastions
             var keyboard = Keyboard.current;
             if (keyboard != null)
             {
-                if (keyboard.tabKey.wasPressedThisFrame) SetView(!Cutaway);
+                if (keyboard.tabKey.wasPressedThisFrame) SetView(!Living && !Cutaway);
+                if (keyboard.bKey.wasPressedThisFrame) ShowLiving();
+                if (keyboard.jKey.wasPressedThisFrame) ToggleJournal();
                 if (keyboard.hKey.wasPressedThisFrame) ToggleControls();
                 if (keyboard.homeKey.wasPressedThisFrame) Fit();
-                if (keyboard.spaceKey.wasPressedThisFrame) TogglePreview();
-                if (keyboard.digit1Key.wasPressedThisFrame) InspectPhase(1);
-                if (keyboard.digit2Key.wasPressedThisFrame) InspectPhase(2);
-                if (keyboard.digit3Key.wasPressedThisFrame) InspectPhase(3);
-                if (keyboard.digit4Key.wasPressedThisFrame) InspectPhase(4);
-                if (keyboard.digit5Key.wasPressedThisFrame) InspectPhase(5);
+                if (!Living)
+                {
+                    if (keyboard.spaceKey.wasPressedThisFrame) TogglePreview();
+                    if (keyboard.digit1Key.wasPressedThisFrame) InspectPhase(1);
+                    if (keyboard.digit2Key.wasPressedThisFrame) InspectPhase(2);
+                    if (keyboard.digit3Key.wasPressedThisFrame) InspectPhase(3);
+                    if (keyboard.digit4Key.wasPressedThisFrame) InspectPhase(4);
+                    if (keyboard.digit5Key.wasPressedThisFrame) InspectPhase(5);
+                }
                 if (keyboard.escapeKey.wasPressedThisFrame)
                 {
                     if (!HudVisible) ToggleControls();
-                    Select(null);
+                    if (JournalOpen) ToggleJournal();
+                    else if (Living) SelectLiving(null);
+                    else Select(null);
                 }
             }
 
@@ -182,10 +191,12 @@ namespace BastionMarch.Presentation.Bastions
                 SetCamera(_camera.transform.position,Magnification*(scroll>0 ? 1.17f : 1f/1.17f));
                 SetCamera(_camera.transform.position + anchor - _camera.ScreenToWorldPoint(pos),Magnification);
             }
-            if (mouse.leftButton.wasPressedThisFrame && Cutaway)
+            if (mouse.leftButton.wasPressedThisFrame && (Cutaway || Living))
             {
                 Vector3 p = _camera.ScreenToWorldPoint(pos);
-                Select(new GridPosition(Mathf.FloorToInt(p.x/3),Mathf.FloorToInt(p.y/2)));
+                var cell = new GridPosition(Mathf.FloorToInt(p.x/3),Mathf.FloorToInt(p.y/2));
+                if (Living) SelectLiving(cell);
+                else Select(cell);
             }
         }
 
@@ -211,12 +222,17 @@ namespace BastionMarch.Presentation.Bastions
             if (wasZoomed != (Magnification > 1.01f)) RefreshControls();
         }
 
-        public void SetView(bool cutaway)
+        public void SetView(bool cutaway) => SwitchView(cutaway, false);
+
+        private void SwitchView(bool cutaway, bool living)
         {
             if (!cutaway && PreviewRunning) _preview.Toggle();
             Cutaway = cutaway;
+            Living = living;
+            if (living && _domestic == null) BuildLiving();
+            if (_domestic != null) _domestic.gameObject.SetActive(living);
             _rooms.gameObject.SetActive(cutaway);
-            _facade.gameObject.SetActive(!cutaway);
+            _facade.gameObject.SetActive(!cutaway && !living);
             if (_guide != null) _guide.gameObject.SetActive(cutaway);
             RefreshControls();
         }
@@ -230,7 +246,7 @@ namespace BastionMarch.Presentation.Bastions
             var external = Node(_body,"Running gear and fittings");
             _lights = ShowcaseExterior.Build(_facade,external,Scenario.Hull,contour,_steel);
             _lights.SetPowered(Scenario.GeneratorOnline);
-            _facade.gameObject.SetActive(!Cutaway);
+            _facade.gameObject.SetActive(!Cutaway && !Living);
             Contour = contour;
             Profile = profile;
             RefreshControls();
@@ -292,7 +308,8 @@ namespace BastionMarch.Presentation.Bastions
         public void ToggleGenerator()
         {
             Scenario.SetGeneratorOnline(!Scenario.GeneratorOnline);
-            SetView(true);
+            if (!Living) SetView(true);
+            InvalidateLiving();
             RefreshRooms();
         }
 
@@ -300,6 +317,7 @@ namespace BastionMarch.Presentation.Bastions
         {
             if (!Scenario.TryFeed()) return false;
             ShowRoute(ShowcaseRoute.Feed);
+            InvalidateLiving();
             RefreshRooms();
             return true;
         }
@@ -311,9 +329,16 @@ namespace BastionMarch.Presentation.Bastions
             RefreshControls();
         }
 
-        public void ResetDrill()
+        public void ResetDrill() => OpenDrill(ShowcaseScenario.Create());
+
+        private void OpenDrill(ShowcaseScenario scenario)
         {
-            Scenario = ShowcaseScenario.Create();
+            Living = false;
+            JournalOpen = false;
+            LivingCell = null;
+            _notice = null;
+            InvalidateLiving();
+            Scenario = scenario;
             Highlight = ShowcaseRoute.None;
             Selected = null;
             Cutaway = false;

@@ -24,9 +24,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.p
 # Пригодность конструкции и задания, снабжение, контур брони и макет в редакторе
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform EditMode -TestFilter 'BastionDesignValidatorTests;BastionFireValidatorTests;BastionArmorContourTests;BastionMissionContourTests;ArmorPreviewToolsTests' -ExpectedCount 75
 
-# Машина № 17, маршруты, обе батареи, допуск и сцена
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform EditMode -TestFilter 'ShowcaseScenarioTests;ReferenceBattery;BastionMissionContourTests;BastionDesignValidatorTests;BastionFireValidatorTests;BastionHabitationPreviewTests;ShowcaseSceneToolsTests' -ExpectedCount 96
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter BastionShowcaseTests -ExpectedCount 9
+# Машина № 17, быт, маршруты, обе батареи, допуск, сцена и локализация
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform EditMode -TestFilter 'ShowcaseScenarioTests;ReferenceBattery;BastionMissionContourTests;BastionDesignValidatorTests;BastionFireValidatorTests;BastionHabitationPreviewTests;ShowcaseSceneToolsTests;HabitationPlanTests;ShowcaseHabitationTests' -ExpectedCount 113
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter 'BastionShowcaseTests;BastionLocalizationCatalogTests' -ExpectedCount 18
 
 # Названия RU/EN и снимки четырёх ходовых
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter 'BastionLocalizationCatalogTests;CapturesGameRunningGearWithoutAddingADeck' -ExpectedCount 9
@@ -57,11 +57,15 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.p
 Точный путь есть в `EditMode.log` по строке `Armor preview:`.
 Для чтения SVG запускать вторую копию в редакторе не требуется.
 
-Для [машины № 17](BastionShowcase_RU.md) PlayMode сохраняет 13 PNG в
+Для [машины № 17](BastionShowcase_RU.md) PlayMode сохраняет 23 PNG в
 `Library/BastionMarch/Showcase/<UTC-id>` изолированного проекта.
 Путь есть в `PlayMode.log` по строке `Showcase frames:`. Съёмка идёт
 с камеры Unity, включая панели в упражнениях. В основной проект эти
-изображения не переносятся.
+изображения не переносятся. Кадры 14–23 показывают быт, перестройку,
+тревогу, журнал, ремонт и остановку вентиляции. В пакетном режиме
+тест проверяет запись и открытие плана в `Test-17.json` в каталоге
+`Library/BastionMarch/Showcase`. В интерактивном тесте проверяется
+сериализация в памяти без записи в пользовательский слот.
 
 Для записи 44-секундного ролика без звуковой дорожки
 можно включить переменную окружения на время выборочного прогона.
@@ -73,12 +77,18 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.p
 $previous = $env:BASTIONMARCH_CAPTURE_SHOWCASE
 try {
     $env:BASTIONMARCH_CAPTURE_SHOWCASE = '1'
-    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter BastionShowcaseTests -ExpectedCount 9
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter BastionShowcaseTests -ExpectedCount 13
     if ($LASTEXITCODE) { throw 'Showcase recording failed' }
 } finally {
     $env:BASTIONMARCH_CAPTURE_SHOWCASE = $previous
 }
 ```
+
+Для отдельного ролика **Bastion-17-Living.mp4** о быте замените имя
+переменной `BASTIONMARCH_CAPTURE_SHOWCASE` во всех трёх строках примера
+на `BASTIONMARCH_CAPTURE_HABITATION`. Запись длится 42 секунды,
+разрешение и частота кадров те же. При включении обеих переменных
+сохраняются оба ролика.
 
 ## Изолированный экземпляр
 

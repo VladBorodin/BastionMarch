@@ -92,7 +92,7 @@ namespace BastionMarch.Presentation.Bastions
             b.Triangle(left.x,left.y,right.x,right.y,tip.x,tip.y,-3.21f,color);
         }
 
-        private static void Brackets(ShowcaseBatch b,float x,float y,float width,float height,int color)
+        internal static void Brackets(ShowcaseBatch b,float x,float y,float width,float height,int color)
         {
             for(int j=0;j<4;j++)
             {

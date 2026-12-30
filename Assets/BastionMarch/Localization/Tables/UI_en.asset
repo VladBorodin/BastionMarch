@@ -1638,6 +1638,222 @@ MonoBehaviour:
     m_Localized: "Reserved for equipment. Check the footprint and access to passages before installation."
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371484054
+    m_Localized: "Living"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484055
+    m_Localized: "Inspect room"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484056
+    m_Localized: "Bunk room"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484057
+    m_Localized: "Mess"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484058
+    m_Localized: "Washroom"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484059
+    m_Localized: "Lounge"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484060
+    m_Localized: "Laundry"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484061
+    m_Localized: "Hit  ·  {0}   /   Deck {1}   Bay {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484062
+    m_Localized: "Repaired  ·  {0}   /   Deck {1}   Bay {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484063
+    m_Localized: "Living deck log"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484064
+    m_Localized: "No events in this drill yet."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484065
+    m_Localized: "Select a report to inspect its location."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484066
+    m_Localized: "No living space"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484067
+    m_Localized: "Test hit  ·  {0}  /  Deck {1}  Bay {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484068
+    m_Localized: "Save layout"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484069
+    m_Localized: "Open in new drill"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484070
+    m_Localized: "One slot. Opening it starts a fresh drill."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484071
+    m_Localized: "Saved layout, damage, watch and alarm."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484072
+    m_Localized: "Layout restored. New drill started."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484073
+    m_Localized: "Cannot read or write this layout."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484074
+    m_Localized: "ALARM\nALL AT POSTS"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484075
+    m_Localized: "WATCH {0}\nOn duty {1}   /   Resting {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484076
+    m_Localized: "Change watch"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484077
+    m_Localized: "Sound alarm"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484078
+    m_Localized: "Stand down"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484079
+    m_Localized: "+ Upper quarters"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484080
+    m_Localized: "− Upper quarters"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484081
+    m_Localized: "Hit mess"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484082
+    m_Localized: "Test hit"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484083
+    m_Localized: "Repair  ·  1 work unit"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484084
+    m_Localized: "Log  J"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484085
+    m_Localized: "J   Living deck log"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484086
+    m_Localized: "CREW  {0}      BEDS  {1}      COMFORT  {2}      AIR  {3}      REST  +{4}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484087
+    m_Localized: "One barracks module"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484088
+    m_Localized: "Two barracks modules"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484089
+    m_Localized: "Both watches at posts. Stand down to rotate or refit."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484090
+    m_Localized: "Select a room. Grilles mark space reserved for equipment."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484091
+    m_Localized: "No meals. Repair the mess."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484092
+    m_Localized: "No washing facilities. Repair the washroom."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484093
+    m_Localized: "Beds missing for the larger watch — {0}."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484094
+    m_Localized: "Crowded. Crew sharing beds — {0}."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484095
+    m_Localized: "Air shortage. Check ventilation power and capacity."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484096
+    m_Localized: "Spare personal beds +{0}  ·  Up to {1} crew with ventilation"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484097
+    m_Localized: "Click   Select     /     Wheel   Zoom     /     RMB   Pan     /     Tab   Hull     /     H   Panels     /     Esc   Deselect"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484098
+    m_Localized: "Room out of service. Repair requires {0} work unit."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484099
+    m_Localized: "{0} visible × 4 rows = {1} beds. Two watches sleep up to {2}."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484100
+    m_Localized: "Hot meals for both watches. Essential facility."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484101
+    m_Localized: "Basins and sanitary stalls for both watches."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484102
+    m_Localized: "Reading and recreation. +1 rest when needs are met."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484103
+    m_Localized: "Washing and drying uniforms. +1 rest when needs are met."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484104
+    m_Localized: "Insulated"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484105
+    m_Localized: "Ammunition or weapons next door. No living quarters allowed."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484106
+    m_Localized: "Maintenance clearance required."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484107
+    m_Localized: "Equipment occupies the full depth."
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

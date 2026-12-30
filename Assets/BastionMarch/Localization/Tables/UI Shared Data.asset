@@ -1611,6 +1611,222 @@ MonoBehaviour:
     m_Key: showcase.vacant
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371484054
+    m_Key: showcase.living
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484055
+    m_Key: showcase.inspect
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484056
+    m_Key: showcase.roomBunks
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484057
+    m_Key: showcase.roomGalley
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484058
+    m_Key: showcase.roomWashroom
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484059
+    m_Key: showcase.roomLounge
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484060
+    m_Key: showcase.roomUtility
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484061
+    m_Key: showcase.loss
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484062
+    m_Key: showcase.fixed
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484063
+    m_Key: showcase.logTitle
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484064
+    m_Key: showcase.logEmpty
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484065
+    m_Key: showcase.logHelp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484066
+    m_Key: showcase.restricted
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484067
+    m_Key: showcase.testHit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484068
+    m_Key: showcase.savePlan
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484069
+    m_Key: showcase.openPlan
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484070
+    m_Key: showcase.slot
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484071
+    m_Key: showcase.saved
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484072
+    m_Key: showcase.restored
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484073
+    m_Key: showcase.fileError
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484074
+    m_Key: showcase.alert
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484075
+    m_Key: showcase.duty
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484076
+    m_Key: showcase.changeWatch
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484077
+    m_Key: showcase.alarm
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484078
+    m_Key: showcase.standDown
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484079
+    m_Key: showcase.addCabin
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484080
+    m_Key: showcase.removeCabin
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484081
+    m_Key: showcase.hitGalley
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484082
+    m_Key: showcase.hit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484083
+    m_Key: showcase.repair
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484084
+    m_Key: showcase.journal
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484085
+    m_Key: showcase.journalKey
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484086
+    m_Key: showcase.livingStats
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484087
+    m_Key: showcase.oneCabin
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484088
+    m_Key: showcase.twoCabins
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484089
+    m_Key: showcase.alarmHint
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484090
+    m_Key: showcase.livingHint
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484091
+    m_Key: showcase.noFood
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484092
+    m_Key: showcase.noWash
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484093
+    m_Key: showcase.shortBeds
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484094
+    m_Key: showcase.crowded
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484095
+    m_Key: showcase.shortAir
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484096
+    m_Key: showcase.margin
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484097
+    m_Key: showcase.livingKeys
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484098
+    m_Key: showcase.outage
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484099
+    m_Key: showcase.beds
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484100
+    m_Key: showcase.aboutGalley
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484101
+    m_Key: showcase.aboutWashroom
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484102
+    m_Key: showcase.aboutLounge
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484103
+    m_Key: showcase.aboutUtility
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484104
+    m_Key: showcase.insulation
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484105
+    m_Key: showcase.ordnance
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484106
+    m_Key: showcase.service
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371484107
+    m_Key: showcase.fullDepth
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:
