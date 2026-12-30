@@ -9,7 +9,7 @@ namespace BastionMarch.Presentation.Bastions
     {
         internal static void March(Transform parent, FirstMarchScenario state, ShowcaseInterior kit,
             ShowcaseCrew people, Material plating, Material sprites, bool power, ConvoyWatch watch = null,
-            bool exclusive = false)
+            bool exclusive = false, System.Guid? repairTeam = null)
         {
             var ship = state.Battery;
             var frame = new ShowcaseBatch();
@@ -37,10 +37,10 @@ namespace BastionMarch.Presentation.Bastions
                     for (float j = .2f; j < width-.2f; j += .29f)
                         frame.Line(x+j,y+1.79f,x+j+.12f,y+1.92f,.093f,-1.17f,color);
                 }
+                if ((watch != null || repairTeam.HasValue) && !ship.RemoteTurret && m == ship.TurretPost)
+                    Ladder(frame,x+1.5f,y+.1f,2.4f,-.23f);
                 if (watch != null)
                 {
-                    if (!ship.RemoteTurret && m == ship.TurretPost)
-                        Ladder(frame,x+1.5f,y+.1f,2.4f,-.23f);
                     watch.Post(parent, m, people, sprites, lit);
                     continue;
                 }
@@ -49,15 +49,17 @@ namespace BastionMarch.Presentation.Bastions
                 int jTeam = 0;
                 foreach (var id in m.OccupyingBrigadeIds)
                 {
-                    if (!ship.Hull.TryGetBrigade(id, out var crew)) continue;
+                    if (id == repairTeam || !ship.Hull.TryGetBrigade(id, out var crew)) continue;
                     float lane = width / m.OccupyingBrigadeIds.Count;
                     float middle = x+lane*(jTeam++ + .5f);
                     int count = Mathf.Min(crew.CurrentPersonnel, Mathf.Clamp((int)(lane/.8f),1,3));
                     for (int j = 0; j < count; j++)
                     {
                         float u = middle+(j-(count-1)*.5f)*Mathf.Min(.99f,lane/count);
-                        Picture(parent, "Watch " + crew.Number, u, y+.55f, -.44f,
-                            people.Get(crew.Type), sprites, lit ? Color.white : new Color(.87f,.74f,.64f));
+                        bool shelter = repairTeam.HasValue && failed;
+                        Picture(parent, (shelter ? "In cover " : "Watch ") + crew.Number, u, y+.55f, -.44f,
+                            shelter ? people.Cover() : people.Get(crew.Type), sprites,
+                            lit ? Color.white : new Color(.87f,.74f,.64f));
                     }
                 }
             }

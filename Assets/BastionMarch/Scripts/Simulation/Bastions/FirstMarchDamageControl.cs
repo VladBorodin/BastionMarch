@@ -17,6 +17,38 @@ namespace BastionMarch.Simulation.Bastions
         private readonly HashSet<GridPosition> _stabilized = new();
         private readonly Dictionary<Guid, GridPosition> _shock = new();
         private GridPosition? _urgent;
+        internal bool InBattle { get; private set; }
+
+        // A range can allocate part of the workshop stock to a single combat
+        // roster. The drill must not run a second repair or movement clock.
+        internal FirstMarchAssignment BeginDamageControl(FirstMarchBattery battery, int kits)
+        {
+            Hull.EnsureTurnSessionAvailable();
+            if (!ReferenceEquals(battery, _battery))
+                throw new ArgumentException("The roster belongs to another battery.", nameof(battery));
+            if (InBattle || _crew.Any(a => a.PlayerPriority || a.Repairing))
+                throw new InvalidOperationException("The roster is already assigned.");
+            if (kits < 0 || kits > RepairKits)
+                throw new ArgumentOutOfRangeException(nameof(kits));
+            InBattle = true;
+            RepairKits = kits;
+            return _relief;
+        }
+
+        internal ModuleRoute EmergencyRoute(ModuleInstance from, ModuleInstance to) =>
+            from == null || to == null || !to.CanHostRoutineWork ? null : Route(from, to);
+
+        internal bool LosePatch(ModuleInstance module) => _patches.Remove(module.Position);
+
+        internal void ApplyCombatPatch(ModuleInstance module, int amount)
+        {
+            if (!InBattle || RepairKits == 0 || !Installed(module) || !module.CanHostRoutineWork ||
+                amount <= 0 || amount > module.Definition.DamagedDurabilityThreshold - module.CurrentDurability ||
+                !_patches.Add(module.Position))
+                throw new InvalidOperationException("Invalid field repair.");
+            module.RestoreDurability(amount);
+            RepairKits--;
+        }
 
         public int RepairKits { get; private set; }
         public bool Alert => Panicked || Hull.Modules.Any(IsFailed);
@@ -54,7 +86,7 @@ namespace BastionMarch.Simulation.Bastions
         private bool Repairable(ModuleInstance module) => Installed(module) &&
             module.TechnicalState == ModuleTechnicalState.Critical && module.CanHostRoutineWork;
 
-        public bool CanDamage(ModuleInstance module) => Installed(module) && !IsFailed(module) &&
+        public bool CanDamage(ModuleInstance module) => !InBattle && Installed(module) && !IsFailed(module) &&
             module.CanHostRoutineWork && module.Definition.CriticalDurabilityThreshold > 0;
 
         /// <summary>A scripted breakdown. Destruction, wounds and armour are separate systems.</summary>
@@ -86,7 +118,7 @@ namespace BastionMarch.Simulation.Bastions
         public bool TryPatch(ModuleInstance module)
         {
             Hull.EnsureTurnSessionAvailable();
-            if (RepairKits == 0 || !Repairable(module) || _urgent == module.Position ||
+            if (InBattle || RepairKits == 0 || !Repairable(module) || _urgent == module.Position ||
                 Responder(module, ignorePlan: true, out _) == null)
                 return false;
             _urgent = module.Position;

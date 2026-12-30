@@ -27,11 +27,11 @@ namespace BastionMarch.Presentation.Bastions
         internal float Distance { get; private set; }
 
         internal FirstMarchExterior(Transform body, FirstMarchBattery battery, Material steel, Material flat,
-            Material sprites)
+            Material sprites, bool artillery = false)
         {
             _armour = new GameObject("March armour");
             _armour.transform.SetParent(body, false);
-            _lights = ShowcaseExterior.MarchHull(body, _armour.transform, battery, steel, flat, _fans);
+            _lights = ShowcaseExterior.MarchHull(body, _armour.transform, battery, steel, flat, _fans, artillery);
 
             _gear = new ShowcaseExterior.ConvoyGear(body, steel, flat, sprites);
             // Restoring an engine can change insertion order. Label stations aft to fore.
@@ -79,7 +79,7 @@ namespace BastionMarch.Presentation.Bastions
     internal static partial class ShowcaseExterior
     {
         internal static Lights MarchHull(Transform body, Transform cover, FirstMarchBattery battery,
-            Material steel, Material flat, Transform[] fans)
+            Material steel, Material flat, Transform[] fans, bool artillery = false)
         {
             var skin = new Press();
             var fittings = new Press();
@@ -90,7 +90,7 @@ namespace BastionMarch.Presentation.Bastions
             Perimeter(skin, fittings, BastionArmorContour.Build(hull));
             MarchAft(skin, cover, battery, steel, fans);
             MarchBow(skin, markings, battery);
-            MarchRoof(fittings, battery);
+            MarchRoof(fittings, battery, artillery);
 
             if (battery.Gun != null)
             {

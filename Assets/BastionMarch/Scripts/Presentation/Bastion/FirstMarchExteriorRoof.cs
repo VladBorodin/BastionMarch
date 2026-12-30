@@ -8,7 +8,7 @@ namespace BastionMarch.Presentation.Bastions
         internal const float MarchChimneyX = 13.47f;
         internal const float MarchChimneyY = 9.765f;
 
-        private static void MarchRoof(Press m, FirstMarchBattery battery)
+        private static void MarchRoof(Press m, FirstMarchBattery battery, bool artillery = false)
         {
             m.Panel(12.08f, 7.964f, 35.92f, 8.127f, 1.49f, Steel, .044f, .022f, .91f);
             m.Panel(12.37f, 8.09f, 16.23f, 8.41f, 1.58f, Shade, .124f, .041f, .81f);
@@ -55,7 +55,7 @@ namespace BastionMarch.Presentation.Bastions
 
             if (battery.Convoy)
             {
-                ConvoyRoof(m, battery);
+                ConvoyRoof(m, battery, artillery);
                 return;
             }
             // Raised observation trunk and alternating protected periscopes.

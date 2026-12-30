@@ -73,7 +73,8 @@ namespace BastionMarch.Simulation.Bastions
         // cannot use the demonstration rack to bypass emergency repairs.
         public bool TryRefit(GridPosition cell)
         {
-            if (Battery.Convoy || Speed != 0 || Battery.Hull.Modules.Any(m => Crew.IsFailed(m) || Crew.IsPatched(m)))
+            if (Battery.Convoy || Crew.InBattle || Speed != 0 ||
+                Battery.Hull.Modules.Any(m => Crew.IsFailed(m) || Crew.IsPatched(m)))
                 return false;
             var oldTracks = Battery.Drives.Count;
             if (Removed.HasValue)
@@ -169,7 +170,7 @@ namespace BastionMarch.Simulation.Bastions
 
         public bool TryAdvance(int token, MarchOrder order)
         {
-            if (Battery.Convoy || token <= 0 || token != Phase + 1) return false;
+            if (Battery.Convoy || Crew.InBattle || token <= 0 || token != Phase + 1) return false;
             Battery.Hull.EnsureTurnSessionAvailable();
             MarchStep step = Preview(order);
             if (step.Fuel > 0 && !Battery.TryConsumeFuel(step.Fuel)) return false;

@@ -5,7 +5,7 @@ namespace BastionMarch.Presentation.Bastions
 {
     internal static partial class ShowcaseExterior
     {
-        private static void ConvoyRoof(Press m, FirstMarchBattery battery)
+        private static void ConvoyRoof(Press m, FirstMarchBattery battery, bool artillery = false)
         {
             static float Center(BastionExteriorAttachment fitting)
             {
@@ -36,6 +36,9 @@ namespace BastionMarch.Presentation.Bastions
             m.Bar(P(r+.66f,10.29f),P(r+1.04f,10.42f),.19f,1.61f,Rust,.025f);
             m.Bar(P(r+.78f,10.26f),P(r+.73f,10.42f),.075f,1.72f,Amber);
 
+            // The long-gun mount traverses the conventional turret and
+            // forward AA positions. The aft dish stays on its own footing.
+            if (artillery) return;
             float c = Center(battery.RoofGun);
             bool remote = battery.RemoteTurret;
             int panel = remote ? Steel : Olive;

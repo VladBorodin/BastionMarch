@@ -2518,6 +2518,358 @@ MonoBehaviour:
     m_Localized: "{0}   contact uncertain"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371488500
+    m_Localized: "GUN RANGE   /   CALIBRATION"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488501
+    m_Localized: "GUN RANGE   /   COUNTERFIRE"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488502
+    m_Localized: "No. 24    X {0}     •     Turret {1}    /    {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488503
+    m_Localized: "Rounds {0}/8    •    Packs {1}    •    Salvos {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488504
+    m_Localized: "Resupply"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488505
+    m_Localized: "RECEIVER    /    OPTICAL"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488506
+    m_Localized: "RANGE TARGET      X {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488507
+    m_Localized: "PATROL    /    CONTACT      X {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488508
+    m_Localized: "NO CONTACT"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488509
+    m_Localized: "SOUND CONTACT"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488510
+    m_Localized: "LAST REPORT"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488511
+    m_Localized: "No position until a shot or visual sighting"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488512
+    m_Localized: "Sector {0} — {1}    /    Age {2} phases"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488513
+    m_Localized: "Patrol at {0}    •    {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488514
+    m_Localized: "Patrol ready"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488515
+    m_Localized: "Scouting"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488516
+    m_Localized: "Returning"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488517
+    m_Localized: "Watching"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488518
+    m_Localized: "Patrol lost    /    Reserve in {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488519
+    m_Localized: "Hostile patrol   X {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488520
+    m_Localized: "Radio offline"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488521
+    m_Localized: "Aim   X {0}      Distance {1}      Spread ±{2}      Charge {3}      Flight {4} phases"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488522
+    m_Localized: "X {0}     Outside arc. Hold fire to send a patrol."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488523
+    m_Localized: "Phase {0}     Confirmed hit on target"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488524
+    m_Localized: "Phase {0}     Ground burst   X {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488525
+    m_Localized: "Phase {0}     Under fire     {1}    −{2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488526
+    m_Localized: "Hold fire"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488527
+    m_Localized: "Fire"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488528
+    m_Localized: "Zone ±{0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488529
+    m_Localized: "Point"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488530
+    m_Localized: "Pitch {0}°"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488531
+    m_Localized: "Use contact"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488532
+    m_Localized: "Send patrol"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488533
+    m_Localized: "Recall"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488534
+    m_Localized: "Cancel"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488535
+    m_Localized: "Battery"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488536
+    m_Localized: "Follow patrol"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488537
+    m_Localized: "Loop on"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488538
+    m_Localized: "One turn"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488539
+    m_Localized: "{0} phases"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488540
+    m_Localized: "Counterfire"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488541
+    m_Localized: "Calibration"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488542
+    m_Localized: "AI on"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488543
+    m_Localized: "AI off"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488544
+    m_Localized: "Two at us"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488545
+    m_Localized: "Pending {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488546
+    m_Localized: "Hull"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488547
+    m_Localized: "Cutaway"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488548
+    m_Localized: "Damage"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488549
+    m_Localized: "Priority"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488550
+    m_Localized: "Automatic"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488551
+    m_Localized: "Restart"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488552
+    m_Localized: "Damage control    /    Kits {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488553
+    m_Localized: "{0}    {1}/{2}   •   Deck {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488554
+    m_Localized: "Crew {0}     {1}     Morale {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488555
+    m_Localized: "At station"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488556
+    m_Localized: "In cover"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488557
+    m_Localized: "No assigned crew"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488558
+    m_Localized: "Mechanics {0}     {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488559
+    m_Localized: "Standing by"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488560
+    m_Localized: "En route, {0} left"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488561
+    m_Localized: "Returning, {0} left"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488562
+    m_Localized: "Stabilizing   {0}/{1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488563
+    m_Localized: "Repairing   {0}/{1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488564
+    m_Localized: "Patched   +{0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488565
+    m_Localized: "Path blocked"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488566
+    m_Localized: "Kits exhausted"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488567
+    m_Localized: "Module destroyed"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488568
+    m_Localized: "No power"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488569
+    m_Localized: "Crew unavailable"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488570
+    m_Localized: "Feed blocked"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488571
+    m_Localized: "Out of rounds"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488572
+    m_Localized: "Preparing"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488573
+    m_Localized: "Laying"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488574
+    m_Localized: "Firing"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488575
+    m_Localized: "Reloading   {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488576
+    m_Localized: "Moving pack"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488577
+    m_Localized: "Click the silhouette or range. Two at us orders two live shots at our turret. Switching exercises starts a new battle."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488578
+    m_Localized: "Choose a point on the strip. Firing reveals your sector. Scout to refine it. Switching exercises starts a new battle."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488579
+    m_Localized: "Click a compartment. Prioritize it between turns. Patching takes three phases at the station."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488580
+    m_Localized: "Space   pause    /    I   interrupt after one phase    /    Tab   cutaway    /    V   patrol    /    H   panel"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488581
+    m_Localized: "Proof pair queued. End the turn, switch to cutaway and continue to phase 26 to see repairs."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488582
+    m_Localized: "Gun priority"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488583
+    m_Localized: "Crew {0}    {1}    /    Kits {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488584
+    m_Localized: "Hit   {0}     {1} → {2}     •     Morale {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488585
+    m_Localized: "Repair site    /    {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488586
+    m_Localized: "No reports"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488587
+    m_Localized: "Patrol   •   X {0}"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

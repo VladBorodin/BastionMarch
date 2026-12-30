@@ -1,0 +1,312 @@
+using System;
+using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Combat;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace BastionMarch.Presentation.Bastions
+{
+    internal sealed partial class FirstMarchLandscape
+    {
+        internal void ExtendRange(Transform root, FirstMarchRoad road, Material ground, Material flat)
+        {
+            // The first survey spans -96..480. Each new strip meets it at
+            // exactly one shared edge. Static geometry spans the scout route.
+            for (int i=1;i<=3;i++)
+            {
+                var chunk = ArtilleryField.Node(root, "Quarry "+i);
+                chunk.localPosition = new Vector3(i*576,0);
+                BuildRoad(chunk,road,ground);
+                Roadside(chunk,road,flat);
+            }
+        }
+
+        internal void Sight(float x)
+        {
+            _far.position = new Vector3(x*.978f-13,1.24f);
+            _middle.position = new Vector3(x*.874f,0);
+            _sky.SetVector("_Observer",new Vector4(x*.99f,2.4f,0,0));
+        }
+    }
+
+    /// <summary>The opponent scope has its own projection and is fed only
+    /// a disclosed silhouette. No enemy model or transform follows a hidden
+    /// target in the camera used for the player's firing line.</summary>
+    internal sealed class ArtilleryField : IDisposable
+    {
+        internal readonly RenderTexture Image;
+        internal readonly Transform Body;
+        private readonly Camera _camera, _scope;
+        private readonly Transform _root, _remote, _target;
+        private readonly FirstMarchExterior _ours, _theirs;
+        private readonly LongGun _mount, _otherMount;
+        private readonly LongGunDamage _damage, _strike;
+        private readonly LongGunScout _patrol, _intruder;
+        private readonly FirstMarchLandscape _land;
+        private readonly ShowcaseCrew _people = new();
+        private readonly ArtilleryDetail _detail;
+        private Transform _selection;
+        private Guid? _selected;
+        private readonly ShowcaseInterior _kit = new();
+        private readonly Transform[] _rounds = new Transform[12];
+        private readonly Func<float,float> _ground = _ => -(float)GunneryArc.Deck;
+        private readonly Material _steel, _sprites, _flat, _scopeSky, _scopeBed, _plain;
+        private Transform _rooms;
+        private readonly GunneryRange _battle;
+        private float _time, _blast = 5, _otherBlast = 5, _hit = 5, _splash = 5;
+        private int _appearance = -1;
+        private Vector2 _localPoint, _remotePoint;
+        private const float ScopeY = -360;
+
+        internal ArtilleryField(Transform parent, Camera camera, Material steel, Material flat, Material sky,
+            Material ground, Material sprites, GunneryRange range)
+        {
+            _camera = camera;
+            _battle = range;
+            _steel = steel;
+            _flat = flat;
+            _sprites = sprites;
+            _root = Node(parent, "Artillery line");
+            var road = new FirstMarchRoad(_=>0);
+            var ridge = Node(_root, "Quarry");
+            _land = new FirstMarchLandscape(ridge,road,sky,ground,flat);
+            Material Copy(Material source) => new(source) { hideFlags = HideFlags.DontSave };
+            _plain = Copy(ground);
+            _plain.SetVector("_Vehicle",new Vector4(-200,0,0,0));
+            _land.ExtendRange(ridge,road,_plain,flat);
+            float x=(float)range.Own.Center-24;
+            ground.SetVector("_Vehicle",new Vector4(x,1,1,1));
+            Body = Node(_root,"Home battery");
+            Body.localPosition = new Vector3(x,(float)GunneryArc.Deck);
+            _ours = new FirstMarchExterior(Body, range.Own.Equipment, steel, flat, sprites, true);
+            _mount = new LongGun(Body,steel,flat,sprites);
+            _detail = new ArtilleryDetail(Body,range.Own,_people,flat,sprites);
+            _damage = new LongGunDamage(Body,flat,sprites);
+            _patrol = new LongGunScout(_root,steel,flat,sprites,false);
+            _intruder = new LongGunScout(_root,steel,flat,sprites,true);
+
+            // The monitor depicts a known exterior type, never live enemy
+            // compartments, crew, power, magazine or a hidden world origin.
+            _remote = Node(_root,"Optical relay");
+            _remote.gameObject.SetActive(false);
+            _scopeSky = Copy(sky);
+            _scopeBed = Copy(ground);
+            var scopeLand = new FirstMarchLandscape(_remote,road,_scopeSky,_scopeBed,flat);
+            scopeLand.Move(100,0);
+            _scopeBed.SetVector("_Vehicle",new Vector4(-200,0,0,0));
+            _scopeBed.SetVector("_Opponent",new Vector4(124,1,1,1));
+            _remote.localPosition = new Vector3(0,ScopeY);
+            // The quarry shader samples world coordinates, including the
+            // offset used to keep the optical relay outside the main view.
+            _scopeSky.SetVector("_Observer",new Vector4(99,ScopeY+2.4f,0,0));
+            _target = Node(_remote,"Sighted hull");
+            _target.localScale = new Vector3(-1,1,1);
+            _target.localPosition = new Vector3(124,(float)GunneryArc.Deck);
+            _theirs = new FirstMarchExterior(_target,FirstMarchBattery.Create(MarchChassis.Tracked,true),
+                steel,flat,sprites,true);
+            _ = new DuelLivery(_target,true,flat);
+            _otherMount = new LongGun(_target,steel,flat,sprites);
+            _strike = new LongGunDamage(_target,flat,sprites);
+            Image = new RenderTexture(1000,460,24,RenderTextureFormat.ARGB32)
+                { name = "Optical range", hideFlags = HideFlags.DontSave };
+            Image.Create();
+            _scope = Object.Instantiate(camera,_remote);
+            _scope.name = "Observer camera";
+            _scope.tag = "Untagged";
+            if (_scope.TryGetComponent<AudioListener>(out var listener)) listener.enabled = false;
+            _scope.targetTexture = Image;
+            _scope.depth = camera.depth-2;
+            _scope.orthographicSize = 13;
+            _scope.aspect = 1000f/460;
+            _scope.transform.position = new Vector3(100,ScopeY+10,-50);
+            for (int i=0;i<_rounds.Length;i++)
+            {
+                var b = new ShowcaseBatch();
+                b.Triangle(-2,.04f,0,.12f,0,-.12f,-6.8f,0xf3913e);
+                b.Disc(0,0,.32f,.11f,-6.9f,0xfffcbb);
+                _rounds[i] = b.Finish(_root,"Artillery round",flat).transform;
+                _rounds[i].gameObject.SetActive(false);
+            }
+        }
+
+        internal void Frame(BastionArtillery view)
+        {
+            float height=1600/Mathf.Max(.1f,_camera.aspect);
+            float visible=view.HudVisible ? Mathf.Max(170,height-ArtilleryControls.Header-ArtilleryControls.Bottom) : height;
+            float mid=view.HudVisible ? ArtilleryControls.Header+visible/2 : height/2;
+            float center=view.HudVisible ? 542 : 800;
+            float scale=Mathf.Min(view.HudVisible ? 17.4f : 27, visible/27.5f);
+            float x=(float)_battle.Own.Center, y=11.6f;
+            if (view.FollowScout && view.Patrol is float patrol)
+            {
+                x=patrol;
+                y=2.2f;
+                scale=Mathf.Min(55,visible/10);
+            }
+            else if (view.Cutaway)
+            {
+                y=10.5f;
+                scale=Mathf.Min(view.HudVisible ? 19 : 29,visible/24.5f);
+            }
+            _camera.orthographicSize = height/(2*scale);
+            float axis = x+(800-center)/scale;
+            _camera.transform.position = new Vector3(axis, y+(mid-height/2)/scale,-50);
+            _land.Sight(axis);
+        }
+
+        internal void Mark(BastionArtillery view)
+        {
+            _detail.Sample(view);
+            if (_selected!=view.Selected.Id)
+            {
+                Clear(_selection);
+                _selection=Node(Body,"Post selection");
+                ShowcaseRooms.HighlightPost(_selection,view.Selected,_flat);
+                _selected=view.Selected.Id;
+            }
+            _selection.gameObject.SetActive(view.Cutaway && view.HudVisible && !view.FollowScout);
+        }
+
+        internal void Reveal(BastionArtillery view)
+        {
+            Mark(view);
+            bool cut=view.Cutaway;
+            _ours.SetCutaway(cut);
+            var battery=_battle.Own;
+            var repair=battery.Repair;
+            int appearance = cut ? HashCode.Combine(battery.Power,repair.LocationId,repair.State,
+                battery.Equipment.Hull.ModuleCount) : -1;
+            if (appearance == _appearance && (!cut || repair.Hits.Count==0)) return;
+            _appearance=appearance;
+            Clear(_rooms);
+            _rooms=null;
+            _kit.BeginLayout();
+            if (!cut) return;
+            _rooms=Node(Body,"Action stations");
+            ShowcaseRooms.March(_rooms,battery.Layout,_kit,_people,_steel,_sprites,battery.Power,
+                repairTeam:repair.RepairTeamId);
+        }
+
+        internal void Sample(BastionArtillery view, float dt)
+        {
+            _time+=dt;
+            _kit.Tick(dt);
+            _detail.Sample(view);
+            var own = _battle.Own;
+            float t = view.ShellTime;
+            if (view.NewLaunch)
+            {
+                if (_battle.Last.Work == GunneryWork.Fire) _blast=0;
+                foreach (var projectile in _battle.Last.Flights)
+                    if (!projectile.Friendly && projectile.Age == 0) _otherBlast=0;
+            }
+            if (view.Playing)
+            {
+                foreach (var e in _battle.Last.Events)
+                {
+                    if (!view.Crossed((float)e.Time)) continue;
+                    float x=(float)e.Strike.Point.X;
+                    float y=(float)e.Strike.Point.Y-(float)GunneryArc.Deck;
+                    if (Mathf.Abs(x-(float)own.Center)<36)
+                    {
+                        _localPoint=new Vector2(x-Body.position.x,y);
+                        _hit=0;
+                    }
+                    if (view.Sighting is decimal enemy && Mathf.Abs(x-(float)enemy)<36)
+                    {
+                        _remotePoint=new Vector2(24+(float)enemy-x,y);
+                        _splash=0;
+                    }
+                }
+            }
+
+            _ours.Sample(0,_ground,own.Power,0,dt);
+            _mount.Sample(view.Planning ? view.Order.Angle : own.Angle,_blast,own.Operable);
+            _damage.Sample(_time,own.Equipment,own.Repair.State == DamageControlState.Repairing ||
+                own.Repair.State == DamageControlState.Stabilizing && own.Repair.RemainingSteps==0
+                ? own.Repair.TargetId : null,view.Cutaway);
+            _damage.Impact(_localPoint,_hit);
+            bool seen = view.Sighting.HasValue;
+            if (_remote.gameObject.activeSelf != seen) _remote.gameObject.SetActive(seen);
+            if (seen)
+            {
+                _theirs.Sample(0,_ground,true,0,dt);
+                _otherMount.Sample(_battle.EnemyAngle ?? 50,_otherBlast,true);
+                _strike.Impact(_remotePoint,_splash);
+            }
+            else _splash=_otherBlast=5;
+
+            _patrol.Sample(view.Patrol,_time,_battle.Intel.Patrol==ScoutStatus.Returning);
+            _intruder.Sample((float?)view.Observer.EnemyPatrolX,_time,false);
+            int next=0;
+            if (view.Playing)
+            {
+                foreach (var shell in _battle.Last.Flights)
+                {
+                    if (!shell.Friendly && !seen) continue;
+                    if (shell.Age==0 && t<=0 || t>(float)shell.Until) continue;
+                    var arc=shell.Arc;
+                    decimal age=shell.Age+(decimal)t;
+                    var p=arc.At(age);
+                    float angle = Mathf.Atan2((float)(arc.SpeedY-GunneryArc.Gravity*age),
+                        (float)arc.SpeedX)*Mathf.Rad2Deg;
+                    void Show(float x,float y)
+                    {
+                        if (next>=_rounds.Length) return;
+                        var mark=_rounds[next++];
+                        mark.gameObject.SetActive(true);
+                        mark.SetPositionAndRotation(new Vector3(x,y),Quaternion.AngleAxis(angle,Vector3.forward));
+                    }
+                    if (Mathf.Abs((float)p.X-(float)own.Center)<37) Show((float)p.X,(float)p.Y);
+                    if (view.Sighting is decimal enemy && Math.Abs(p.X-enemy)<35)
+                        Show((float)(p.X-enemy)+100,ScopeY+(float)p.Y);
+                }
+            }
+            for (int i=next;i<_rounds.Length;i++) _rounds[i].gameObject.SetActive(false);
+            _blast+=dt;
+            _otherBlast+=dt;
+            _hit+=dt;
+            _splash+=dt;
+            view.Frame();
+        }
+
+        internal static Transform Node(Transform parent, string label)
+        {
+            var node = new GameObject(label).transform;
+            node.SetParent(parent,false);
+            return node;
+        }
+
+        private static void Clear(Transform root)
+        {
+            if (!root) return;
+            root.gameObject.SetActive(false);
+            foreach (var filter in root.GetComponentsInChildren<MeshFilter>(true))
+            {
+                var mesh=filter.sharedMesh;
+                if (!mesh || !mesh.name.StartsWith("Showcase",StringComparison.Ordinal)) continue;
+                filter.sharedMesh=null;
+                Object.Destroy(mesh);
+            }
+            Object.Destroy(root.gameObject);
+        }
+
+        public void Dispose()
+        {
+            if (_scope) { _scope.enabled=false; _scope.targetTexture=null; }
+            if (Image) { Image.Release(); Object.Destroy(Image); }
+            _ours.Dispose();
+            _theirs.Dispose();
+            _mount.Dispose();
+            _otherMount.Dispose();
+            _damage.Dispose();
+            _strike.Dispose();
+            _patrol.Dispose();
+            _intruder.Dispose();
+            _kit.Dispose();
+            _people.Dispose();
+            Clear(_root);
+            foreach (var m in new[] { _scopeSky, _scopeBed, _plain }) if (m) Object.Destroy(m);
+        }
+    }
+}

@@ -2491,6 +2491,358 @@ MonoBehaviour:
     m_Key: duel.unknown
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371488500
+    m_Key: arty.practice
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488501
+    m_Key: arty.combat
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488502
+    m_Key: arty.gun
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488503
+    m_Key: arty.ammo
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488504
+    m_Key: arty.stock
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488505
+    m_Key: arty.scope
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488506
+    m_Key: arty.target
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488507
+    m_Key: arty.fix
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488508
+    m_Key: arty.silent
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488509
+    m_Key: arty.sound
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488510
+    m_Key: arty.last
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488511
+    m_Key: arty.unknown
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488512
+    m_Key: arty.location
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488513
+    m_Key: arty.sight
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488514
+    m_Key: arty.Ready
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488515
+    m_Key: arty.Outbound
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488516
+    m_Key: arty.Returning
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488517
+    m_Key: arty.Watching
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488518
+    m_Key: arty.Lost
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488519
+    m_Key: arty.enemyScout
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488520
+    m_Key: arty.noRadio
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488521
+    m_Key: arty.plot
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488522
+    m_Key: arty.blocked
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488523
+    m_Key: arty.hit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488524
+    m_Key: arty.miss
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488525
+    m_Key: arty.hitUs
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488526
+    m_Key: arty.hold
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488527
+    m_Key: arty.fire
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488528
+    m_Key: arty.zone
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488529
+    m_Key: arty.point
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488530
+    m_Key: arty.elevation
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488531
+    m_Key: arty.lock
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488532
+    m_Key: arty.send
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488533
+    m_Key: arty.recall
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488534
+    m_Key: arty.cancel
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488535
+    m_Key: arty.own
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488536
+    m_Key: arty.follow
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488537
+    m_Key: arty.repeat
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488538
+    m_Key: arty.single
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488539
+    m_Key: arty.phases
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488540
+    m_Key: arty.switchCombat
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488541
+    m_Key: arty.switchPractice
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488542
+    m_Key: arty.enemyOn
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488543
+    m_Key: arty.enemyOff
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488544
+    m_Key: arty.returnFire
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488545
+    m_Key: arty.remaining
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488546
+    m_Key: arty.exterior
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488547
+    m_Key: arty.cutaway
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488548
+    m_Key: arty.next
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488549
+    m_Key: arty.priority
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488550
+    m_Key: arty.auto
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488551
+    m_Key: arty.new
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488552
+    m_Key: arty.crew
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488553
+    m_Key: arty.post
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488554
+    m_Key: arty.team
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488555
+    m_Key: arty.working
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488556
+    m_Key: arty.shelter
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488557
+    m_Key: arty.unmanned
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488558
+    m_Key: arty.mechanic
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488559
+    m_Key: arty.Idle
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488560
+    m_Key: arty.Moving
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488561
+    m_Key: arty.ReturningTeam
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488562
+    m_Key: arty.Stabilizing
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488563
+    m_Key: arty.Repairing
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488564
+    m_Key: arty.Patched
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488565
+    m_Key: arty.Blocked
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488566
+    m_Key: arty.OutOfKits
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488567
+    m_Key: arty.Destroyed
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488568
+    m_Key: arty.NoPower
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488569
+    m_Key: arty.NoCrew
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488570
+    m_Key: arty.FeedBlocked
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488571
+    m_Key: arty.Empty
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488572
+    m_Key: arty.Prepare
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488573
+    m_Key: arty.Aim
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488574
+    m_Key: arty.Fire
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488575
+    m_Key: arty.Reload
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488576
+    m_Key: arty.Supply
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488577
+    m_Key: arty.practiceInfo
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488578
+    m_Key: arty.blindInfo
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488579
+    m_Key: arty.repairInfo
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488580
+    m_Key: arty.clockInfo
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488581
+    m_Key: arty.pairInfo
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488582
+    m_Key: arty.duelRepair
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488583
+    m_Key: arty.duelTeam
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488584
+    m_Key: arty.alarm
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488585
+    m_Key: arty.repairAt
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488586
+    m_Key: arty.noReports
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488587
+    m_Key: arty.patrolLabel
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

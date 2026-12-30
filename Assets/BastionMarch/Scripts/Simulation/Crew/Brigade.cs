@@ -1,5 +1,7 @@
 using System;
+using System.Linq;
 using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Modules;
 
 namespace BastionMarch.Simulation.Crew
 {
@@ -40,7 +42,14 @@ namespace BastionMarch.Simulation.Crew
                 throw new InvalidOperationException("Brigade roster ownership mismatch.");
 
             _rosterOwner = null;
+            DamageControlPostId = null;
         }
+
+        // A watch securing its own critically damaged post cannot also work
+        // the mount there. A different post or a repaired module is unaffected.
+        internal Guid? DamageControlPostId { get; set; }
+        internal bool IsSecuring(ModuleInstance post) => DamageControlPostId == post.Id &&
+            post.TechnicalState == ModuleTechnicalState.Critical && post.OccupyingBrigadeIds.Contains(Id);
 
         public Guid Id { get; }
 

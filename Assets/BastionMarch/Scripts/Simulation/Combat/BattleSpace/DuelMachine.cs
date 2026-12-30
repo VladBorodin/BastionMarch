@@ -51,10 +51,11 @@ namespace BastionMarch.Simulation.Combat
         public DuelTask Task(int phase) => _tasks[phase-1];
         public BattleParticipant Initial => _layout.Participant;
         public FirstMarchBattery Equipment => _battery;
+        public DamageControl Control { get; }
         public MarchOrder Order { get; private set; }
         public DuelAim Aim { get; private set; }
 
-        internal DuelMachine(MarchChassis chassis, bool east, decimal x)
+        internal DuelMachine(MarchChassis chassis, bool east, decimal x, bool damageControl)
         {
             // Local range ammunition only. The standard projectile, its effects,
             // firing cycle and every other scene retain their definitions.
@@ -67,6 +68,7 @@ namespace BastionMarch.Simulation.Combat
             var package = new AmmoPackageDefinition("range.magazine", shell, 8, 8, 8, 0, standard.FeedFormatId);
             _battery = FirstMarchBattery.CreateDuel(chassis, package, out _payForMovement);
             var team = new FirstMarchCrew(_battery);
+            if (damageControl) Control = new DamageControl(_battery, team, 3, managedByDuel: true);
             _bow = _battery.Hull.HullMask.EnumerateExteriorFaces()
                 .Where(face => face.Direction == GridDirection.Right).ToArray();
             InitialArmor = BowArmor;
@@ -99,6 +101,7 @@ namespace BastionMarch.Simulation.Combat
             DuelAim aim, ICollection<BattleFirePlanEntry> shots)
         {
             if (!clock.TryGetLocalSession(Id, out _session)) throw new InvalidOperationException();
+            Control?.Schedule(_session);
             RefreshPower();
             Order = move;
             Aim = aim;
@@ -114,11 +117,17 @@ namespace BastionMarch.Simulation.Combat
                 aim == DuelAim.Upper ? new BattlePosition(40.5m, 4.7m) : new BattlePosition(46.5m, 1m));
             var time = clock.CurrentTime;
             int ammo = Rounds;
-            int reload = ReloadLeft;
-            int prep = _gun.Stage == WeaponMountStage.Idle || _gun.IsReloading ? _gun.Definition.PreparationPhases :
-                Math.Max(0, _gun.Definition.PreparationPhases - _gun.PreparationProgress);
-            int point = _gun.HasCompatibleAim(goal) && !_gun.IsReloading
-                ? Math.Max(0, _gun.Definition.AimingPhases - _gun.AimingProgress) : _gun.Definition.AimingPhases;
+            // Morale and a crowded gun compartment can slow a recovering team.
+            // Forecast using the current crew, retaining only compatible work.
+            decimal pace = 1m;
+            if (Control != null && _battery.Hull.TryGetBrigade(_gunners, out var crew))
+                pace = WeaponCrewPerformanceCalculator.CalculateWorkUnits(
+                    _battery.Hull, _battery.Gun, _gun, crew, Profiles);
+            int Ticks(decimal remaining) => (int)Math.Ceiling(Math.Max(0m, remaining) / pace);
+            int reload = Ticks(ReloadLeft - _gun.ReloadWorkFraction);
+            int prep = Ticks(_gun.Definition.PreparationPhases - _gun.PreparationProgress - _gun.PreparationWorkFraction);
+            int point = Ticks(_gun.Definition.AimingPhases - (_gun.HasCompatibleAim(goal)
+                ? _gun.AimingProgress + _gun.AimingWorkFraction : 0m));
             if (ammo == 0 && !Feeding && Stock > 0)
                 _session.TryPlanAmmoFeedDelivery(_battery.Line, _battery.Package, out _);
             int feed = _session.ActiveAmmoFeedDeliveryJobs.Select(j=>j.RequiredPhases-j.CompletedPhases)
@@ -149,9 +158,9 @@ namespace BastionMarch.Simulation.Combat
                     shots.Add(new BattleFirePlanEntry(_layout, new BattleFireOrder(Id, cost, goal,
                         time.TurnNumber, i+1, default)));
                     ammo--;
-                    reload = _gun.Definition.ReloadPhases;
-                    prep = _gun.Definition.PreparationPhases;
-                    point = _gun.Definition.AimingPhases;
+                    reload = Ticks(_gun.Definition.ReloadPhases);
+                    prep = Ticks(_gun.Definition.PreparationPhases);
+                    point = Ticks(_gun.Definition.AimingPhases);
                 }
             }
 
@@ -199,6 +208,7 @@ namespace BastionMarch.Simulation.Combat
                     if (_workOrders[i] != Guid.Empty || _tasks[i] == DuelTask.Fire)
                         _tasks[i] = DuelTask.Skipped;
             }
+            Control?.AdvanceAfterBattlePhase(_session);
             RefreshPower();
         }
     }

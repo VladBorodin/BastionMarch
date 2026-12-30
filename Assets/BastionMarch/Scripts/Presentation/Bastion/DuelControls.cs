@@ -33,6 +33,7 @@ namespace BastionMarch.Presentation.Bastions
                 _phases[i] = Block(top, "Phase "+(i+1), 580+37*i, 54, 33, 6, Face);
 
             _journal = Label(low, "Log", 24, 8, 242, 30, 17, Brass, true);
+            Add(low, "dRepair", 24, 39, 224, 29, ()=>v.ToggleGunPriority());
             _last = Label(low, "Report", 270, 7, 806, 32, 19, Letter, true);
             _previous = Label(low, "Previous", 270, 38, 806, 30, 18, Muted);
             Add(low, "dReset", 1090, 14, 146, 41, ()=>v.Restart());
@@ -85,6 +86,12 @@ namespace BastionMarch.Presentation.Bastions
             _journal.text = T("journal");
             _last.text = last < 0 ? T("first") : Describe(r, last);
             _previous.text = last < 0 ? T("preview") : last == 0 ? "" : Describe(r, last-1);
+            var control = r.West.Control;
+            if (shown != null && shown.WestControl.State != DamageControlState.Idle)
+                _previous.text = ArtilleryControls.TeamMessage(shown.WestControl);
+            Key("dRepair", BastionTexts.Ui("arty."+(control.PriorityId.HasValue ? "auto" : "duelRepair")),
+                control.PriorityId.HasValue ? Mint : Face,
+                plan && (control.PriorityId.HasValue || control.CanPrioritize(r.West.Equipment.Gun.Id)));
             _course.text = T("course");
             _target.text = T("target");
             _duration.text = T("duration");

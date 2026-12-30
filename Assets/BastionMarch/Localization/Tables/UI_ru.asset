@@ -2611,6 +2611,358 @@ MonoBehaviour:
     m_Localized: "{0}   контакт неясен"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371488500
+    m_Localized: "АРТПОЛИГОН   /   ПРИСТРЕЛКА"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488501
+    m_Localized: "АРТПОЛИГОН   /   ВСТРЕЧНЫЙ БОЙ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488502
+    m_Localized: "№ 24    X {0}     •     Башня {1}    /    {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488503
+    m_Localized: "Снаряды {0}/8    •    Укладки {1}    •    Залпов {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488504
+    m_Localized: "Подвоз"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488505
+    m_Localized: "ПРИЁМНИК    /    ОПТИКА"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488506
+    m_Localized: "УЧЕБНАЯ ЦЕЛЬ      X {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488507
+    m_Localized: "ДОЗОР    /    КОНТАКТ      X {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488508
+    m_Localized: "НЕТ КОНТАКТА"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488509
+    m_Localized: "ЗВУКОВОЙ МАРКЕР"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488510
+    m_Localized: "ПОСЛЕДНИЕ ДАННЫЕ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488511
+    m_Localized: "До выстрела или наблюдения позиция неизвестна"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488512
+    m_Localized: "Сектор {0} — {1}    /    Давность {2} фаз"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488513
+    m_Localized: "Дозор в {0}    •    {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488514
+    m_Localized: "Дозор готов"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488515
+    m_Localized: "Разведка"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488516
+    m_Localized: "Возвращается"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488517
+    m_Localized: "Наблюдает"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488518
+    m_Localized: "Дозор потерян    /    Резерв через {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488519
+    m_Localized: "Чужой дозор   X {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488520
+    m_Localized: "Нет радиосвязи"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488521
+    m_Localized: "Наводка   X {0}      Дистанция {1}      Разброс ±{2}      Заряд {3}      Полёт {4} фаз"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488522
+    m_Localized: "X {0}     Вне сектора. Снимите приказ огня для разведки."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488523
+    m_Localized: "Фаза {0}     Попадание в борт цели"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488524
+    m_Localized: "Фаза {0}     Разрыв на грунте   X {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488525
+    m_Localized: "Фаза {0}     Под огнём     {1}    −{2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488526
+    m_Localized: "Огонь снят"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488527
+    m_Localized: "Огонь"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488528
+    m_Localized: "Зона ±{0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488529
+    m_Localized: "Точка"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488530
+    m_Localized: "Угол {0}°"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488531
+    m_Localized: "По контакту"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488532
+    m_Localized: "Послать дозор"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488533
+    m_Localized: "Отозвать"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488534
+    m_Localized: "Отменить"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488535
+    m_Localized: "К батарее"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488536
+    m_Localized: "За дозором"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488537
+    m_Localized: "Серия вкл."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488538
+    m_Localized: "Один ход"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488539
+    m_Localized: "{0} фаз"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488540
+    m_Localized: "Встречный бой"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488541
+    m_Localized: "Пристрелка"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488542
+    m_Localized: "ИИ включён"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488543
+    m_Localized: "ИИ выключен"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488544
+    m_Localized: "Два по нам"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488545
+    m_Localized: "Осталось {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488546
+    m_Localized: "Броня"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488547
+    m_Localized: "Отсеки"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488548
+    m_Localized: "Повреждения"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488549
+    m_Localized: "Приоритет"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488550
+    m_Localized: "Автоматически"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488551
+    m_Localized: "Сначала"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488552
+    m_Localized: "Борьба за живучесть    /    Комплекты {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488553
+    m_Localized: "{0}    {1}/{2}   •   Палуба {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488554
+    m_Localized: "Бригада {0}     {1}     Мораль {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488555
+    m_Localized: "На посту"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488556
+    m_Localized: "Укрытие"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488557
+    m_Localized: "Без постоянной бригады"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488558
+    m_Localized: "Механики {0}     {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488559
+    m_Localized: "Дежурство"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488560
+    m_Localized: "В пути, осталось {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488561
+    m_Localized: "Возврат, осталось {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488562
+    m_Localized: "Локализация   {0}/{1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488563
+    m_Localized: "Ремонт   {0}/{1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488564
+    m_Localized: "Заплата   +{0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488565
+    m_Localized: "Проход заблокирован"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488566
+    m_Localized: "Нет комплектов"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488567
+    m_Localized: "Модуль разрушен"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488568
+    m_Localized: "Нет питания"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488569
+    m_Localized: "Расчёт недоступен"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488570
+    m_Localized: "Подача недоступна"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488571
+    m_Localized: "Нет снарядов"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488572
+    m_Localized: "Подготовка"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488573
+    m_Localized: "Наведение"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488574
+    m_Localized: "Выстрел"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488575
+    m_Localized: "Перезарядка   {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488576
+    m_Localized: "Подача укладки"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488577
+    m_Localized: "Щёлкните по силуэту или шкале. «Два по нам» закажет контрольную пару по нашей башне. Режимы начинают новый бой."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488578
+    m_Localized: "Укажите точку на шкале. Выстрел выдаст район батареи. Дозор уточнит цель. Смена режима начнёт новый бой."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488579
+    m_Localized: "Выберите отсек мышью и назначьте приоритет на границе хода. Заплата требует три фазы работы у поста."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488580
+    m_Localized: "Пробел   пауза    /    I   прервать за одну фазу    /    Tab   отсеки    /    V   дозор    /    H   панель"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488581
+    m_Localized: "Заказана контрольная пара. Завершите ход. Чтобы наблюдать ремонт, откройте отсеки и продолжите до 26-й фазы."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488582
+    m_Localized: "Ремонт орудия"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488583
+    m_Localized: "Бригада {0}    {1}    /    Комплекты {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488584
+    m_Localized: "Удар   {0}     {1} → {2}     •     Мораль {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488585
+    m_Localized: "Цель ремонта    /    {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488586
+    m_Localized: "Журнал пуст"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488587
+    m_Localized: "Дозор   •   X {0}"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

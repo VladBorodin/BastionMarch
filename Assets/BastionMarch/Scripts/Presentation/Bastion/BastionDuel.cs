@@ -72,7 +72,7 @@ namespace BastionMarch.Presentation.Bastions
         {
             if (Playing) return false;
             Release();
-            Range = new DuelRange();
+            Range = new DuelRange(damageControl: true);
             _stage = Node(_runtime, "Firing line");
             _stage.localPosition = Vector3.right*Origin;
             _west = new Vehicle(this, Range.West, false);
@@ -85,6 +85,14 @@ namespace BastionMarch.Presentation.Bastions
             View = 0;
             Speed = 1;
             Sample(0);
+            Refresh();
+            return true;
+        }
+
+        public bool ToggleGunPriority()
+        {
+            if (!Planning || !Range.TrySetPriority(Range.Time, Range.West.Control.PriorityId.HasValue ?
+                null : Range.West.Equipment.Gun.Id)) return false;
             Refresh();
             return true;
         }

@@ -60,6 +60,9 @@ namespace BastionMarch.Simulation.Combat
                 return WeaponMountReloadFailureReason.ModuleDestroyed;
             }
 
+            if (brigade.IsSecuring(module))
+                return WeaponMountReloadFailureReason.InsufficientPersonnel;
+
             if (module.ControlState != ModuleControlState.Friendly)
             {
                 return WeaponMountReloadFailureReason

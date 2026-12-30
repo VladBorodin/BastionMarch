@@ -93,6 +93,7 @@ namespace BastionMarch.Simulation.Bastions
         public bool TryAssign(Guid brigadeId, ModuleInstance target)
         {
             Hull.EnsureTurnSessionAvailable();
+            if (InBattle) return false;
             var team = _crew.Find(a => a.Brigade.Id == brigadeId);
             if (team == null || !team.CanAct || !IsPost(target) ||
                 Route(team.Current, target) == null)
@@ -105,6 +106,7 @@ namespace BastionMarch.Simulation.Bastions
         public bool TryRelease(Guid brigadeId)
         {
             Hull.EnsureTurnSessionAvailable();
+            if (InBattle) return false;
             var team = _crew.Find(a => a.Brigade.Id == brigadeId);
             if (team == null || !team.PlayerPriority) return false;
             team.Order = null;
@@ -156,6 +158,8 @@ namespace BastionMarch.Simulation.Bastions
         public void Refresh()
         {
             Hull.EnsureTurnSessionAvailable();
+            if (InBattle)
+                throw new InvalidOperationException("The battle owns this duty roster.");
             foreach (var team in _crew) ReadPlacement(team);
             PlanRepairs();
             if (_relief.CanAct && !_relief.Sheltering &&

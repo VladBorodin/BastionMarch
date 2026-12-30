@@ -12,6 +12,15 @@ namespace BastionMarch.Presentation.Bastions
         private readonly Dictionary<BrigadeType,Sprite> _sprites = new();
 
         private readonly Sprite[] _preview = new Sprite[16];
+        private Sprite _cover;
+
+        internal Sprite Cover()
+        {
+            if (_cover) return _cover;
+            var figure = new Figure();
+            figure.Shelter();
+            return _cover = figure.Create("Watch in cover");
+        }
 
         internal Sprite Get(BrigadeType role)
         {
@@ -60,6 +69,36 @@ namespace BastionMarch.Presentation.Bastions
                 int n=Math.Max(1,Math.Max(Math.Abs(x-u),Math.Abs(y-v)));
                 for (int j=0;j<=n;j++)
                     Bar(x+(u-x)*j/n-r,y+(v-y)*j/n-r,r*2+1,r*2+1,color);
+            }
+
+            internal void Shelter()
+            {
+                // One shin on the deck. Heel, forward knee and pack support
+                // a lowered torso, with a forearm guarding the face.
+                Stroke(18,54,23,65,4,Ink);
+                Stroke(23,65,8,66,3,Ink);
+                Stroke(19,54,29,53,4,Ink);
+                Stroke(29,53,30,65,4,Ink);
+                Stroke(19,54,24,64,2,0x64594b);
+                Stroke(24,64,9,65,1,0x64594b);
+                Stroke(18,54,29,52,2,0x8e855d);
+                Stroke(29,52,30,65,2,0x655b46);
+                Bar(27,65,10,5,Ink);
+                Stroke(16,54,21,39,7,Ink);
+                Stroke(16,53,21,38,5,0x87845b);
+                Bar(6,34,8,18,Ink);
+                Bar(7,36,5,13,0x8b693e);
+                Bar(7,37,5,2,0xe6b574);
+                Bar(20,27,13,13,Ink);
+                Bar(27,32,5,5,0xd19361);
+                Bar(18,25,15,7,Ink);
+                Bar(20,26,12,4,0xd68038);
+                Bar(18,30,17,2,0xffcb71);
+                Stroke(18,41,28,47,3,Ink);
+                Stroke(28,47,25,33,3,Ink);
+                Stroke(18,41,28,47,2,0xb29059);
+                Stroke(28,47,25,33,2,0x93916b);
+                Bar(22,33,6,5,0x484742);
             }
 
             internal void Standing(BrigadeType role)
@@ -264,6 +303,8 @@ namespace BastionMarch.Presentation.Bastions
 
         public void Dispose()
         {
+            Release(_cover);
+            _cover = null;
             foreach (var sprite in _sprites.Values)
                 Release(sprite);
             _sprites.Clear();

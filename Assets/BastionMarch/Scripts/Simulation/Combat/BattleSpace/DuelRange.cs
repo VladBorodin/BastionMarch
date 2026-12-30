@@ -28,13 +28,13 @@ namespace BastionMarch.Simulation.Combat
         public DuelReport Last => _reports.Count == 0 ? null : _reports[_reports.Count-1];
 
         public DuelRange(MarchChassis west = MarchChassis.Tracked, MarchChassis east = MarchChassis.Wheeled,
-            decimal initialGap = 80)
+            decimal initialGap = 80, bool damageControl = false)
         {
             if (initialGap < MinimumGap || initialGap > 116)
                 throw new ArgumentOutOfRangeException(nameof(initialGap));
             decimal half = (initialGap + 48) / 2;
-            West = new DuelMachine(west, false, -half);
-            East = new DuelMachine(east, true, half);
+            West = new DuelMachine(west, false, -half, damageControl);
+            East = new DuelMachine(east, true, half, damageControl);
             Reports = _reports.AsReadOnly();
         }
 
@@ -58,6 +58,10 @@ namespace BastionMarch.Simulation.Combat
                 throw new InvalidOperationException("Range fire reservations failed: " + failure);
             return true;
         }
+
+        public bool TrySetPriority(BattleTimeSnapshot boundary, Guid? moduleId) =>
+            boundary != null && ReferenceEquals(boundary, Time) && boundary.Stage == TurnStage.TurnEnd &&
+            West.Control != null && West.Control.SetPriority(moduleId);
 
         public bool Interrupt(BattleTimeSnapshot phase) =>
             ReferenceEquals(phase, Time) && CanInterrupt && _battle.TryRequestInterruption(phase);
@@ -123,6 +127,8 @@ namespace BastionMarch.Simulation.Combat
         public int EastGun { get; }
         public long WestArmor { get; }
         public long EastArmor { get; }
+        public DamageControlReport WestControl { get; }
+        public DamageControlReport EastControl { get; }
         public IReadOnlyList<DuelTrace> Traces { get; }
 
         internal DuelReport(BattleTimeSnapshot time, bool reaction, DuelMachine west, DuelMachine east,
@@ -138,6 +144,8 @@ namespace BastionMarch.Simulation.Combat
             EastGun = east.GunCondition;
             WestArmor = west.BowArmor;
             EastArmor = east.BowArmor;
+            WestControl = west.Control?.Last;
+            EastControl = east.Control?.Last;
             Traces = Array.AsReadOnly(result.DirectFlightSteps.Where(s => s.Segment != null)
                 .Select(s=>new DuelTrace(s, west.Id)).ToArray());
         }

@@ -57,6 +57,9 @@ namespace BastionMarch.Simulation.Combat
             if (module.TechnicalState == ModuleTechnicalState.Destroyed)
                 return WeaponMountPreparationFailureReason.ModuleDestroyed;
 
+            if (brigade.IsSecuring(module))
+                return WeaponMountPreparationFailureReason.InsufficientPersonnel;
+
             if (module.ControlState != ModuleControlState.Friendly)
             {
                 return WeaponMountPreparationFailureReason

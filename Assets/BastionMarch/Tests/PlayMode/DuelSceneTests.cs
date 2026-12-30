@@ -128,6 +128,34 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [UnityTest]
+        public IEnumerator ExistingDuelRoutesRepairsThroughTheSameCommandWindow()
+        {
+            var west = View.Range.West;
+            Assert.That(west.Control, Is.Not.Null);
+            Assert.That(Command("dRepair").interactable, Is.False);
+            for (int i=0; i<24 && !Command("dRepair").interactable; i++)
+            {
+                Assert.That(View.Plan(1, MarchOrder.Hold, DuelAim.Gun), Is.True);
+                Press("dIssue");
+                Assert.That(View.ToggleGunPriority(), Is.False);
+                View.AdvancePlayback(Phase*1.1);
+            }
+            Press("dRepair");
+            Assert.That(west.Control.PriorityId, Is.EqualTo(west.Equipment.Gun.Id));
+            Press("dRepair");
+            Assert.That(west.Control.PriorityId, Is.Null);
+            for (int i=0; i<3; i++)
+            {
+                Assert.That(View.Plan(12, MarchOrder.Hold, DuelAim.Gun), Is.True);
+                Press("dIssue");
+                View.AdvancePlayback(13*Phase);
+            }
+            Assert.That(View.Range.Reports.Any(p=>p.WestControl.State==DamageControlState.Patched), Is.True);
+            Assert.That(west.Control.Kits, Is.LessThan(3));
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator RecordLocalizedPhasesAndInspectTheHit()
         {
             string path = Evidence("Duel");
