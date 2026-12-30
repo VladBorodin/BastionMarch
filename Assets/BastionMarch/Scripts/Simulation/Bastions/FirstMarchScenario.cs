@@ -39,7 +39,7 @@ namespace BastionMarch.Simulation.Bastions
         public const decimal CruiseSpeed = 7.5m;
         private const decimal Braking = 2.4m;
 
-        public FirstMarchBattery Battery { get; } = FirstMarchBattery.Create();
+        public FirstMarchBattery Battery { get; }
         public FirstMarchCrew Crew { get; }
         public FirstMarchRoad Road { get; private set; }
         public HabitationPlan Habitation { get; private set; }
@@ -51,14 +51,19 @@ namespace BastionMarch.Simulation.Bastions
         public GridPosition? Removed { get; private set; }
 
         public FirstMarchScenario(FirstMarchRoad road = null)
+            : this(MarchChassis.Tracked, road) { }
+
+        public FirstMarchScenario(MarchChassis chassis, FirstMarchRoad road = null, bool convoy = false)
         {
-            Road = road?.WithTracks(Battery) ?? new FirstMarchRoad();
+            Battery = FirstMarchBattery.Create(chassis, convoy);
+            Road = road?.WithTracks(Battery) ?? new FirstMarchRoad(chassis, chassis == MarchChassis.Wheeled
+                ? ConvoyRoute.Road : ConvoyRoute.Quarry);
             Crew = new FirstMarchCrew(Battery);
             Habitation = HabitationPlan.Create(Battery.Hull, true);
             Guid side = Guid.NewGuid();
             var vehicle = BattleParticipant.FromBastion(Battery.Hull, side,
                 new BattlePosition(FirstMarchRoad.HalfWidth, Road.At(0).DeckY),
-                new BattleGeometry(48, 8, BattleFacing.Right)).WithMovementLimits(new BattleMovementLimits(9, 9, 2));
+                new BattleGeometry(48, 8, BattleFacing.Right)).WithMovementLimits(new BattleMovementLimits(12, 12, 2));
             var depot = BattleParticipant.FromStationaryBase(new Bastion("Depot", 8, 2), side,
                 new BattlePosition(455, Road.Height(455)), new BattleGeometry(24, 4, BattleFacing.Left));
             Space = new BattleSpace(new[] { vehicle, depot });
@@ -68,7 +73,7 @@ namespace BastionMarch.Simulation.Bastions
         // cannot use the demonstration rack to bypass emergency repairs.
         public bool TryRefit(GridPosition cell)
         {
-            if (Speed != 0 || Battery.Hull.Modules.Any(m => Crew.IsFailed(m) || Crew.IsPatched(m)))
+            if (Battery.Convoy || Speed != 0 || Battery.Hull.Modules.Any(m => Crew.IsFailed(m) || Crew.IsPatched(m)))
                 return false;
             var oldTracks = Battery.Drives.Count;
             if (Removed.HasValue)
@@ -98,10 +103,11 @@ namespace BastionMarch.Simulation.Bastions
         private MarchRestriction Check(MarchOrder order, FirstMarchReadiness status)
         {
             if (order == MarchOrder.Hold) return MarchRestriction.None;
+            if (ConvoyMobility.Check(Battery.Chassis, Road.Route, true) != RouteDenial.None)
+                return MarchRestriction.Terrain;
             if (order == MarchOrder.Forward && Distance >= FirstMarchRoad.End ||
                 order == MarchOrder.Reverse && Distance <= 0) return MarchRestriction.Boundary;
             if (!status.HasFuel) return MarchRestriction.Fuel;
-            if (Crew.SlowOnly && order != MarchOrder.Reverse) return MarchRestriction.Withdrawal;
             if (!status.CanMarch) return MarchRestriction.Stations;
             return MarchRestriction.None;
         }
@@ -124,10 +130,11 @@ namespace BastionMarch.Simulation.Bastions
             if (motor)
             {
                 decimal thrust = status.AvailableHorsePower * FirstMarchBattery.KilogramsPerHorsePower /
-                    FirstMarchBattery.GrossMassKg;
+                    Battery.LoadedMassKg;
                 decimal grade = Road.At(Distance).Grade * direction;
+                decimal cruise = ConvoyMobility.Cruise(Battery.Chassis);
                 decimal cap = Crew.SlowOnly ? WithdrawalSpeed :
-                    (direction > 0 ? CruiseSpeed : 4.2m) * Math.Min(1, thrust) * (1 - 1.8m * grade);
+                    cruise * (direction > 0 ? 1m : .56m) * Math.Min(1, thrust) * (1 - 1.8m * grade);
                 decimal gain = Math.Max(.25m, 1.12m * thrust - 5m * grade);
                 decimal target = Math.Max(speed - Braking, Math.Min(cap, speed + gain));
                 // Exact discrete stopping envelope. After this phase and n full
@@ -162,7 +169,7 @@ namespace BastionMarch.Simulation.Bastions
 
         public bool TryAdvance(int token, MarchOrder order)
         {
-            if (token <= 0 || token != Phase + 1) return false;
+            if (Battery.Convoy || token <= 0 || token != Phase + 1) return false;
             Battery.Hull.EnsureTurnSessionAvailable();
             MarchStep step = Preview(order);
             if (step.Fuel > 0 && !Battery.TryConsumeFuel(step.Fuel)) return false;

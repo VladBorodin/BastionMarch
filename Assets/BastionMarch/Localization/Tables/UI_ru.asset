@@ -2132,7 +2132,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371485046
-    m_Localized: "Только отход"
+    m_Localized: "Малый ход"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371485047
@@ -2168,7 +2168,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371485055
-    m_Localized: "Временная заплата. Для отхода нажмите «Назад». Полный ремонт доступен при новом запуске полигона."
+    m_Localized: "Временная заплата. Доступен малый ход вперёд и назад. Для полного ремонта перезапустите полигон."
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371485056
@@ -2213,6 +2213,174 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 8028773371485066
     m_Localized: "Цель бригады   /   {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487000
+    m_Localized: "ПОХОД"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487001
+    m_Localized: "Осмотр № 24"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487002
+    m_Localized: "Гусеницы"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487003
+    m_Localized: "Колёса"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487004
+    m_Localized: "Шагоход"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487005
+    m_Localized: "Гравиход"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487006
+    m_Localized: "Шоссе"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487007
+    m_Localized: "Карьер"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487008
+    m_Localized: "Осыпь"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487009
+    m_Localized: "Разлом"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487010
+    m_Localized: "Полигон  F"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487011
+    m_Localized: "Поход  F"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487012
+    m_Localized: "Полигон  ·  {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487013
+    m_Localized: "Ходовая"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487014
+    m_Localized: "Крыша"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487015
+    m_Localized: "Повтор  R"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487016
+    m_Localized: "Смена вахты"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487017
+    m_Localized: "Тревога"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487018
+    m_Localized: "Отбой"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487019
+    m_Localized: "{0}   /   {1}       ·       {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487020
+    m_Localized: "Скорость  {0}     Уклон  {1}°"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487021
+    m_Localized: "Прибыли"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487022
+    m_Localized: "Вахта {0}\nНа постах {1}   ·   Отдых {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487023
+    m_Localized: "{0} привода     {1} л.с.     Масса  {2} / {3} т"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487024
+    m_Localized: "Расход  {0}     Дальность по шоссе  {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487025
+    m_Localized: "На маршрут  {0}    /    Запас  {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487026
+    m_Localized: "Расчёт в башне  ·  Люк и лестница"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487027
+    m_Localized: "Автоматическая башня  ·  Удалённый пост"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487028
+    m_Localized: "{0}    /    РЛС    /    ПВО"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487029
+    m_Localized: "Разлом     Вся мощность на парение   {0} / {0}     Питание постов отключено     В бою переход запрещён"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487030
+    m_Localized: "Все на постах. Бытовая палуба освобождена."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487031
+    m_Localized: "Осмотр без расхода топлива     Q   сменить машину     Колесо   масштаб     ПКМ   обзор     Home   общий вид"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487032
+    m_Localized: "Эта ходовая не проходит по такому рельефу. Маршрут сохранён."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487033
+    m_Localized: "Переход через разлом доступен только на гравиходовой в походе."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487034
+    m_Localized: "Не хватает топлива для всего перехода."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487035
+    m_Localized: "Проверьте готовность постов и тягу."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487036
+    m_Localized: "В бою нельзя снимать питание со всех постов."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487037
+    m_Localized: "Резерв питания   ·   Ёмкость 120"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487038
+    m_Localized: "Пожарный пост   ·   Пенная линия"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487039
+    m_Localized: "Орудие в корпусе   ·   {0}   /   Боекомплект   ·   {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487040
+    m_Localized: "Готово"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487041
+    m_Localized: "Заблокировано"
     m_Metadata:
       m_Items: []
   references:

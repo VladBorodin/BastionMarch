@@ -68,7 +68,7 @@ namespace BastionMarch.Simulation.Bastions
             foreach (var drive in battery.Drives) Post(drive, BrigadeType.Mechanic);
             Post(battery.Radio, BrigadeType.Signal);
             Post(battery.Store, BrigadeType.Logistics, 2);
-            Post(battery.Gun, BrigadeType.Gunner);
+            Post(battery.Convoy && !battery.RemoteTurret ? battery.TurretPost : battery.Gun, BrigadeType.Gunner);
             Post(battery.Hospital, BrigadeType.Medical);
             _relief = Post(battery.Shops, BrigadeType.Mechanic, 4);
             Refresh();

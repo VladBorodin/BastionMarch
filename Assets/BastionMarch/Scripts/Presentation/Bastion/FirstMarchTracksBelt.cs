@@ -130,6 +130,7 @@ namespace BastionMarch.Presentation.Bastions
                     _points = new Vector3[count * _template.Length];
                     var colors = new Color32[_points.Length];
                     var faces = new Vector3[_points.Length];
+                    var rest = new Vector3[_points.Length];
                     var indices = new int[triangles.Length * count];
                     var bare = ShowcaseBatch.Paint(Bare);
                     var stripe = ShowcaseBatch.Paint(Ochre);
@@ -144,6 +145,7 @@ namespace BastionMarch.Presentation.Bastions
                                 tint = stripe;
                             colors[offset + j] = tint;
                             faces[offset + j] = normals[j];
+                            rest[offset + j] = new Vector3(_template[j].x + i, _template[j].y, 1);
                         }
                         for (int j = 0; j < triangles.Length; j++)
                             indices[i * triangles.Length + j] = offset + triangles[j];
@@ -153,6 +155,7 @@ namespace BastionMarch.Presentation.Bastions
                     _mesh.SetVertices(_points);
                     _mesh.SetNormals(faces);
                     _mesh.SetColors(colors);
+                    _mesh.SetUVs(2, rest);
                     _mesh.SetTriangles(indices, 0, false);
                     _mesh.bounds = new Bounds(new Vector3((left + right) * .5f, -1.5f, -1.2f),
                         new Vector3(right - left + .2f, 4, 2));

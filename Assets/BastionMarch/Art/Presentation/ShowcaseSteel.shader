@@ -29,21 +29,24 @@ Shader "BastionMarch/Showcase/Plate"
             struct Vertex
             {
                 float4 p : POSITION;
+                float3 rest : TEXCOORD2;
                 float3 n : NORMAL;
                 half4 paint : COLOR;
             };
             struct Sample
             {
                 float4 p : SV_POSITION;
-                float3 world : TEXCOORD0;
+                float2 surface : TEXCOORD0;
                 half3 paint : COLOR;
                 half3 n : TEXCOORD1;
             };
             Sample Vert(Vertex v)
             {
                 Sample o;
-                o.world = TransformObjectToWorld(v.p.xyz);
-                o.p = TransformWorldToHClip(o.world);
+                o.p = TransformObjectToHClip(v.p.xyz);
+                // Rigid components keep metal grain in their own frame.
+                // A moving belt provides undeformed coordinates per shoe.
+                o.surface = v.rest.z > .5 ? v.rest.xy : v.p.xy;
                 o.n = TransformObjectToWorldNormal(v.n);
                 o.paint = v.paint.rgb;
                 return o;
@@ -64,12 +67,13 @@ Shader "BastionMarch/Showcase/Plate"
             }
             half4 Shade(Sample i) : SV_Target
             {
-                float2 p = i.world.xy;
+                float2 p = i.surface;
                 float3 n = normalize(i.n);
                 Light sun = GetMainLight();
                 float d = dot(n,sun.direction);
                 float3 patina = i.paint;
-                float g = grain(floor(p * 98.0));
+                // Fade the finest grain below a pixel instead of sparkling at a distance.
+                float g = lerp(grain(floor(p * 98.0)), .5, saturate(length(fwidth(p))*43.));
                 float a = stains(p * float2(2.6,1.35));
                 float streak = stains(p*float2(32.,2.1));
                 float dirt = stains(p*float2(6.,4.) + .3);

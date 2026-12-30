@@ -45,11 +45,19 @@ namespace BastionMarch.Presentation.Bastions
                     m.Box(mast - .138f, 8.59f + i * .121f, mast + .138f, 8.647f + i * .121f, 1.29f, Bare);
                 m.Panel(mast - .078f, 10.19f, mast + .078f, 10.35f, 1.36f, Rust, .03f);
                 m.Lamp(mast - .051f, 10.25f, mast + .051f, 10.334f, 1.38f, 0xff9a5c);
-                m.Bar(P(18.47f, 8.11f), P(18.47f, 9.14f), .049f, .93f, Steel);
-                Cable(m, P(18.47f, 9.13f), P(mast - .90f, 9.59f), .51f);
-                Cable(m, P(mast + .84f, 9.59f), P(29.97f, 9.11f), .328f);
+                if (!battery.Convoy)
+                {
+                    m.Bar(P(18.47f, 8.11f), P(18.47f, 9.14f), .049f, .93f, Steel);
+                    Cable(m, P(18.47f, 9.13f), P(mast - .90f, 9.59f), .51f);
+                    Cable(m, P(mast + .84f, 9.59f), P(29.97f, 9.11f), .328f);
+                }
             }
 
+            if (battery.Convoy)
+            {
+                ConvoyRoof(m, battery);
+                return;
+            }
             // Raised observation trunk and alternating protected periscopes.
             m.Plate(1.37f, Shade, .97f, .072f, P(27.27f, 8.07f), P(27.83f, 8.79f),
                 P(32.68f, 8.79f), P(33.42f, 8.41f), P(33.42f, 8.07f));

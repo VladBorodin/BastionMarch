@@ -94,10 +94,23 @@ namespace BastionMarch.Presentation.Bastions
                 return sprite;
             }
 
-            internal void Sample(float advance, bool powered, float speed, float dt)
+            internal void Sample(float advance, bool powered, float speed, float dt, bool lamp)
             {
-                if (_headlamp.activeSelf != powered) _headlamp.SetActive(powered);
-                if (_clouds == null || dt <= 0) return;
+                if (_headlamp.activeSelf != lamp) _headlamp.SetActive(lamp);
+                if (_clouds == null) return;
+                if (dt <= 0)
+                {
+                    if (advance != 0)
+                    {
+                        _next = _slot = 0;
+                        for (int i = 0; i < _clouds.Length; i++)
+                        {
+                            _age[i] = Life;
+                            _clouds[i].enabled = false;
+                        }
+                    }
+                    return;
+                }
 
                 float load = Mathf.Clamp01(Mathf.Abs(speed) / 5f);
                 for (int i = 0; i < _clouds.Length; i++)

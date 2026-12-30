@@ -8,6 +8,8 @@ using BastionMarch.Simulation.Modules.Features;
 
 namespace BastionMarch.Simulation.Bastions
 {
+    public enum MarchChassis { Tracked, Wheeled, Walking, Gravity }
+
     // Numbering follows the design register. A role can have several implementations,
     // such as four kinds of running gear, or require a group of cooperating modules.
     public enum FirstMarchRole
@@ -58,7 +60,18 @@ namespace BastionMarch.Simulation.Bastions
         public const string AutomationId = "march.automation";
         public const string AccessId = "march.access";
 
-        public static IReadOnlyList<FirstMarchRoleCard> Roles { get; } = Array.AsReadOnly(new[]
+        public static IReadOnlyList<FirstMarchRoleCard> Roles { get; } = RolesFor(MarchChassis.Tracked);
+
+        public static string DriveId(MarchChassis chassis) => chassis switch
+        {
+            MarchChassis.Tracked => ModuleDefinitionIds.TrackedMachineRoom,
+            MarchChassis.Wheeled => ModuleDefinitionIds.WheeledMachineRoom,
+            MarchChassis.Walking => ModuleDefinitionIds.WalkingMachineRoom,
+            MarchChassis.Gravity => ModuleDefinitionIds.GravityMachineRoom,
+            _ => throw new ArgumentOutOfRangeException(nameof(chassis))
+        };
+
+        public static IReadOnlyList<FirstMarchRoleCard> RolesFor(MarchChassis chassis) => Array.AsReadOnly(new[]
         {
             new FirstMarchRoleCard(FirstMarchRole.Turret, FirstMarchScope.Connection,
                 ModuleDefinitionIds.CrewedTurretStation, WorkType.Gunnery),
@@ -78,7 +91,7 @@ namespace BastionMarch.Simulation.Bastions
             new FirstMarchRoleCard(FirstMarchRole.Accumulator),
             new FirstMarchRoleCard(FirstMarchRole.Shield),
             new FirstMarchRoleCard(FirstMarchRole.Drive, FirstMarchScope.Assessed,
-                ModuleDefinitionIds.TrackedMachineRoom, WorkType.Mechanical, true),
+                DriveId(chassis), WorkType.Mechanical, true),
             new FirstMarchRoleCard(FirstMarchRole.Fuel, FirstMarchScope.Assessed, FuelId, required: true),
             new FirstMarchRoleCard(FirstMarchRole.Ammunition, FirstMarchScope.Assessed,
                 ModuleDefinitionIds.StandardAmmoStorage, WorkType.Logistics),
@@ -117,7 +130,29 @@ namespace BastionMarch.Simulation.Bastions
                 Room(AccessId, ModuleCategory.Structure, ModuleType.Corridor, 1, 1000, 0),
                 Room(ShaftId, ModuleCategory.Logistics, ModuleType.CargoShaft, 1, 4000, 0)
             };
-            return new ModuleDefinitionCatalog(GameModuleDefinitions.CreateCatalog().All.Concat(local));
+            return new ModuleDefinitionCatalog(GameModuleDefinitions.CreateCatalog().All.Select(MarchDrive).Concat(local));
+        }
+
+        // The second cell houses a control station and transmission, not a second
+        // complete engine. Preserve the construction catalog outside these drills.
+        private static ModuleDefinition MarchDrive(ModuleDefinition source)
+        {
+            int consumption = source.Id switch
+            {
+                ModuleDefinitionIds.WheeledMachineRoom => 16,
+                ModuleDefinitionIds.WalkingMachineRoom => 24,
+                ModuleDefinitionIds.GravityMachineRoom => 36,
+                _ => 0
+            };
+            if (consumption == 0)
+                return source;
+            var features = source.Features.Select(feature => feature is PropulsionFeatureDefinition motor
+                ? new PropulsionFeatureDefinition(motor.HorsePower, consumption, motor.BaseWearPerTurn, motor.RunningGear)
+                : feature);
+            return new ModuleDefinition(source.Id, source.NameLocalizationKey, source.Category, source.Type,
+                source.Size, source.Size.Width == 2 ? 24000 : source.MassKg, source.Cost, source.MaxDurability,
+                source.DamagedDurabilityThreshold, source.CriticalDurabilityThreshold, source.IdlePowerConsumption,
+                source.ActivePowerConsumption, source.HeatGeneration, source.CrewRequirement, features);
         }
 
         private static CrewRequirement Post(WorkType work, int minimum = 1, int optimum = 3, int maximum = 4) =>

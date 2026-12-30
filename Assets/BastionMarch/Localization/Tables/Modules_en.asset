@@ -122,6 +122,18 @@ MonoBehaviour:
     m_Localized: "Service ladder"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371488000
+    m_Localized: "Reserve bank"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488001
+    m_Localized: "Foam station"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488002
+    m_Localized: "Turret director"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

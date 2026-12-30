@@ -145,7 +145,10 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
                 crew.AdvancePhase();
                 Assert.That(team.Working, Is.True);
                 Assert.That(crew.CanRetreat, Is.True, room.Definition.Id);
-                Assert.That(crew.SlowOnly, Is.EqualTo(room != b.Radio), room.Definition.Id);
+                bool needsPatch = room != b.Radio && !b.Drives.Contains(room);
+                Assert.That(crew.SlowOnly, Is.EqualTo(needsPatch), room.Definition.Id);
+                if (b.Drives.Contains(room))
+                    Assert.That(b.Assess().AvailableHorsePower, Is.GreaterThanOrEqualTo(2400m));
                 Assert.That(crew.RepairKits, Is.EqualTo(kits - 1));
             }
         }

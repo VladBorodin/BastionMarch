@@ -23,7 +23,19 @@ namespace BastionMarch.Simulation.Bastions
         public bool Panicked => _crew.Any(a => a.Panicked);
         public FirstMarchReadiness Assess() => new(_battery, SlowOnly);
         public bool CanRetreat => Assess().CanMarch;
-        public bool SlowOnly => Hull.Modules.Any(m => Essential(m) && IsPatched(m));
+        public bool SlowOnly
+        {
+            get
+            {
+                if (_patches.Count == 0) return false;
+                var drives = _battery.Drives;
+                if (Hull.Modules.Any(m => IsPatched(m) && Essential(m) && !drives.Contains(m))) return true;
+                if (!drives.Any(IsPatched)) return false;
+                var report = new FirstMarchReadiness(_battery, withdrawal: true);
+                decimal healthy = drives.Where(m => !IsPatched(m)).Sum(report.DriveHorsePower);
+                return healthy * FirstMarchBattery.KilogramsPerHorsePower < _battery.LoadedMassKg;
+            }
+        }
 
         private bool Essential(ModuleInstance module) =>
             module == _battery.Headquarters || module == _battery.Helm || module == _battery.Generator ||

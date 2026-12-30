@@ -5,11 +5,12 @@ using Random = System.Random;
 
 namespace BastionMarch.Presentation.Bastions
 {
-    internal sealed class FirstMarchLandscape
+    internal sealed partial class FirstMarchLandscape
     {
         private readonly Material _sky, _road;
         private readonly Transform _far, _middle;
         private Vector4 _shadows;
+        private float _clearance;
 
         internal FirstMarchLandscape(Transform parent, FirstMarchRoad road, Material sky, Material bed, Material flat)
         {
@@ -18,6 +19,7 @@ namespace BastionMarch.Presentation.Bastions
             _far = ShowcaseLandscape.Build(parent, sky, flat, true);
             _middle = District(parent, flat);
             BuildRoad(parent, road, bed);
+            if (road.Route == ConvoyRoute.Rift) Cutting(parent, road, flat);
             Roadside(parent, road, flat);
         }
 
@@ -25,12 +27,13 @@ namespace BastionMarch.Presentation.Bastions
         {
             var drives = battery.Drives;
             float Shadow(int x) => drives.Any(m => m.Position.X == x) ? 1f : 0f;
-            _shadows = new Vector4(0, Shadow(2), Shadow(8), Shadow(12));
+            _clearance = (float)ConvoyMobility.Clearance(battery.Chassis);
+            _shadows = new Vector4(0, Shadow(2), Shadow(8), Shadow(11) + Shadow(12));
         }
 
         internal void Move(float x, float deck)
         {
-            float rise = deck - (float)FirstMarchRoad.Clearance;
+            float rise = deck - _clearance;
             _far.position = new Vector3(x * .951f, 1.24f + rise * .81f);
             _middle.position = new Vector3(x * .668f, rise * .72f);
             _sky.SetVector("_Observer", new Vector4(x * .99f, rise * .9f + 2.4f, 0, 0));
@@ -47,7 +50,7 @@ namespace BastionMarch.Presentation.Bastions
             for (int i = 0; i <= count; i++)
             {
                 float x = i / (float)FirstMarchRoad.SamplesPerUnit - 96;
-                float y = (float)road.Height((decimal)x);
+                float y = (float)road.Ground((decimal)x);
                 int a = 2 * i;
                 vertices[a] = new Vector3(x, y - 100, 8);
                 vertices[a + 1] = new Vector3(x, y + 2.05f, 8);
@@ -71,7 +74,7 @@ namespace BastionMarch.Presentation.Bastions
         {
             var b = new ShowcaseBatch();
             var rng = new Random(722);
-            const int dusk = 0x827a62, rust = 0x967858, iron = 0x696b5b;
+            const int dusk = 0x9b8b6e, rust = 0xab8961, iron = 0x8c8167;
             b.Rect(-96,-20,420,21,23,0xaa9575);
             for (int i = -2; i < 13; i++)
             {
@@ -121,7 +124,7 @@ namespace BastionMarch.Presentation.Bastions
         {
             var b = new ShowcaseBatch();
             var random = new Random(8176);
-            float Height(float x) => (float)road.Height((decimal)x);
+            float Height(float x) => (float)road.Ground((decimal)x);
             const int dark = 0x49493e, ochre = 0xe9a343;
             for (int i = -6; i <= 31; i++)
             {
@@ -147,6 +150,8 @@ namespace BastionMarch.Presentation.Bastions
             {
                 float x = 5*i, y = Height(x)-4.65f;
                 if (i%7 == 0) continue;
+                if (road.Route == ConvoyRoute.Rift && x + 5 > (float)ConvoyMobility.GapStart &&
+                    x < (float)(ConvoyMobility.GapStart + ConvoyMobility.GapWidth)) continue;
                 float y2 = Height(x+5)-4.65f;
                 b.Line(x,y,x+4.96f,y2,.41f,-6,0x343632);
                 b.Line(x,y+.12f,x+4.96f,y2+.12f,.09f,-6.1f,0x877254);

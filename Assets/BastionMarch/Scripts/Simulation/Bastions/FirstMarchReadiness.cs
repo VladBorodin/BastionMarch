@@ -15,6 +15,7 @@ namespace BastionMarch.Simulation.Bastions
     public sealed class FirstMarchReadiness
     {
         private static readonly BrigadeWorkProfileCatalog Profiles = InitialBrigadeWorkProfiles.CreateCatalog();
+        private readonly Dictionary<Guid, decimal> _driveOutput = new();
         public BastionDesignReport Design { get; }
         public bool CanMarch { get; }
         public bool CanCommunicate { get; }
@@ -31,6 +32,10 @@ namespace BastionMarch.Simulation.Bastions
         public int AirCapacity { get; }
         public int Personnel { get; }
         public decimal AvailableHorsePower { get; }
+
+        /// <summary>Contribution at assessment time. Absent or disconnected drives contribute zero.</summary>
+        public decimal DriveHorsePower(ModuleInstance drive) =>
+            drive != null && _driveOutput.TryGetValue(drive.Id, out var output) ? output : 0m;
 
         internal static bool Intact(ModuleInstance module) => module != null &&
             module.ControlState == ModuleControlState.Friendly &&
@@ -53,7 +58,7 @@ namespace BastionMarch.Simulation.Bastions
             RequirePost(battery.Helm, WorkType.Driving);
             RequirePost(battery.Generator, WorkType.Engineering);
             var mission = new BastionMission(battery.Headquarters?.Id ?? Guid.Empty,
-                posts: posts, requireMovement: true, grossMassKg: FirstMarchBattery.GrossMassKg,
+                posts: posts, requireMovement: true, grossMassKg: battery.LoadedMassKg,
                 kilogramsPerHorsePower: FirstMarchBattery.KilogramsPerHorsePower);
             Design = BastionDesignValidator.Assess(hull, mission, battery.Catalog);
 
@@ -79,14 +84,16 @@ namespace BastionMarch.Simulation.Bastions
             if (HasPower)
                 foreach (var drive in battery.Drives)
                 {
-                    if (!Online(drive) || !hull.HasRunningGear(drive.Id, BastionExteriorAttachmentKind.TrackedRunningGear))
+                    var engine = drive.Definition.GetFeatures<PropulsionFeatureDefinition>().Single();
+                    if (!Online(drive) || !hull.HasRunningGear(drive.Id, engine.RunningGear.Kind))
                         continue;
                     var work = hull.CalculateModuleWorkEfficiency(drive.Id, Profiles);
                     var operation = ModuleOperationalEfficiencyCalculator.Calculate(drive, work, ModulePowerMode.Active);
-                    var engine = drive.Definition.GetFeatures<PropulsionFeatureDefinition>().Single();
-                    AvailableHorsePower += engine.HorsePower * Math.Min(1m, (decimal)operation.OverallEfficiencyRatio);
+                    decimal output = engine.HorsePower * Math.Min(1m, (decimal)operation.OverallEfficiencyRatio);
+                    _driveOutput.Add(drive.Id, output);
+                    AvailableHorsePower += output;
                 }
-            HasTraction = AvailableHorsePower * FirstMarchBattery.KilogramsPerHorsePower >= FirstMarchBattery.GrossMassKg;
+            HasTraction = AvailableHorsePower * FirstMarchBattery.KilogramsPerHorsePower >= battery.LoadedMassKg;
             CanMarch = Design.CanDeploy && HasCommand && HasHelm && HasTraction && HasAir && Intact(battery.Shaft);
 
             // One relay cabinet controls one gun. It replaces the operators for this

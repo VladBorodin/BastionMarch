@@ -11,7 +11,10 @@ namespace BastionMarch.Presentation.Bastions
         {
             if (id == FirstMarchCatalog.GeneratorId)
                 return Get(ModuleDefinitionIds.StandardGeneratorRoom, cells, powered, true);
-            if (!id.StartsWith("march.", StringComparison.Ordinal))
+            if (!id.StartsWith("march.", StringComparison.Ordinal) &&
+                !id.StartsWith("convoy.", StringComparison.Ordinal) &&
+                id != ModuleDefinitionIds.WheeledMachineRoom && id != ModuleDefinitionIds.WalkingMachineRoom &&
+                id != ModuleDefinitionIds.GravityMachineRoom && id != ModuleDefinitionIds.CrewedTurretStation)
                 return Get(id, cells, powered, true);
 
             var key = (id, cells, powered, false);
@@ -27,6 +30,13 @@ namespace BastionMarch.Presentation.Bastions
                 case FirstMarchCatalog.FuelId: art.FuelDepot(); break;
                 case FirstMarchCatalog.AccessId: art.ServiceWalk(); break;
                 case FirstMarchCatalog.VentId: art.AirPlant(); break;
+                case ModuleDefinitionIds.WheeledMachineRoom: art.Differential(); break;
+                case ModuleDefinitionIds.WalkingMachineRoom: art.Hydraulics(); break;
+                case ModuleDefinitionIds.GravityMachineRoom: art.Induction(); break;
+                case ModuleDefinitionIds.CrewedTurretStation: art.TurretWell(); break;
+                case ConvoyEquipment.RelayId: art.Director(); break;
+                case ConvoyEquipment.BankId: art.ReserveCells(); break;
+                case ConvoyEquipment.PumpId: art.FoamPump(); break;
                 default: return null;
             }
             return CacheSprite(key, art, new Vector2(.5f, .5f));
@@ -37,6 +47,7 @@ namespace BastionMarch.Presentation.Bastions
             if (id == FirstMarchCatalog.GeneratorId) id = ModuleDefinitionIds.StandardGeneratorRoom;
             if (id == FirstMarchCatalog.VentId) id = ModuleDefinitionIds.StandardVentilation;
             AddMotion(parent, id, lowerLeft, sprites, powered);
+            AddConvoyMotion(parent, id, lowerLeft, sprites, powered);
         }
 
         private sealed partial class Art

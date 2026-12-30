@@ -80,7 +80,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             });
         }
 
-        private static IEnumerator Record(Camera camera, string path, int duration,
+        internal static IEnumerator Record(Camera camera, string path, int duration,
             System.Action initialize, System.Action<int> direct)
         {
             var oldTarget = camera.targetTexture;

@@ -2039,7 +2039,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371485046
-    m_Localized: "Withdraw only"
+    m_Localized: "Slow only"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371485047
@@ -2075,7 +2075,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371485055
-    m_Localized: "Temporary patch. Select Reverse to withdraw. Restart the range for a full overhaul."
+    m_Localized: "Temporary patch. Move slowly in either direction. Restart the range for a full overhaul."
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371485056
@@ -2120,6 +2120,174 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 8028773371485066
     m_Localized: "Team destination   /   {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487000
+    m_Localized: "MARCH"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487001
+    m_Localized: "Battery 24"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487002
+    m_Localized: "Tracks"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487003
+    m_Localized: "Wheels"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487004
+    m_Localized: "Walker"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487005
+    m_Localized: "Hover"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487006
+    m_Localized: "Road"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487007
+    m_Localized: "Quarry"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487008
+    m_Localized: "Scree"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487009
+    m_Localized: "Rift"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487010
+    m_Localized: "Range  F"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487011
+    m_Localized: "March  F"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487012
+    m_Localized: "Range  ·  {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487013
+    m_Localized: "Running gear"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487014
+    m_Localized: "Roof"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487015
+    m_Localized: "Replay  R"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487016
+    m_Localized: "Rotate watch"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487017
+    m_Localized: "Alarm"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487018
+    m_Localized: "Stand down"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487019
+    m_Localized: "{0}   /   {1}       ·       {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487020
+    m_Localized: "Speed  {0}     Pitch  {1}°"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487021
+    m_Localized: "Arrived"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487022
+    m_Localized: "Watch {0}\nOn duty {1}   ·   Rest {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487023
+    m_Localized: "{0} drives     {1} hp     Load  {2} / {3} t"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487024
+    m_Localized: "Burn rate  {0}     Road range  {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487025
+    m_Localized: "Route fuel  {0}    /    Tank  {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487026
+    m_Localized: "Crewed turret  ·  Access hatch and ladder"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487027
+    m_Localized: "Automatic turret  ·  Remote control"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487028
+    m_Localized: "{0}    /    Radar    /    Fixed AA"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487029
+    m_Localized: "Rift     Hover at full power   {0} / {0}     Stations off line     Combat crossing prohibited"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487030
+    m_Localized: "All hands on duty. Living deck clear."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487031
+    m_Localized: "Inspection uses no fuel     Q   next vehicle     Scroll   zoom     RMB   pan     Home   fit"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487032
+    m_Localized: "This terrain exceeds the chassis limit. Current route retained."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487033
+    m_Localized: "Only hover engines can cross the gap, and only on the march."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487034
+    m_Localized: "Insufficient fuel for this route."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487035
+    m_Localized: "Check station readiness and traction."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487036
+    m_Localized: "Cannot take all stations off line during combat."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487037
+    m_Localized: "Reserve bank   ·   Capacity 120"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487038
+    m_Localized: "Fire station   ·   Foam line"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487039
+    m_Localized: "Hull gun   ·   {0}   /   Supply   ·   {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487040
+    m_Localized: "Ready"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487041
+    m_Localized: "Locked"
     m_Metadata:
       m_Items: []
   references:

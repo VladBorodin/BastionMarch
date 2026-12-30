@@ -15,7 +15,7 @@ namespace BastionMarch.Presentation.Bastions
     /// <summary>Presentation clock plays completed simulation phases. Pausing, inspecting
     /// a compartment and changing language never issue a simulation command.</summary>
     [DisallowMultipleComponent]
-    public sealed class BastionMarchDemo : MonoBehaviour
+    public sealed partial class BastionMarchDemo : MonoBehaviour
     {
         [SerializeField] private Camera _camera;
         [SerializeField] private Shader _steelShader, _skyShader, _spriteShader, _bedShader;
@@ -30,18 +30,19 @@ namespace BastionMarch.Presentation.Bastions
         private bool _drag;
         private Vector2 _dragStart, _dragCamera, _focus;
         private float _aspect, _sin, _cos, _deck, _centerX;
-        private int _brigade = 1, _remaining;
-        private double _clock;
+        private int _brigade { get => _active.Brigade; set => _active.Brigade = value; }
+        private int _remaining { get => _active.Remaining; set => _active.Remaining = value; }
+        private double _clock { get => _active.Clock; set => _active.Clock = value; }
         private Func<float, float> _contact;
         private const double PhaseSeconds = .8;
         public Camera ViewCamera => _camera;
-        public FirstMarchScenario Scenario { get; private set; }
+        public FirstMarchScenario Scenario => _active?.State;
         public FirstMarchReadiness Status { get; private set; }
         public MarchView View { get; private set; }
-        public MarchOrder Order { get; private set; }
-        public int Duration { get; private set; }
-        public bool Paused { get; private set; }
-        public bool Playing { get; private set; }
+        public MarchOrder Order { get => _active.Order; private set => _active.Order = value; }
+        public int Duration { get => _active.Duration; private set => _active.Duration = value; }
+        public bool Paused { get => _active.Paused; private set => _active.Paused = value; }
+        public bool Playing { get => _active.Playing; private set => _active.Playing = value; }
         public bool HudVisible { get; private set; } = true;
         public bool Ready => Scenario != null && _controls != null && _locale != null;
         public float Magnification { get; private set; }
@@ -50,12 +51,12 @@ namespace BastionMarch.Presentation.Bastions
         public int TrackCount => _exterior.TrackCount;
         public int RoadWheelCount => _exterior.RoadWheelCount;
         public int LinkCount => _exterior.LinkCount;
-        public GridPosition Selected { get; private set; }
+        public GridPosition Selected { get => _active.Selection; private set => _active.Selection = value; }
         public FirstMarchAssignment Team => Scenario.Crew.Assignments[_brigade];
         public ModuleInstance Post =>
             Scenario.Battery.Hull.TryGetModuleAt(Selected, out var m) ? m : null;
         internal string Notice { get; private set; }
-        internal bool CanRefit => !Playing && Scenario.Speed == 0 &&
+        internal bool CanRefit => !InConvoy && !Playing && Scenario.Speed == 0 &&
             !Scenario.Battery.Hull.Modules.Any(m => Scenario.Crew.IsFailed(m) || Scenario.Crew.IsPatched(m));
 
         private void Awake()
@@ -78,7 +79,8 @@ namespace BastionMarch.Presentation.Bastions
                 events.AddComponent<InputSystemUIInputModule>();
             }
             _controls = new FirstMarchControls(this, _runtime);
-            ResetRange();
+            _panel = new ConvoyControls(this, _runtime);
+            Activate(MarchChassis.Tracked, _startConvoy);
         }
 
         private static Transform Node(Transform parent, string label)
@@ -116,6 +118,7 @@ namespace BastionMarch.Presentation.Bastions
         private void OnDestroy()
         {
             _exterior?.Dispose();
+            foreach (var slot in _sessions.Values) slot.Watch?.Dispose();
             Clear(_runtime);
             _kit.Dispose();
             _people.Dispose();
@@ -125,18 +128,8 @@ namespace BastionMarch.Presentation.Bastions
 
         public void ResetRange()
         {
-            Scenario = new FirstMarchScenario();
-            _land ??= new FirstMarchLandscape(_runtime, Scenario.Road, _sky, _bed, _flat);
-            Selected = Scenario.Battery.Helm.Position;
-            View = MarchView.Exterior;
-            _brigade = 1;
-            _clock = 0;
-            Order = MarchOrder.Hold;
-            Duration = _remaining = 0;
-            Paused = Playing = _drag = false;
-            Notice = null;
-            Fit();
-            Rebuild();
+            if (InConvoy) Replay();
+            else Activate(Chassis, false, true);
         }
 
         private void Rebuild()
@@ -147,27 +140,37 @@ namespace BastionMarch.Presentation.Bastions
             _body = Node(_runtime, "Battery 24");
             _exterior = new FirstMarchExterior(_body, Scenario.Battery, _steel, _flat, _sprites);
             _land.Refit(Scenario.Battery);
+            Status = null;
             Refresh(true);
-            Pose((float)Scenario.Distance, 0, 0);
+            Pose(_active.Position, _active.Velocity, 0);
         }
 
         private void Refresh(bool layout = false)
         {
             var previous = Status;
             Status = Scenario.Crew.Assess();
+            if (previous != null && previous.HasPower != Status.HasPower)
+                _exterior.Sample(_active.Position, _contact, Status.HasPower, _active.Velocity, 0,
+                    InConvoy ? (float)Survey.FieldStrength((decimal)_active.Position) : 0, Overdrive);
             if (layout || previous?.HasPower != Status.HasPower)
             {
+                _active.Watch?.BeginLayout(Scenario, Alarm);
+                bool services = Status.HasPower && !Overdrive;
                 _kit.BeginLayout();
                 Clear(_rooms);
                 _rooms = Node(_body, "March cutaway");
                 _highlight = null;
                 _exterior.SetCutaway(View != MarchView.Exterior);
+                if (!InConvoy && View == MarchView.Exterior)
+                    ShowcaseRooms.ServiceMarkers(_rooms, Scenario, _flat);
                 if (View == MarchView.Posts)
-                    ShowcaseRooms.March(_rooms, Scenario, _kit, _people, _steel, _sprites, Status.HasPower);
+                    ShowcaseRooms.March(_rooms, Scenario, _kit, _people, _steel, _sprites, services,
+                        _active.Watch, Overdrive);
                 if (View == MarchView.Living)
                     ShowcaseRooms.BuildLiving(_rooms, Scenario.Battery.Hull, Scenario.Habitation,
-                        Scenario.Battery.Shaft, _kit, _steel, _sprites, Status.HasPower,
-                        Scenario.Crew.Alert, true, true);
+                        Scenario.Battery.Shaft, _kit, _steel, _sprites, services,
+                        Alarm || Scenario.Crew.Alert, true, true);
+                if (View == MarchView.Living) _active.Watch?.Living(_rooms, _sprites, services);
                 Mark();
             }
             Report();
@@ -177,7 +180,8 @@ namespace BastionMarch.Presentation.Bastions
         {
             if (!BastionTexts.IsReady) return;
             _locale = BastionTexts.CurrentLanguageCode;
-            _controls.Refresh();
+            if (InConvoy) _panel.Refresh();
+            else _controls.Refresh();
         }
 
         private void Mark()
@@ -207,6 +211,7 @@ namespace BastionMarch.Presentation.Bastions
 
         public void CycleTeam(int delta)
         {
+            if (InConvoy) return;
             int n = Scenario.Crew.Assignments.Count;
             _brigade = (_brigade + delta + n) % n;
             if (Team.Current != null) Selected = Team.Current.Position;
@@ -215,6 +220,7 @@ namespace BastionMarch.Presentation.Bastions
 
         public bool Assign(bool release)
         {
+            if (InConvoy) return false;
             bool ok = release ? Scenario.Crew.TryRelease(Team.Brigade.Id) :
                 Scenario.Crew.TryAssign(Team.Brigade.Id, Post);
             Notice = ok ? null : "noAccess";
@@ -224,6 +230,7 @@ namespace BastionMarch.Presentation.Bastions
 
         public bool DamageOrPrioritize()
         {
+            if (InConvoy) return false;
             var crew = Scenario.Crew;
             bool ok = crew.IsFailed(Post) ? crew.TryPatch(Post) : crew.TryDamage(Post);
             Notice = ok ? null : "noRepair";
@@ -243,18 +250,21 @@ namespace BastionMarch.Presentation.Bastions
 
         public void ToggleHud()
         {
-            _controls.Visible = HudVisible = !HudVisible;
+            HudVisible = !HudVisible;
+            Panels();
             Mark();
         }
 
         public void CycleDuration()
         {
+            if (InConvoy) return;
             Duration = Duration switch { 0 => 1, 1 => 4, 4 => 12, _ => 0 };
             Report();
         }
 
         public void Issue(MarchOrder order)
         {
+            if (InConvoy) return;
             Order = order;
             Paused = false;
             Notice = null;
@@ -291,13 +301,14 @@ namespace BastionMarch.Presentation.Bastions
 
         public void TogglePause()
         {
-            if (!Playing) return;
+            if (!Playing && !InConvoy) return;
             Paused = !Paused;
             Report();
         }
 
         public void Step()
         {
+            if (InConvoy) return;
             Notice = null;
             if (!Playing)
             {
@@ -313,6 +324,11 @@ namespace BastionMarch.Presentation.Bastions
         {
             if (Paused || seconds <= 0) return;
             _kit.Tick((float)seconds);
+            if (InConvoy)
+            {
+                AdvanceConvoy(seconds);
+                return;
+            }
             if (!Playing)
             {
                 _exterior.Sample(Travel, _contact, Status.HasPower, 0, (float)seconds);
@@ -346,7 +362,9 @@ namespace BastionMarch.Presentation.Bastions
 
         private void Pose(float distance, float speed, float dt)
         {
-            var pose = Scenario.Road.At((decimal)distance);
+            _active.Position = distance;
+            _active.Velocity = speed;
+            var pose = ActiveRoad.At((decimal)distance);
             float angle = Mathf.Atan((float)pose.Grade);
             Pitch = angle * Mathf.Rad2Deg;
             _sin = Mathf.Sin(angle);
@@ -355,20 +373,22 @@ namespace BastionMarch.Presentation.Bastions
             _centerX = distance + FirstMarchRoad.HalfWidth;
             _body.SetPositionAndRotation(new Vector3(_centerX - 24*_cos, _deck - 24*_sin, 0),
                 Quaternion.AngleAxis(Pitch, Vector3.forward));
-            _exterior.Sample(distance, _contact, Status.HasPower, speed, dt);
+            _exterior.Sample(distance, _contact, Status.HasPower, speed, dt,
+                InConvoy ? (float)Survey.FieldStrength((decimal)distance) : 0, Overdrive);
             _land.Move(distance, _deck);
             Follow();
-            if (Ready) _controls.Telemetry();
+            if (Ready && InConvoy) _panel.Telemetry();
+            else if (Ready) _controls.Telemetry();
         }
 
         // Intersect the actual surveyed ground with the local suspension axis.
         // On this road |gradient * tan(pitch)| < .02, so three iterations suffice.
         private float LocalHeight(float u)
         {
-            float y = -(float)FirstMarchRoad.Clearance;
+            float y = -(float)ConvoyMobility.Clearance(Chassis);
             float x = _centerX + (u - 24)*_cos;
             for (int i = 0; i < 3; i++)
-                y = ((float)Scenario.Road.Height((decimal)(x - y*_sin)) - _deck - (u - 24)*_sin) / _cos;
+                y = ((float)ActiveRoad.Height((decimal)(x - y*_sin)) - _deck - (u - 24)*_sin) / _cos;
             return y;
         }
 
@@ -382,7 +402,10 @@ namespace BastionMarch.Presentation.Bastions
             _camera.orthographicSize = Mathf.Max(11.9f, 31.4f / _aspect) / Magnification;
             Follow();
             if (Ready && close != (Magnification > 1.01f) && _exterior != null)
-                _controls.ZoomLabel();
+            {
+                if (InConvoy) _panel.ZoomLabel();
+                else _controls.ZoomLabel();
+            }
         }
 
         private void Follow()
@@ -405,6 +428,9 @@ namespace BastionMarch.Presentation.Bastions
                 if (keys.bKey.wasPressedThisFrame) SetView(MarchView.Living);
                 if (keys.hKey.wasPressedThisFrame) ToggleHud();
                 if (keys.homeKey.wasPressedThisFrame) Fit();
+                if (keys.fKey.wasPressedThisFrame) ToggleMode();
+                if (keys.qKey.wasPressedThisFrame) NextChassis();
+                if (keys.rKey.wasPressedThisFrame) Replay();
                 if (keys.dKey.wasPressedThisFrame) Issue(MarchOrder.Forward);
                 if (keys.sKey.wasPressedThisFrame) Issue(MarchOrder.Hold);
                 if (keys.aKey.wasPressedThisFrame) Issue(MarchOrder.Reverse);
@@ -415,7 +441,7 @@ namespace BastionMarch.Presentation.Bastions
             var mouse = Mouse.current;
             if (mouse == null) return;
             Vector2 point = mouse.position.ReadValue();
-            bool over = HudVisible && _controls.Contains(point);
+            bool over = HudVisible && (InConvoy ? _panel.Contains(point) : _controls.Contains(point));
             if (mouse.rightButton.wasPressedThisFrame && !over)
             {
                 _drag = true;

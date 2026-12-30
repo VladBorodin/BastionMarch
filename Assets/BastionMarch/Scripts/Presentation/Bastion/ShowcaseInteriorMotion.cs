@@ -16,7 +16,11 @@ namespace BastionMarch.Presentation.Bastions
 
         // The layout owns the GameObjects. Forget its transforms but keep both
         // angles so opening a door or losing power never resets the machinery.
-        internal void BeginLayout() => _moving.Clear();
+        internal void BeginLayout()
+        {
+            _moving.Clear();
+            _instruments.Clear();
+        }
 
         internal void AddMotion(Transform parent, string definitionId, Vector2 lowerLeft,
             Material sprites, bool powered)
@@ -40,8 +44,9 @@ namespace BastionMarch.Presentation.Bastions
         // confined to layout creation, never part of a frame update.
         internal void Tick(float deltaSeconds)
         {
-            if (_moving.Count == 0 || deltaSeconds <= 0f)
-                return;
+            if (deltaSeconds <= 0f) return;
+            if (_instruments.Count > 0) TickInstruments(deltaSeconds);
+            if (_moving.Count == 0) return;
             _wheelDegrees = Mathf.Repeat(_wheelDegrees + WheelDegreesPerSecond * deltaSeconds, 360f);
             _fanDegrees = Mathf.Repeat(_fanDegrees + FanDegreesPerSecond * deltaSeconds, 360f);
             var wheelRotation = Quaternion.Euler(0, 0, _wheelDegrees);

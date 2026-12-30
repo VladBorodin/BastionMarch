@@ -216,8 +216,12 @@ namespace BastionMarch.Simulation.EditModeTests.Combat
             Assert.That(s.Crew.SlowOnly && s.Crew.CanRetreat, Is.True);
             decimal start = s.Distance;
             Advance(s, MarchOrder.Forward);
-            Assert.That(s.Last.Restriction, Is.EqualTo(MarchRestriction.Withdrawal));
-            Assert.That(s.Distance, Is.EqualTo(start));
+            Assert.That(s.Last.Restriction, Is.EqualTo(MarchRestriction.None));
+            Assert.That(s.Distance, Is.GreaterThan(start));
+            Assert.That(s.Speed, Is.EqualTo(FirstMarchScenario.WithdrawalSpeed));
+            Assert.That(s.Last.Fuel, Is.EqualTo(40));
+            Advance(s, MarchOrder.Reverse);
+            Assert.That(s.Speed, Is.Zero);
             Assert.That(s.Last.Fuel, Is.Zero);
             for (int i = 0; i < 4; i++)
             {

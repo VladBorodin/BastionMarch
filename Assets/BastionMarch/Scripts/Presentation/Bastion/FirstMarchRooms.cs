@@ -1,3 +1,4 @@
+using System.Linq;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Modules;
 using UnityEngine;
@@ -7,7 +8,8 @@ namespace BastionMarch.Presentation.Bastions
     internal static partial class ShowcaseRooms
     {
         internal static void March(Transform parent, FirstMarchScenario state, ShowcaseInterior kit,
-            ShowcaseCrew people, Material plating, Material sprites, bool power)
+            ShowcaseCrew people, Material plating, Material sprites, bool power, ConvoyWatch watch = null,
+            bool exclusive = false)
         {
             var ship = state.Battery;
             var frame = new ShowcaseBatch();
@@ -21,7 +23,8 @@ namespace BastionMarch.Presentation.Bastions
                     continue;
                 }
 
-                bool failed = state.Crew.IsFailed(m), lit = power && !failed;
+                bool failed = state.Crew.IsFailed(m);
+                bool lit = !failed && (power || exclusive && (m == ship.Generator || ship.Drives.Contains(m)));
                 Wall(frame, x, y, width, lit, false);
                 var art = kit.MarchEquipment(m.Definition.Id, m.Definition.Size.Width, lit);
                 if (art != null)
@@ -33,6 +36,13 @@ namespace BastionMarch.Presentation.Bastions
                     int color = failed ? 0xff532c : 0xe9a745;
                     for (float j = .2f; j < width-.2f; j += .29f)
                         frame.Line(x+j,y+1.79f,x+j+.12f,y+1.92f,.093f,-1.17f,color);
+                }
+                if (watch != null)
+                {
+                    if (!ship.RemoteTurret && m == ship.TurretPost)
+                        Ladder(frame,x+1.5f,y+.1f,2.4f,-.23f);
+                    watch.Post(parent, m, people, sprites, lit);
+                    continue;
                 }
                 // Visible representatives share a deck with the actual team.
                 // The roster, not the sprite count, determines effective work.
@@ -53,6 +63,26 @@ namespace BastionMarch.Presentation.Bastions
             }
             Structure(frame, ship.Hull, ship.Shaft, ship.Gun, power);
             frame.Finish(parent, "March bulkheads", plating);
+        }
+
+        // A breakdown is internal. Clip a warning tag to the shell over the
+        // affected station without inventing penetration or armour damage.
+        internal static void ServiceMarkers(Transform parent, FirstMarchScenario state, Material material)
+        {
+            ShowcaseBatch tags = null;
+            foreach (var m in state.Battery.Hull.Modules)
+            {
+                bool failed = state.Crew.IsFailed(m);
+                if (!failed && !state.Crew.IsPatched(m)) continue;
+                tags ??= new ShowcaseBatch();
+                float x = 3*m.Position.X + .52f, y = 2*m.Position.Deck + .46f;
+                int color = failed ? 0xf05a2f : 0xe9a745;
+                tags.Plate(x-.34f,y-.28f,.68f,.61f,-3.9f,0x151d1a,.041f);
+                tags.Plate(x-.27f,y-.21f,.54f,.47f,-4,color,.033f);
+                for (int j = -1; j <= 1; j++)
+                    tags.Line(x+j*.15f-.07f,y-.13f,x+j*.15f+.07f,y+.17f,.067f,-4.08f,0x292522);
+            }
+            tags?.Finish(parent, "Service tags", material);
         }
 
         internal static void HighlightPost(Transform parent, ModuleInstance target, Material flat)

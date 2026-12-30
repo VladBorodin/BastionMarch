@@ -49,8 +49,6 @@ namespace BastionMarch.Presentation.Bastions
             Clear();
             int limit = Math.Min(MaxVisible, resting);
             if (limit <= 0) return;
-            if (_sheet == null) CreateSheet();
-
             // One person at each usable station, then spread the sleepers across
             // intact bunk rooms before adding a second person to the same room.
             for (int slot = -1; slot < 8 && _actors.Count < limit; slot++)
@@ -68,13 +66,29 @@ namespace BastionMarch.Presentation.Bastions
                     figure.sortingOrder = 4;
                     var dye = watchIndex == 0 ? Color.white : new Color(.78f, .94f, 1f);
                     figure.color = powered ? dye : dye * new Color(.79f, .72f, .68f);
-                    _actors.Add(new Actor(figure, room, watchIndex, Math.Max(0, slot)));
+                    Seat(figure, room, watchIndex, Math.Max(0, slot));
                 }
             }
             Tick(0);
         }
 
         internal void Clear() => _actors.Clear(); // The layout owns the GameObjects.
+
+        // A larger ship supplies its own visible roster and walking aisles,
+        // while using the same furniture anchors and motion as machine 17.
+        internal void Seat(SpriteRenderer figure, HabitationRoom room, int watchIndex, int slot)
+        {
+            if (_sheet == null) CreateSheet();
+            _actors.Add(new Actor(figure, room, watchIndex, slot));
+        }
+
+        internal Sprite AisleFrame(bool moving, bool linen, float distance, float time)
+        {
+            if (_sheet == null) CreateSheet();
+            var pose = moving ? (linen ? Pose.Carry : Pose.Walk) : (linen ? Pose.Fold : Pose.Wait);
+            int frame = moving ? Mathf.RoundToInt(distance / 5f) % Frames : Rock(time, linen ? 2f : 3.7f);
+            return _frames[(int)pose * Frames + frame];
+        }
 
         internal void Tick(float seconds)
         {

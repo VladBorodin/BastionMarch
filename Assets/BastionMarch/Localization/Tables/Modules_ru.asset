@@ -126,6 +126,18 @@ MonoBehaviour:
     m_Localized: "Сервисный трап"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371488000
+    m_Localized: "Аккумуляторный отсек"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488001
+    m_Localized: "Пост пожаротушения"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371488002
+    m_Localized: "Автоматика башни"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

@@ -13,6 +13,7 @@ namespace BastionMarch.Presentation.Bastions
         private readonly GameObject _armour;
         private readonly ShowcaseExterior.Lights _lights;
         private readonly List<ShowcaseExterior.MarchTrack> _tracks = new();
+        private readonly ShowcaseExterior.ConvoyGear _gear;
         private readonly Transform[] _fans = new Transform[2];
         private readonly Exhaust _exhaust;
         private float _fanAngle;
@@ -20,6 +21,9 @@ namespace BastionMarch.Presentation.Bastions
         internal int TrackCount => _tracks.Count;
         internal int RoadWheelCount { get; }
         internal int LinkCount { get; }
+        internal int AxleCount => _gear.AxleCount;
+        internal int FootCount => _gear.FootCount;
+        internal int EmitterCount => _gear.EmitterCount;
         internal float Distance { get; private set; }
 
         internal FirstMarchExterior(Transform body, FirstMarchBattery battery, Material steel, Material flat,
@@ -29,11 +33,14 @@ namespace BastionMarch.Presentation.Bastions
             _armour.transform.SetParent(body, false);
             _lights = ShowcaseExterior.MarchHull(body, _armour.transform, battery, steel, flat, _fans);
 
-            // Restoring an engine can change insertion order. Label belts aft to fore.
+            _gear = new ShowcaseExterior.ConvoyGear(body, steel, flat, sprites);
+            // Restoring an engine can change insertion order. Label stations aft to fore.
             foreach (var part in battery.Hull.ExteriorAttachments
-                         .Where(a => a.Kind == BastionExteriorAttachmentKind.TrackedRunningGear)
+                         .Where(a => a.Kind.IsRunningGear())
                          .OrderBy(a => a.ContactBounds[0].MinX))
             {
+                _gear.Add(part, battery.Chassis);
+                if (part.Kind != BastionExteriorAttachmentKind.TrackedRunningGear) continue;
                 var track = new ShowcaseExterior.MarchTrack(body, _tracks.Count, part.ContactBounds[0], steel);
                 _tracks.Add(track);
                 RoadWheelCount += track.WheelCount;
@@ -44,23 +51,29 @@ namespace BastionMarch.Presentation.Bastions
 
         internal void SetCutaway(bool open) => _armour.SetActive(!open);
 
-        internal void Sample(float distance, Func<float, float> groundLocalY, bool powered, float speed, float dt = 0)
+        internal void Sample(float distance, Func<float, float> groundLocalY, bool powered, float speed,
+            float dt = 0, float fieldBoost = 0, bool exclusive = false)
         {
-            _lights.SetPowered(powered);
+            _lights.SetPowered(powered && !exclusive);
             foreach (var track in _tracks)
                 track.Sample(distance, groundLocalY);
+            _gear.Sample(distance, distance - Distance, groundLocalY, powered, speed, dt, fieldBoost);
             if (powered && dt > 0 && _fans[0] != null)
             {
                 _fanAngle = Mathf.Repeat(_fanAngle + dt * (48 + Mathf.Abs(speed) * 9), 360);
                 _fans[0].localRotation = Quaternion.AngleAxis(_fanAngle, Vector3.forward);
                 _fans[1].localRotation = Quaternion.AngleAxis(-_fanAngle, Vector3.forward);
             }
-            _exhaust.Sample(distance - Distance, powered, speed, dt);
+            _exhaust.Sample(distance - Distance, powered, speed, dt, powered && !exclusive);
             Distance = distance;
         }
 
         // Mesh and GameObject lifetimes belong to the controller's body root.
-        public void Dispose() => _exhaust.Dispose();
+        public void Dispose()
+        {
+            _gear.Dispose();
+            _exhaust.Dispose();
+        }
     }
 
     internal static partial class ShowcaseExterior

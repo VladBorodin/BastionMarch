@@ -224,9 +224,10 @@ namespace BastionMarch.Presentation.PlayModeTests
             decimal at = s.Distance;
             Press("forward");
             _view.AdvancePlayback(2);
-            Assert.That(s.Distance, Is.EqualTo(at));
+            Assert.That(s.Distance, Is.GreaterThan(at));
+            Assert.That(s.Speed, Is.EqualTo(FirstMarchScenario.WithdrawalSpeed));
             Press("reverse");
-            _view.AdvancePlayback(2);
+            _view.AdvancePlayback(5);
             Assert.That(s.Distance, Is.LessThan(at));
             Assert.That(-s.Speed, Is.LessThanOrEqualTo(FirstMarchScenario.WithdrawalSpeed));
             int phase = s.Phase;

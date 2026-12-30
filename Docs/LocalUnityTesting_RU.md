@@ -57,6 +57,41 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.p
 Точный путь есть в `EditMode.log` по строке `Armor preview:`.
 Для чтения SVG запускать вторую копию в редакторе не требуется.
 
+### Походный осмотр и полигон
+
+Для [четырёх машин](Convoy_RU.md) вместе с проверками прежних стендов
+выполните из корня проекта
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform EditMode -TestFilter 'Convoy;BastionRoofPlacementTests;GameRunningGearTests;FirstMarch;ShowcaseScenarioTests;ReferenceBattery;BastionMissionContourTests;BastionDesignValidatorTests;BastionFireValidatorTests;BastionHabitationPreviewTests;ShowcaseSceneToolsTests;HabitationPlanTests;ShowcaseHabitationTests' -ExpectedCount 219
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter 'ConvoyTests;FirstMarchTests;BastionShowcaseTests;BastionLocalizationCatalogTests' -ExpectedCount 32
+```
+
+Исторические имена двух тестов со словом `Withdrawal` сохранены для
+сверки инвентаря. После обратной связи автора тесты проверяют и отход,
+и движение вперёд на ограниченной скорости. Отдельная проверка в походной
+сцене проходит ремонт с места через две команды шага.
+
+Для записи 64 секунд из камеры похода в 1920×1080 при 30 кадрах/с
+запустите PlayMode с переменной процесса в той же консоли.
+
+```powershell
+$previous = $env:BASTIONMARCH_CAPTURE_CONVOY
+try {
+    $env:BASTIONMARCH_CAPTURE_CONVOY = '1'
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter ConvoyTests -ExpectedCount 7
+    if ($LASTEXITCODE) { throw 'Convoy recording failed' }
+} finally {
+    $env:BASTIONMARCH_CAPTURE_CONVOY = $previous
+}
+```
+
+Строка `Convoy frames:` в PlayMode.log указывает каталог 14 PNG
+в `Library/BastionMarch/Convoy/<UTC-id>` тестовой копии. При включённой
+записи рядом появляется `Convoy.mp4`. Проверка движения фактуры пишет
+в лог среднюю абсолютную ошибку канала после переноса машины и камеры.
+Затем выполните оба полных набора с проверкой предыдущих результатов.
+
 ### Марш на машине № 24
 
 Для [проверки допуска и движения](FirstMarch_RU.md) вместе с № 17 и

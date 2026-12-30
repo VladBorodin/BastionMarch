@@ -52,7 +52,9 @@ namespace BastionMarch.Presentation.Bastions
             Add(bottom, "release", 1127, 82, 100, 42, () => owner.Assign(true));
             Add(bottom, "damage", 1246, 82, 171, 42, () => owner.DamageOrPrioritize());
             Add(bottom, "refit", 1422, 82, 154, 42, () => owner.Refit());
-            _hint = Label(bottom, "Orders", 25, 131, 1550, 29, 17, Muted);
+            _hint = Label(bottom, "Orders", 25, 131, 1270, 29, 17, Muted);
+            Add(bottom, "chassis", 1300, 129, 137, 34, owner.NextChassis);
+            Add(bottom, "march", 1442, 129, 134, 34, owner.ToggleMode);
         }
 
         private readonly Text _title, _subtitle;
@@ -122,7 +124,9 @@ namespace BastionMarch.Presentation.Bastions
             var post = v.Post;
             var team = v.Team;
             _title.text = T("title");
-            _subtitle.text = T("subtitle");
+            _subtitle.text = BastionTexts.Ui("convoy.trialTitle", BastionTexts.Ui("convoy." + v.Chassis));
+            Key("chassis", BastionTexts.Ui("convoy.gear")+"  Q");
+            Key("march", BastionTexts.Ui("convoy.return"), Brass);
             _lastUnit = -1;
             _lastPitch = -999;
             Telemetry();

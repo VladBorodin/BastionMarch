@@ -2095,6 +2095,174 @@ MonoBehaviour:
     m_Key: march.destination
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371487000
+    m_Key: convoy.title
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487001
+    m_Key: convoy.subtitle
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487002
+    m_Key: convoy.Tracked
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487003
+    m_Key: convoy.Wheeled
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487004
+    m_Key: convoy.Walking
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487005
+    m_Key: convoy.Gravity
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487006
+    m_Key: convoy.Road
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487007
+    m_Key: convoy.Quarry
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487008
+    m_Key: convoy.Scree
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487009
+    m_Key: convoy.Rift
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487010
+    m_Key: convoy.trial
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487011
+    m_Key: convoy.return
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487012
+    m_Key: convoy.trialTitle
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487013
+    m_Key: convoy.gear
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487014
+    m_Key: convoy.deck
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487015
+    m_Key: convoy.restart
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487016
+    m_Key: convoy.watch
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487017
+    m_Key: convoy.alarm
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487018
+    m_Key: convoy.clear
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487019
+    m_Key: convoy.progress
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487020
+    m_Key: convoy.motion
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487021
+    m_Key: convoy.arrived
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487022
+    m_Key: convoy.status
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487023
+    m_Key: convoy.drive
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487024
+    m_Key: convoy.range
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487025
+    m_Key: convoy.cost
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487026
+    m_Key: convoy.crew
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487027
+    m_Key: convoy.remote
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487028
+    m_Key: convoy.outfit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487029
+    m_Key: convoy.priority
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487030
+    m_Key: convoy.alert
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487031
+    m_Key: convoy.info
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487032
+    m_Key: convoy.denyTerrain
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487033
+    m_Key: convoy.denyGap
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487034
+    m_Key: convoy.denyFuel
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487035
+    m_Key: convoy.denyStations
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487036
+    m_Key: convoy.denyInCombat
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487037
+    m_Key: convoy.bank
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487038
+    m_Key: convoy.pump
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487039
+    m_Key: convoy.load
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487040
+    m_Key: convoy.standby
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371487041
+    m_Key: convoy.locked
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

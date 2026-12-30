@@ -99,6 +99,7 @@ namespace BastionMarch.Simulation.Bastions
         private static void CheckDefinitions(Bastion hull, ModuleInstance[] modules,
             ModuleDefinitionCatalog catalog, List<BastionDesignIssue> issues)
         {
+            BastionExteriorAttachmentKind? chassis = null;
             foreach (var module in modules)
             {
                 var actual = module.Definition;
@@ -110,10 +111,19 @@ namespace BastionMarch.Simulation.Bastions
                     issues.Add(new BastionDesignIssue(Construction, BastionDesignIssueCode.DefinitionMismatch,
                         module.Position, module.Id));
 
-                if (actual.TryGetFeature<PropulsionFeatureDefinition>(out var motor) &&
-                    motor.RunningGear != null && !hull.HasRunningGear(module.Id, motor.RunningGear.Kind))
-                    issues.Add(new BastionDesignIssue(Construction, BastionDesignIssueCode.MissingExteriorConnection,
-                        module.Position, module.Id));
+                // Compare the internal drives even if a draft has no undercarriage yet.
+                // Legacy stand-alone motors have no running-gear profile.
+                if (actual.TryGetFeature<PropulsionFeatureDefinition>(out var motor) && motor.RunningGear != null)
+                {
+                    var kind = motor.RunningGear.Kind;
+                    chassis ??= kind;
+                    if (chassis != kind)
+                        issues.Add(new BastionDesignIssue(Construction, BastionDesignIssueCode.MixedRunningGear,
+                            module.Position, module.Id));
+                    if (!hull.HasRunningGear(module.Id, kind))
+                        issues.Add(new BastionDesignIssue(Construction, BastionDesignIssueCode.MissingExteriorConnection,
+                            module.Position, module.Id));
+                }
 
                 foreach (var weapon in module.WeaponMounts)
                     if (BastionWeaponExteriorConnectionQuery.Assess(hull, module.Id, weapon.MountKey).Status !=

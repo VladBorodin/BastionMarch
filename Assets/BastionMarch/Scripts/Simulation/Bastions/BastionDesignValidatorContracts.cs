@@ -85,7 +85,8 @@ namespace BastionMarch.Simulation.Bastions
         ReducedPropulsion,
         InsufficientVentilation,
         OverNominalAccommodation,
-        UnsafeQuarters
+        UnsafeQuarters,
+        MixedRunningGear
     }
 
     public sealed class BastionDesignIssue
