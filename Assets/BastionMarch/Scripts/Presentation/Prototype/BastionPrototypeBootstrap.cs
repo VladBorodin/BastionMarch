@@ -79,7 +79,7 @@ namespace BastionMarch.Presentation.Prototype
                 moduleSelection,
                 turnPlanView,
                 _bastionPresenter);
-
+            GameSettingsPanel.Attach(this);
         }
 
         private void ConfigurePrototypeShields()

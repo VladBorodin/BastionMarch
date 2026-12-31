@@ -24,6 +24,7 @@ namespace BastionMarch.Presentation.Bastions
             private readonly Bay[] _bays;
             private readonly Door[] _doors;
             private readonly ShowcaseExterior.FreightHoist[] _hoists;
+            private bool _shaftCutaway;
             private readonly Party[] _parties;
             private readonly Person[] _crew;
             private Transform _inside;
@@ -66,7 +67,8 @@ namespace BastionMarch.Presentation.Bastions
             }
 
             internal void Sample(float time, float dt, float progress, bool cut,
-                bool observe, bool effects, bool powered, bool domestic, int rotation, bool testLift, float clearance)
+                bool observe, bool effects, bool powered, bool domestic, int rotation, bool testLift, float clearance,
+                bool shaftCutaway, OperationRoad road)
             {
                 if (observe)
                 {
@@ -86,8 +88,12 @@ namespace BastionMarch.Presentation.Bastions
                 }
 
                 _living.Display(_parent, _kit, _steel, _sprites, dt, domestic, powered);
+                _shaftCutaway = shaftCutaway;
                 foreach (var hoist in _hoists)
-                    hoist.Sample(time, cut, observe, _advance, testLift, clearance);
+                {
+                    hoist.Ramp(road, _flat, powered);
+                    hoist.Sample(time, cut, observe, _advance, testLift, clearance, shaftCutaway, powered);
+                }
                 if (cut && !domestic && _inside == null) Open();
                 foreach (var bay in _bays) bay.Fumes(this, time, cut, effects);
                 if (_inside == null) return;

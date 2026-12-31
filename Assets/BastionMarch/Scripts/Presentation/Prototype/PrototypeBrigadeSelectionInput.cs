@@ -305,7 +305,7 @@ namespace BastionMarch.Presentation.Prototype
 
         private void Update()
         {
-            if (_planning == null || !_planning.IsPlanning || _view == null)
+            if (GameInput.Blocked || _planning == null || !_planning.IsPlanning || _view == null)
             {
                 _gestureActive = false;
                 CloseContextMenu();
@@ -315,8 +315,7 @@ namespace BastionMarch.Presentation.Prototype
             if (_contextTarget.HasValue && !ContextSelectionIsCurrent())
                 CloseContextMenu();
 
-            var keyboard = Keyboard.current;
-            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
+            if (GameInput.Pressed(GameCommand.Cancel))
             {
                 _gestureActive = false;
                 if (_contextTarget.HasValue)
@@ -336,7 +335,7 @@ namespace BastionMarch.Presentation.Prototype
             }
 
             Vector2 point = mouse.position.ReadValue();
-            if (mouse.rightButton.wasPressedThisFrame)
+            if (GameInput.Pressed(GameCommand.Context))
             {
                 _gestureActive = false;
                 if (IsPointerBlocked(camera, point))
@@ -346,7 +345,7 @@ namespace BastionMarch.Presentation.Prototype
                 return;
             }
 
-            if (mouse.leftButton.wasPressedThisFrame)
+            if (GameInput.Pressed(GameCommand.Select))
             {
                 if (_contextTarget.HasValue)
                 {
@@ -364,16 +363,23 @@ namespace BastionMarch.Presentation.Prototype
                 return;
 
             _currentPoint = ClampToWorld(camera, point);
-            if (mouse.leftButton.wasReleasedThisFrame)
+            if (GameInput.Released(GameCommand.Select))
             {
                 _gestureActive = false;
                 if ((_currentPoint - _pressPoint).sqrMagnitude >= DragThresholdPixels * DragThresholdPixels)
                     SelectInScreenRect(camera, MakeRect(_pressPoint, _currentPoint));
                 else if (!IsPointerBlocked(camera, point))
-                    // Misses retain the brigade selection. Left clicks never command movement.
+                {
+                    // UGUI already forwards a primary click to ModuleView. Route a
+                    // remapped selection through the same inspection event only.
+                    if (GameInput.Token(GameCommand.Select) != "MouseLeft" &&
+                        TryPickMoveTarget(camera, point, out var hit) && hit.ModuleId is Guid id &&
+                        _view.TryGetModuleView(id, out var module))
+                        module.InspectFromPointer();
                     TrySelectAtScreenPoint(camera, point);
+                }
             }
-            else if (!mouse.leftButton.isPressed)
+            else if (!GameInput.Held(GameCommand.Select))
                 _gestureActive = false;
         }
 
@@ -453,7 +459,7 @@ namespace BastionMarch.Presentation.Prototype
 
         private void OnGUI()
         {
-            if (!HasCurrentView || UnityEngine.Camera.main == null)
+            if (GameInput.Blocked || !HasCurrentView || UnityEngine.Camera.main == null)
                 return;
 
             UnityEngine.Camera camera = UnityEngine.Camera.main;

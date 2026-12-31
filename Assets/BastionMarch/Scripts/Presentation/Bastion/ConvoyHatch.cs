@@ -1,4 +1,5 @@
 using System;
+using BastionMarch.Simulation.Bastions;
 using UnityEngine;
 
 namespace BastionMarch.Presentation.Bastions
@@ -7,7 +8,9 @@ namespace BastionMarch.Presentation.Bastions
     // interlock and the travel fraction. Re-sampling never advances the lift.
     internal sealed class ConvoyHatch
     {
-        private const float Axis = 22.5f; // cell 7, centre of the cargo shaft
+        internal const float StandAxis = 22.5f; // cell 7 on the original stand
+        private readonly float Axis;
+        internal Transform Root { get; }
         private const float Hinge = -.816f, Run = 1.114f, Shoe = .092f;
         private const float Jack = .637f;
         private const int Stages = 3;
@@ -17,10 +20,26 @@ namespace BastionMarch.Presentation.Bastions
         private readonly GameObject _clear;
         private readonly ShowcaseExterior.Lights _lights = new();
 
-        internal ConvoyHatch(Transform body, Material steel, Material flat)
+        internal static float Advance(float extension, bool requested, float dt) =>
+            Mathf.MoveTowards(extension, requested ? 1 : 0, dt / 1.44f);
+
+        // The pad, bridge and outermost toe share a single clearance survey.
+        internal static float Opening(float axis, Func<float, float> localHeight)
         {
-            var root = new GameObject("Convoy hatch").transform;
-            root.SetParent(body, false);
+            float free = float.MaxValue;
+            const float stride = 1f / FirstMarchRoad.SamplesPerUnit;
+            for (float x = axis - 2.25f; x <= axis + 1.5f; x += stride)
+                free = Mathf.Min(free, -localHeight(x));
+            return free;
+        }
+
+        internal static float LimitStroke(float stroke, float opening) =>
+            Mathf.Max(0, Mathf.Min(stroke, opening - (float)MarchSuspension.HatchClearance - .02f));
+
+        internal ConvoyHatch(Transform body, Material steel, Material flat, float axis = StandAxis)
+        {
+            Axis = axis;
+            var root = Root = LongGunEffects.Node(body, "Convoy hatch");
             root.localPosition = new Vector3(Axis, 0, 0);
             var art = new ShowcaseExterior.HatchCastings(root, steel, flat, _lights);
             _left = art.Shutter(-1);
@@ -132,7 +151,7 @@ namespace BastionMarch.Presentation.Bastions
 
         // Fit a short bearing pad to the local terrain. The centre sample
         // prevents a convex stone from protruding through the sole.
-        private static float Bearing(Func<float, float> ground, float x, out float angle)
+        private float Bearing(Func<float, float> ground, float x, out float angle)
         {
             float left = ground(Axis + x - .172f), right = ground(Axis + x + .172f);
             angle = Mathf.Atan2(right - left, .344f);

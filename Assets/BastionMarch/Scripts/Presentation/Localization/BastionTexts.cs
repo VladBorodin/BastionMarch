@@ -1,4 +1,5 @@
 using System;
+using System.Text;
 using UnityEngine.Localization;
 using UnityEngine.Localization.Settings;
 using FireReason = BastionMarch.Presentation.Battle.TechnicalBattleFireFailureReason;
@@ -18,7 +19,33 @@ namespace BastionMarch.Presentation.Localization
 
         public static string Ui(string key, params object[] arguments)
         {
-            return Get(UiTable, key, arguments);
+            return ExpandBindings(Get(UiTable, key, arguments));
+        }
+
+        // Resolve after localization so translators can move commands freely
+        // without changing the existing numbered format arguments.
+        private static string ExpandBindings(string value)
+        {
+            const string token = "[key:";
+            int open = value.IndexOf(token, StringComparison.Ordinal);
+            if (open < 0) return value;
+            var result = new StringBuilder(value.Length);
+            int next = 0;
+            while (open >= 0)
+            {
+                int start = open + token.Length;
+                int close = value.IndexOf(']', start);
+                if (close < 0) break;
+                result.Append(value, next, open - next);
+                string name = value.Substring(start, close - start);
+                if (Enum.TryParse<GameCommand>(name, out var command) && Enum.IsDefined(typeof(GameCommand), command))
+                    result.Append(GameInput.Label(command));
+                else
+                    result.Append(value, open, close - open + 1);
+                next = close + 1;
+                open = value.IndexOf(token, next, StringComparison.Ordinal);
+            }
+            return result.Append(value, next, value.Length - next).ToString();
         }
 
         public static string ModuleName(string key)
@@ -78,6 +105,7 @@ namespace BastionMarch.Presentation.Localization
                 return false;
 
             LocalizationSettings.SelectedLocale = locale;
+            GamePreferences.RememberLanguage(code);
             return true;
         }
 

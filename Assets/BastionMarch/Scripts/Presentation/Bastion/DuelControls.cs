@@ -13,10 +13,19 @@ namespace BastionMarch.Presentation.Bastions
         private readonly Image[] _phases = new Image[DuelRange.MaximumDuration];
         private static string T(string key, params object[] args) => BastionTexts.Ui("duel."+key, args);
 
+        private readonly RectTransform _top, _low;
+
+        internal bool Contains(Vector2 p) =>
+            RectTransformUtility.RectangleContainsScreenPoint(_top, p, _camera) ||
+            RectTransformUtility.RectangleContainsScreenPoint(_low, p, _camera);
+
+        private readonly Camera _camera;
+
         internal DuelControls(BastionDuel v, Transform root) : base(root, v.ViewCamera)
         {
-            var top = Band(true, 114);
-            var low = Band(false, 205);
+            _camera = v.ViewCamera;
+            var top = _top = Band(true, 114);
+            var low = _low = Band(false, 205);
             const TextAnchor center = TextAnchor.MiddleCenter;
             const TextAnchor right = TextAnchor.MiddleRight;
             Block(top, "Own pennant", 0, 0, 8, 112, Mint);
@@ -97,7 +106,7 @@ namespace BastionMarch.Presentation.Bastions
             _duration.text = T("duration");
             Key("dReset", T("reset"), Face, plan);
             Key("dView", T("view"+v.View));
-            Key("dSpeed", "× "+v.Speed);
+            Key("dSpeed", "× "+(v.Speed * GamePreferences.Speed).ToString("0.##"));
             Key("dLanguage", BastionTexts.CurrentLanguageCode == "ru" ? "EN" : "RU");
             Key("dBack", T("back"), v.Course == MarchOrder.Reverse ? Mint : Face, plan);
             Key("dHold", T("stop"), v.Course == MarchOrder.Hold ? Mint : Face, plan);
@@ -112,8 +121,8 @@ namespace BastionMarch.Presentation.Bastions
             bool reacting = r.Interrupting || phase?.Interrupted == true && v.Playing;
             string action = plan ? "issue" : reacting ? "pending" : r.CanInterrupt ? "interrupt" : "last";
             Key("dIssue", T(action), plan ? Brass : Fault, plan || v.CanInterrupt);
-            _hint.text = v.Paused ? T("paused") : reacting ? T("reaction") : !plan ? T("running") :
-                phase == null ? T("hint") : phase.Interrupted ? T("ended", phase.Turn, phase.Phase, phase.Planned) :
+            _hint.text = v.Paused ? T("paused") : reacting ? T("reaction") : !plan ? (GamePreferences.Hints ? T("running") : "") :
+                phase == null ? (GamePreferences.Hints ? T("hint") : "") : phase.Interrupted ? T("ended", phase.Turn, phase.Phase, phase.Planned) :
                 T("done", phase.Turn);
         }
 

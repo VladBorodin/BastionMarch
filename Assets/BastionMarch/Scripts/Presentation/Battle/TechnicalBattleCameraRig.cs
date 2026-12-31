@@ -240,7 +240,7 @@ namespace BastionMarch.Presentation.Battle
                 return true;
 
             float unitsPerPixel = 2f * _targetCamera.orthographicSize / _targetCamera.pixelHeight;
-            Vector2 center = (Vector2)_targetCamera.transform.position + (from - to) * unitsPerPixel;
+            Vector2 center = (Vector2)_targetCamera.transform.position + GameCameraInput.Drag(from - to) * unitsPerPixel;
             if (float.IsNaN(center.x) || float.IsInfinity(center.x) ||
                 float.IsNaN(center.y) || float.IsInfinity(center.y))
                 return false;

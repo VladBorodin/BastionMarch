@@ -70,13 +70,15 @@ namespace BastionMarch.Presentation.Bastions
             var head=Block(_base,"Head",0,0,1600,92,Ink).rectTransform;
             Block(head,"Rule",0,90,1600,2,0x906f44);
             for(int i=0;i<3;i++) Block(head,"Bars",22+i*12,22-i*4,8,46+i*4,Brass);
-            Field(head,"section",76,6,476,34,17,Brass,true);
+            Field(head,"section",76,6,323,34,17,Brass,true);
+            Add(head,"liftView",404,5,148,34,game.ToggleLiftView);
             Field(head,"title",76,34,488,46,29,Letter,true);
             Field(head,"brief",566,7,490,40,19,Letter,true);
             Field(head,"supply",566,44,490,36,18,Muted);
-            Add(head,"files",1062,23,164,45,game.Files);
-            Add(head,"save",1235,23,162,45,game.SaveGame);
-            Add(head,"language",1406,23,74,45,()=>
+            Add(head,"files",1062,23,111,45,game.Files);
+            Add(head,"save",1180,23,115,45,game.SaveGame);
+            Add(head,"settings",1302,23,114,45,game.Settings.Show);
+            Add(head,"language",1423,23,57,45,()=>
             {
                 if(BastionTexts.TrySetLanguage(BastionTexts.CurrentLanguageCode=="ru" ? "en" : "ru")) game.Refresh();
             });
@@ -132,6 +134,9 @@ namespace BastionMarch.Presentation.Bastions
             _buttons["files"].button.gameObject.SetActive(!trip && stage!=null);
             _buttons["save"].button.gameObject.SetActive(!trip && stage!=null);
             _buttons["menu"].button.gameObject.SetActive(!trip);
+            Key("settings",BastionTexts.Ui("settings.title"));
+            _buttons["liftView"].button.gameObject.SetActive(_game.CanInspectLift);
+            Key("liftView",T(_game.ShaftCutaway ? "liftDoors" : "liftShaft"),_game.ShaftCutaway ? Mint : Face);
             Key("files",T("staff"),Face,idle);
             Key("save",T("save"),Face,idle && !_game.Trial && Run.ReadyToSave);
             Key("language",BastionTexts.CurrentLanguageCode=="ru" ? "EN" : "RU");
@@ -205,6 +210,7 @@ namespace BastionMarch.Presentation.Bastions
             Key("living",T("quarters"),_game.Domestic ? Mint : Face);
             Write("legacyHint",T("yardLegacy"));
             Write("battery",T("battery"+h.Frame));
+            _fields["inspect"].enabled=GamePreferences.Hints || _game.Inspected>=0;
             Write("inspect",Inspection(h));
             Key("load",T("load"),Face,_game.Saved);
         }
@@ -215,6 +221,7 @@ namespace BastionMarch.Presentation.Bastions
             Field(bar,"route",28,16,685,51,25,Brass,true);
             Field(bar,"moving",28,71,715,51,19);
             BuildViews(_drive,"drive");
+            Add(_drive,"hatch",845,13,205,44,()=>_game.ToggleHatch());
             Add(_drive,"watch",1060,13,258,44,_game.Shift);
             Add(_drive,"park",1325,13,251,44,_game.Park);
             Field(_drive,"watchNote",23,601,1547,58,20,Letter,true,TextAnchor.MiddleCenter);
@@ -230,13 +237,17 @@ namespace BastionMarch.Presentation.Bastions
             Write("moving",T("marchCost",T("route"+r.Terrain),r.Distance,r.Time,r.Cost));
             ViewKeys("drive");
             var view=_game.View;
-            Key("park",T(view.Parking ? "travel" : "park"),view.Parking ? Brass : Face);
+            _buttons["hatch"].button.gameObject.SetActive(_game.Hull.Lifts.Count>0);
+            Key("hatch",T(view.HatchRequested ? "stowRamp" : "extendRamp"),view.HatchRequested ? Mint : Face,
+                view.HatchRequested || _game.CanDeploy);
+            Key("park",T(view.Parking ? "travel" : "park"),view.Parking ? Brass : Face,!view.HatchLocked);
             Key("watch",view.Watch==0 ? T("boost") : T("shift",view.Watch),Face,view.Watch!=0);
-            Write("watchNote",_game.Inspected>=0 ? Inspection(_game.Hull) :
-                T(view.Parked ? "parked" : view.Parking ? "parking" : "watching",view.Resting)+"     /     "+T("mouse"));
+            Write("watchNote",view.HatchLocked ? T(view.HatchRequested ? "rampOut" : "rampReturning") :
+                _game.Inspected>=0 ? Inspection(_game.Hull) :
+                T(view.Parked ? "parked" : view.Parking ? "parking" : "watching",view.Resting)+(GamePreferences.Hints ? "     /     "+T("mouse") : ""));
             Key("travelPause",T(_game.Paused ? "resume" : "pause"),_game.Paused ? Brass : Face);
             Key("travelSpeed","× "+_game.Speed);
-            Key("arrive",T(r.To==OpPlace.Home ? "return" : "enter"),Brass);
+            Key("arrive",T(r.To==OpPlace.Home ? "return" : "enter"),Brass,!view.HatchLocked);
         }
 
         private void BuildReport()

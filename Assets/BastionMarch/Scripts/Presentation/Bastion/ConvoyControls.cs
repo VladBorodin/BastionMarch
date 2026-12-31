@@ -50,7 +50,8 @@ namespace BastionMarch.Presentation.Bastions
             Add(bottom, "cAlarm", 1444, 14, 132, 43, view.ToggleAlarm);
             _post = Label(bottom, "Inspection", 994, 61, 582, 50, 17, Letter, true, TextAnchor.MiddleRight);
             Block(bottom, "Brace", 24, 119, 1552, 1, 0x43504c);
-            _hint = Label(bottom, "Notes", 25, 126, 1000, 42, 17, Muted);
+            _hint = Label(bottom, "Notes", 25, 126, 822, 42, 17, Muted);
+            Add(bottom, "cLift", 852, 127, 182, 40, view.ToggleShaft);
             Add(bottom, "cPark", 1039, 127, 176, 40, () => view.ToggleParking());
             Add(bottom, "cHatch", 1220, 127, 183, 40, () => view.ToggleHatch());
             Add(bottom, "cRange", 1410, 127, 166, 40, view.ToggleMode);
@@ -109,6 +110,8 @@ namespace BastionMarch.Presentation.Bastions
             Key("cOuter", M("outer"), v.View == MarchView.Exterior ? Brass : Face);
             Key("cPosts", M("posts"), v.View == MarchView.Posts ? Brass : Face);
             Key("cLiving", M("living"), v.View == MarchView.Living ? Brass : Face);
+            Key("cLift", BastionTexts.Ui(v.ShaftCutaway ? "op.liftDoors" : "op.liftShaft"),
+                Face, v.View != MarchView.Exterior && battery.Shaft != null);
             ZoomLabel();
             Key("cRoof", T("deck"));
             Key("cHide", M("hide"));
@@ -147,7 +150,7 @@ namespace BastionMarch.Presentation.Bastions
             _hint.text = v.HatchLocked ? T("interlock") : v.Notice != null ? T(v.Notice) :
                 v.Overdrive ? T("priority", survey.Generation) : v.Alarm ? T("alert") :
                 v.Stopped ? T(v.Parked ? "parkInfo" : "settling", v.LoweredBy.ToString("0.00")) :
-                v.View != MarchView.Posts ? T("info") :
+                v.View != MarchView.Posts ? (GamePreferences.Hints ? T("info") : "") :
                 v.Post == battery.Reserve ? T("bank") : v.Post == battery.FirePump ? T("pump") :
                 v.Post == battery.TurretPost ? turret :
                 T("load", T(v.Status.CanFire ? "standby" : "locked"), T(v.Status.CanSustainFire ? "standby" : "locked"));

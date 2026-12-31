@@ -61,10 +61,7 @@ namespace BastionMarch.Presentation.Bastions
                     LampGuard(load, x + SectionLamp(hull, room, j), y);
                 }
             }
-            if (hull.Design != null)
-                foreach (var room in hull.Rooms)
-                    if (room.Y == 0 && room.Role == OpRole.Shaft)
-                        Trunk(back, load, (float)room.Center.X, (float)hull.Height);
+            // FreightHoist owns the single shaft shared by both layers.
             foreach (var wall in hull.Walls)
                 if (wall.Start.X == wall.End.X)
                     Pier(load, (float)wall.Start.X, (float)wall.Start.Y, wall.Passage);
@@ -78,14 +75,17 @@ namespace BastionMarch.Presentation.Bastions
             Girder(load, r - .79f, r, y);
         }
 
-        private static void Trunk(Press back, Press load, float x, float top)
+        private static void BuildShaft(Transform root, Transform weight, float top, Material steel, Lights lamps)
         {
             // One shaft, two rear escape ladders and an open hoist lane.
             // Nodes for each deck do not create floors across the lift.
+            var back = new Press();
+            var load = new Press();
+            const float x = 0;
             back.Panel(x - 1.418f, .036f, x + 1.418f, top - .041f, -1.395f, 0x142126);
             for (int i = -1; i <= 1; i += 2)
             {
-                float c = x + i * .948f;
+                float c = x + i * Pitch * CargoShaftProjection.LadderAxis;
                 for (int edge = -1; edge <= 1; edge += 2)
                 {
                     float post = c + edge * .237f;
@@ -109,11 +109,26 @@ namespace BastionMarch.Presentation.Bastions
                 load.Stud(u, top - .339f, .718f, .093f);
                 back.Box(u - .012f, .103f, u + .012f, top - .287f, -.227f, Bare);
             }
+            const float guide = -1.32f;
+            back.Box(guide - .041f, .095f, guide + .041f, top - .095f, -.454f, Steel);
+            load.Box(guide - .013f, .095f, guide + .013f, top - .095f, -.416f, Rim);
+            back.Mount(root, "Escape ladders", steel);
+            load.Mount(root, "Hoist rails", steel, lamps);
+            var ballast = new Press();
+            ballast.Panel(guide - .092f, .237f, guide + .092f, 1.753f, .112f, Ink);
+            for (int i = 0; i < 7; i++)
+            {
+                float y = .313f + i * .201f;
+                ballast.Panel(guide - .094f, y, guide + .094f, y + .154f, .194f,
+                    i == 0 || i == 6 ? Ochre : Bare, .031f, .019f);
+            }
+            ballast.Mount(weight, "Ballast plates", steel);
         }
 
         // A drop light must clear the opening of a ladder to the deck above.
         internal static float SectionLamp(OperationHull hull, OpRoom room, int cell)
         {
+            if (hull.Design != null && room.Role == OpRole.Shaft) return Pitch * .5f;
             float centre = (room.X + cell) * 3 + 1.5f;
             foreach (var wall in hull.Walls)
                 if (room.Id == wall.A && wall.Passage && wall.Start.Y == wall.End.Y &&

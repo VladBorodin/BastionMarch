@@ -3408,7 +3408,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488911
-    m_Key: arty.drill
+    m_Key: arty.igniteMagazineDrill
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488912
@@ -6357,6 +6357,490 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 8028773371491543
     m_Key: op.noGarageShort
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491544
+    m_Key: input.ToggleHud
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491545
+    m_Key: input.Home
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491546
+    m_Key: input.NextLayer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491547
+    m_Key: input.Armor
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491548
+    m_Key: input.Posts
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491549
+    m_Key: input.LivingLayer
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491550
+    m_Key: input.Living
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491551
+    m_Key: input.Lift
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491552
+    m_Key: input.Pause
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491553
+    m_Key: input.Interrupt
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491554
+    m_Key: input.Cancel
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491555
+    m_Key: input.Select
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491556
+    m_Key: input.Pan
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491557
+    m_Key: input.ZoomIn
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491558
+    m_Key: input.ZoomOut
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491559
+    m_Key: input.Undo
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491560
+    m_Key: input.Redo
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491561
+    m_Key: input.Save
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491562
+    m_Key: input.Delete
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491563
+    m_Key: input.Park
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491564
+    m_Key: input.Hatch
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491565
+    m_Key: input.Reverse
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491566
+    m_Key: input.Hold
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491567
+    m_Key: input.Forward
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491568
+    m_Key: input.Issue
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491569
+    m_Key: input.Journal
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491570
+    m_Key: input.TrackScout
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491571
+    m_Key: input.Stations
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491572
+    m_Key: input.Direct
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491573
+    m_Key: input.Weapons
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491574
+    m_Key: input.Effects
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491575
+    m_Key: input.AimLeft
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491576
+    m_Key: input.AimRight
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491577
+    m_Key: input.Mode
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491578
+    m_Key: input.Chassis
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491579
+    m_Key: input.Replay
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491580
+    m_Key: input.Step
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491581
+    m_Key: input.Phase1
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491582
+    m_Key: input.Phase2
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491583
+    m_Key: input.Phase3
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491584
+    m_Key: input.Phase4
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491585
+    m_Key: input.Phase5
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491586
+    m_Key: input.PageUp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491587
+    m_Key: input.PageDown
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491588
+    m_Key: input.ResetView
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491589
+    m_Key: input.Context
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491590
+    m_Key: input.PanMiddle
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491591
+    m_Key: input.CameraLeft
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491592
+    m_Key: input.CameraRight
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491593
+    m_Key: input.CameraUp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491594
+    m_Key: input.CameraDown
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491595
+    m_Key: input.MouseLeft
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491596
+    m_Key: input.MouseRight
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491597
+    m_Key: input.MouseMiddle
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491598
+    m_Key: input.MouseBack
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491599
+    m_Key: input.MouseForward
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491600
+    m_Key: input.WheelUp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491601
+    m_Key: input.WheelDown
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491602
+    m_Key: input.Space
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491603
+    m_Key: op.liftShaft
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491604
+    m_Key: op.liftDoors
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491605
+    m_Key: op.liftShaftMouse
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491606
+    m_Key: op.liftDoorsMouse
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491607
+    m_Key: settings.title
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491608
+    m_Key: settings.close
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491609
+    m_Key: settings.controls
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491610
+    m_Key: settings.interface
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491611
+    m_Key: settings.graphics
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491612
+    m_Key: settings.game
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491613
+    m_Key: settings.action
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491614
+    m_Key: settings.parameter
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491615
+    m_Key: settings.current
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491616
+    m_Key: settings.where
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491617
+    m_Key: settings.binding
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491618
+    m_Key: settings.reset
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491619
+    m_Key: settings.confirm
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491620
+    m_Key: settings.waiting
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491621
+    m_Key: settings.saved
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491622
+    m_Key: settings.conflict
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491623
+    m_Key: settings.invalid
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491624
+    m_Key: settings.language
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491625
+    m_Key: settings.locale
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491626
+    m_Key: settings.scale
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491627
+    m_Key: settings.hints
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491628
+    m_Key: settings.damage
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491629
+    m_Key: settings.speed
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491630
+    m_Key: settings.autoPause
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491631
+    m_Key: settings.zoom
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491632
+    m_Key: settings.pan
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491633
+    m_Key: settings.quality
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491634
+    m_Key: settings.fps
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491635
+    m_Key: settings.mode
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491636
+    m_Key: settings.resolution
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491637
+    m_Key: settings.effects
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491638
+    m_Key: settings.fullscreen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491639
+    m_Key: settings.windowed
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491640
+    m_Key: settings.sync
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491641
+    m_Key: settings.keep
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491642
+    m_Key: settings.revert
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491643
+    m_Key: settings.countdown
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491644
+    m_Key: settings.on
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491645
+    m_Key: settings.off
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491646
+    m_Key: settings.editor
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491647
+    m_Key: settings.controlsHelp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491648
+    m_Key: settings.interfaceHelp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491649
+    m_Key: settings.gameHelp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491650
+    m_Key: settings.graphicsHelp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491651
+    m_Key: op.stowRamp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491652
+    m_Key: op.extendRamp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491653
+    m_Key: op.rampOut
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491654
+    m_Key: op.rampReturning
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491655
+    m_Key: settings.scopeOperation
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491656
+    m_Key: settings.scopeYard
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491657
+    m_Key: settings.scopeMarch
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491658
+    m_Key: settings.scopeShowcase
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491659
+    m_Key: settings.scopeArtillery
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491660
+    m_Key: settings.scopeDuel
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491661
+    m_Key: settings.scopePrototypeScene
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491662
+    m_Key: settings.scopeTechnical
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491663
+    m_Key: settings.all
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491664
+    m_Key: settings.system
     m_Metadata:
       m_Items: []
   m_Metadata:

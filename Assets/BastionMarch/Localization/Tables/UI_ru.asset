@@ -868,7 +868,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371482127
-    m_Localized: "\u0412\u0435\u0441\u044c \u0431\u0430\u0441\u0442\u0438\u043e\u043d (F)"
+    m_Localized: "\u0412\u0435\u0441\u044c \u0431\u0430\u0441\u0442\u0438\u043e\u043d ([key:ResetView])"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371482129
@@ -1096,11 +1096,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371482185
-    m_Localized: "\u041b\u041a\u041c \u0432 \u0433\u0440\u0430\u043d\u0438\u0446\u0430\u0445 \u0430\u043a\u0442\u0443\u0430\u043b\u044c\u043d\u043e\u0433\u043e \u043a\u043e\u043d\u0442\u0430\u043a\u0442\u0430"
+    m_Localized: "[key:Select] \u0432 \u0433\u0440\u0430\u043d\u0438\u0446\u0430\u0445 \u0430\u043a\u0442\u0443\u0430\u043b\u044c\u043d\u043e\u0433\u043e \u043a\u043e\u043d\u0442\u0430\u043a\u0442\u0430"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371482186
-    m_Localized: "\u041b\u041a\u041c \u043f\u043e \u0442\u043e\u0447\u043a\u0435 \u0432 \u043f\u0440\u0430\u0432\u043e\u043c \u0432\u0438\u0434\u0435"
+    m_Localized: "[key:Select] \u043f\u043e \u0442\u043e\u0447\u043a\u0435 \u0432 \u043f\u0440\u0430\u0432\u043e\u043c \u0432\u0438\u0434\u0435"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371482187
@@ -1112,7 +1112,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371482189
-    m_Localized: "\u0412\u044b\u0434\u0435\u043b\u0438\u0442\u044c \u043e\u0431\u043b\u0430\u0441\u0442\u044c \u041b\u041a\u041c \u0441\u043f\u0440\u0430\u0432\u0430"
+    m_Localized: "\u0412\u044b\u0434\u0435\u043b\u0438\u0442\u044c \u043e\u0431\u043b\u0430\u0441\u0442\u044c [key:Select] \u0441\u043f\u0440\u0430\u0432\u0430"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371482190
@@ -1540,7 +1540,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371484006
-    m_Localized: "Скрыть  ·  H"
+    m_Localized: "Скрыть  ·  [key:ToggleHud]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371484007
@@ -1608,7 +1608,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371484023
-    m_Localized: "Выберите отсек или включите путь расчёта. Колесо меняет масштаб, ПКМ сдвигает камеру."
+    m_Localized: "Выберите отсек или включите путь расчёта. Масштаб [key:ZoomIn]/[key:ZoomOut]   /   Камера [key:Pan]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371484024
@@ -1684,7 +1684,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371484042
-    m_Localized: "Колесо   Масштаб     /     ПКМ   Камера     /     Tab   Борт     /     H   Интерфейс     /     Пробел   Просмотр и пауза     /     1–5   Фаза     /     Esc   Снять выбор"
+    m_Localized: "[key:ZoomIn]/[key:ZoomOut]   Масштаб    /    [key:Pan]   Камера    /    [key:NextLayer]   Борт    /    [key:ToggleHud]   Интерфейс    /    [key:Pause]   Просмотр и пауза    /    [key:Phase1] [key:Phase2] [key:Phase3] [key:Phase4] [key:Phase5]   Фаза    /    [key:Cancel]   Снять выбор"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371484043
@@ -1720,7 +1720,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371484051
-    m_Localized: "Прогноз, фаза {0} из {1}. Расчёт остаётся в казарме. Цифрами 1–5 можно перейти к концу фазы."
+    m_Localized: "Прогноз, фаза {0} из {1}. Расчёт остаётся в казарме. Выбор фазы   [key:Phase1] [key:Phase2] [key:Phase3] [key:Phase4] [key:Phase5]."
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371484052
@@ -1852,11 +1852,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371484084
-    m_Localized: "Журнал  J"
+    m_Localized: "Журнал  [key:Journal]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371484085
-    m_Localized: "J   Журнал быта"
+    m_Localized: "[key:Journal]   Журнал быта"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371484086
@@ -1904,7 +1904,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371484097
-    m_Localized: "ЛКМ   Выбор     /     Колесо   Масштаб     /     ПКМ   Камера     /     Tab   Борт     /     H   Интерфейс     /     Esc   Снять выбор"
+    m_Localized: "[key:Select]   Выбор    /    [key:ZoomIn]/[key:ZoomOut]   Масштаб    /    [key:Pan]   Камера    /    [key:NextLayer]   Борт    /    [key:ToggleHud]   Интерфейс    /    [key:Cancel]   Снять выбор"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371484098
@@ -1976,7 +1976,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371485007
-    m_Localized: "Скрыть · H"
+    m_Localized: "Скрыть · [key:ToggleHud]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371485008
@@ -2092,11 +2092,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371485036
-    m_Localized: "A / S / D   Ход      ·      Пробел   Пауза      ·      Tab   Посты      ·      B   Быт      ·      Колесо   Масштаб      ·      ПКМ   Камера      ·      Home   Общий вид"
+    m_Localized: "[key:Reverse] / [key:Hold] / [key:Forward]   Ход    ·    [key:Pause]   Пауза    ·    [key:NextLayer]   Посты    ·    [key:Living]   Быт    ·    [key:ZoomIn]/[key:ZoomOut]   Масштаб    ·    [key:Pan]   Камера    ·    [key:Home]   Общий вид"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371485037
-    m_Localized: "Выберите бригаду стрелками, затем отсек мышью и нажмите «Назначить». «Авто» снимает приоритет приказа."
+    m_Localized: "Выберите бригаду стрелками, затем отсек с помощью [key:Select] и нажмите «Назначить». «Авто» снимает приоритет приказа."
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371485038
@@ -2256,11 +2256,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371487010
-    m_Localized: "Полигон  F"
+    m_Localized: "Полигон  [key:Mode]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371487011
-    m_Localized: "Поход  F"
+    m_Localized: "Поход  [key:Mode]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371487012
@@ -2276,7 +2276,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371487015
-    m_Localized: "Повтор  R"
+    m_Localized: "Повтор  [key:Replay]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371487016
@@ -2340,7 +2340,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371487031
-    m_Localized: "Осмотр без расхода топлива     Q   сменить машину     Колесо   масштаб     ПКМ   обзор     Home   общий вид"
+    m_Localized: "Осмотр без расхода топлива     [key:Chassis]   сменить машину     [key:ZoomIn]/[key:ZoomOut]   масштаб     [key:Pan]   обзор     [key:Home]   общий вид"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371487032
@@ -2384,19 +2384,19 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488100
-    m_Localized: "Стоянка  P"
+    m_Localized: "Стоянка  [key:Park]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488101
-    m_Localized: "В путь  P"
+    m_Localized: "В путь  [key:Park]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488102
-    m_Localized: "Открыть люк  G"
+    m_Localized: "Открыть люк  [key:Hatch]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488103
-    m_Localized: "Убрать трап  G"
+    m_Localized: "Убрать трап  [key:Hatch]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488104
@@ -2408,7 +2408,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488106
-    m_Localized: "Корпус опущен на {0} ед.    Выход под шахтой на днище   G"
+    m_Localized: "Корпус опущен на {0} ед.    Выход под шахтой на днище   [key:Hatch]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488107
@@ -2484,7 +2484,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488317
-    m_Localized: "Прервать  +1    I"
+    m_Localized: "Прервать  +1    [key:Interrupt]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488318
@@ -2556,15 +2556,15 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488335
-    m_Localized: "Выберите манёвр, цель и число фаз. Стороны исполнят приказы одновременно.    Enter   начать    /    Tab   камера    /    H   панель"
+    m_Localized: "Выберите манёвр, цель и число фаз. Стороны исполнят приказы одновременно.    [key:Issue]   начать    /    [key:NextLayer]   камера    /    [key:ToggleHud]   панель"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488336
-    m_Localized: "Пробел   пауза просмотра    /    I   вернуть управление после ещё одной фазы по прежним приказам"
+    m_Localized: "[key:Pause]   пауза просмотра    /    [key:Interrupt]   вернуть управление после ещё одной фазы по прежним приказам"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488337
-    m_Localized: "Просмотр на паузе. Приказы закреплены. Нажмите пробел, чтобы продолжить."
+    m_Localized: "Просмотр на паузе. Приказы закреплены. Нажмите [key:Pause], чтобы продолжить."
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488338
@@ -2920,7 +2920,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488577
-    m_Localized: "Щёлкните по силуэту или шкале. «Два по нам» закажет контрольную пару по нашей башне. Режимы начинают новый бой."
+    m_Localized: "Нажмите [key:Select] на силуэте или шкале. «Два по нам» закажет контрольную пару по нашей башне. Режимы начинают новый бой."
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488578
@@ -2928,11 +2928,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488579
-    m_Localized: "Выберите отсек мышью и назначьте приоритет на границе хода. Заплата требует три фазы работы у поста."
+    m_Localized: "Выберите отсек с помощью [key:Select] и назначьте приоритет на границе хода. Заплата требует три фазы работы у поста."
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488580
-    m_Localized: "Пробел   пауза    /    I   прервать за одну фазу    /    Tab   отсеки    /    V   дозор    /    H   панель"
+    m_Localized: "[key:Pause]   пауза    /    [key:Interrupt]   прервать за одну фазу    /    [key:NextLayer]   отсеки    /    [key:TrackScout]   дозор    /    [key:ToggleHud]   панель"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488581
@@ -2976,15 +2976,15 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488603
-    m_Localized: "Назад   A"
+    m_Localized: "Назад   [key:Reverse]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488604
-    m_Localized: "Стоп   S"
+    m_Localized: "Стоп   [key:Hold]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488605
-    m_Localized: "Вперёд   D"
+    m_Localized: "Вперёд   [key:Forward]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488606
@@ -3076,7 +3076,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488628
-    m_Localized: "Дозор идёт за разрыв. V переключает камеру. Для непрерывного движения включите серию. Дождь сокращает обзор до 95."
+    m_Localized: "Дозор идёт за разрыв. [key:TrackScout] переключает камеру. Для непрерывного движения включите серию. Дождь сокращает обзор до 95."
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488629
@@ -3196,19 +3196,19 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488728
-    m_Localized: "W    {0}"
+    m_Localized: "[key:Weapons]    {0}"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488729
-    m_Localized: "J    Журнал"
+    m_Localized: "[key:Journal]    Журнал"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488730
-    m_Localized: "F    Эффекты"
+    m_Localized: "[key:Effects]    Эффекты"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488731
-    m_Localized: "F    Без эффектов"
+    m_Localized: "[key:Effects]    Без эффектов"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488732
@@ -3248,7 +3248,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488741
-    m_Localized: "«Огонь по нам» проверяет выбранное оружие на своём корпусе. Tab открывает отсеки."
+    m_Localized: "«Огонь по нам» проверяет выбранное оружие на своём корпусе. [key:NextLayer] открывает отсеки."
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488742
@@ -3256,7 +3256,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488743
-    m_Localized: "Пробел   пауза    /    I   прервать    /    Tab   отсеки    /    V   дозор    /    H   панель"
+    m_Localized: "[key:Pause]   пауза    /    [key:Interrupt]   прервать    /    [key:NextLayer]   отсеки    /    [key:TrackScout]   дозор    /    [key:ToggleHud]   панель"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488744
@@ -3484,15 +3484,15 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488900
-    m_Localized: "B    Посты"
+    m_Localized: "[key:Stations]    Посты"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488901
-    m_Localized: "K    Подключить № {0}"
+    m_Localized: "[key:Direct]    Подключить № {0}"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488902
-    m_Localized: "K    № {0} в бою"
+    m_Localized: "[key:Direct]    № {0} в бою"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488903
@@ -3580,11 +3580,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488924
-    m_Localized: "Tab   отсеки    /    V   дозор    /    Пробел   пауза"
+    m_Localized: "[key:NextLayer]   отсеки    /    [key:TrackScout]   дозор    /    [key:Pause]   пауза"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488925
-    m_Localized: "W   выбор ствола    /    K   огонь второго поста"
+    m_Localized: "[key:Weapons]   выбор ствола    /    [key:Direct]   огонь второго поста"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488926
@@ -4172,7 +4172,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371489120
-    m_Localized: "Пробел завершает ход или ставит на паузу."
+    m_Localized: "[key:Pause] завершает ход или ставит на паузу."
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371489121
@@ -4992,15 +4992,15 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491003
-    m_Localized: "1   Броня"
+    m_Localized: "[key:Armor]   Броня"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491004
-    m_Localized: "2   Посты"
+    m_Localized: "[key:Posts]   Посты"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491005
-    m_Localized: "3   Быт"
+    m_Localized: "[key:LivingLayer]   Быт"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491006
@@ -5028,7 +5028,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491012
-    m_Localized: "Колесо — масштаб    •    ПКМ — сдвиг    •    ЛКМ — осмотр    •    Home — общий вид    •    H — скрыть панель"
+    m_Localized: "[key:ZoomIn] / [key:ZoomOut] — масштаб    •    [key:Pan] — сдвиг    •    [key:Select] — осмотр    •    [key:Home] — общий вид    •    [key:ToggleHud] — скрыть панель"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491013
@@ -5264,7 +5264,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491071
-    m_Localized: "Управление ходом    /    Пробел — пауза или завершение хода. I — прервать приказ."
+    m_Localized: "Управление ходом    /    [key:Pause] — пауза или завершение хода. [key:Interrupt] — прервать приказ."
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491072
@@ -5344,7 +5344,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491091
-    m_Localized: "Оптика ×{0:0.0}    /    колесо — масштаб    •    ПКМ — сдвиг    •    Home — сброс"
+    m_Localized: "Оптика ×{0:0.0}    /    [key:ZoomIn] / [key:ZoomOut] — масштаб    •    [key:Pan] — сдвиг    •    [key:Home] — сброс"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491092
@@ -5720,7 +5720,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491354
-    m_Localized: "Колесо — масштаб\nПКМ — сдвиг\nHome — центр"
+    m_Localized: "[key:ZoomIn] / [key:ZoomOut] — масштаб\n[key:Pan] — сдвиг\n[key:Home] — центр"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491355
@@ -5924,7 +5924,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491405
-    m_Localized: "ЛКМ — провести по сетке · Alt + ЛКМ — взять образец · ПКМ — сдвиг · колесо — масштаб · Ctrl+Z — отмена"
+    m_Localized: "[key:Select] — провести по сетке · Alt + [key:Select] — взять образец · [key:Pan] — сдвиг · [key:ZoomIn] / [key:ZoomOut] — масштаб · [key:Undo] — отмена"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491406
@@ -6477,6 +6477,490 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 8028773371491543
     m_Localized: "Нет гаража"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491544
+    m_Localized: "Показать или скрыть интерфейс"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491545
+    m_Localized: "Вернуть общий вид"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491546
+    m_Localized: "Сменить слой"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491547
+    m_Localized: "Броня"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491548
+    m_Localized: "Посты"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491549
+    m_Localized: "Бытовой слой"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491550
+    m_Localized: "Открыть быт"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491551
+    m_Localized: "Двери или разрез шахты"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491552
+    m_Localized: "Пуск или пауза"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491553
+    m_Localized: "Прервать исполнение"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491554
+    m_Localized: "Отмена или назад"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491555
+    m_Localized: "Выбор в мире"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491556
+    m_Localized: "Переместить камеру"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491557
+    m_Localized: "Приблизить"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491558
+    m_Localized: "Отдалить"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491559
+    m_Localized: "Верфь · отменить правку"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491560
+    m_Localized: "Верфь · повторить правку"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491561
+    m_Localized: "Верфь · сохранить"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491562
+    m_Localized: "Верфь · удалить отсек"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491563
+    m_Localized: "Стояночный режим"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491564
+    m_Localized: "Люк десанта"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491565
+    m_Localized: "Движение назад"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491566
+    m_Localized: "Остановиться"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491567
+    m_Localized: "Движение вперёд"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491568
+    m_Localized: "Отдать приказ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491569
+    m_Localized: "Журнал событий"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491570
+    m_Localized: "Сопровождать дозор"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491571
+    m_Localized: "Панель огневых постов"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491572
+    m_Localized: "Огонь второго поста"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491573
+    m_Localized: "Выбор оружия"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491574
+    m_Localized: "Эффекты попаданий"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491575
+    m_Localized: "Сместить прицел влево"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491576
+    m_Localized: "Сместить прицел вправо"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491577
+    m_Localized: "Марш · режим колонны"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491578
+    m_Localized: "Марш · сменить ходовую"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491579
+    m_Localized: "Марш · начать заново"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491580
+    m_Localized: "Марш · один шаг"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491581
+    m_Localized: "Стенд · фаза 1"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491582
+    m_Localized: "Стенд · фаза 2"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491583
+    m_Localized: "Стенд · фаза 3"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491584
+    m_Localized: "Стенд · фаза 4"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491585
+    m_Localized: "Стенд · фаза 5"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491586
+    m_Localized: "Предыдущее наблюдение"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491587
+    m_Localized: "Следующее наблюдение"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491588
+    m_Localized: "Сброс камеры на стенде"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491589
+    m_Localized: "Прототип · меню бригад"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491590
+    m_Localized: "Прототип · сдвиг камеры"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491591
+    m_Localized: "Камера влево"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491592
+    m_Localized: "Камера вправо"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491593
+    m_Localized: "Камера вверх"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491594
+    m_Localized: "Камера вниз"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491595
+    m_Localized: "ЛКМ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491596
+    m_Localized: "ПКМ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491597
+    m_Localized: "СКМ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491598
+    m_Localized: "Мышь 4"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491599
+    m_Localized: "Мышь 5"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491600
+    m_Localized: "Колесо ↑"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491601
+    m_Localized: "Колесо ↓"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491602
+    m_Localized: "Пробел"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491603
+    m_Localized: "Разрез шахты · [key:Lift]"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491604
+    m_Localized: "Двери · [key:Lift]"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491605
+    m_Localized: "Разрез шахты"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491606
+    m_Localized: "Двери лифта"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491607
+    m_Localized: "Настройки"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491608
+    m_Localized: "Закрыть   F10"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491609
+    m_Localized: "Управление"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491610
+    m_Localized: "Интерфейс"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491611
+    m_Localized: "Графика"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491612
+    m_Localized: "Игра и камера"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491613
+    m_Localized: "ДЕЙСТВИЕ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491614
+    m_Localized: "ПАРАМЕТР"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491615
+    m_Localized: "ЗНАЧЕНИЕ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491616
+    m_Localized: "ГДЕ ДЕЙСТВУЕТ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491617
+    m_Localized: "НАЗНАЧЕНИЕ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491618
+    m_Localized: "Сбросить привязки"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491619
+    m_Localized: "Подтвердить сброс"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491620
+    m_Localized: "«{0}»   /   Нажмите клавишу или кнопку мыши. Esc отменяет назначение."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491621
+    m_Localized: "Назначение сохранено для всех сцен."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491622
+    m_Localized: "Уже назначено для действия «{0}». Выберите другую клавишу."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491623
+    m_Localized: "Для этого действия нужна другая клавиша или кнопка мыши."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491624
+    m_Localized: "Язык"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491625
+    m_Localized: "Русский"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491626
+    m_Localized: "Масштаб панели"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491627
+    m_Localized: "Подсказки управления"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491628
+    m_Localized: "Отметка попадания в прицеле"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491629
+    m_Localized: "Начальная скорость воспроизведения"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491630
+    m_Localized: "Автопауза при важном донесении"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491631
+    m_Localized: "Чувствительность приближения"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491632
+    m_Localized: "Скорость перемещения камеры"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491633
+    m_Localized: "Качество графики"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491634
+    m_Localized: "Ограничение частоты кадров"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491635
+    m_Localized: "Режим экрана"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491636
+    m_Localized: "Разрешение"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491637
+    m_Localized: "Эффекты попаданий при запуске"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491638
+    m_Localized: "На весь экран"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491639
+    m_Localized: "В окне"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491640
+    m_Localized: "Синхронизация с экраном"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491641
+    m_Localized: "Сохранить"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491642
+    m_Localized: "Вернуть"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491643
+    m_Localized: "Возврат к прежним параметрам экрана через {0} с."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491644
+    m_Localized: "Вкл."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491645
+    m_Localized: "Выкл."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491646
+    m_Localized: "Режим экрана, качество и частота кадров доступны в отдельной игре. В редакторе ими управляет Unity."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491647
+    m_Localized: "Нажмите назначение, чтобы сменить его. Для кнопок меню всегда работает ЛКМ. F10 открывает настройки."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491648
+    m_Localized: "Параметры «Рубежа» сохраняются на этом компьютере. Язык общий для всех сцен."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491649
+    m_Localized: "Автопауза действует в бою на 5 км. Скорость просмотра не меняет длительность приказов."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491650
+    m_Localized: "После смены разрешения или режима экрана подтвердите выбор за 15 секунд."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491651
+    m_Localized: "Убрать трап · [key:Hatch]"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491652
+    m_Localized: "Трап · [key:Hatch]"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491653
+    m_Localized: "Нижний люк открыт. Чтобы продолжить поход, уберите трап."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491654
+    m_Localized: "Трап убирается. Дождитесь закрытия люка."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491655
+    m_Localized: "Рубеж"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491656
+    m_Localized: "Верфь"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491657
+    m_Localized: "Марш"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491658
+    m_Localized: "Витрина"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491659
+    m_Localized: "Артиллерия"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491660
+    m_Localized: "Дуэль"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491661
+    m_Localized: "Прототип"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491662
+    m_Localized: "Техбой"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491663
+    m_Localized: "Все сцены"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491664
+    m_Localized: "Профиль качества"
     m_Metadata:
       m_Items: []
   references:

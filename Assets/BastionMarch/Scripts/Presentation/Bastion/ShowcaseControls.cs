@@ -38,7 +38,8 @@ namespace BastionMarch.Presentation.Bastions
             _status=Label(top,"Clearance",1071,18,229,47,17,Mint,true);
             Add(top,"language",1304,20,69,44,()=>
                 BastionTexts.TrySetLanguage(BastionTexts.CurrentLanguageCode=="ru" ? "en":"ru"));
-            Add(top,"hide",1383,20,187,44,owner.ToggleControls);
+            Add(top,"hide",1383,8,187,31,owner.ToggleControls);
+            Add(top,"lift",1383,43,187,32,owner.ToggleShaft);
 
             _detail=Label(bottom,"Inspection",28,6,666,31,20,Brass,true);
             _inventory=Label(bottom,"Readouts",680,7,890,30,17,Letter,true,TextAnchor.MiddleRight);
@@ -82,6 +83,8 @@ namespace BastionMarch.Presentation.Bastions
             Key("detail",T(_owner.Magnification>1.01f?"fit":_owner.Living?"inspect":"focus"));
             Key("language",BastionTexts.CurrentLanguageCode=="ru"?"EN":"RU");
             Key("hide",T("sky"));
+            Key("lift",BastionTexts.Ui(_owner.ShaftCutaway ? "op.liftDoors" : "op.liftShaft"),
+                Face,cut || _owner.Living);
             Key("power",T(s.GeneratorOnline?"powerOff":"powerOn"),!s.GeneratorOnline?Fault:Face);
             Key("reset",T("reset"));
             RefreshJournal();
@@ -105,7 +108,7 @@ namespace BastionMarch.Presentation.Bastions
             _inventory.text=$"{T("power")}  {s.Report.Propulsion.AvailableHorsePower:0} {T("hp")}      "+
                 $"{T("crew")}  {s.Hull.CalculateCrewRosterSummary().TotalPersonnel}      "+
                 $"{T("store")}  {s.StoredPackages}      {T("magazine")}  {s.LoadedRounds}      {T("passage")}  {route}";
-            _keys.text=T("hintKey")+"     /     "+T("journalKey");
+            _keys.text=GamePreferences.Hints ? T("hintKey")+"     /     "+T("journalKey") : "";
             _detail.text=T("title")+"    /    "+T(cut?"interior":"exterior");
             string hint=cut?"insideHint":"defaultHint";
             string inspection=string.Empty;
@@ -138,7 +141,7 @@ namespace BastionMarch.Presentation.Bastions
                 _hint.text=BastionTexts.Ui("showcase.phase",_owner.PreviewPhase,s.TravelPhases);
             else if (hint==null) _hint.text=inspection;
             else if (hint=="insulate" || hint=="standby") _hint.text=inspection+"     ·     "+T(hint);
-            else _hint.text=T(hint);
+            else _hint.text=GamePreferences.Hints || (hint!="insideHint" && hint!="defaultHint") ? T(hint) : "";
         }
     }
 }

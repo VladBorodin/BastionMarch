@@ -8,7 +8,8 @@ namespace BastionMarch.Presentation.Bastions
     internal static partial class ShowcaseRooms
     {
         internal static void March(Transform parent, FirstMarchScenario state, ShowcaseInterior kit,
-            ShowcaseCrew people, Material plating, Material sprites, bool power, ConvoyWatch watch = null,
+            ShowcaseCrew people, Material plating, Material sprites, bool power, ShaftDisplay shaft,
+            ConvoyWatch watch = null,
             bool exclusive = false, System.Guid? repairTeam = null)
         {
             var ship = state.Battery;
@@ -19,7 +20,7 @@ namespace BastionMarch.Presentation.Bastions
                 float width = 3*m.Definition.Size.Width;
                 if (m == ship.Shaft)
                 {
-                    Shaft(frame, x, y, 2*m.Definition.Size.Height, power);
+                    shaft.Bind(parent, m, plating, power && !state.Crew.IsFailed(m));
                     continue;
                 }
 

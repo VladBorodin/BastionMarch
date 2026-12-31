@@ -20,6 +20,12 @@ namespace BastionMarch.Presentation.Bastions
         internal bool Parking => _route?.Parking == true;
         internal bool Parked => _route?.Parked == true;
         internal bool ToggleParking() => _route?.ToggleParking() == true;
+        internal OpLift Hatch => _route?.Hatch;
+        internal bool HatchRequested => _route?.HatchRequested == true;
+        internal bool HatchLocked => _route?.HatchLocked == true;
+        internal float HatchExtension => _route?.HatchExtension ?? 0;
+        internal bool CanDeploy => _route?.CanDeploy == true;
+        internal bool ToggleHatch() => _route?.ToggleHatch() == true;
         internal int Watch => _rotation < 0 ? 0 : 1 + (_rotation & 1);
         internal int Resting => _west?.Resting ?? 0;
         internal string Habitat(int id) => _west?.Habitat(id);
@@ -83,6 +89,15 @@ namespace BastionMarch.Presentation.Bastions
             var p = _west.Root.TransformPoint((float)centre.X, (float)centre.Y, 0);
             _pan = new Vector2(p.x, p.y) - _anchor;
             game.Zoom = Mathf.Max(game.Zoom, 2.45f);
+        }
+
+        internal void FocusExit(BastionOperation game)
+        {
+            if (_west == null || Hatch == null) return;
+            float halfGap = _route.Ground(_route.HatchAxis) * .5f;
+            var p = _west.Root.TransformPoint(_route.HatchAxis - .4f, halfGap, 0);
+            _pan = new Vector2(p.x, p.y) - _anchor;
+            game.Zoom = 7;
         }
 
         internal void Pan(Vector2 delta)

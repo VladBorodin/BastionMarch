@@ -90,6 +90,11 @@ namespace BastionMarch.Presentation.Bastions
                             var w = door.Wall;
                             if (!(w.A == _from && w.B == _room || w.B == _from && w.A == _room)) continue;
                             _portal = (float)(w.Start.X + w.End.X) * .5f;
+                            // An open vertical shaft has two escape ladders.
+                            // Reserve the middle for the actual travelling car.
+                            if (w.MaxHp == 0 && w.Passage && w.Start.Y == w.End.Y)
+                                _portal += (_start.x < _portal ? -1 : 1) *
+                                    (float)(w.End.X - w.Start.X) * CargoShaftProjection.LadderAxis;
                             break;
                         }
                     }
@@ -146,6 +151,25 @@ namespace BastionMarch.Presentation.Bastions
                     if (_from != _room && !_carried)
                         t = Mathf.Clamp01((t - _offset) / Mathf.Max(.79f, 1 - _offset));
                     At = Travel(t, out bool ladder, out bool left);
+                    bool across = false;
+                    foreach (var hoist in view._hoists)
+                    {
+                        if (_health is OpHealth.Fit or OpHealth.Light && hoist.Carries(_member.Team, _room) &&
+                            (_from == _room || _start.y != _end.y || t >= 1))
+                        {
+                            Ride(view, hoist);
+                            return;
+                        }
+                        if (hoist.Spans(At.x)) across = true;
+                    }
+                    // The landing doors occlude a worker behind them. A
+                    // horizontal crossing stays in front of those same doors.
+                    if (ladder && across && !view._shaftCutaway)
+                    {
+                        _figure.enabled = _shadow.enabled = _contact.enabled = false;
+                        return;
+                    }
+                    float opacity = CargoShaftProjection.Opacity(view._shaftCutaway, across && !ladder);
                     bool moving = t < 1 && _length > .14f;
                     bool prone = _health != OpHealth.Fit && _health != OpHealth.Light;
                     bool work = !moving && _specialist;
@@ -182,23 +206,41 @@ namespace BastionMarch.Presentation.Bastions
                         y += .011f * pulse;
                     }
                     _figure.transform.localScale = new Vector3(scale, scale, 1);
-                    _figure.transform.localPosition = new Vector3(At.x, y, -.45f);
+                    _figure.transform.localPosition = new Vector3(At.x, y, opacity < 1 ? -1.42f : -.45f);
                     _figure.flipX = left;
                     _figure.sortingOrder = _carried ? 6 : prone || work ? 5 : 4;
                     var tint = _health == OpHealth.Light ? new Color(1, .74f, .52f) :
                         _trade == BrigadeType.Medical && !prone ? new Color(.84f, 1, .99f) : Color.white;
                     var light = view._bays[_room].BodyLight(At.x, out float cast);
+                    tint.a *= opacity;
                     _figure.color = light * tint;
                     _shadow.enabled = true;
                     _shadow.sprite = _figure.sprite;
                     _shadow.flipX = left;
-                    _shadow.color = new Color(.016f, .026f, .034f, .52f);
+                    _shadow.color = new Color(.016f, .026f, .034f, .52f * opacity);
                     _shadow.transform.localPosition = new Vector3(At.x + cast, y - .036f, -.26f);
                     _shadow.transform.localScale = new Vector3(scale * 1.05f, scale * .937f, 1);
-                    _contact.enabled = !ladder && !_carried;
+                    _contact.enabled = !ladder && !_carried && opacity == 1;
                     _contact.color = new Color(.025f, .018f, .012f, .84f);
                     _contact.transform.localPosition = new Vector3(At.x, At.y - .858f, -.376f);
                     _contact.transform.localScale = new Vector3(prone ? 2 : 1.19f, .189f, 1);
+                }
+
+                // Reuse each member's own actor. Only the disclosed manifest
+                // rides, in two staggered ranks behind the car's safety bars.
+                private void Ride(Interior view, ShowcaseExterior.FreightHoist hoist)
+                {
+                    At = new Vector2(hoist.Centre + (_index % 3 - 1) * .274f, hoist.Floor + 1);
+                    _shadow.enabled = _contact.enabled = false;
+                    _figure.enabled = view._shaftCutaway;
+                    if (!_figure.enabled) return;
+                    int row = _index / 3 % 2;
+                    _figure.sprite = view._kit.DeckHand(_trade, false, _member.Id % 3);
+                    _figure.transform.localPosition = new Vector3(At.x, At.y - row * .127f, -1.114f);
+                    _figure.transform.localScale = Vector3.one * (1.016f - row * .105f);
+                    _figure.sortingOrder = 4 + row;
+                    _figure.flipX = _left;
+                    _figure.color = view._bays[_room].BodyLight(At.x, out _);
                 }
             }
 

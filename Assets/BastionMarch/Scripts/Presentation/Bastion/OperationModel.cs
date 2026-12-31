@@ -51,7 +51,8 @@ namespace BastionMarch.Presentation.Bastions
         internal void Sample(float time, float distance, float turretDegrees, float gunDegrees, float turretAge,
             float gunAge, RangeWeapon direct, bool cutaway, bool effects, float progress = 1,
             bool observe = true, bool animateNew = true, float clearance = 2, float pitch = 0,
-            OperationRoad road = null, bool domestic = false, int rotation = -1, bool testLift = false)
+            OperationRoad road = null, bool domestic = false, int rotation = -1, bool testLift = false,
+            bool shaftCutaway = false)
         {
             if (_effects.Disposed || Root == null) return;
             cutaway &= _owner && (observe || _rooms != null);
@@ -93,7 +94,7 @@ namespace BastionMarch.Presentation.Bastions
             if (_owner && _rooms == null && observe)
                 _rooms = new Interior(Root, _hull, _steel, _flat, _sprites, _effects);
             _rooms?.Sample(time, dt, progress, cutaway, observe, effects, _powered && road?.Boost != true,
-                cutaway && domestic, rotation, testLift, clearance);
+                cutaway && domestic, rotation, testLift, clearance, shaftCutaway, road);
         }
 
         internal int Resting => _rooms?.Resting ?? 0;

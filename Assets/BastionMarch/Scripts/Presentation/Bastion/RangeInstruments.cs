@@ -12,6 +12,16 @@ namespace BastionMarch.Presentation.Bastions
         protected readonly GameObject _canvas;
         private readonly Canvas _view;
         private float _labelScale=-1;
+        private int _input=-1,_pref=-1;
+        private readonly CanvasScaler _scaler;
+
+        internal bool PreferencesChanged()
+        {
+            if(_input==GameInput.Revision && _pref==GamePreferences.Revision) return false;
+            _input=GameInput.Revision;
+            _pref=GamePreferences.Revision;
+            return true;
+        }
         protected readonly Font _font;
         protected readonly Dictionary<string,(Button button,Text label)> _buttons = new();
 
@@ -28,7 +38,7 @@ namespace BastionMarch.Presentation.Bastions
             view.worldCamera=camera;
             view.planeDistance=2;
             view.sortingOrder=30;
-            var scale=_canvas.GetComponent<CanvasScaler>();
+            var scale=_scaler=_canvas.GetComponent<CanvasScaler>();
             scale.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scale.referenceResolution=new Vector2(1600,900);
             scale.matchWidthOrHeight=0;
@@ -39,6 +49,8 @@ namespace BastionMarch.Presentation.Bastions
         // including hidden pages that might reopen at a different scale.
         internal void RefreshTextScale()
         {
+            if(_scaler.screenMatchMode==CanvasScaler.ScreenMatchMode.Expand)
+                _scaler.referenceResolution=new Vector2(1600,900)/GamePreferences.Scale;
             float scale=_view.scaleFactor;
             if(Mathf.Approximately(scale,_labelScale)) return;
             _labelScale=scale;

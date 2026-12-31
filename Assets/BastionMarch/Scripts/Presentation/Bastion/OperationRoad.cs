@@ -15,7 +15,8 @@ namespace BastionMarch.Presentation.Bastions
         private readonly float _half, _pace, _stroke, _minimum;
         private readonly int _samples;
         private readonly float _slopeGain, _lever;
-        private float _time, _speed, _settle;
+        private float _time, _speed, _settle, _deck, _sin, _cos, _sampleX;
+        private bool _exitClear;
         private double _distance;
         internal FirstMarchRoad Survey { get; }
         internal float Distance => (float)_distance;
@@ -24,11 +25,29 @@ namespace BastionMarch.Presentation.Bastions
         internal bool Parking { get; private set; }
         internal bool Parked => Parking && _settle >= 1;
         internal bool Boost { get; private set; }
+        internal OpLift Hatch { get; }
+        internal float HatchAxis { get; }
+        internal bool HatchRequested { get; private set; }
+        internal float HatchExtension { get; private set; }
+        internal bool HatchLocked => HatchRequested || HatchExtension > 0;
+        internal bool CanDeploy => Parked && !Boost && !HatchLocked && _exitClear && Hatch?.Operable == true;
+        internal System.Func<float, float> Ground { get; }
 
         internal OperationRoad(OperationHull hull, ConvoyRoute route)
         {
             _hull = hull;
             _half = (float)hull.Width * .5f;
+            Ground = LocalGround;
+            // A single exit for the inspection. Prefer a working shaft near
+            // the centreline. A legacy one-deck hoist has no lower hatch.
+            foreach (var lift in hull.Lifts)
+            {
+                if (!lift.Operable || lift.Deck != 0 || lift.Stage != OpLiftStage.Idle) continue;
+                float x = (float)hull.Rooms[lift.Stops[0]].Center.X;
+                if (Hatch != null && Mathf.Abs(x - _half) >= Mathf.Abs(HatchAxis - _half)) continue;
+                Hatch = lift;
+                HatchAxis = x;
+            }
             Survey = new FirstMarchRoad(hull.Chassis, route);
             for (int i = 0; i < _profile.Length; i++)
                 _profile[i] = (float)Survey.Height((decimal)i / Density - 96);
@@ -72,8 +91,16 @@ namespace BastionMarch.Presentation.Bastions
 
         internal bool ToggleParking()
         {
+            if (HatchLocked) return false;
             if (!Parking && OverGap((float)ConvoyMobility.FieldApproach + _pace)) return false;
             Parking = !Parking;
+            return true;
+        }
+
+        internal bool ToggleHatch()
+        {
+            if (!HatchRequested && !CanDeploy) return false;
+            HatchRequested = !HatchRequested;
             return true;
         }
 
@@ -81,6 +108,7 @@ namespace BastionMarch.Presentation.Bastions
         {
             float dt = Mathf.Max(0, elapsed - _time);
             _time = elapsed;
+            HatchExtension = ConvoyHatch.Advance(HatchExtension, HatchRequested, dt);
             // Integrate the linear brake/launch ramp analytically. A skipped
             // render frame cannot extend braking distance or lower a moving hull.
             if (!Parking && _settle > 0)
@@ -100,7 +128,7 @@ namespace BastionMarch.Presentation.Bastions
 
         private OpPose Fit()
         {
-            float x = X, sum = 0, slope = 0;
+            float x = _sampleX = X, sum = 0, slope = 0;
             for (int i = 0; i < _samples; i++)
             {
                 float dx = Offset(i);
@@ -118,9 +146,29 @@ namespace BastionMarch.Presentation.Bastions
             }
             Rise = rise;
             Boost = OverGap((float)ConvoyMobility.FieldApproach);
-            float nominal = 2 - Mathf.SmoothStep(0, _stroke, _settle);
-            float clearance = Mathf.Max(nominal, _minimum + top + .02f);
-            return new OpPose(_hull, x, false, Rise + clearance, Mathf.Atan(slope) * Mathf.Rad2Deg);
+            float angle = Mathf.Atan(slope);
+            _sin = Mathf.Sin(angle);
+            _cos = Mathf.Cos(angle);
+            _deck = Rise + 2;
+            float travel = Hatch != null && _settle > 0
+                ? ConvoyHatch.LimitStroke(_stroke, ConvoyHatch.Opening(HatchAxis, Ground)) : _stroke;
+            float nominal = 2 - Mathf.SmoothStep(0, travel, _settle);
+            _deck = Rise + Mathf.Max(nominal, _minimum + top + .02f);
+            _exitClear = Hatch != null && Parked && !Boost &&
+                ConvoyHatch.Opening(HatchAxis, Ground) >= (float)MarchSuspension.HatchClearance;
+            return new OpPose(_hull, x, false, _deck, angle * Mathf.Rad2Deg);
+        }
+
+        // Invert the hull's rigid transform once in hull metres for every
+        // contact, including the ramp pads. Train scaling belongs to the bogie.
+        private float LocalGround(float at)
+        {
+            float dx = at - _half;
+            float y = (-_deck - dx * _sin) / _cos;
+            float x = _sampleX + dx * _cos;
+            for (int i = 0; i < 3; i++)
+                y = (Height(x - y * _sin) - _deck - dx * _sin) / _cos;
+            return y;
         }
     }
 }

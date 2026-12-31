@@ -7,12 +7,13 @@ namespace BastionMarch.Presentation.Bastions
     internal static partial class ShowcaseRooms
     {
         internal static void BuildLiving(Transform parent, ShowcaseScenario s, ShowcaseInterior kit,
-            Material plating, Material sprites) =>
+            Material plating, Material sprites, ShaftDisplay display) =>
             BuildLiving(parent, s.Hull, s.Habitation, s.Shaft, kit, plating, sprites,
-                s.GeneratorOnline, s.Alarm, s.FeedCompleted, false);
+                s.GeneratorOnline, s.Alarm, s.FeedCompleted, false, display);
 
         internal static void BuildLiving(Transform parent, Bastion hull, HabitationPlan plan, ModuleInstance shaft,
-            ShowcaseInterior kit, Material plating, Material sprites, bool power, bool alarm, bool loaded, bool march)
+            ShowcaseInterior kit, Material plating, Material sprites, bool power, bool alarm, bool loaded, bool march,
+            ShaftDisplay display)
         {
             var frame = new ShowcaseBatch();
             foreach (var room in plan.Rooms)
@@ -49,7 +50,7 @@ namespace BastionMarch.Presentation.Bastions
                 float x = 3 * m.Position.X, y = 2 * m.Position.Deck;
                 if (m == shaft)
                 {
-                    Shaft(frame, x, y, 2 * m.Definition.Size.Height, power);
+                    display.Bind(parent, m, plating, power);
                     continue;
                 }
                 var equipment = march ? kit.MarchEquipment(m.Definition.Id, m.Definition.Size.Width, false) :

@@ -298,42 +298,36 @@ namespace BastionMarch.Presentation.Bastions
             if(clipped) { _feedback="shaftSpace"; Refresh(); }
         }
 
+        internal void SuspendInput()
+        {
+            _drag=false;
+            _grid.StopGesture();
+            if(Inside(_source)) { Cancel(); Refresh(); }
+        }
+
         internal void UpdateInput()
         {
             RefreshTextScale();
-            var kb=Keyboard.current;
-            if(EditingMark(kb)) return;
-            if(kb!=null)
+            if(EditingMark(Keyboard.current)) return;
+            if(GameInput.Pressed(GameCommand.Cancel))
             {
-                if(kb.escapeKey.wasPressedThisFrame)
+                if(_painting) PaintPage(false);
+                else if(Inside(_source) || _confirm!=null) { Cancel(); Refresh(); }
+                else Back();
+                return;
+            }
+            if(_showModel)
+                _game.ViewInput(Preview,()=>_game.View.Home(_game));
+            else
+            {
+                if(GameInput.Pressed(GameCommand.Undo)) Step(false);
+                if(GameInput.Pressed(GameCommand.Redo)) Step(true);
+                if(GameInput.Pressed(GameCommand.Save)) Store();
+                if(GameInput.Pressed(GameCommand.Home)) _grid.Fit();
+                if(_layer==0 && GameInput.Pressed(GameCommand.Delete) && Mouse.current!=null)
                 {
-                    if(_painting) PaintPage(false);
-                    else if(Inside(_source) || _confirm!=null) { Cancel(); Refresh(); }
-                    else Back();
-                    return;
-                }
-                if(_showModel)
-                {
-                    if(kb.homeKey.wasPressedThisFrame) _game.View.Home(_game);
-                    if(kb.tabKey.wasPressedThisFrame) Preview((_previewLayer+1)%3);
-                    if(kb.digit1Key.wasPressedThisFrame) Preview(0);
-                    if(kb.digit2Key.wasPressedThisFrame) Preview(1);
-                    if(kb.digit3Key.wasPressedThisFrame) Preview(2);
-                }
-                else if(kb.ctrlKey.isPressed)
-                {
-                    if(kb.zKey.wasPressedThisFrame) Step(kb.shiftKey.isPressed);
-                    if(kb.yKey.wasPressedThisFrame) Step(true);
-                    if(kb.sKey.wasPressedThisFrame) Store();
-                }
-                else
-                {
-                    if(kb.homeKey.wasPressedThisFrame) _grid.Fit();
-                    if(_layer==0 && kb.deleteKey.wasPressedThisFrame && Mouse.current!=null)
-                    {
-                        _grid.Point(Mouse.current.position.ReadValue());
-                        if(Inside(_grid.Hover)) Change(Draft.Paint(_grid.Hover.x,_grid.Hover.y,'.'));
-                    }
+                    _grid.Point(Mouse.current.position.ReadValue());
+                    if(Inside(_grid.Hover)) Change(Draft.Paint(_grid.Hover.x,_grid.Hover.y,'.'));
                 }
             }
             var m=Mouse.current;
@@ -341,16 +335,17 @@ namespace BastionMarch.Presentation.Bastions
             Vector2 point=m.position.ReadValue();
             if(_showModel)
             {
+                if(GameCameraInput.KeyboardPan!=Vector2.zero) _game.View.Pan(GameCameraInput.KeyboardPan);
                 if(RectTransformUtility.ScreenPointToLocalPointInRectangle(_root,point,_game.ViewCamera,out var loc) &&
                     loc.x<467 && loc.y>-345 && loc.y<370)
                 {
-                    var wheel=m.scroll.ReadValue().y;
-                    if(wheel!=0) _game.View.ZoomAt(_game,point,wheel>0 ? 1.2f : 1/1.2f);
-                    if(_drag && m.rightButton.isPressed) _game.View.Pan(point-_lastMouse);
+                    var wheel=GameCameraInput.Wheel;
+                    if(wheel!=0) _game.View.ZoomAt(_game,point,GameCameraInput.ZoomMultiplier(wheel,1.19f));
+                    if(_drag && GameInput.Held(GameCommand.Pan)) _game.View.Pan(GameCameraInput.Drag(point-_lastMouse));
                 }
             }
-            else if(point!=_lastMouse) _grid.Point(point);
-            _drag=_showModel && m.rightButton.isPressed;
+            else _grid.ReadInput(point,point!=_lastMouse);
+            _drag=_showModel && GameInput.Held(GameCommand.Pan);
             _lastMouse=point;
         }
     }

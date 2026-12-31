@@ -29,6 +29,8 @@ namespace BastionMarch.Presentation.Bastions
         private ShowcaseControls _controls;
         private ShowcaseExterior.Lights _lights;
         private ShowcaseWalk _preview;
+        private readonly ShowcaseRooms.ShaftDisplay _shaft = new(), _livingShaft = new();
+        public bool ShaftCutaway => _shaft.Cutaway;
         private float _aspect;
         private Vector2 _dragStart, _dragCamera;
         private bool _drag;
@@ -68,6 +70,7 @@ namespace BastionMarch.Presentation.Bastions
             }
             _controls = new ShowcaseControls(this,_runtime);
             ResetDrill();
+            GameSettingsPanel.Attach(this);
             _runtime.gameObject.SetActive(isActiveAndEnabled);
         }
 
@@ -130,68 +133,67 @@ namespace BastionMarch.Presentation.Bastions
         private void Update()
         {
             if (Scenario == null || _camera == null) return;
-            _kit.Tick(Time.deltaTime);
-            if (Living) _watch.Tick(Time.deltaTime);
-            if (Cutaway && _preview != null && _preview.Advance(Time.deltaTime))
+            float dt = GameInput.Blocked ? 0f : Time.deltaTime * GamePreferences.Speed;
+            _kit.Tick(dt);
+            if (Living) _watch.Tick(dt);
+            if (Cutaway && _preview != null && _preview.Advance(dt))
                 RefreshControls();
             if (!Mathf.Approximately(_aspect,_camera.aspect))
                 SetCamera(_camera.transform.position,Magnification);
-            if (BastionTexts.IsReady && _locale != BastionTexts.CurrentLanguageCode)
+            if (BastionTexts.IsReady && (_controls.PreferencesChanged() || _locale != BastionTexts.CurrentLanguageCode))
             {
                 _locale = BastionTexts.CurrentLanguageCode;
                 RefreshControls();
             }
-            var keyboard = Keyboard.current;
-            if (keyboard != null)
+            if (GameInput.Blocked) { _drag = false; return; }
+            if (GameInput.Pressed(GameCommand.NextLayer)) SetView(!Living && !Cutaway);
+            if (GameInput.Pressed(GameCommand.Living)) ShowLiving();
+            if (GameInput.Pressed(GameCommand.Lift)) ToggleShaft();
+            if (GameInput.Pressed(GameCommand.Journal)) ToggleJournal();
+            if (GameInput.Pressed(GameCommand.ToggleHud)) ToggleControls();
+            if (GameInput.Pressed(GameCommand.Home)) Fit();
+            if (!Living)
             {
-                if (keyboard.tabKey.wasPressedThisFrame) SetView(!Living && !Cutaway);
-                if (keyboard.bKey.wasPressedThisFrame) ShowLiving();
-                if (keyboard.jKey.wasPressedThisFrame) ToggleJournal();
-                if (keyboard.hKey.wasPressedThisFrame) ToggleControls();
-                if (keyboard.homeKey.wasPressedThisFrame) Fit();
-                if (!Living)
-                {
-                    if (keyboard.spaceKey.wasPressedThisFrame) TogglePreview();
-                    if (keyboard.digit1Key.wasPressedThisFrame) InspectPhase(1);
-                    if (keyboard.digit2Key.wasPressedThisFrame) InspectPhase(2);
-                    if (keyboard.digit3Key.wasPressedThisFrame) InspectPhase(3);
-                    if (keyboard.digit4Key.wasPressedThisFrame) InspectPhase(4);
-                    if (keyboard.digit5Key.wasPressedThisFrame) InspectPhase(5);
-                }
-                if (keyboard.escapeKey.wasPressedThisFrame)
-                {
-                    if (!HudVisible) ToggleControls();
-                    if (JournalOpen) ToggleJournal();
-                    else if (Living) SelectLiving(null);
-                    else Select(null);
-                }
+                if (GameInput.Pressed(GameCommand.Pause)) TogglePreview();
+                if (GameInput.Pressed(GameCommand.Phase1)) InspectPhase(1);
+                if (GameInput.Pressed(GameCommand.Phase2)) InspectPhase(2);
+                if (GameInput.Pressed(GameCommand.Phase3)) InspectPhase(3);
+                if (GameInput.Pressed(GameCommand.Phase4)) InspectPhase(4);
+                if (GameInput.Pressed(GameCommand.Phase5)) InspectPhase(5);
+            }
+            if (GameInput.Pressed(GameCommand.Cancel))
+            {
+                if (!HudVisible) ToggleControls();
+                if (JournalOpen) ToggleJournal();
+                else if (Living) SelectLiving(null);
+                else Select(null);
             }
 
             var mouse = Mouse.current;
             if (mouse == null) return;
             Vector2 pos = mouse.position.ReadValue();
             bool over = HudVisible && _controls.Contains(pos);
-            if (mouse.rightButton.wasPressedThisFrame && !over)
+            if (GameInput.Pressed(GameCommand.Pan) && !over)
             {
                 _dragStart = pos;
                 _dragCamera = _camera.transform.position;
                 _drag = true;
             }
-            if (!mouse.rightButton.isPressed) _drag = false;
+            if (!GameInput.Held(GameCommand.Pan)) _drag = false;
             if (_drag)
             {
                 float scale = 2*_camera.orthographicSize/Mathf.Max(1,_camera.pixelHeight);
-                SetCamera(_dragCamera - (pos-_dragStart)*scale,Magnification);
+                SetCamera(_dragCamera - GameCameraInput.Drag(pos-_dragStart)*scale,Magnification);
             }
             if (over || _drag) return;
-            float scroll = mouse.scroll.ReadValue().y;
+            float scroll = GameCameraInput.Wheel;
             if (Mathf.Abs(scroll) > .001f)
             {
                 var anchor = _camera.ScreenToWorldPoint(pos);
-                SetCamera(_camera.transform.position,Magnification*(scroll>0 ? 1.17f : 1f/1.17f));
+                SetCamera(_camera.transform.position,Magnification*GameCameraInput.ZoomMultiplier(scroll));
                 SetCamera(_camera.transform.position + anchor - _camera.ScreenToWorldPoint(pos),Magnification);
             }
-            if (mouse.leftButton.wasPressedThisFrame && (Cutaway || Living))
+            if (GameInput.Pressed(GameCommand.Select) && (Cutaway || Living))
             {
                 Vector3 p = _camera.ScreenToWorldPoint(pos);
                 var cell = new GridPosition(Mathf.FloorToInt(p.x/3),Mathf.FloorToInt(p.y/2));
@@ -223,6 +225,15 @@ namespace BastionMarch.Presentation.Bastions
         }
 
         public void SetView(bool cutaway) => SwitchView(cutaway, false);
+
+        public void ToggleShaft()
+        {
+            if (!Cutaway && !Living) return;
+            _shaft.Show(!ShaftCutaway);
+            _livingShaft.Show(ShaftCutaway);
+            _preview?.Draw();
+            RefreshControls();
+        }
 
         private void SwitchView(bool cutaway, bool living)
         {
@@ -273,7 +284,7 @@ namespace BastionMarch.Presentation.Bastions
             if (!Scenario.HasCrewRoute) return false;
             if (Highlight != ShowcaseRoute.Crew) ShowRoute(ShowcaseRoute.Crew);
             else if (!Cutaway) SetView(true);
-            _preview ??= new ShowcaseWalk(_guide,Scenario,_people,_flat,_sprites);
+            _preview ??= new ShowcaseWalk(_guide,Scenario,_people,_flat,_sprites,_shaft);
             return true;
         }
 
@@ -354,7 +365,7 @@ namespace BastionMarch.Presentation.Bastions
             _rooms = Node(_world,"Decks and equipment");
             _inside.SetFloat("_LightLevel",Scenario.GeneratorOnline ? 1f : .63f);
             _lights.SetPowered(Scenario.GeneratorOnline);
-            ShowcaseRooms.Build(_rooms,Scenario,_kit,_people,_inside,_sprites);
+            ShowcaseRooms.Build(_rooms,Scenario,_kit,_people,_inside,_sprites,_shaft);
             _rooms.gameObject.SetActive(Cutaway);
             RefreshControls();
         }

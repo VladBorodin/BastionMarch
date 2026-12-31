@@ -75,6 +75,7 @@ namespace BastionMarch.Presentation.Bastions
             var p = _from + new Vector2(Mathf.Sign(delta.x)*Mathf.Max(0,distance-vertical),
                 Mathf.Sign(delta.y)*Mathf.Min(vertical,distance));
             _root.localPosition = new Vector3(p.x,p.y,-1.7f);
+            view.Shaft.Project(_member, p.x, climbing);
             if (travel>.01f && view.Progress<.98f)
             {
                 float stride = climbing ? .157f : .37f;
@@ -87,7 +88,7 @@ namespace BastionMarch.Presentation.Bastions
                 _member.sprite = _standing;
                 _member.flipX = true;
             }
-            _badge.gameObject.SetActive(view.HudVisible && own.Repair.State!=DamageControlState.Idle);
+            _badge.gameObject.SetActive(view.HudVisible && GamePreferences.DamageLabels && _member.enabled && own.Repair.State!=DamageControlState.Idle);
             _badge.localPosition = new Vector3(0,1.15f,0);
         }
     }

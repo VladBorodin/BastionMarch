@@ -70,17 +70,16 @@ namespace BastionMarch.Presentation.Bastions
                 _surveyedRoad = ActiveRoad;
                 _surveyedAt = _active.Position;
                 float free = float.MaxValue;
-                _opening = float.MaxValue;
+                _opening = ConvoyHatch.Opening(ConvoyHatch.StandAxis, _contact);
                 for (int i=0;i<=48*FirstMarchRoad.SamplesPerUnit;i++)
                 {
                     float x = i / (float)FirstMarchRoad.SamplesPerUnit;
                     float gap = -LocalHeight(x);
                     free = Mathf.Min(free, gap);
-                    if (x >= 20.25f && x <= 24) _opening = Mathf.Min(_opening, gap);
                 }
                 float stroke = (float)MarchSuspension.Drop(Chassis, pose, (decimal)_surveyedAt, ActiveRoad.Route);
                 stroke = Mathf.Min(stroke, free - (float)MarchSuspension.Minimum(Chassis) - .02f);
-                _stroke = Mathf.Max(0, Mathf.Min(stroke, _opening - (float)MarchSuspension.HatchClearance - .02f));
+                _stroke = ConvoyHatch.LimitStroke(stroke, _opening);
             }
             LoweredBy = _stroke*Mathf.SmoothStep(0, 1, settle);
             _deck -= LoweredBy;

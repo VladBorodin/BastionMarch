@@ -39,6 +39,13 @@ namespace BastionMarch.Presentation.Bastions
         public bool OnPatrol => FollowingScout && !Personnel && Front && Combat && Run.Battle.Intel.PatrolX.HasValue;
         public bool Personnel { get; private set; }
         public bool Cutaway { get; private set; }
+        public bool ShaftCutaway { get; private set; }
+        internal bool CanInspectLift => Cutaway && Hull.Lifts.Count>0 && !OnPatrol &&
+            (Inspecting || Designing && _fitting!=null);
+        internal GameSettingsPanel Settings { get; private set; }
+        private int _profileRevision=-1, _inputRevision=-1;
+        private float _baseSpeed;
+        private bool _basePause, _baseEffects;
         public bool Effects { get; private set; }=true;
         public bool Planning => Run?.Stage==OpStage.Battle && !Playing;
         public bool Combat => Playing || Run?.Stage==OpStage.Battle;
@@ -83,6 +90,7 @@ namespace BastionMarch.Presentation.Bastions
 
         private void Awake()
         {
+            Settings=GameSettingsPanel.Attach(this);
             _runtime=ArtilleryField.Node(transform,"Operation");
             if (EventSystem.current==null)
             {
@@ -108,7 +116,7 @@ namespace BastionMarch.Presentation.Bastions
             Loop=Paused=Playing=Personnel=Cutaway=Confirm=Domestic=Hidden=_drag=_pauseAtReport=false;
             Inspected=-1;
             _desk.ResetStation();
-            Speed=1;
+            Speed=GamePreferences.Speed;
             Zoom=1;
             Transit=0;
             Notice=null;
@@ -157,7 +165,7 @@ namespace BastionMarch.Presentation.Bastions
 
         internal void Arrive()
         {
-            if(Run.Arrive()) ResetView();
+            if(!HatchLocked && Run.Arrive()) ResetView();
         }
 
         internal void Debrief()
@@ -192,9 +200,48 @@ namespace BastionMarch.Presentation.Bastions
             Refresh();
         }
         internal void Section() => SelectLayer(Cutaway ? 0 : 1);
+        public void ToggleLiftView()
+        {
+            if(!CanInspectLift) return;
+            ShaftCutaway=!ShaftCutaway;
+            if(Designing) _field.Display(this,_time);
+            Refresh();
+        }
+        internal void StartLiftPreview()
+        {
+            DemonstrateLift=!DemonstrateLift;
+            if(DemonstrateLift) ShaftCutaway=true;
+        }
+
+        // The same layer actions apply to the model on the drawing desk and on a sortie.
+        internal void ViewInput(Action<int> layer,Action home)
+        {
+            if(GameInput.Pressed(GameCommand.Home)) { home(); Refresh(); }
+            if(GameInput.Pressed(GameCommand.NextLayer)) layer((Layer+1)%3);
+            if(GameInput.Pressed(GameCommand.Armor)) layer(0);
+            if(GameInput.Pressed(GameCommand.Posts)) layer(1);
+            if(GameInput.Pressed(GameCommand.LivingLayer) || GameInput.Pressed(GameCommand.Living)) layer(2);
+            if(GameInput.Pressed(GameCommand.Lift)) ToggleLiftView();
+        }
         internal void Inspect(int room) { Inspected=room; Refresh(); }
+        public bool HatchLocked=>_field.HatchLocked;
+        public float HatchExtension=>_field.HatchExtension;
+        public bool CanDeploy=>Run?.Stage==OpStage.March && !Paused && _field.CanDeploy;
+        public bool ToggleHatch()
+        {
+            if(Run?.Stage!=OpStage.March || (!_field.HatchRequested && !CanDeploy) || !_field.ToggleHatch())
+                return false;
+            Paused=false;
+            Notice=null;
+            if(_field.HatchRequested) _field.FocusExit(this);
+            else _field.Home(this);
+            Refresh();
+            return true;
+        }
+
         internal void Park()
         {
+            if(HatchLocked) return;
             Notice=_field.ToggleParking() ? null : "noPark";
             Refresh();
         }
@@ -327,7 +374,7 @@ namespace BastionMarch.Presentation.Bastions
         // multiple phases, but each phase must finish its visible flight first.
         public void AdvancePlayback(double seconds)
         {
-            if(!Ready || Paused || Personnel || seconds<=0 || !double.IsFinite(seconds)) return;
+            if(GameInput.MenuOpen || !Ready || Paused || Personnel || seconds<=0 || !double.IsFinite(seconds)) return;
             if(Designing)
             {
                 if(_fitting!=null)
@@ -343,10 +390,11 @@ namespace BastionMarch.Presentation.Bastions
                 bool march=Run?.Stage==OpStage.March;
                 int watch=march ? _field.Watch : 0;
                 bool parked=march && _field.Parked;
+                bool locked=march && HatchLocked;
                 if(march) Transit+=(float)seconds;
                 _time+=(float)seconds;
                 Draw();
-                if(march && (watch!=_field.Watch || parked!=_field.Parked)) Refresh();
+                if(march && (watch!=_field.Watch || parked!=_field.Parked || locked!=HatchLocked)) Refresh();
                 return;
             }
             while(seconds>1e-8 && Playing)
@@ -414,7 +462,7 @@ namespace BastionMarch.Presentation.Bastions
             if(!_desk.CameraAt(screen,wheel,pan))
             {
                 if(!Hidden && !_desk.OnHull(screen)) return;
-                if(wheel!=0) _field.ZoomAt(this,screen,Mathf.Pow(1.19f,Mathf.Clamp(wheel,-3,3)));
+                if(wheel!=0) _field.ZoomAt(this,screen,GameCameraInput.ZoomMultiplier(wheel,1.19f));
                 if(pan!=Vector2.zero) _field.Pan(pan);
             }
             Refresh();
@@ -422,8 +470,23 @@ namespace BastionMarch.Presentation.Bastions
 
         private void Update()
         {
-            if(BastionTexts.IsReady && _locale!=BastionTexts.CurrentLanguageCode) Refresh();
-            if(!Ready) return;
+            if(!BastionTexts.IsReady) return;
+            if(_profileRevision!=GamePreferences.Revision || _inputRevision!=GameInput.Revision ||
+                _locale!=BastionTexts.CurrentLanguageCode)
+            {
+                if(_profileRevision<0 || _baseSpeed!=GamePreferences.Speed) Speed=_baseSpeed=GamePreferences.Speed;
+                if(_profileRevision<0 || _basePause!=GamePreferences.AutoPause) AutoPause=_basePause=GamePreferences.AutoPause;
+                if(_profileRevision<0 || _baseEffects!=GamePreferences.Effects) Effects=_baseEffects=GamePreferences.Effects;
+                _profileRevision=GamePreferences.Revision;
+                _inputRevision=GameInput.Revision;
+                Refresh();
+            }
+            if(GameInput.Blocked)
+            {
+                _drag=false;
+                if(Designing) _dock.SuspendInput();
+                return;
+            }
             if(Designing)
             {
                 _dock.UpdateInput();
@@ -431,38 +494,39 @@ namespace BastionMarch.Presentation.Bastions
                 return;
             }
             _desk.RefreshTextScale();
-            var keys=Keyboard.current;
-            if(keys!=null && keys.escapeKey.wasPressedThisFrame)
+            if(GameInput.Pressed(GameCommand.Cancel))
             {
                 if(Personnel) ClosePanel();
                 else if(Hidden) { Hidden=false; Refresh(); }
                 else if(!_desk.Back() && Playing) Pause();
             }
-            if(Inspecting && keys!=null)
+            if(Inspecting)
             {
-                if(keys.hKey.wasPressedThisFrame) { Hidden=!Hidden; Refresh(); }
-                if(keys.homeKey.wasPressedThisFrame) { _desk.Home(); Refresh(); }
-                if(keys.tabKey.wasPressedThisFrame) SelectLayer((Layer+1)%3);
-                if(keys.digit1Key.wasPressedThisFrame) SelectLayer(0);
-                if(keys.digit2Key.wasPressedThisFrame) SelectLayer(1);
-                if(keys.digit3Key.wasPressedThisFrame || keys.bKey.wasPressedThisFrame) SelectLayer(2);
-                if(keys.iKey.wasPressedThisFrame && Playing) Interrupt();
-                if(keys.spaceKey.wasPressedThisFrame)
+                if(GameInput.Pressed(GameCommand.ToggleHud)) { Hidden=!Hidden; Refresh(); }
+                ViewInput(SelectLayer,_desk.Home);
+                if(GameInput.Pressed(GameCommand.Effects)) ToggleFx();
+                if(GameInput.Pressed(GameCommand.Park) && Run?.Stage==OpStage.March) Park();
+                if(GameInput.Pressed(GameCommand.Hatch)) ToggleHatch();
+                if(GameInput.Pressed(GameCommand.Interrupt) && Playing) Interrupt();
+                if(GameInput.Pressed(GameCommand.Pause))
                 {
                     if(Playing || Run?.Stage==OpStage.March) Pause();
                     else if(Planning) Execute();
                 }
+                else if(GameInput.Pressed(GameCommand.Issue) && Planning) Execute();
             }
             var mouse=Mouse.current;
             if(Inspecting && mouse!=null)
             {
                 var point=mouse.position.ReadValue();
-                if(mouse.leftButton.wasPressedThisFrame) PointAt(point);
-                float wheel=mouse.scroll.ReadValue().y;
-                if(Mathf.Abs(wheel)>3) wheel/=120;
-                var delta=_drag && mouse.rightButton.isPressed ? point-_lastMouse : Vector2.zero;
+                if(GameInput.Pressed(GameCommand.Select)) PointAt(point);
+                float wheel=GameCameraInput.Wheel;
+                bool pan=GameInput.Held(GameCommand.Pan);
+                var delta=_drag && pan ? GameCameraInput.Drag(point-_lastMouse) : Vector2.zero;
                 if(delta!=Vector2.zero || wheel!=0) Navigate(point,wheel,delta);
-                _drag=mouse.rightButton.isPressed;
+                if(GameCameraInput.KeyboardPan!=Vector2.zero)
+                    Navigate(new Vector2(Screen.width*.38f,Screen.height*.6f),0,GameCameraInput.KeyboardPan);
+                _drag=pan;
                 _lastMouse=point;
             }
             else _drag=false;

@@ -14,15 +14,28 @@ namespace BastionMarch.Presentation.Bastions
         {
             private readonly OpLift _lift;
             private readonly OperationHull _hull;
-            private readonly Transform _root, _car, _crate, _light;
+            private readonly Transform _root, _car, _cage, _crate, _light;
+            private readonly Transform _trunk, _counterweight, _corridor, _indicator, _fault;
+            private readonly Lights _lamps = new();
             private readonly Transform[] _shutters = new Transform[4];
             private readonly Material _steel, _sprites;
             private readonly ShowcaseInterior _kit;
             private readonly List<SpriteRenderer> _landing = new();
             private Transform _stand, _barrel;
             private float _start;
-            private bool _demo;
+            private bool _demo, _built;
             private int _landingTick = -1;
+            private int _riders, _stop;
+            private ConvoyHatch _ramp;
+
+            internal float Centre { get; }
+            internal float Floor => _car.localPosition.y;
+            internal bool Spans(float x) =>
+                CargoShaftProjection.Inside(x, Centre - Pitch * .5f, Centre + Pitch * .5f);
+
+            // Read only with the disclosed roster. A crew waiting on the
+            // same landing is not part of the passenger manifest.
+            internal bool Carries(int team, int room) => _riders == team && _stop == room;
 
             internal FreightHoist(Transform parent, OperationHull hull, OpLift lift,
                 Material finish, Material sprites, ShowcaseInterior kit)
@@ -33,10 +46,17 @@ namespace BastionMarch.Presentation.Bastions
                 _sprites = sprites;
                 _kit = kit;
                 _root = Node(parent, "Freight shaft");
-                _root.localPosition = new Vector3(lift.X * 3 + 1.5f, 0, 0);
+                Centre = (float)hull.Rooms[lift.Stops[0]].Center.X;
+                _root.localPosition = new Vector3(Centre, 0, 0);
+                _trunk = Node(_root, "Freight cutaway");
+                _counterweight = Node(_trunk, "Balance weight");
+                _corridor = Node(_root, "Freight corridor");
+                _indicator = Node(_corridor, "Car position");
+                _fault = Node(_indicator, "Out of service");
                 _car = Node(_root, "Freight car");
-                _crate = Node(_car, "Packed tripod");
-                _light = Node(_car, "Warning lamp");
+                _cage = Node(_car, "Freight cage");
+                _crate = Node(_cage, "Packed tripod");
+                _light = Node(_cage, "Warning lamp");
                 BuildCar();
                 for (int i = 0; i < 4; i++)
                 {
@@ -77,7 +97,7 @@ namespace BastionMarch.Presentation.Bastions
                 for (int i = 0; i < 2; i++)
                     m.Panel(-.49f, .44f + i * .29f, .49f, .493f + i * .29f, 1.19f, Bare, .022f, .01f);
                 m.Lamp(-.26f, 1.534f, .26f, 1.608f, .96f, 0xffcd86);
-                m.Mount(_car, "Cage and gate", _steel);
+                m.Mount(_cage, "Cage and gate", _steel);
                 var crate = new Press();
                 crate.Panel(-.393f, .31f, .372f, 1.12f, 1.01f, 0x797448);
                 crate.Box(-.31f, .42f, .309f, .896f, 1.048f, 0x494835);
@@ -89,10 +109,41 @@ namespace BastionMarch.Presentation.Bastions
                 light.Mount(_light, "Signal", _steel);
             }
 
-            internal void Sample(float time, bool cut, bool observe, float progress, bool test, float ground)
+            internal void Ramp(OperationRoad road, Material flat, bool powered)
+            {
+                bool fitted = road?.Hatch == _lift;
+                if (!fitted && _ramp == null) return;
+                if (_ramp == null)
+                {
+                    // Outboard of the carriers: the rear of the ramp cassette
+                    // is at 1.33 + 1.75 m, clear of the 2.99 m mounting rail.
+                    _ramp = new ConvoyHatch(_root.parent, _steel, flat, Centre);
+                    _ramp.Root.localPosition += Vector3.back * 1.75f;
+                }
+                Visible(_shutters[0], !fitted);
+                Visible(_shutters[1], !fitted);
+                if (Visible(_ramp.Root, fitted))
+                    _ramp.Sample(road.HatchExtension, road.Ground, powered);
+            }
+
+            internal void Sample(float time, bool cut, bool observe, float progress, bool test, float ground,
+                bool shaftCutaway, bool powered)
             {
                 Visible(_car, cut);
+                Visible(_cage, shaftCutaway);
+                Visible(_trunk, cut && shaftCutaway);
+                Visible(_corridor, cut && !shaftCutaway);
+                if (cut && !_built)
+                {
+                    BuildShaft(_trunk, _counterweight, (float)_hull.Height, _steel, _lamps);
+                    BuildCorridor(_corridor, _indicator, _fault, _hull.Decks, _steel, _lamps);
+                    _built = true;
+                }
+                if (_built) _lamps.SetPowered(powered);
                 if (!observe) return;
+                _riders = _lift.Load == OpFreight.Assault &&
+                    _lift.Stage is OpLiftStage.Transit or OpLiftStage.Opening ? _lift.Team : 0;
+                _stop = _lift.Stops[_lift.Deck];
                 float y = Mathf.SmoothStep(_lift.PreviousDeck, _lift.Deck, progress) * 2;
                 float roof = _lift.RoofOpen ? Mathf.SmoothStep(0, 1, progress) : 0;
                 float keel = _lift.OnGround ? 1 : _lift.KeelOpen ? Mathf.SmoothStep(0, 1, progress) : 0;
@@ -110,6 +161,10 @@ namespace BastionMarch.Presentation.Bastions
                 }
                 _demo = test;
                 _car.localPosition = new Vector3(0, y, 0);
+                _counterweight.localPosition = new Vector3(0, (float)_hull.Height - Deck - y, 0);
+                _indicator.localPosition = new Vector3(0, Mathf.Round(y / Deck) * Deck, 0);
+                Visible(_fault, _lift.Stalled || !powered);
+                Visible(_indicator, Mathf.Abs(y - _indicator.localPosition.y) < .065f);
                 Visible(_crate, loaded);
                 Visible(_light, _lift.Stalled || (test || _lift.Stage != OpLiftStage.Idle) && Mathf.Sin(time * 10) > 0);
                 for (int i = 0; i < 4; i++)

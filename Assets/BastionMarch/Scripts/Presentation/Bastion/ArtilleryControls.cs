@@ -99,7 +99,8 @@ namespace BastionMarch.Presentation.Bastions
             Add(_low,"aRecall",225,229,154,43,()=>v.Amend(scout:v.Order.Scout==ScoutOrder.Recall ?
                 ScoutOrder.Keep : ScoutOrder.Recall));
             Add(_low,"aScout",385,229,170,43,v.TrackScout);
-            _patrol=Label(_low,"Scouts",572,230,717,42,18,Letter,true,Center);
+            _patrol=Label(_low,"Scouts",566,230,548,42,18,Letter,true,Center);
+            Add(_low,"aLift",1123,229,170,43,v.ToggleShaft);
             Add(_low,"aView",1300,229,167,43,v.ToggleCutaway);
             Add(_low,"aSpeed",1474,229,102,43,v.ChangeSpeed);
             if (v.Mobile)
@@ -127,6 +128,8 @@ namespace BastionMarch.Presentation.Bastions
 
         internal void Bind(RenderTexture texture) => _optic.texture=texture;
         internal void Animate() => _plot.SetVerticesDirty();
+        internal void ReadPlot(Vector2? point, Camera camera) =>
+            _plot.ReadSelection(point.HasValue && !WindowContains(point.Value,camera) ? point : null, camera);
 
         internal void Resize(float aspect)
         {
@@ -357,9 +360,11 @@ namespace BastionMarch.Presentation.Bastions
             Key("aScout",T(v.FollowScout ? "own" : "follow"),v.FollowScout ? Mint : Face,
                 v.FollowScout || intel.PatrolX.HasValue);
             Key("aView",T(v.Cutaway ? "exterior" : "cutaway"),v.Cutaway ? Mint : Face);
-            Key("aSpeed","× "+v.Speed);
+            Key("aLift",BastionTexts.Ui(v.ShaftCutaway ? "op.liftDoorsMouse" : "op.liftShaftMouse"),
+                Face,v.Cutaway && !v.FollowScout);
+            Key("aSpeed","× "+(v.Speed * GamePreferences.Speed).ToString("0.##"));
             _help.text=v.Paused ? D("paused") : reacting ? D("reaction") :
-                !plan ? T("clockInfo") : range.ProofRemaining>0 ? T("pairInfo") :
+                !GamePreferences.Hints && range.ProofRemaining==0 ? "" : !plan ? T("clockInfo") : range.ProofRemaining>0 ? T("pairInfo") :
                 v.Cutaway ? T("repairInfo") : v.Mobile ? T(range.Practice ? "verifyAim" :
                     visible ? "leadInfo" : order.Search || range.Searching ? "searchInfo" : "mHint") :
                     T(range.Practice ? "practiceInfo" : "blindInfo");

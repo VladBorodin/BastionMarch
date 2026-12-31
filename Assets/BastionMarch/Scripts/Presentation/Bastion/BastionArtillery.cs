@@ -27,6 +27,10 @@ namespace BastionMarch.Presentation.Bastions
         private ArtilleryField _field;
         private ArtilleryControls _panel;
         private string _locale;
+        private bool _baseEffects = true;
+        internal TrackingMagnifier Lens;
+        internal readonly ShowcaseRooms.ShaftDisplay Shaft = new();
+        public bool ShaftCutaway => Shaft.Cutaway;
         private double _clock;
         private float _aspect, _previousShell;
         private float? _previousPatrol;
@@ -147,6 +151,7 @@ namespace BastionMarch.Presentation.Bastions
             }
             _panel=new ArtilleryControls(this,_runtime);
             Restart(!_mobile);
+            GameSettingsPanel.Attach(this);
         }
 
         // A disclosed calibration target can never be carried into a new
@@ -161,6 +166,7 @@ namespace BastionMarch.Presentation.Bastions
             _field=new ArtilleryField(_runtime,_camera,_steel,_flat,_sky,_bed,_sprites,Battle);
             _panel.Bind(_field.Image);
             _manualSelection=Cutaway=FollowScout=Repeat=false;
+            Lens = default;
             _clock=0;
             _impactTime=0;
             OtherEnabled=_patrolTarget=false;
@@ -422,9 +428,18 @@ namespace BastionMarch.Presentation.Bastions
             Frame();
         }
 
+        public void ToggleShaft()
+        {
+            if (!Cutaway || FollowScout) return;
+            Shaft.Show(!ShaftCutaway);
+            _field.Mark(this);
+            Refresh();
+        }
+
         public void ToggleCutaway()
         {
             Cutaway=!Cutaway;
+            Lens = default;
             FollowScout=false;
             _field.Reveal(this);
             Frame();
@@ -434,6 +449,7 @@ namespace BastionMarch.Presentation.Bastions
         public void TrackScout()
         {
             FollowScout=!FollowScout && Patrol.HasValue;
+            Lens = default;
             _field.Mark(this);
             Frame();
             Refresh();
@@ -496,34 +512,45 @@ namespace BastionMarch.Presentation.Bastions
 
         private void Update()
         {
-            if (BastionTexts.IsReady && _locale!=BastionTexts.CurrentLanguageCode) Refresh();
-            if (!Mathf.Approximately(_aspect,_camera.aspect)) Frame();
-            var keys=Keyboard.current;
-            if (keys!=null)
+            if (BastionTexts.IsReady && (_panel.PreferencesChanged() || _locale!=BastionTexts.CurrentLanguageCode))
             {
-                if (keys.hKey.wasPressedThisFrame) ToggleHud();
-                if (keys.tabKey.wasPressedThisFrame) ToggleCutaway();
-                if (keys.vKey.wasPressedThisFrame) TrackScout();
-                if (_mobile)
+                if (_baseEffects != GamePreferences.Effects)
                 {
-                    if (keys.jKey.wasPressedThisFrame) ToggleLog();
-                    if (keys.bKey.wasPressedThisFrame && HudVisible) _panel.ToggleStations(this);
-                    if (keys.kKey.wasPressedThisFrame) ToggleStation(!Order.Direct);
-                    if (keys.wKey.wasPressedThisFrame && HudVisible) _panel.Window(this,false);
-                    if (keys.fKey.wasPressedThisFrame) ToggleEffects();
-                    if (keys.escapeKey.wasPressedThisFrame) _panel.ResetWindows();
-                    if (keys.aKey.wasPressedThisFrame) Amend(course:MarchOrder.Reverse);
-                    if (keys.sKey.wasPressedThisFrame) Amend(course:MarchOrder.Hold);
-                    if (keys.dKey.wasPressedThisFrame) Amend(course:MarchOrder.Forward);
+                    Effects = _baseEffects = GamePreferences.Effects;
+                    _field.Sample(this,0);
                 }
-                if (keys.spaceKey.wasPressedThisFrame) TogglePause();
-                if (keys.iKey.wasPressedThisFrame) Interrupt();
-                else if (keys.enterKey.wasPressedThisFrame) Issue();
-                if (keys.leftArrowKey.wasPressedThisFrame) SetAim(Order.X-1);
-                if (keys.rightArrowKey.wasPressedThisFrame) SetAim(Order.X+1);
+                Refresh();
             }
+            if (!Mathf.Approximately(_aspect,_camera.aspect)) Frame();
             var mouse=Mouse.current;
-            if (mouse!=null && mouse.leftButton.wasPressedThisFrame && HudVisible)
+            if (Lens.Navigate(_camera, mouse != null && HudVisible &&
+                _panel.Contains(mouse.position.ReadValue(),_camera))) Frame();
+            _panel.ReadPlot(mouse != null && HudVisible ? mouse.position.ReadValue() : (Vector2?)null, _camera);
+            if (GameInput.Blocked) return;
+            if (GameInput.Pressed(GameCommand.Home)) { Lens = default; Frame(); }
+            if (GameInput.Pressed(GameCommand.Armor) && Cutaway ||
+                GameInput.Pressed(GameCommand.Posts) && !Cutaway) ToggleCutaway();
+            if (GameInput.Pressed(GameCommand.ToggleHud)) ToggleHud();
+            if (GameInput.Pressed(GameCommand.NextLayer)) ToggleCutaway();
+            if (GameInput.Pressed(GameCommand.TrackScout)) TrackScout();
+            if (_mobile)
+            {
+                if (GameInput.Pressed(GameCommand.Journal)) ToggleLog();
+                if (GameInput.Pressed(GameCommand.Stations) && HudVisible) _panel.ToggleStations(this);
+                if (GameInput.Pressed(GameCommand.Direct)) ToggleStation(!Order.Direct);
+                if (GameInput.Pressed(GameCommand.Weapons) && HudVisible) _panel.Window(this,false);
+                if (GameInput.Pressed(GameCommand.Effects)) ToggleEffects();
+                if (GameInput.Pressed(GameCommand.Cancel)) _panel.ResetWindows();
+                if (GameInput.Pressed(GameCommand.Reverse)) Amend(course:MarchOrder.Reverse);
+                if (GameInput.Pressed(GameCommand.Hold)) Amend(course:MarchOrder.Hold);
+                if (GameInput.Pressed(GameCommand.Forward)) Amend(course:MarchOrder.Forward);
+            }
+            if (GameInput.Pressed(GameCommand.Pause)) TogglePause();
+            if (GameInput.Pressed(GameCommand.Interrupt)) Interrupt();
+            else if (GameInput.Pressed(GameCommand.Issue)) Issue();
+            if (GameInput.Pressed(GameCommand.AimLeft)) SetAim(Order.X-1);
+            if (GameInput.Pressed(GameCommand.AimRight)) SetAim(Order.X+1);
+            if (mouse!=null && GameInput.Pressed(GameCommand.Select) && HudVisible)
             {
                 Vector2 p=mouse.position.ReadValue();
                 if (_panel.ScopePoint(p,_camera,out float offset))
@@ -536,7 +563,7 @@ namespace BastionMarch.Presentation.Bastions
                     Inspect(new GridPosition(Mathf.FloorToInt(local.x/3),Mathf.FloorToInt(local.y/2)));
                 }
             }
-            AdvancePlayback(Time.deltaTime);
+            AdvancePlayback(Time.deltaTime * GamePreferences.Speed);
         }
 
         private void OnDisable()

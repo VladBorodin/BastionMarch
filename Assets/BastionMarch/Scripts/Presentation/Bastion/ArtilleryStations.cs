@@ -80,7 +80,7 @@ namespace BastionMarch.Presentation.Bastions
                 v.OtherEnabled && !v.Playing && !v.CanIssue ? T("pairedGate") :
                 v.VisibleFires+smoke+holes>0 ? T("actionAlarm",v.VisibleFires,smoke,holes,state.TotalWounded) :
                 v.OtherEnabled && range.Last!=null ? T("twinStatus",Cycle(own.Roof),Cycle(own.Bow)) :
-                T(v.Planning ? "orderTip" : "watchHelp");
+                GamePreferences.Hints ? T(v.Planning ? "orderTip" : "watchHelp") : "";
 
             if (!StationsOpen) return;
             _boardName.text=T("boardTitle");
@@ -114,7 +114,7 @@ namespace BastionMarch.Presentation.Bastions
             for (int i=0;i<3;i++)
                 Key("bOrder"+i,T(((RangeEmergency)i).ToString()),(int)own.Emergency==i ? Mint : Face,v.Planning);
             Key("bStore",T("toMagazine"));
-            Key("bDrill",T(range.DrillQueued ? "drillWait" : "drill"),range.Practice ? Fault : Face,
+            Key("bDrill",T(range.DrillQueued ? "drillWait" : "igniteMagazineDrill"),range.Practice ? Fault : Face,
                 v.Planning && range.Practice && own.CanDrillMagazine);
             _response.text=T(own.Emergency==RangeEmergency.SealBreach ? "sealHelp" : "emergencyHelp");
             _drillHelp.text=T(range.Practice ? "drillHelp" : "offDrill");

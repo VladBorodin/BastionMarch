@@ -22,7 +22,7 @@ namespace BastionMarch.Presentation.Bastions
             private float _localScale;
             private readonly Func<float, float> _ground;
             private readonly float _rise, _half, _span;
-            private float _height, _origin, _sin, _cos, _x;
+            private float _height, _origin, _sin, _cos;
             private OperationRoad _road;
             internal Transform Chassis { get; }
 
@@ -151,18 +151,11 @@ namespace BastionMarch.Presentation.Bastions
                 return limits;
             }
 
-            // Invert the hull's rigid transform on the local suspension
-            // axis. Each train has its own origin and nonuniform mesh scale.
+            // Each train has its own origin and nonuniform mesh scale.
             private float LocalHeight(float u)
             {
-                float dx = _origin + u * _localScale - _half;
-                float y = (-_height - dx * _sin) / _cos;
-                if (_road != null)
-                {
-                    float x = _x + dx * _cos;
-                    for (int i = 0; i < 3; i++)
-                        y = (_road.Height(x - y * _sin) - _height - dx * _sin) / _cos;
-                }
+                float x = _origin + u * _localScale;
+                float y = _road != null ? _road.Ground(x) : (-_height - (x - _half) * _sin) / _cos;
                 return y * _rise;
             }
 
@@ -174,7 +167,6 @@ namespace BastionMarch.Presentation.Bastions
                 _sin = Mathf.Sin(pitch * Mathf.Deg2Rad);
                 _cos = Mathf.Cos(pitch * Mathf.Deg2Rad);
                 _road = road;
-                _x = road?.X ?? 0;
                 _origin = 0;
                 _localScale = _scale;
                 Visible(_dust, effects);

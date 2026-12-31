@@ -775,7 +775,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371482127
-    m_Localized: "Fit bastion (F)"
+    m_Localized: "Fit bastion ([key:ResetView])"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371482129
@@ -1003,11 +1003,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371482185
-    m_Localized: "Click inside current contact"
+    m_Localized: "Use [key:Select] inside current contact"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371482186
-    m_Localized: "Click a point in the right pane"
+    m_Localized: "Pick a point on the right with [key:Select]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371482187
@@ -1019,7 +1019,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371482189
-    m_Localized: "Drag LMB in the right pane"
+    m_Localized: "Drag [key:Select] in the right pane"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371482190
@@ -1447,7 +1447,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371484006
-    m_Localized: "Hide  ·  H"
+    m_Localized: "Hide  ·  [key:ToggleHud]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371484007
@@ -1515,7 +1515,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371484023
-    m_Localized: "Select a room or show the crew route. Scroll to zoom and drag with the right mouse button."
+    m_Localized: "Select a room or show the crew route. Use [key:ZoomIn]/[key:ZoomOut] to zoom and [key:Pan] to pan."
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371484024
@@ -1591,7 +1591,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371484042
-    m_Localized: "Wheel   Zoom     /     RMB   Pan     /     Tab   View     /     H   Interface     /     Space   Preview and pause     /     1–5   Phase     /     Esc   Deselect"
+    m_Localized: "[key:ZoomIn]/[key:ZoomOut]   Zoom    /    [key:Pan]   Pan    /    [key:NextLayer]   View    /    [key:ToggleHud]   Interface    /    [key:Pause]   Preview and pause    /    [key:Phase1] [key:Phase2] [key:Phase3] [key:Phase4] [key:Phase5]   Phase    /    [key:Cancel]   Deselect"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371484043
@@ -1627,7 +1627,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371484051
-    m_Localized: "Preview, phase {0} of {1}. The crew stays in quarters. Use 1–5 to inspect each phase at its end."
+    m_Localized: "Preview, phase {0} of {1}. The crew stays in quarters. Use [key:Phase1] [key:Phase2] [key:Phase3] [key:Phase4] [key:Phase5] to inspect each phase at its end."
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371484052
@@ -1759,11 +1759,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371484084
-    m_Localized: "Log  J"
+    m_Localized: "Log  [key:Journal]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371484085
-    m_Localized: "J   Living deck log"
+    m_Localized: "[key:Journal]   Living deck log"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371484086
@@ -1811,7 +1811,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371484097
-    m_Localized: "Click   Select     /     Wheel   Zoom     /     RMB   Pan     /     Tab   Hull     /     H   Panels     /     Esc   Deselect"
+    m_Localized: "[key:Select]   Select    /    [key:ZoomIn]/[key:ZoomOut]   Zoom    /    [key:Pan]   Pan    /    [key:NextLayer]   Hull    /    [key:ToggleHud]   Panels    /    [key:Cancel]   Deselect"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371484098
@@ -1883,7 +1883,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371485007
-    m_Localized: "Hide · H"
+    m_Localized: "Hide · [key:ToggleHud]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371485008
@@ -1999,11 +1999,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371485036
-    m_Localized: "A / S / D   Drive      ·      Space   Pause      ·      Tab   Stations      ·      B   Quarters      ·      Wheel   Zoom      ·      RMB   Pan      ·      Home   Overview"
+    m_Localized: "[key:Reverse] / [key:Hold] / [key:Forward]   Drive    ·    [key:Pause]   Pause    ·    [key:NextLayer]   Stations    ·    [key:Living]   Quarters    ·    [key:ZoomIn]/[key:ZoomOut]   Zoom    ·    [key:Pan]   Pan    ·    [key:Home]   Overview"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371485037
-    m_Localized: "Use the arrows to select a team, click a compartment and choose Assign. Auto releases the standing order."
+    m_Localized: "Use the arrows to select a team, choose a room with [key:Select] and press Assign. Auto releases the standing order."
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371485038
@@ -2163,11 +2163,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371487010
-    m_Localized: "Range  F"
+    m_Localized: "Range  [key:Mode]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371487011
-    m_Localized: "March  F"
+    m_Localized: "March  [key:Mode]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371487012
@@ -2183,7 +2183,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371487015
-    m_Localized: "Replay  R"
+    m_Localized: "Replay  [key:Replay]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371487016
@@ -2247,7 +2247,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371487031
-    m_Localized: "Inspection uses no fuel     Q   next vehicle     Scroll   zoom     RMB   pan     Home   fit"
+    m_Localized: "Inspection uses no fuel     [key:Chassis]   next vehicle     [key:ZoomIn]/[key:ZoomOut]   zoom     [key:Pan]   pan     [key:Home]   fit"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371487032
@@ -2291,19 +2291,19 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488100
-    m_Localized: "Park  P"
+    m_Localized: "Park  [key:Park]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488101
-    m_Localized: "Depart  P"
+    m_Localized: "Depart  [key:Park]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488102
-    m_Localized: "Deploy ramp  G"
+    m_Localized: "Deploy ramp  [key:Hatch]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488103
-    m_Localized: "Stow ramp  G"
+    m_Localized: "Stow ramp  [key:Hatch]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488104
@@ -2315,7 +2315,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488106
-    m_Localized: "Hull lowered by {0} units.    Belly hatch below lift   G"
+    m_Localized: "Hull lowered by {0} units.    Belly hatch below lift   [key:Hatch]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488107
@@ -2391,7 +2391,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488317
-    m_Localized: "Interrupt  +1    I"
+    m_Localized: "Interrupt  +1    [key:Interrupt]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488318
@@ -2463,15 +2463,15 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488335
-    m_Localized: "Select movement, target and turn length. Both sides execute orders together.    Enter   start    /    Tab   camera    /    H   panel"
+    m_Localized: "Select movement, target and turn length. Both sides execute orders together.    [key:Issue]   start    /    [key:NextLayer]   camera    /    [key:ToggleHud]   panel"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488336
-    m_Localized: "Space   pause playback    /    I   regain control after one more phase under the current orders"
+    m_Localized: "[key:Pause]   pause playback    /    [key:Interrupt]   regain control after one more phase under the current orders"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488337
-    m_Localized: "Playback paused. Orders are locked. Press Space to resume."
+    m_Localized: "Playback paused. Orders are locked. Press [key:Pause] to resume."
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488338
@@ -2827,7 +2827,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488577
-    m_Localized: "Click the silhouette or range. Two at us orders two live shots at our turret. Switching exercises starts a new battle."
+    m_Localized: "Use [key:Select] on the silhouette or range. Two at us orders two live shots at our turret. Switching exercises starts a new battle."
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488578
@@ -2835,11 +2835,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488579
-    m_Localized: "Click a compartment. Prioritize it between turns. Patching takes three phases at the station."
+    m_Localized: "Select a compartment with [key:Select]. Set priority between turns. Patching takes three phases at the station."
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488580
-    m_Localized: "Space   pause    /    I   interrupt after one phase    /    Tab   cutaway    /    V   patrol    /    H   panel"
+    m_Localized: "[key:Pause]   pause    /    [key:Interrupt]   interrupt after one phase    /    [key:NextLayer]   cutaway    /    [key:TrackScout]   patrol    /    [key:ToggleHud]   panel"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488581
@@ -2883,15 +2883,15 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488603
-    m_Localized: "Back   A"
+    m_Localized: "Back   [key:Reverse]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488604
-    m_Localized: "Stop   S"
+    m_Localized: "Stop   [key:Hold]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488605
-    m_Localized: "Ahead   D"
+    m_Localized: "Ahead   [key:Forward]"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488606
@@ -2983,7 +2983,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488628
-    m_Localized: "Patrol heading across the gap. V switches cameras. Enable the loop for continuous movement. Rain cuts sight to 95."
+    m_Localized: "Patrol heading across the gap. [key:TrackScout] switches cameras. Enable the loop for continuous movement. Rain cuts sight to 95."
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488629
@@ -3103,19 +3103,19 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488728
-    m_Localized: "W    {0}"
+    m_Localized: "[key:Weapons]    {0}"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488729
-    m_Localized: "J    Journal"
+    m_Localized: "[key:Journal]    Journal"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488730
-    m_Localized: "F    Effects"
+    m_Localized: "[key:Effects]    Effects"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488731
-    m_Localized: "F    Effects off"
+    m_Localized: "[key:Effects]    Effects off"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488732
@@ -3155,7 +3155,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488741
-    m_Localized: "Fire at us tests this weapon on our hull. Tab opens cutaway."
+    m_Localized: "Fire at us tests this weapon on our hull. [key:NextLayer] opens cutaway."
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488742
@@ -3163,7 +3163,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488743
-    m_Localized: "Space   pause    /    I   interrupt    /    Tab   cutaway    /    V   patrol    /    H   HUD"
+    m_Localized: "[key:Pause]   pause    /    [key:Interrupt]   interrupt    /    [key:NextLayer]   cutaway    /    [key:TrackScout]   patrol    /    [key:ToggleHud]   HUD"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488744
@@ -3391,15 +3391,15 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488900
-    m_Localized: "B    Stations"
+    m_Localized: "[key:Stations]    Stations"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488901
-    m_Localized: "K    Enable #{0}"
+    m_Localized: "[key:Direct]    Enable #{0}"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488902
-    m_Localized: "K    #{0} active"
+    m_Localized: "[key:Direct]    #{0} active"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488903
@@ -3487,11 +3487,11 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488924
-    m_Localized: "Tab   cutaway    /    V   patrol    /    Space   pause"
+    m_Localized: "[key:NextLayer]   cutaway    /    [key:TrackScout]   patrol    /    [key:Pause]   pause"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488925
-    m_Localized: "W   select weapon    /    K   other station"
+    m_Localized: "[key:Weapons]   select weapon    /    [key:Direct]   other station"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371488926
@@ -4079,7 +4079,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371489120
-    m_Localized: "Space ends a turn or pauses playback."
+    m_Localized: "[key:Pause] ends a turn or pauses playback."
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371489121
@@ -4899,15 +4899,15 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491003
-    m_Localized: "1   Armour"
+    m_Localized: "[key:Armor]   Armour"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491004
-    m_Localized: "2   Stations"
+    m_Localized: "[key:Posts]   Stations"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491005
-    m_Localized: "3   Quarters"
+    m_Localized: "[key:LivingLayer]   Quarters"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491006
@@ -4935,7 +4935,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491012
-    m_Localized: "Wheel to zoom    •    drag right to pan    •    click to inspect    •    Home to frame    •    H to hide"
+    m_Localized: "[key:ZoomIn] / [key:ZoomOut] to zoom    •    [key:Pan] to pan    •    [key:Select] to inspect    •    [key:Home] to frame    •    [key:ToggleHud] to hide"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491013
@@ -5171,7 +5171,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491071
-    m_Localized: "Turn orders    /    Space pauses or ends a turn. I interrupts execution."
+    m_Localized: "Turn orders    /    [key:Pause] pauses or ends a turn. [key:Interrupt] interrupts execution."
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491072
@@ -5251,7 +5251,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491091
-    m_Localized: "Scope ×{0:0.0}    /    wheel to zoom    •    drag right to pan    •    Home to reset"
+    m_Localized: "Scope ×{0:0.0}    /    [key:ZoomIn] / [key:ZoomOut] to zoom    •    [key:Pan] to pan    •    [key:Home] to reset"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491092
@@ -5627,7 +5627,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491354
-    m_Localized: "Scroll to zoom\nRight drag to pan\nHome to centre"
+    m_Localized: "[key:ZoomIn] / [key:ZoomOut] to zoom\n[key:Pan] to pan\n[key:Home] to centre"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491355
@@ -5831,7 +5831,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491405
-    m_Localized: "Drag to draw · Alt + click to sample · right drag to pan · scroll to zoom · Ctrl+Z to undo"
+    m_Localized: "[key:Select] to draw · Alt + [key:Select] to sample · [key:Pan] to pan · [key:ZoomIn] / [key:ZoomOut] to zoom · [key:Undo] to undo"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491406
@@ -6384,6 +6384,490 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 8028773371491543
     m_Localized: "No garage"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491544
+    m_Localized: "Toggle interface"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491545
+    m_Localized: "Fit view"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491546
+    m_Localized: "Cycle layers"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491547
+    m_Localized: "Armour"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491548
+    m_Localized: "Stations"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491549
+    m_Localized: "Living deck"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491550
+    m_Localized: "Show living quarters"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491551
+    m_Localized: "Lift doors or cutaway"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491552
+    m_Localized: "Run or pause"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491553
+    m_Localized: "Interrupt orders"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491554
+    m_Localized: "Cancel or back"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491555
+    m_Localized: "Select in world"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491556
+    m_Localized: "Pan camera"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491557
+    m_Localized: "Zoom in"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491558
+    m_Localized: "Zoom out"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491559
+    m_Localized: "Shipyard · undo"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491560
+    m_Localized: "Shipyard · redo"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491561
+    m_Localized: "Shipyard · save"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491562
+    m_Localized: "Shipyard · remove cell"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491563
+    m_Localized: "Parking mode"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491564
+    m_Localized: "Troop hatch"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491565
+    m_Localized: "Reverse"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491566
+    m_Localized: "Halt"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491567
+    m_Localized: "Advance"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491568
+    m_Localized: "Issue order"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491569
+    m_Localized: "Event log"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491570
+    m_Localized: "Follow scout"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491571
+    m_Localized: "Firing stations"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491572
+    m_Localized: "Other station fire"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491573
+    m_Localized: "Weapon selection"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491574
+    m_Localized: "Impact effects"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491575
+    m_Localized: "Aim left"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491576
+    m_Localized: "Aim right"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491577
+    m_Localized: "March · convoy mode"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491578
+    m_Localized: "March · cycle chassis"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491579
+    m_Localized: "March · restart"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491580
+    m_Localized: "March · step"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491581
+    m_Localized: "Showcase · phase 1"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491582
+    m_Localized: "Showcase · phase 2"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491583
+    m_Localized: "Showcase · phase 3"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491584
+    m_Localized: "Showcase · phase 4"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491585
+    m_Localized: "Showcase · phase 5"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491586
+    m_Localized: "Previous observation"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491587
+    m_Localized: "Next observation"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491588
+    m_Localized: "Reset test camera"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491589
+    m_Localized: "Prototype · brigade menu"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491590
+    m_Localized: "Prototype · pan camera"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491591
+    m_Localized: "Camera left"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491592
+    m_Localized: "Camera right"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491593
+    m_Localized: "Camera up"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491594
+    m_Localized: "Camera down"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491595
+    m_Localized: "LMB"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491596
+    m_Localized: "RMB"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491597
+    m_Localized: "MMB"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491598
+    m_Localized: "Mouse 4"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491599
+    m_Localized: "Mouse 5"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491600
+    m_Localized: "Wheel ↑"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491601
+    m_Localized: "Wheel ↓"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491602
+    m_Localized: "Space"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491603
+    m_Localized: "Shaft · [key:Lift]"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491604
+    m_Localized: "Doors · [key:Lift]"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491605
+    m_Localized: "Lift shaft"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491606
+    m_Localized: "Lift doors"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491607
+    m_Localized: "Settings"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491608
+    m_Localized: "Close   F10"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491609
+    m_Localized: "Controls"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491610
+    m_Localized: "Interface"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491611
+    m_Localized: "Graphics"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491612
+    m_Localized: "Game and camera"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491613
+    m_Localized: "ACTION"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491614
+    m_Localized: "OPTION"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491615
+    m_Localized: "VALUE"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491616
+    m_Localized: "AVAILABLE IN"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491617
+    m_Localized: "BINDING"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491618
+    m_Localized: "Reset bindings"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491619
+    m_Localized: "Confirm reset"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491620
+    m_Localized: "{0}   /   Press a key or mouse button. Esc cancels."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491621
+    m_Localized: "Binding saved for all scenes."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491622
+    m_Localized: "Already bound to {0}. Choose another key."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491623
+    m_Localized: "Choose another key or mouse button for this action."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491624
+    m_Localized: "Language"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491625
+    m_Localized: "English"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491626
+    m_Localized: "Panel scale"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491627
+    m_Localized: "Control hints"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491628
+    m_Localized: "Impact marker in scope"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491629
+    m_Localized: "Initial playback speed"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491630
+    m_Localized: "Pause on important reports"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491631
+    m_Localized: "Zoom sensitivity"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491632
+    m_Localized: "Pan speed"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491633
+    m_Localized: "Quality"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491634
+    m_Localized: "Frame rate limit"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491635
+    m_Localized: "Display mode"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491636
+    m_Localized: "Resolution"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491637
+    m_Localized: "Impact effects on startup"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491638
+    m_Localized: "Fullscreen"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491639
+    m_Localized: "Windowed"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491640
+    m_Localized: "Display sync"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491641
+    m_Localized: "Keep settings"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491642
+    m_Localized: "Revert"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491643
+    m_Localized: "Previous display settings will be restored in {0} s."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491644
+    m_Localized: "On"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491645
+    m_Localized: "Off"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491646
+    m_Localized: "Display, quality and frame rate are available in the standalone player. Unity controls them in the editor."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491647
+    m_Localized: "Select a binding to change it. Menu buttons always use LMB. Press F10 to configure controls."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491648
+    m_Localized: "Operation preferences are saved on this computer. All scenes share the language."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491649
+    m_Localized: "Auto-pause applies in the 5 km battle. Playback speed does not affect the length of orders."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491650
+    m_Localized: "Confirm changes to display mode or resolution within 15 seconds."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491651
+    m_Localized: "Stow ramp · [key:Hatch]"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491652
+    m_Localized: "Ramp · [key:Hatch]"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491653
+    m_Localized: "Lower hatch open. Stow the ramp to continue."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491654
+    m_Localized: "Retracting the ramp. Wait for the hatch to close."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491655
+    m_Localized: "Operation"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491656
+    m_Localized: "Shipyard"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491657
+    m_Localized: "March"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491658
+    m_Localized: "Showcase"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491659
+    m_Localized: "Artillery"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491660
+    m_Localized: "Duel"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491661
+    m_Localized: "Prototype"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491662
+    m_Localized: "Tech battle"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491663
+    m_Localized: "All scenes"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491664
+    m_Localized: "Quality preset"
     m_Metadata:
       m_Items: []
   references:

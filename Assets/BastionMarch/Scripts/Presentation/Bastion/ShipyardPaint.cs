@@ -109,6 +109,7 @@ namespace BastionMarch.Presentation.Bastions
 
         private void LetterInput(char c)
         {
+            if(GameInput.Blocked) return;
             c=char.ToUpperInvariant(c);
             if(!OpBlueprint.Letter(c)) return;
             if(_replace) _stencil="";

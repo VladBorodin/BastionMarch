@@ -526,10 +526,9 @@ namespace BastionMarch.Presentation.Bastions
             // The committed destination may be a landing while the moving
             // representative is still in a room (or vice versa).
             bool insideShaft = _crossingCargoCorridor
-                ? x > _corridorMinX && x < _corridorMaxX
+                ? CargoShaftProjection.Inside(x, _corridorMinX, _corridorMaxX)
                 : _state.LadderLanding.HasValue;
-            if (_showCargoShaftCutaway && insideShaft)
-                color.a *= 0.4f;
+            color.a *= CargoShaftProjection.Opacity(_showCargoShaftCutaway, insideShaft);
             _bodyRenderer.color = color;
         }
 

@@ -22,6 +22,7 @@ namespace BastionMarch.Presentation.Bastions
         private Vehicle _west, _east;
         private DuelControls _controls;
         private string _locale;
+        private TrackingMagnifier _lens;
         private double _elapsed;
         private float _aspect;
         private bool _marked;
@@ -66,6 +67,7 @@ namespace BastionMarch.Presentation.Bastions
             plain.Move(Origin, 0);
             _controls = new DuelControls(this, _runtime);
             Restart();
+            GameSettingsPanel.Attach(this);
         }
 
         public bool Restart()
@@ -83,6 +85,7 @@ namespace BastionMarch.Presentation.Bastions
             Aim = DuelAim.Gun;
             Duration = 8;
             View = 0;
+            _lens = default;
             Speed = 1;
             Sample(0);
             Refresh();
@@ -153,6 +156,7 @@ namespace BastionMarch.Presentation.Bastions
         public void SetView(int view)
         {
             View = Mathf.Clamp(view, 0, 3);
+            _lens = default;
             Frame();
             Refresh();
         }
@@ -211,8 +215,8 @@ namespace BastionMarch.Presentation.Bastions
             _aspect = Mathf.Max(.1f, _camera.aspect);
             float x = View == 1 ? a : View == 2 ? b : (a+b)*.5f;
             float halfWidth = View == 0 ? (b-a)*.5f+30 : View == 3 ? (b-a)*.5f-9 : 32;
-            _camera.orthographicSize = Mathf.Max(14, halfWidth/_aspect);
-            _camera.transform.position = new Vector3(x, 4.2f - .09f*_camera.orthographicSize, -50);
+            float size = Mathf.Max(14, halfWidth/_aspect);
+            _lens.Frame(_camera, new Vector3(x, 4.2f - .09f*size, -50), size);
         }
 
         private void Refresh()
@@ -224,19 +228,18 @@ namespace BastionMarch.Presentation.Bastions
 
         private void Update()
         {
-            if (BastionTexts.IsReady && _locale != BastionTexts.CurrentLanguageCode) Refresh();
+            if (BastionTexts.IsReady && (_controls.PreferencesChanged() || _locale != BastionTexts.CurrentLanguageCode)) Refresh();
             if (!Mathf.Approximately(_aspect, _camera.aspect)) Frame();
-            var keys = Keyboard.current;
-            if (keys != null)
-            {
-                if (keys.hKey.wasPressedThisFrame) ToggleHud();
-                if (keys.homeKey.wasPressedThisFrame) SetView(0);
-                if (keys.tabKey.wasPressedThisFrame) SetView((View+1)%4);
-                if (keys.spaceKey.wasPressedThisFrame) TogglePause();
-                if (keys.iKey.wasPressedThisFrame) Interrupt();
-                else if (keys.enterKey.wasPressedThisFrame) Issue();
-            }
-            AdvancePlayback(Time.deltaTime);
+            var mouse = Mouse.current;
+            if (_lens.Navigate(_camera, mouse != null && HudVisible && _controls.Contains(mouse.position.ReadValue()))) Frame();
+            if (GameInput.Blocked) return;
+            if (GameInput.Pressed(GameCommand.ToggleHud)) ToggleHud();
+            if (GameInput.Pressed(GameCommand.Home)) SetView(0);
+            if (GameInput.Pressed(GameCommand.NextLayer)) SetView((View+1)%4);
+            if (GameInput.Pressed(GameCommand.Pause)) TogglePause();
+            if (GameInput.Pressed(GameCommand.Interrupt)) Interrupt();
+            else if (GameInput.Pressed(GameCommand.Issue)) Issue();
+            AdvancePlayback(Time.deltaTime * GamePreferences.Speed);
         }
 
         private static Transform Node(Transform parent, string label)

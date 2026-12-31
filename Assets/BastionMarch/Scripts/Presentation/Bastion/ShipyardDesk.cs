@@ -64,7 +64,8 @@ namespace BastionMarch.Presentation.Bastions
             {
                 if(BastionTexts.TrySetLanguage(BastionTexts.CurrentLanguageCode=="ru" ? "en" : "ru")) _game.Refresh();
             });
-            Add(top,"closeYard",1377,14,207,44,Back);
+            Add(top,"yardSettings",1368,14,92,44,_game.Settings.Show);
+            Add(top,"closeYard",1468,14,116,44,Back);
 
             var left=Block(_editor,"Tool chest",14,14,263,798,Slate).rectTransform;
             Field(left,"catalog",13,7,237,36,19,Letter,true);
@@ -168,12 +169,13 @@ namespace BastionMarch.Presentation.Bastions
             }
             Field(_preview,"viewHelp",496,6,160,72,15,Letter);
             Add(_preview,"liftTest",661,17,141,50,()=>{
-                _game.DemonstrateLift=!_game.DemonstrateLift;
+                _game.StartLiftPreview();
                 Preview(1);
             });
             Add(_preview,"paintView",811,17,165,50,()=>PaintPage(!_painting));
             BuildPainter();
-            Add(_preview,"backToPlan",988,17,244,50,LeavePreview);
+            Add(_preview,"yardLiftView",984,17,126,50,_game.ToggleLiftView);
+            Add(_preview,"backToPlan",1118,17,114,50,LeavePreview);
             Visible=false;
         }
     }

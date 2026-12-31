@@ -35,6 +35,7 @@ namespace BastionMarch.Presentation.Bastions
             ActionKey("store",T("store"));
             ActionKey("recall",T("recall"),Face,edit && _occupied);
             Key("locale",BastionTexts.CurrentLanguageCode=="ru" ? "EN" : "RU");
+            Key("yardSettings",BastionTexts.Ui("settings.title"));
             ActionKey("closeYard",T(edit ? refit ? "backMap" : "backHall" : "toPlan"));
             Set("catalog",T("catalog"));
             for(int i=0;i<_groups.Length;i++)
@@ -71,6 +72,10 @@ namespace BastionMarch.Presentation.Bastions
             for(int j=0;j<3;j++)
                 Key("sample"+j,O("layer"+j),_previewLayer==j ? Mint : Face);
             Key("backToPlan",T("toPlan"),Brass);
+            _text["viewHelp"].enabled=GamePreferences.Hints;
+            _text["hint"].enabled=GamePreferences.Hints || Inside(_source);
+            _buttons["yardLiftView"].button.gameObject.SetActive(!edit && _game.CanInspectLift);
+            Key("yardLiftView",O(_game.ShaftCutaway ? "liftDoors" : "liftShaft"),_game.ShaftCutaway ? Mint : Face);
             Set("viewHelp",T("viewHelp"));
             Key("liftTest",T(_game.DemonstrateLift ? "liftStop" : "liftTest"),_game.DemonstrateLift ? Brass : Face,valid);
             Issues();

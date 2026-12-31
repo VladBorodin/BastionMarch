@@ -113,6 +113,7 @@ namespace BastionMarch.Presentation.Battle
         private bool _lastWeaponsWide;
         private bool _lastCrewSelected;
         private string _lastWeaponLocale;
+        private int _lastWeaponBindings, _lastWeaponPreferences;
         private ITechnicalBattleDiagnosticHudSource _diagnostics;
         private Text _diagnosticText;
         private Button _resetDiagnostic;
@@ -457,6 +458,7 @@ namespace BastionMarch.Presentation.Battle
             if (ReferenceEquals(_lastWeapons, roster) && ReferenceEquals(_lastSelectedWeapon, selected) &&
                 _lastCrewSelected == crewSelected &&
                 _lastWeaponPage == _weaponPage && _lastWeaponsWide == wide && _lastWeaponLocale == locale &&
+                _lastWeaponBindings == GameInput.Revision && _lastWeaponPreferences == GamePreferences.Revision &&
                 ReferenceEquals(_lastAimDraft, draft) && _lastAimMode == mode &&
                 _lastCanAimAtPoint == canPoint && _lastCanAimAtContact == canContact && _lastCanAimAtArea == canArea)
                 return;
@@ -490,6 +492,8 @@ namespace BastionMarch.Presentation.Battle
             _lastWeaponPage = _weaponPage;
             _lastWeaponsWide = wide;
             _lastWeaponLocale = locale;
+            _lastWeaponBindings = GameInput.Revision;
+            _lastWeaponPreferences = GamePreferences.Revision;
             _weaponPanel.anchorMax = new Vector2(wide ? 1f : 0.5f, RosterFraction);
             _weaponPageLabel.text = (_weaponPage + 1) + "/" + pages;
             _weaponPreviousPage.interactable = _weaponPage > 0;
@@ -553,15 +557,17 @@ namespace BastionMarch.Presentation.Battle
                 }
                 else if (wide)
                     aimText = Label(ready, UiTextKeys.BattleAimShowTarget, "Show targets to aim");
+                else if (!GamePreferences.Hints && canPoint)
+                    aimText = string.Empty;
                 else if (mode == BattleAimKind.WorldArea && canArea)
-                    aimText = Label(ready, UiTextKeys.BattleAimDragArea, "Drag LMB in the right pane");
+                    aimText = Label(ready, UiTextKeys.BattleAimDragArea, "Drag in the right pane");
                 else if (!canPoint)
                     aimText = Label(ready, UiTextKeys.BattleAimPointUnavailable, "Point aim unavailable");
                 else if (mode == BattleAimKind.ParticipantLocalPoint)
                     aimText = Label(ready, UiTextKeys.BattleAimClickContact, "Click inside current contact");
                 else
                     aimText = Label(ready, UiTextKeys.BattleAimClickWorld, "Click a point in the right pane");
-                _weaponDetail.text += "\n" + aimText;
+                if (aimText.Length > 0) _weaponDetail.text += "\n" + aimText;
                 var readiness = _aim.WeaponReadiness;
                 if (readiness != null)
                     _weaponDetail.text += "\n" + FormatReadiness(readiness, ready, crewSelected);

@@ -52,7 +52,8 @@ namespace BastionMarch.Presentation.Bastions
             Add(bottom, "release", 1127, 82, 100, 42, () => owner.Assign(true));
             Add(bottom, "damage", 1246, 82, 171, 42, () => owner.DamageOrPrioritize());
             Add(bottom, "refit", 1422, 82, 154, 42, () => owner.Refit());
-            _hint = Label(bottom, "Orders", 25, 131, 1095, 29, 17, Muted);
+            _hint = Label(bottom, "Orders", 25, 131, 904, 29, 17, Muted);
+            Add(bottom, "lift", 936, 129, 182, 34, owner.ToggleShaft);
             Add(bottom, "hatch", 1124, 129, 171, 34, () => owner.ToggleHatch());
             Add(bottom, "chassis", 1300, 129, 137, 34, owner.NextChassis);
             Add(bottom, "march", 1442, 129, 134, 34, owner.ToggleMode);
@@ -126,7 +127,9 @@ namespace BastionMarch.Presentation.Bastions
             var team = v.Team;
             _title.text = T("title");
             _subtitle.text = BastionTexts.Ui("convoy.trialTitle", BastionTexts.Ui("convoy." + v.Chassis));
-            Key("chassis", BastionTexts.Ui("convoy.gear")+"  Q");
+            Key("chassis", BastionTexts.Ui("convoy.gear")+"  "+GameInput.Label(GameCommand.Chassis));
+            Key("lift", BastionTexts.Ui(v.ShaftCutaway ? "op.liftDoors" : "op.liftShaft"),
+                Face, v.View != MarchView.Exterior && s.Battery.Shaft != null);
             Key("march", BastionTexts.Ui("convoy.return"), Brass);
             _lastUnit = -1;
             _lastPitch = -999;
@@ -184,7 +187,7 @@ namespace BastionMarch.Presentation.Bastions
                 var report = s.Habitation.Assess(a.Personnel/2, a.Personnel-a.Personnel/2, a.AirCapacity);
                 _hint.text = T("hab", a.Personnel, report.Beds, a.AirCapacity, report.SupportedCapacity);
             }
-            else _hint.text = T(posts ? "postHint" : "hint");
+            else _hint.text = GamePreferences.Hints ? T(posts ? "postHint" : "hint") : "";
         }
     }
 }

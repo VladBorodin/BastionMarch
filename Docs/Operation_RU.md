@@ -1,5 +1,10 @@
 # Операция «Рубеж»
 
+**F10** открывает [настройки](Controls_RU.md). Ниже указаны исходные
+назначения. Внутри машины **V** переключает [двери и разрез шахты](OperationLift_RU.md).
+В походе после остановки **P** можно осмотреть [нижний трап](OperationMarch_RU.md)
+клавишей **G**. Для этого выбирайте основной выезд с чертежом.
+
 Небольшой игровой маршрут для проверки четырёх чертежей и двух боёв.
 В Unity выберите **BastionMarch → Design → Open Operation**, затем Play.
 Сцена [BastionOperation](../Assets/BastionMarch/Scenes/BastionOperation.unity)

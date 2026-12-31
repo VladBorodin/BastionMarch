@@ -102,33 +102,92 @@ namespace BastionMarch.Presentation.Bastions
             SetVerticesDirty();
         }
 
+        private bool _gesture;
+        internal void StopGesture()=>_gesture=_panning=false;
+
+        private void BeginGesture(Vector2 point,bool pan)
+        {
+            _last=Local(point);
+            _gesture=true;
+            _panning=pan;
+            if(pan) return;
+            Point(point);
+            if(Valid(Hover)) Desk.Begin(Hover);
+        }
+
+        private void MoveGesture(Vector2 point)
+        {
+            var now=Local(point);
+            if(_panning) { _offset+=GameCameraInput.Drag(now-_last); Clamp(); }
+            _last=now;
+            Point(point);
+        }
+
+        private void EndGesture(Vector2 point)
+        {
+            bool commit=_gesture && !_panning;
+            StopGesture();
+            Point(point);
+            if(commit) Desk.End(Hover);
+        }
+
+        private void Magnify(Vector2 point,float wheel)
+        {
+            Zoom(Mathf.Pow(1.16f,Mathf.Clamp(wheel,-3,3)),Local(point));
+            Point(point);
+        }
+
+        // Native pointer capture owns standard gestures. Rebound actions use
+        // the very same editing path, including drag beyond the viewport.
+        internal void ReadInput(Vector2 point,bool moved)
+        {
+            if(moved) Point(point);
+            var pan=GameCameraInput.KeyboardPan;
+            if(pan!=Vector2.zero)
+            {
+                _offset+=new Vector2(pan.x,-pan.y)/canvas.scaleFactor;
+                Clamp();
+                Point(point);
+            }
+            bool over=RectTransformUtility.RectangleContainsScreenPoint(rectTransform,point,canvas.worldCamera);
+            if(!GameInput.DefaultZoom && over && GameCameraInput.Wheel!=0)
+                Magnify(point,GameCameraInput.Wheel);
+            if(GameInput.DefaultPointer) return;
+            if(!_gesture && over)
+            {
+                if(GameInput.Pressed(GameCommand.Pan)) BeginGesture(point,true);
+                else if(GameInput.Pressed(GameCommand.Select)) BeginGesture(point,false);
+            }
+            if(!_gesture) return;
+            if(moved) MoveGesture(point);
+            var command=_panning ? GameCommand.Pan : GameCommand.Select;
+            if(GameInput.Released(command)) EndGesture(point);
+            else if(!GameInput.Held(command)) Desk.SuspendInput();
+        }
+
         public void OnInitializePotentialDrag(PointerEventData e) => e.useDragThreshold=false;
         public void OnPointerDown(PointerEventData e)
         {
-            _last=Local(e.position);
-            _panning=e.button!=PointerEventData.InputButton.Left;
-            if(_panning) return;
-            Point(e.position);
-            if(Valid(Hover)) Desk.Begin(Hover);
+            if(!GameInput.Blocked && GameInput.DefaultPointer)
+                BeginGesture(e.position,e.button!=PointerEventData.InputButton.Left);
         }
         public void OnDrag(PointerEventData e)
         {
-            var now=Local(e.position);
-            if(_panning) { _offset+=now-_last; Clamp(); }
-            _last=now;
-            Point(e.position);
+            if(!GameInput.Blocked && GameInput.DefaultPointer && _gesture) MoveGesture(e.position);
         }
         public void OnPointerUp(PointerEventData e)
         {
-            _panning=false;
-            Point(e.position);
-            if(e.button==PointerEventData.InputButton.Left) Desk.End(Hover);
+            if(!GameInput.Blocked && GameInput.DefaultPointer && _gesture &&
+                _panning==(e.button!=PointerEventData.InputButton.Left)) EndGesture(e.position);
         }
-        public void OnPointerExit(PointerEventData e) => Point(e.position);
+        public void OnPointerExit(PointerEventData e)
+        {
+            if(!GameInput.Blocked) Point(e.position);
+        }
         public void OnScroll(PointerEventData e)
         {
-            Zoom(e.scrollDelta.y>0 ? 1.16f : 1/1.16f,Local(e.position));
-            Point(e.position);
+            if(!GameInput.Blocked && GameInput.DefaultZoom)
+                Magnify(e.position,Mathf.Sign(e.scrollDelta.y)*GamePreferences.ZoomSpeed);
         }
 
         internal static int Tint(char k)=>k switch

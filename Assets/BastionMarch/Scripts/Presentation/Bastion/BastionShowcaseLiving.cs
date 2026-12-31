@@ -56,7 +56,7 @@ namespace BastionMarch.Presentation.Bastions
         private void BuildLiving()
         {
             _domestic = Node(_world, "Living deck");
-            ShowcaseRooms.BuildLiving(_domestic, Scenario, _kit, _inside, _sprites);
+            ShowcaseRooms.BuildLiving(_domestic, Scenario, _kit, _inside, _sprites, _livingShaft);
             BuildWatch();
             FocusRoom();
         }

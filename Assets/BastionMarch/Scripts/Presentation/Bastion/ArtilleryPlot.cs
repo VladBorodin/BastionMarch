@@ -21,14 +21,41 @@ namespace BastionMarch.Presentation.Bastions
             useLegacyMeshGeneration = false;
         }
 
+        private bool _customDrag;
+
+        // UGUI still dispatches ordinary left clicks. Other bindings use the
+        // same coordinate transform and never start a drag outside this graph.
+        internal void ReadSelection(Vector2? point, Camera camera)
+        {
+            if (GameInput.Blocked || !point.HasValue || GameInput.Token(GameCommand.Select) == "MouseLeft")
+            {
+                _customDrag = false;
+                return;
+            }
+            if (GameInput.Pressed(GameCommand.Select))
+                _customDrag = RectTransformUtility.RectangleContainsScreenPoint(rectTransform, point.Value, camera);
+            else if (!GameInput.Held(GameCommand.Select))
+                _customDrag = false;
+            if (_customDrag) AimAt(point.Value, camera);
+        }
+
         public void OnPointerDown(PointerEventData e) => Aim(e);
-        public void OnDrag(PointerEventData e) => Aim(e);
+        public void OnDrag(PointerEventData e)
+        {
+            // A pointer captured before F10 may still send UGUI drag events.
+            if (GameInput.Held(GameCommand.Select)) Aim(e);
+        }
 
         private void Aim(PointerEventData e)
         {
-            if (e.button == PointerEventData.InputButton.Left &&
-                RectTransformUtility.ScreenPointToLocalPointInRectangle(rectTransform, e.position,
-                    e.pressEventCamera, out var p))
+            if (!GameInput.Blocked && GameInput.Token(GameCommand.Select) == "MouseLeft" &&
+                e.button == PointerEventData.InputButton.Left)
+                AimAt(e.position, e.pressEventCamera);
+        }
+
+        private void AimAt(Vector2 point, Camera camera)
+        {
+            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(rectTransform, point, camera, out var p))
                 Owner.SetAim(Mathf.RoundToInt(Mathf.Clamp01(p.x/rectTransform.rect.width)*Owner.Battle.Extent));
         }
 

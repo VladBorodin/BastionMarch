@@ -764,7 +764,7 @@ namespace BastionMarch.Presentation.Battle
                 return;
 
             var mouse = Mouse.current;
-            if (mouse == null)
+            if (GameInput.Blocked || mouse == null)
             {
                 CancelAreaDrag();
                 _targetPanning = false;
@@ -777,14 +777,13 @@ namespace BastionMarch.Presentation.Battle
                 _targetPanning = false;
                 return;
             }
-            float scroll = mouse.scroll.ReadValue().y;
-            if (scroll != 0f && _cameraRig.TryZoomAt(point, scroll > 0f ? 0.85f : 1f / 0.85f))
+            float scroll = GameCameraInput.Wheel;
+            if (scroll != 0f && _cameraRig.TryZoomAt(point, GameCameraInput.ZoomMultiplier(scroll, .85f)))
             {
                 CancelAreaDrag();
                 RenderAimMarker();
             }
-            var keyboard = _inputGate.HasUiKeyboardCapture ? null : Keyboard.current;
-            if (keyboard != null && keyboard.fKey.wasPressedThisFrame && _cameraRig.TryResetAt(point))
+            if (!_inputGate.HasUiKeyboardCapture && GameInput.Pressed(GameCommand.ResetView) && _cameraRig.TryResetAt(point))
             {
                 CancelAreaDrag();
                 _targetPanning = false;
@@ -797,19 +796,19 @@ namespace BastionMarch.Presentation.Battle
                 _targetPanning = false;
                 return;
             }
-            if (keyboard != null)
+            if (!_inputGate.HasUiKeyboardCapture)
             {
-                if (keyboard.pageUpKey.wasPressedThisFrame)
+                if (GameInput.Pressed(GameCommand.PageUp))
                 {
                     TryCycleObservation(-1);
                     return;
                 }
-                if (keyboard.pageDownKey.wasPressedThisFrame)
+                if (GameInput.Pressed(GameCommand.PageDown))
                 {
                     TryCycleObservation(1);
                     return;
                 }
-                if (keyboard.escapeKey.wasPressedThisFrame)
+                if (GameInput.Pressed(GameCommand.Cancel))
                 {
                     _targetPanning = false;
                     if (SelectedWeapon != null)
@@ -820,20 +819,20 @@ namespace BastionMarch.Presentation.Battle
                 }
             }
 
-            if (mouse.middleButton.wasPressedThisFrame)
+            if (GameInput.Pressed(GameCommand.Pan))
             {
                 CancelAreaDrag();
                 _targetPanning = true;
                 _panPreviousScreen = point;
             }
-            if (mouse.middleButton.isPressed)
+            if (GameInput.Held(GameCommand.Pan))
             {
                 if (_targetPanning && !TryPanTarget(_panPreviousScreen, point))
                     _targetPanning = false;
                 _panPreviousScreen = point;
                 return;
             }
-            if (_targetPanning && mouse.middleButton.wasReleasedThisFrame)
+            if (_targetPanning && GameInput.Released(GameCommand.Pan))
             {
                 TryPanTarget(_panPreviousScreen, point);
                 _targetPanning = false;
@@ -842,15 +841,15 @@ namespace BastionMarch.Presentation.Battle
             _targetPanning = false;
             if (_areaDragging)
             {
-                if (mouse.leftButton.wasReleasedThisFrame)
+                if (GameInput.Released(GameCommand.Select))
                     TryEndAimAreaAtScreen(point);
-                else if (mouse.leftButton.isPressed)
+                else if (GameInput.Held(GameCommand.Select))
                     TryUpdateAimAreaAtScreen(point);
                 else
                     CancelAreaDrag();
                 return;
             }
-            if (mouse.leftButton.wasPressedThisFrame)
+            if (GameInput.Pressed(GameCommand.Select))
             {
                 if (SelectedWeapon == null)
                     TryInspectAreaAtScreen(point);

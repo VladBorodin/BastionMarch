@@ -85,6 +85,7 @@ namespace BastionMarch.Presentation.Bastions
             _full.enabled=observed;
             _live.enabled=observed;
             _fields["searchInfo"].enabled=!observed;
+            _fields["wideHint"].enabled=GamePreferences.Hints;
             Write("wideHint",T("lensHint",_relayZoom));
             string source=T("source"+Source(i.Signal));
             string distance=observed && b.SeenX is double x ? T("distanceTo",Math.Abs(x-b.X)) :
@@ -100,7 +101,7 @@ namespace BastionMarch.Presentation.Bastions
             for(int j=0;j<2;j++)
             {
                 Sight(_aimMarks[j],world,j==1);
-                Sight(_hitMarks[j],impact,j==1);
+                Sight(_hitMarks[j],GamePreferences.DamageLabels ? impact : null,j==1);
             }
 
             void Sight(Image mark,OpPoint? pt,bool wide)

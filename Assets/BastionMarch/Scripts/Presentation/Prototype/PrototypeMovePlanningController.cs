@@ -641,7 +641,7 @@ namespace BastionMarch.Presentation.Prototype
         private void OnGUI()
         {
             var brigadeInput = GetComponent<PrototypeBrigadeSelectionInput>();
-            if (_session == null || !BastionTexts.IsReady)
+            if (_session == null || !BastionTexts.IsReady || GameInput.Blocked)
             {
                 brigadeInput?.TrySetRosterHover(null);
                 return;
@@ -681,6 +681,9 @@ namespace BastionMarch.Presentation.Prototype
 
             if (GUILayout.Button(BastionTexts.Ui(UiTextKeys.FitCamera)))
                 FindAnyObjectByType<PrototypeCameraController>()?.FitBastionToScreen();
+            var bastion = _presenter.GetComponent<BastionView>();
+            if (GUILayout.Button(BastionTexts.Ui(bastion.ShowCargoShaftCutaway ? "op.liftDoors" : "op.liftShaft")))
+                bastion.SetCargoShaftCutaway(!bastion.ShowCargoShaftCutaway);
 
             if (brigadeInput != null)
             {

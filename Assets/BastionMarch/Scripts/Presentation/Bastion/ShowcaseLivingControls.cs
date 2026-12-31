@@ -54,7 +54,7 @@ namespace BastionMarch.Presentation.Bastions
             var history = _owner.Scenario.Journal;
             _logTitle.text = T("logTitle");
             _logInfo.text = T(history.Count == 0 ? "logEmpty" : "logHelp");
-            Key("closeLog", "Esc");
+            Key("closeLog", GameInput.Label(GameCommand.Cancel));
             for (int i = 0; i < 5; i++)
             {
                 string key = "entry" + i;
@@ -109,7 +109,7 @@ namespace BastionMarch.Presentation.Bastions
                 BastionTexts.Ui("showcase.margin", report.ComfortMargin, report.SupportedCapacity);
             _hint.text = description + "     /     " + limitation;
             var entries = s.Journal;
-            _keys.text = entries.Count == 0 ? T("livingKeys") :
+            _keys.text = !GamePreferences.Hints ? "" : entries.Count == 0 ? T("livingKeys") :
                 T("journalKey") + "      " + EventLine(entries[entries.Count - 1]) + "      /      " + T("livingKeys");
         }
 

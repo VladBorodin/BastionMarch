@@ -117,6 +117,7 @@ namespace BastionMarch.Presentation.CameraControl
                 _initialFitCompleted = true;
             }
 
+            if (GameInput.Blocked) return;
             HandleKeyboardInput();
             HandleMouseDrag();
             HandleMouseZoom();
@@ -174,50 +175,11 @@ namespace BastionMarch.Presentation.CameraControl
 
         private void HandleKeyboardInput()
         {
-            Keyboard keyboard =
-                Keyboard.current;
-
-            if (keyboard == null)
-            {
-                return;
-            }
-
-            Vector2 direction =
-                Vector2.zero;
-
-            if (keyboard.aKey.isPressed ||
-                keyboard.leftArrowKey.isPressed)
-            {
-                direction.x -= 1f;
-            }
-
-            if (keyboard.dKey.isPressed ||
-                keyboard.rightArrowKey.isPressed)
-            {
-                direction.x += 1f;
-            }
-
-            if (keyboard.sKey.isPressed ||
-                keyboard.downArrowKey.isPressed)
-            {
-                direction.y -= 1f;
-            }
-
-            if (keyboard.wKey.isPressed ||
-                keyboard.upArrowKey.isPressed)
-            {
-                direction.y += 1f;
-            }
-
-            if (direction.sqrMagnitude <= 0f)
-            {
-                return;
-            }
-
-            direction.Normalize();
+            Vector2 direction = GameCameraInput.KeyboardDirection;
+            if (direction.sqrMagnitude <= 0f) return;
 
             float zoomAdjustedSpeed =
-                _keyboardPanSpeed *
+                _keyboardPanSpeed * GamePreferences.PanSpeed *
                 Mathf.Max(
                     1f,
                     _camera.orthographicSize *
@@ -241,14 +203,14 @@ namespace BastionMarch.Presentation.CameraControl
                 Mouse.current;
 
             if (mouse == null ||
-                !mouse.middleButton.isPressed ||
+                !GameInput.Held(GameCommand.PanMiddle) ||
                 IsPointerOverUi())
             {
                 return;
             }
 
             Vector2 screenDelta =
-                mouse.delta.ReadValue();
+                GameCameraInput.Drag(mouse.delta.ReadValue());
 
             if (screenDelta.sqrMagnitude <= 0f)
             {
@@ -276,20 +238,6 @@ namespace BastionMarch.Presentation.CameraControl
                 worldDelta;
         }
 
-        private static float NormalizeScrollDelta(
-            float scroll)
-        {
-            // На Windows обычное колесо часто возвращает ±120.
-            // Некоторые мыши и системы возвращают ±1
-            // либо промежуточные значения.
-            if (Mathf.Abs(scroll) >= 10f)
-            {
-                return scroll / 120f;
-            }
-
-            return scroll;
-        }
-
         private void HandleMouseZoom()
         {
             Mouse mouse =
@@ -301,8 +249,7 @@ namespace BastionMarch.Presentation.CameraControl
                 return;
             }
 
-            float scroll =
-                mouse.scroll.ReadValue().y;
+            float scroll = GameCameraInput.Wheel;
 
             if (Mathf.Abs(scroll) <=
                 Mathf.Epsilon)
@@ -317,16 +264,7 @@ namespace BastionMarch.Presentation.CameraControl
                 ScreenToWorldOnBastionPlane(
                     cursorPosition);
 
-            float normalizedScroll =
-                NormalizeScrollDelta(scroll);
-
-            float zoomBase =
-                1f - _zoomFractionPerStep;
-
-            float zoomMultiplier =
-                Mathf.Pow(
-                    zoomBase,
-                    normalizedScroll);
+            float zoomMultiplier = GameCameraInput.ZoomMultiplier(scroll, 1f - _zoomFractionPerStep);
 
             float targetSize =
                 _camera.orthographicSize *
@@ -354,16 +292,8 @@ namespace BastionMarch.Presentation.CameraControl
 
         private void HandleViewShortcuts()
         {
-            Keyboard keyboard =
-                Keyboard.current;
-
-            if (keyboard != null &&
-                keyboard.fKey.wasPressedThisFrame)
-            {
-                FitBastionToScreen();
-            }
-
-            if (keyboard != null && keyboard.vKey.wasPressedThisFrame)
+            if (GameInput.Pressed(GameCommand.ResetView)) FitBastionToScreen();
+            if (GameInput.Pressed(GameCommand.Lift))
                 _bastionView.SetCargoShaftCutaway(!_bastionView.ShowCargoShaftCutaway);
         }
 
@@ -530,6 +460,8 @@ namespace BastionMarch.Presentation.CameraControl
             {
                 return false;
             }
+            if (mouse.position.ReadValue().x >= _camera.pixelRect.xMax - _camera.pixelWidth * ReservedRightFraction)
+                return true;
 
             var pointerEventData =
                 new PointerEventData(eventSystem)

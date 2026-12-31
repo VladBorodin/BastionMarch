@@ -15,7 +15,7 @@ namespace BastionMarch.Presentation.Bastions
         private const int Orange = 0xdb9040;
 
         internal static void Build(Transform parent, ShowcaseScenario state, ShowcaseInterior kit,
-            ShowcaseCrew people, Material plating, Material sprites)
+            ShowcaseCrew people, Material plating, Material sprites, ShaftDisplay shaft)
         {
             var hull = state.Hull;
             var frame = new ShowcaseBatch();
@@ -28,7 +28,7 @@ namespace BastionMarch.Presentation.Bastions
                 float width = 3*m.Definition.Size.Width;
                 if (m == state.Shaft)
                 {
-                    Shaft(frame, x, y, 2*m.Definition.Size.Height, power);
+                    shaft.Bind(parent, m, plating, power);
                     continue;
                 }
 
@@ -236,6 +236,45 @@ namespace BastionMarch.Presentation.Bastions
             b.Line(x+.21f,y+.17f,x-.21f,y+.59f,.087f,-1.08f,0xff6538);
         }
 
+        // The small demonstrations have a stationary car. Switching the projection
+        // does not rebuild rooms, reset a walking preview, or replay a battle report.
+        internal sealed class ShaftDisplay
+        {
+            private GameObject _shaft, _wall;
+            private float _left;
+            internal bool Cutaway { get; private set; } = true;
+
+            internal void Bind(Transform parent, ModuleInstance module, Material steel, bool powered)
+            {
+                _left = module.Position.X * 3f;
+                float bottom = module.Position.Deck * 2f;
+                int decks = module.Definition.Size.Height;
+                var section = new ShowcaseBatch();
+                Shaft(section, _left, bottom, decks * 2f, powered);
+                _shaft = section.Finish(parent, "Cargo shaft section", steel);
+                _wall = new GameObject("Cargo shaft facade");
+                _wall.transform.SetParent(parent, false);
+                ShowcaseExterior.LandingDoors(_wall.transform, _left, bottom, decks, steel, powered);
+                Show(Cutaway);
+            }
+
+            internal void Show(bool cutaway)
+            {
+                Cutaway = cutaway;
+                if (_shaft) _shaft.SetActive(cutaway);
+                if (_wall) _wall.SetActive(!cutaway);
+            }
+
+            internal void Project(SpriteRenderer person, float x, bool vertical)
+            {
+                bool inside = _shaft && CargoShaftProjection.Inside(x, _left, _left + 3f);
+                person.enabled = !inside || !vertical || Cutaway;
+                var color = person.color;
+                color.a = CargoShaftProjection.Opacity(Cutaway, inside && !vertical);
+                person.color = color;
+            }
+        }
+
         private static void Shaft(ShowcaseBatch b,float x,float y,float h,bool power)
         {
             b.Rect(x,y,3,h,1.55f,0x191f20);
@@ -246,8 +285,9 @@ namespace BastionMarch.Presentation.Bastions
                 for(float a=.3f;a<h;a+=.47f)
                     b.Rect(u-.023f,y+a,.126f,.13f,1.28f,0x50504a);
             }
-            Ladder(b,x+.43f,y+.13f,h-.28f,.58f);
-            Ladder(b,x+2.57f,y+.13f,h-.28f,.58f);
+            const float axis = 3f * CargoShaftProjection.LadderAxis;
+            Ladder(b,x+1.5f-axis,y+.13f,h-.28f,.58f);
+            Ladder(b,x+1.5f+axis,y+.13f,h-.28f,.58f);
             for(int j=0;j<4;j++)
                 b.Rect(x+1.34f+j*.10f,y,.036f,h,.68f,0x928369);
             for(int j=0;j<2;j++)

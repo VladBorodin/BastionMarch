@@ -186,10 +186,9 @@ namespace BastionMarch.Presentation.Bastions
                 y=10.5f;
                 scale=Mathf.Min(view.HudVisible ? 19 : 29,visible/24.5f);
             }
-            _camera.orthographicSize = height/(2*scale);
             float axis = x+(800-center)/scale;
-            _camera.transform.position = new Vector3(axis, y+(mid-height/2)/scale,-50);
-            _land.Sight(axis,view.Mobile);
+            view.Lens.Frame(_camera, new Vector3(axis, y+(mid-height/2)/scale,-50), height/(2*scale));
+            _land.Sight(_camera.transform.position.x,view.Mobile);
             _weather?.Sample(_camera,_battle.Weather,_time);
         }
 
@@ -223,7 +222,7 @@ namespace BastionMarch.Presentation.Bastions
             _kit.BeginLayout();
             if (!cut) return;
             _rooms=Node(Body,"Action stations");
-            ShowcaseRooms.March(_rooms,battery.Layout,_kit,_people,_steel,_sprites,battery.Power,
+            ShowcaseRooms.March(_rooms,battery.Layout,_kit,_people,_steel,_sprites,battery.Power,view.Shaft,
                 repairTeam:repair.RepairTeamId);
             _homeFx?.Crew(_rooms,_people);
         }

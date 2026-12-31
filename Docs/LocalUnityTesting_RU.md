@@ -57,6 +57,30 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.p
 Точный путь есть в `EditMode.log` по строке `Armor preview:`.
 Для чтения SVG запускать вторую копию в редакторе не требуется.
 
+### Общие настройки, проход через шахту и трап
+
+Используйте [реестр](FeatureRegister_RU.md) вместе с [назначениями](Controls_RU.md).
+Команды для выборочной проверки этапа 10 выполняются по очереди.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform EditMode -TestFilter 'GameBindingTests;ConvoyMachinesTests;OperationLiftTests;OperationRunTests;OperationLogisticsTests' -ExpectedCount 75
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter 'GameInputTests;OperationSettingsTests;OperationLiftViewTests;LegacyControlsTests;BastionLocalizationCatalogTests;OperationRampTests;OperationFittingTests;ShipyardVisualTests;OperationMarchTests;OperationSectionTests;ParkingTests;ShipyardDeskTests;OperationFrontTests;BastionShowcaseTests;BastionPrototypeSceneTests.CargoShaft;ManeuverTests;TechnicalBattleCameraTests' -ExpectedCount 94
+```
+
+Для ввода в фоновом редакторе SceneInputProfile использует временную
+копию InputSettings. События клавиатуры и мыши проходят обычное обновление
+Unity. После проверки возвращаются исходные настройки и устройства.
+Новые привязки проверяются на отдельном временном ключе PlayerPrefs.
+Файлы проекта и сохранение игрока для этого не нужны.
+
+В PlayMode.log найдите строки с `frames:` для CommandSettings,
+PreferencePages, LiftInspection, LiftBoarding и Ramp с названием ходовой.
+Проверьте конфликт назначения, надпись на борту при открытом меню,
+видимую непрерывную лестницу, непрозрачный проход перед дверью и 40 %
+непрозрачности при пересечении разреза. У стоящей машины сравните
+положение обеих опор с грунтом. После выборочной проверки выполните
+полные EditMode и PlayMode на том же снимке.
+
 ### Походный осмотр и полигон
 
 Для [вооружения и живучести](Arsenal_RU.md), [манёвра](Maneuver_RU.md),

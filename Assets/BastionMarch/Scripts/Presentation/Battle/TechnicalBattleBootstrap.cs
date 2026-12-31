@@ -43,6 +43,7 @@ namespace BastionMarch.Presentation.Battle
             var commands = new TechnicalBattleCommandController(_scenario, _sceneView);
             if (_sceneView.SupportsTargetPane)
                 TechnicalBattleHud.Attach(_sceneView.transform, _sceneView, commands);
+            GameSettingsPanel.Attach(this);
         }
     }
 }

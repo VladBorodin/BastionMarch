@@ -31,15 +31,17 @@ namespace BastionMarch.Presentation.Bastions
         private readonly Transform _marker;
         private readonly SpriteRenderer _figure;
         private readonly ShowcaseCrew _art;
+        private readonly ShowcaseRooms.ShaftDisplay _shaft;
         private float _elapsed;
         internal int Phase { get; private set; }
         internal bool Running { get; private set; }
         internal bool Complete => _elapsed >= _stops[^1];
 
         internal ShowcaseWalk(Transform overlay, ShowcaseScenario state, ShowcaseCrew art,
-            Material flat, Material sprites)
+            Material flat, Material sprites, ShowcaseRooms.ShaftDisplay shaft)
         {
             _art = art;
+            _shaft = shaft;
             var cells = state.CrewRoute;
             Vector2 previous = ShowcaseGuides.Point(state, cells[0], false);
             float across = 0, down = 0, time = 0;
@@ -71,7 +73,6 @@ namespace BastionMarch.Presentation.Bastions
             _figure = new GameObject("Crew silhouette", typeof(SpriteRenderer)).GetComponent<SpriteRenderer>();
             _figure.transform.SetParent(_marker, false);
             _figure.sharedMaterial = sprites;
-            _figure.color = new Color(1f, 1f, 1f, .90f);
             _figure.sortingOrder = 5;
         }
 
@@ -100,7 +101,7 @@ namespace BastionMarch.Presentation.Bastions
             return last != Phase || !Running;
         }
 
-        private void Draw()
+        internal void Draw()
         {
             int index = 0;
             while (index + 1 < _legs.Count && _legs[index].End < _elapsed) index++;
@@ -111,6 +112,7 @@ namespace BastionMarch.Presentation.Bastions
             float distance = leg.Distance + Vector2.Distance(leg.From, p);
             int frame = Mathf.FloorToInt(distance * 4f / (leg.Vertical ? .157f : .37f));
             _figure.sprite = _art.Preview(leg.Vertical, frame & 7);
+            _shaft.Project(_figure, p.x, leg.Vertical);
         }
     }
 }

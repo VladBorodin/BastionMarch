@@ -3,6 +3,19 @@ using UnityEngine;
 
 namespace BastionMarch.Presentation.Bastions
 {
+    // Both renderers use the same end elevation, in fractions of the module
+    // width. Only the shaft cutaway ghosts a person crossing its foreground.
+    internal static class CargoShaftProjection
+    {
+        internal const float LadderAxis = .32f;
+        internal const float GateWidth = .46f;
+        internal const float FireAxis = .365f;
+        internal const float FireWidth = .19f;
+
+        internal static bool Inside(float x, float left, float right) => x > left && x < right;
+        internal static float Opacity(bool cutaway, bool inCorridor) => cutaway && inCorridor ? .4f : 1f;
+    }
+
     /// <summary>
     /// Technical cutaway of a single multi-deck CargoShaft module.
     /// No passage, collider, cabin state or traversal is created here.
@@ -35,7 +48,7 @@ namespace BastionMarch.Presentation.Bastions
             var steel = Color.Lerp(new Color(0.39f, 0.45f, 0.50f, 1f), tint, 0.18f);
             for (int side = 0; side < 2; side++)
             {
-                float x = side == 0 ? -0.32f : 0.32f;
+                float x = (side == 0 ? -1 : 1) * CargoShaftProjection.LadderAxis;
                 string prefix = $"CargoShaft_Ladder{side}_";
                 Rectangle(prefix + "Recess", x, 0f, 0.23f, 1f, recess, 1);
                 Rectangle(prefix + "LeftRail", x - 0.075f, 0f, 0.025f, 1f, steel, 2);
@@ -92,11 +105,13 @@ namespace BastionMarch.Presentation.Bastions
 
                 Rectangle(prefix + "Floor", 0f, floor + 0.012f * deckFraction,
                     1f, 0.024f * deckFraction, trim, 2);
-                DrawDoor(prefix + "LiftDoor", 0f, bottom, 0.46f, height, door, frame);
+                DrawDoor(prefix + "LiftDoor", 0f, bottom, CargoShaftProjection.GateWidth, height, door, frame);
                 Rectangle(prefix + "LiftSeam", 0f, bottom + height * 0.5f,
                     0.009f, height * 0.94f, frame, 4);
-                DrawDoor(prefix + "LeftFireDoor", -0.365f, bottom, 0.19f, height * 0.92f, fireDoor, frame);
-                DrawDoor(prefix + "RightFireDoor", 0.365f, bottom, 0.19f, height * 0.92f, fireDoor, frame);
+                DrawDoor(prefix + "LeftFireDoor", -CargoShaftProjection.FireAxis, bottom,
+                    CargoShaftProjection.FireWidth, height * 0.92f, fireDoor, frame);
+                DrawDoor(prefix + "RightFireDoor", CargoShaftProjection.FireAxis, bottom,
+                    CargoShaftProjection.FireWidth, height * 0.92f, fireDoor, frame);
                 Rectangle(prefix + "LeftHandle", -0.31f, bottom + height * 0.42f, 0.025f,
                     height * 0.045f, trim, 4);
                 Rectangle(prefix + "RightHandle", 0.31f, bottom + height * 0.42f, 0.025f,

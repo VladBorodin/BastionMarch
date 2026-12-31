@@ -257,14 +257,16 @@ namespace BastionMarch.Presentation.Bastions
         public void OnPointerClick(
             PointerEventData eventData)
         {
-            if (eventData.button !=
-                PointerEventData.InputButton.Left)
+            if (GameInput.Blocked || GameInput.Token(GameCommand.Select) != "MouseLeft" ||
+                eventData.button != PointerEventData.InputButton.Left)
             {
                 return;
             }
 
-            Clicked?.Invoke(this);
+            InspectFromPointer();
         }
+
+        internal void InspectFromPointer() => Clicked?.Invoke(this);
 
         private void ApplyCurrentColor()
         {

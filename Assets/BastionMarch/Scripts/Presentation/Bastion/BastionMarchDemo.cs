@@ -27,6 +27,8 @@ namespace BastionMarch.Presentation.Bastions
         private FirstMarchLandscape _land;
         private FirstMarchControls _controls;
         private string _locale;
+        private readonly ShowcaseRooms.ShaftDisplay _shaft = new();
+        public bool ShaftCutaway => _shaft.Cutaway;
         private bool _drag;
         private Vector2 _dragStart, _dragCamera, _focus;
         private float _aspect, _sin, _cos, _deck, _centerX;
@@ -81,6 +83,7 @@ namespace BastionMarch.Presentation.Bastions
             _controls = new FirstMarchControls(this, _runtime);
             _panel = new ConvoyControls(this, _runtime);
             Activate(MarchChassis.Tracked, _startConvoy);
+            GameSettingsPanel.Attach(this);
         }
 
         private static Transform Node(Transform parent, string label)
@@ -165,12 +168,12 @@ namespace BastionMarch.Presentation.Bastions
                 if (!InConvoy && View == MarchView.Exterior)
                     ShowcaseRooms.ServiceMarkers(_rooms, Scenario, _flat);
                 if (View == MarchView.Posts)
-                    ShowcaseRooms.March(_rooms, Scenario, _kit, _people, _steel, _sprites, services,
+                    ShowcaseRooms.March(_rooms, Scenario, _kit, _people, _steel, _sprites, services, _shaft,
                         _active.Watch, Overdrive);
                 if (View == MarchView.Living)
                     ShowcaseRooms.BuildLiving(_rooms, Scenario.Battery.Hull, Scenario.Habitation,
                         Scenario.Battery.Shaft, _kit, _steel, _sprites, services,
-                        Alarm || Scenario.Crew.Alert, true, true);
+                        Alarm || Scenario.Crew.Alert, true, true, _shaft);
                 if (View == MarchView.Living) _active.Watch?.Living(_rooms, _sprites, services);
                 Mark();
             }
@@ -192,6 +195,13 @@ namespace BastionMarch.Presentation.Bastions
             if (!HudVisible || View == MarchView.Exterior || Post == null) return;
             _highlight = Node(_rooms, "Selected compartment");
             ShowcaseRooms.HighlightPost(_highlight, Post, _flat);
+        }
+
+        public void ToggleShaft()
+        {
+            if (View == MarchView.Exterior || Scenario.Battery.Shaft == null) return;
+            _shaft.Show(!ShaftCutaway);
+            Report();
         }
 
         public void SetView(MarchView view)
@@ -376,7 +386,7 @@ namespace BastionMarch.Presentation.Bastions
             _deck = (float)pose.DeckY;
             _centerX = distance + FirstMarchRoad.HalfWidth;
             UpdateSuspension(pose, Stopped ? standing ?? dt : dt);
-            _active.Ramp = Mathf.MoveTowards(_active.Ramp, HatchRequested ? 1 : 0, dt / 1.44f);
+            _active.Ramp = ConvoyHatch.Advance(_active.Ramp, HatchRequested, dt);
             _hatch?.Sample(_active.Ramp, _contact, Status.HasPower && !Overdrive);
             _body.SetPositionAndRotation(new Vector3(_centerX - 24*_cos, _deck - 24*_sin, 0),
                 Quaternion.AngleAxis(Pitch, Vector3.forward));
@@ -427,52 +437,52 @@ namespace BastionMarch.Presentation.Bastions
         {
             if (!_camera || Scenario == null) return;
             if (!Mathf.Approximately(_aspect, _camera.aspect)) SetCamera(_focus, Magnification);
-            if (BastionTexts.IsReady && _locale != BastionTexts.CurrentLanguageCode) Report();
-            AdvancePlayback(Time.deltaTime);
-            var keys = Keyboard.current;
-            if (keys != null)
-            {
-                if (keys.tabKey.wasPressedThisFrame) SetView(View == MarchView.Posts ? MarchView.Exterior : MarchView.Posts);
-                if (keys.bKey.wasPressedThisFrame) SetView(MarchView.Living);
-                if (keys.hKey.wasPressedThisFrame) ToggleHud();
-                if (keys.homeKey.wasPressedThisFrame) Fit();
-                if (keys.fKey.wasPressedThisFrame) ToggleMode();
-                if (keys.qKey.wasPressedThisFrame) NextChassis();
-                if (keys.rKey.wasPressedThisFrame) Replay();
-                if (keys.pKey.wasPressedThisFrame) ToggleParking();
-                if (keys.gKey.wasPressedThisFrame) ToggleHatch();
-                if (keys.dKey.wasPressedThisFrame) Issue(MarchOrder.Forward);
-                if (keys.sKey.wasPressedThisFrame) Issue(MarchOrder.Hold);
-                if (keys.aKey.wasPressedThisFrame) Issue(MarchOrder.Reverse);
-                if (keys.spaceKey.wasPressedThisFrame) TogglePause();
-                if (keys.periodKey.wasPressedThisFrame) Step();
-            }
+            if (BastionTexts.IsReady && (_controls.PreferencesChanged() || _locale != BastionTexts.CurrentLanguageCode)) Report();
+            if (GameInput.Blocked) { _drag = false; return; }
+            AdvancePlayback(Time.deltaTime * GamePreferences.Speed);
+            if (GameInput.Pressed(GameCommand.NextLayer)) SetView(View == MarchView.Posts ? MarchView.Exterior : MarchView.Posts);
+            if (GameInput.Pressed(GameCommand.Armor)) SetView(MarchView.Exterior);
+            if (GameInput.Pressed(GameCommand.Posts)) SetView(MarchView.Posts);
+            if (GameInput.Pressed(GameCommand.Living) || GameInput.Pressed(GameCommand.LivingLayer)) SetView(MarchView.Living);
+            if (GameInput.Pressed(GameCommand.Lift)) ToggleShaft();
+            if (GameInput.Pressed(GameCommand.ToggleHud)) ToggleHud();
+            if (GameInput.Pressed(GameCommand.Home)) Fit();
+            if (GameInput.Pressed(GameCommand.Mode)) ToggleMode();
+            if (GameInput.Pressed(GameCommand.Chassis)) NextChassis();
+            if (GameInput.Pressed(GameCommand.Replay)) Replay();
+            if (GameInput.Pressed(GameCommand.Park)) ToggleParking();
+            if (GameInput.Pressed(GameCommand.Hatch)) ToggleHatch();
+            if (GameInput.Pressed(GameCommand.Forward)) Issue(MarchOrder.Forward);
+            if (GameInput.Pressed(GameCommand.Hold)) Issue(MarchOrder.Hold);
+            if (GameInput.Pressed(GameCommand.Reverse)) Issue(MarchOrder.Reverse);
+            if (GameInput.Pressed(GameCommand.Pause)) TogglePause();
+            if (GameInput.Pressed(GameCommand.Step)) Step();
 
             var mouse = Mouse.current;
             if (mouse == null) return;
             Vector2 point = mouse.position.ReadValue();
             bool over = HudVisible && (InConvoy ? _panel.Contains(point) : _controls.Contains(point));
-            if (mouse.rightButton.wasPressedThisFrame && !over)
+            if (GameInput.Pressed(GameCommand.Pan) && !over)
             {
                 _drag = true;
                 _dragStart = point;
                 _dragCamera = _focus;
             }
-            if (!mouse.rightButton.isPressed) _drag = false;
+            if (!GameInput.Held(GameCommand.Pan)) _drag = false;
             if (_drag)
             {
                 float scale = 2*_camera.orthographicSize/Mathf.Max(1,_camera.pixelHeight);
-                SetCamera(_dragCamera - (Vector2)_body.InverseTransformVector((point-_dragStart)*scale), Magnification);
+                SetCamera(_dragCamera - (Vector2)_body.InverseTransformVector(GameCameraInput.Drag(point-_dragStart)*scale), Magnification);
             }
-            if (over) return;
+            if (over || _drag) return;
             Vector3 anchor = _camera.ScreenToWorldPoint(point);
-            float scroll = mouse.scroll.ReadValue().y;
+            float scroll = GameCameraInput.Wheel;
             if (Mathf.Abs(scroll) > .001f)
             {
-                SetCamera(_focus, Magnification*(scroll>0 ? 1.17f : 1f/1.17f));
+                SetCamera(_focus, Magnification*GameCameraInput.ZoomMultiplier(scroll));
                 SetCamera(_focus + (Vector2)_body.InverseTransformVector(anchor-_camera.ScreenToWorldPoint(point)), Magnification);
             }
-            if (mouse.leftButton.wasPressedThisFrame && View != MarchView.Exterior)
+            if (GameInput.Pressed(GameCommand.Select) && View != MarchView.Exterior)
             {
                 var cell = _body.InverseTransformPoint(anchor);
                 Inspect(new GridPosition(Mathf.FloorToInt(cell.x/3), Mathf.FloorToInt(cell.y/2)));

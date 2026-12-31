@@ -34,6 +34,10 @@ namespace BastionMarch.Presentation.Bastions
                         }
                     }
 
+                    // The corridor lamps leave with the wall, exposing the
+                    // shaft's own guide lights and both uninterrupted ladders.
+                    if (Room.Role == OpRole.Shaft && view._hull.Design != null)
+                        foreach (var lamp in _lamps) lamp.enabled = !view._shaftCutaway;
                     // Only use values captured at the last disclosed impact.
                     // Loss of the main grid leaves the battery exit lights on.
                     _alarm = !power || !Live || Condition < 55 || _fire > 0 || _smoke >= 2;
