@@ -55,13 +55,13 @@ namespace BastionMarch.Simulation.Combat
         public bool IsFront=>Player.IsFront;
         public static OperationRun Front(OpFrame frame,int seed=71)=>new(frame,seed,true);
         public OperationRun(OpFrame frame,int seed=71):this(frame,seed,false) {}
-        private OperationRun(OpFrame frame,int seed,bool front)
+        private OperationRun(OpFrame frame,int seed,bool front,bool detailedMounts=true)
         {
             if(frame<OpFrame.Tracked || frame>OpFrame.Gravity || seed<1)
                 throw new ArgumentOutOfRangeException(nameof(frame));
-            _patrol=new OperationHull(OpFrame.Walker,front);
-            _redoubt=new OperationHull(OpFrame.Base,front);
-            Player=new OperationHull(frame,front);
+            _patrol=new OperationHull(OpFrame.Walker,front,detailedMounts);
+            _redoubt=new OperationHull(OpFrame.Base,front,detailedMounts);
+            Player=new OperationHull(frame,front,detailedMounts);
             Seed=seed;
         }
 
@@ -279,6 +279,9 @@ namespace BastionMarch.Simulation.Combat
         {
             if(!ReadyToSave) throw new InvalidOperationException("Not a command boundary.");
             var header=FormattableString.Invariant($"BM{(IsFront ? 2 : 1)},{(int)Player.Frame},{Seed},{_history.Count}");
+            // A save is a replay. Retain the collision model of the original
+            // campaign, including any orders issued after loading an old file.
+            if(Player.DetailedMounts) header+=",1";
             var result=new StringBuilder(header);
             foreach(string record in _history) result.Append('\n').Append(record);
             return result.Append('\n').Append(Footer()).ToString();
@@ -300,8 +303,9 @@ namespace BastionMarch.Simulation.Combat
             try
             {
                 var header=Decode(lines[0].Substring(4));
-                if(header.Length!=3 || header[2]!=lines.Length-2) return false;
-                var run=new OperationRun((OpFrame)header[0],header[1],front);
+                bool detailedMounts=front && header.Length==4 && header[3]==1;
+                if((header.Length!=3 && !detailedMounts) || header[2]!=lines.Length-2) return false;
+                var run=new OperationRun((OpFrame)header[0],header[1],front,detailedMounts);
                 for(int i=1;i<lines.Length-1;i++)
                 {
                     if(lines[i].Length>(front ? 256 : 160) || !run.PlayBack(Decode(lines[i])) ||

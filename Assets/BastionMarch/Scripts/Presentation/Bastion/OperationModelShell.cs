@@ -1,6 +1,4 @@
-using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Combat;
-using BastionMarch.Simulation.Modules;
 using UnityEngine;
 using static BastionMarch.Presentation.Bastions.LongGunEffects;
 
@@ -10,52 +8,15 @@ namespace BastionMarch.Presentation.Bastions
     {
         internal static void OperationShell(Transform root, OperationHull hull, Material steel)
         {
+            ShowcaseExterior.SectionFrames(root, hull, steel);
             var b = new ShowcaseBatch();
             foreach (var room in hull.Rooms)
             {
                 float x = (float)room.Min.X, y = (float)room.Min.Y, w = room.Width * 3;
-                if (room.Role == OpRole.Hull)
-                {
-                    for (int j = 0; j < room.Width; j++) Wall(b, x + 3 * j, y, 3, true, true);
-                }
-                else
-                {
-                    Wall(b, x, y, w, true, false);
-                    if (room.Role == OpRole.Hangar) Hangar(b, x, y, w);
-                    if (room.Role == OpRole.Shaft) Winders(b, x, y, w);
-                }
-                // Floors are cut only at real hatches, never between two
-                // compartments where the plan has no crossing.
-                float last = x;
-                bool first = true, end = true;
-                foreach (var wall in hull.Walls)
-                {
-                    if (wall.B != room.Id && wall.A != room.Id) continue;
-                    if (wall.Start.X == wall.End.X)
-                    {
-                        if (wall.A == room.Id) end = false;
-                        else first = false;
-                    }
-                    else if (wall.Passage && wall.B == room.Id)
-                    {
-                        float mid = (float)(wall.Start.X + wall.End.X) * .5f;
-                        Rail(b, last, y, mid - last - .28f);
-                        last = mid + .28f;
-                        Ladder(b, mid, y - 1.89f, 2.19f, -.21f);
-                        for (int s = -1; s <= 1; s += 2)
-                            b.Rect(mid + s * .296f - .04f, y - .12f, .08f, .237f, -.93f, Orange);
-                    }
-                }
-                if (first) EndCap(b, x, y);
-                if (end) EndCap(b, x + w, y);
-                Rail(b, last, y, x + w - last);
-                if (room.Y == hull.Decks - 1) Rail(b, x, y + 2, w);
+                if (room.Role == OpRole.Hangar) Hangar(b, x, y, w);
+                if (room.Role == OpRole.Shaft) Winders(b, x, y, w);
             }
-            foreach (var wall in hull.Walls)
-                if (wall.Start.X == wall.End.X)
-                    Partition(b, (float)wall.Start.X, (float)wall.Start.Y,
-                        wall.Passage ? ModulePassageState.Open : (ModulePassageState?)null, true);
-            b.Finish(root, "Operation structure", steel);
+            b.Finish(root, "Handling equipment", steel);
         }
 
         // Two winch drums, the travelling steel cables and the service cage.

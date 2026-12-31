@@ -20,8 +20,8 @@ namespace BastionMarch.Presentation.Bastions
         internal OperationApproach(Transform root, Material steel, Material flat, Material sprites)
         {
             _lane = Node(root, "Operation field");
-            _own = new LongGunScout(_lane, steel, flat, sprites, false);
-            _other = new LongGunScout(_lane, steel, flat, sprites, true);
+            _own = new LongGunScout(_lane, steel, flat, sprites, false, printed: true);
+            _other = new LongGunScout(_lane, steel, flat, sprites, true, printed: true);
             _bank = Node(_lane, "Crossing approaches");
             var quays = Node(_bank, "Bridge origin");
             quays.localPosition = new Vector3(OpField.GapWest - (float)RangeIntel.GapWest, 0, 0);
@@ -29,7 +29,7 @@ namespace BastionMarch.Presentation.Bastions
             foreach (var wall in OpField.Cover)
                 Parapet(wall, flat);
             _cloud = Node(_lane, "Smoke screen");
-            _effects = new LongGunEffects(_cloud, sprites);
+            _effects = new LongGunEffects(_cloud, sprites, turbulent: true);
             _smoke = _effects.Pool(_cloud, 70, Mask.Smoke, 11);
         }
 

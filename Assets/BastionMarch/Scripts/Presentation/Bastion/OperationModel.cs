@@ -13,7 +13,7 @@ namespace BastionMarch.Presentation.Bastions
     {
         internal Transform Root { get; }
         private readonly OperationHull _hull;
-        private readonly OpRoom _generator, _signal;
+        private readonly OpRoom _generator;
         private readonly bool _owner;
         private readonly Material _steel, _flat, _sprites;
         private readonly ShowcaseExterior.OperationSkin _skin;
@@ -31,20 +31,17 @@ namespace BastionMarch.Presentation.Bastions
         {
             _hull = hull;
             _owner = owner;
-            if (owner)
-            {
-                _generator = hull.Find(OpRole.Generator);
-                _signal = hull.Find(OpRole.Radio);
-            }
-            _steel = steel;
+            if (owner) _generator = hull.Find(OpRole.Generator);
+            _steel = new Material(steel) { hideFlags = HideFlags.DontSave, name = "Operation laminated steel" };
             _flat = flat;
             _sprites = sprites;
             Root = Node(parent, owner ? "Operation hull" : "Operation silhouette");
-            _effects = new LongGunEffects(Node(Root, "Operation effects"), sprites);
-            _skin = new ShowcaseExterior.OperationSkin(Root, hull, owner, steel, flat, _effects);
-            _bogie = new ShowcaseExterior.OperationBogie(Root, hull, steel, flat, sprites);
-            _arms = new ShowcaseExterior.OperationWeapons(Root, hull, steel, flat, _effects);
-            _marks = new HullMarks(Root, hull, owner, flat, _effects);
+            _effects = new LongGunEffects(Node(Root, "Operation effects"), sprites, turbulent: true);
+            _skin = new ShowcaseExterior.OperationSkin(Root, hull, owner, _steel, flat, _effects);
+            _bogie = new ShowcaseExterior.OperationBogie(Root, hull, _steel, flat, sprites);
+            _arms = new ShowcaseExterior.OperationWeapons(Root, hull, _steel, flat, _effects);
+            _marks = new HullMarks(Root, hull, owner, flat, _effects, _arms, _skin.Mast, _bogie.Chassis);
+            _steel.SetVector("_Battery", new Vector4((float)hull.TurretPivot.X, (float)hull.Height, 0, 0));
             SetLayers(Root, Root.gameObject.layer);
         }
 
@@ -68,21 +65,29 @@ namespace BastionMarch.Presentation.Bastions
 
             if (observe)
             {
-                if (_owner)
-                {
-                    _powered = _generator.Active && _hull.Fuel > 0;
-                    _turret = _hull.TurretHp > 0;
-                    _gun = _hull.GunHp > 0;
-                    _radio = _signal.Active;
-                }
-                _marks.Observe(time, animateNew && effects);
+                if (_owner) _powered = _generator.Active && _hull.Fuel > 0;
+                _turret = _hull.TurretHp > 0;
+                _gun = _hull.GunHp > 0;
+                _radio = _hull.MastUpright;
             }
 
+            var inverse = Root.worldToLocalMatrix;
+            _steel.SetVector("_Across", inverse.GetRow(0));
+            _steel.SetVector("_Up", inverse.GetRow(1));
+            _steel.SetVector("_Hull", new Vector4((float)_hull.Width, (float)_hull.Height,
+                _skin.Relief ? 1 : 0, cutaway ? 0 : 1));
             _bogie.Sample(distance, travel, _speed, dt, _powered, effects, clearance, pitch, road);
             _skin.Sample(time, cutaway, _powered && road?.Boost != true, _radio, effects);
             _arms.Sample(turretDegrees, gunDegrees, turretAge, gunAge, direct, _turret, _gun, effects);
             _arms.SampleAuxiliary(progress, observe, animateNew, effects);
+            if (observe)
+            {
+                _marks.Observe(time, animateNew && effects);
+                if (_hull.DetailedMounts) _arms.ShowLosses(Root, _hull, _steel);
+                ObserveHeat();
+            }
             _marks.Sample(time, cutaway, effects);
+            Atmosphere(time, !cutaway, effects, turretAge, gunAge, direct);
             if (_owner && _rooms == null && observe)
                 _rooms = new Interior(Root, _hull, _steel, _flat, _sprites, _effects);
             _rooms?.Sample(time, dt, progress, cutaway, observe, effects, _powered && road?.Boost != true,
@@ -116,6 +121,8 @@ namespace BastionMarch.Presentation.Bastions
             _marks.Dispose();
             _bogie.Dispose();
             _effects.Dispose();
+            Release(_steel);
+            Release(_skin.Relief);
             if (Root == null) return;
             Visible(Root, false);
             foreach (var filter in Root.GetComponentsInChildren<MeshFilter>(true))

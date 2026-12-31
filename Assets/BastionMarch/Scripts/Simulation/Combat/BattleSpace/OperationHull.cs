@@ -82,6 +82,12 @@ namespace BastionMarch.Simulation.Combat
     {
         public int PanelId { get; internal set; } = -1;
         public int RoomId { get; internal set; } = -1;
+        public int StationId { get; internal set; } = -1;
+        public OpSurface Surface { get; internal set; }
+        public OpPoint SurfacePoint { get; internal set; }
+        public OpPoint SurfaceDirection { get; internal set; }
+        public OpPoint SurfaceNormal { get; internal set; }
+        public double SurfaceDepth { get; internal set; }
         public OpPoint Point { get; internal set; }
         public OpPoint Direction { get; internal set; }
         public OpMark Mark { get; internal set; }
@@ -145,11 +151,14 @@ namespace BastionMarch.Simulation.Combat
         public OpOrder Emergency { get; internal set; }
         public int Priority { get; internal set; }=-1;
         public bool IsFront { get; }
+        public bool DetailedMounts { get; }
+        public bool MastUpright => !DetailedMounts || Find(OpRole.Radio).Active;
         public static OperationHull Front(OpFrame frame)=>new(frame,true);
         public OperationHull(OpFrame frame):this(frame,false) {}
-        internal OperationHull(OpFrame frame,bool front)
+        internal OperationHull(OpFrame frame,bool front,bool detailedMounts=true)
         {
             IsFront=front;
+            DetailedMounts=front && detailedMounts;
             Frame=frame;
             Rooms=_rooms.AsReadOnly();
             Walls=_walls.AsReadOnly();
@@ -157,12 +166,20 @@ namespace BastionMarch.Simulation.Combat
             Scars=_scars.AsReadOnly();
             Assemble();
             FitPosts();
+            if(DetailedMounts)
+                foreach(var post in Posts) post.BuildProfile(frame);
             Crew=new OperationCrew(this);
         }
 
         public void Scar(OpScar scar)
         {
             scar.Tick=Tick;
+            if(scar.Surface==OpSurface.Hull)
+            {
+                scar.SurfacePoint=scar.Point;
+                scar.SurfaceDirection=scar.Direction;
+                if(scar.PanelId>=0) scar.SurfaceNormal=Panels[scar.PanelId].Normal;
+            }
             _scars.Add(scar);
         }
 

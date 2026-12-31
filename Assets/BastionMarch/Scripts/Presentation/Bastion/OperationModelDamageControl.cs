@@ -8,7 +8,7 @@ namespace BastionMarch.Presentation.Bastions
     {
         private sealed partial class Interior
         {
-            private sealed class Bay
+            private sealed partial class Bay
             {
                 internal readonly OpRoom Room;
                 internal int Occupants;
@@ -33,7 +33,7 @@ namespace BastionMarch.Presentation.Bastions
 
                 internal void Fumes(Interior view, float time, bool cut, bool effects)
                 {
-                    bool show = effects && (_fire > 0 || cut && (_smoke > 0 || _heat > .32f));
+                    bool show = cut && effects && (_fire > 0 || _smoke > 0 || _heat > .32f);
                     if (!show)
                     {
                         if (_body) Visible(_body, false);
@@ -43,45 +43,65 @@ namespace BastionMarch.Presentation.Bastions
                     {
                         _body = Node(view._fx.Body, "Operation combustion " + Room.Id);
                         _glow = view._fx.SpriteView(_body, Mask.Glow, 5);
-                        _clouds = view._fx.Pool(_body, 6, Mask.Smoke, 8);
-                        _tongues = view._fx.Pool(_body, 6, Mask.Flame, 7);
+                        _clouds = view._fx.Pool(_body, 10, Mask.Smoke, 8);
+                        _tongues = view._fx.Pool(_body, 9, Mask.Flame, 7);
                         _embers = view._fx.Pool(_body, 4, Mask.Spark, 9);
                     }
                     Visible(_body, true);
                     float fire = Mathf.Clamp01(_fire / 6f);
                     float soot = Mathf.Max(fire * .7f, Mathf.Clamp01(_smoke / 8f));
                     float seed = Room.Id * .7385f;
-                    var source = Local(Room.Center) + new Vector2(.185f, cut ? -.672f : .394f);
-                    float pulse = .9f + .1f * Mathf.Cos(time * 21 + seed);
-                    float span = Mathf.Min(Room.Width * .88f, .622f + fire * .62f);
-                    float intensity = Mathf.Max(fire * pulse, (_heat - .32f) * .73f);
-                    Draw(_glow, source + Vector2.up * .466f, 0,
-                        span * 4.42f, 3.17f, new Color(1, .273f, .041f, intensity));
+                    CompartmentFire(time, fire, soot, seed);
+                }
+
+                // The flame starts at the same local repair point as the
+                // nozzle. Plumes rise, then split and spread under this deck.
+                // Reuse a single pool and stay inside the room's bounds.
+                private void CompartmentFire(float time, float fire, float soot, float seed)
+                {
+                    float half = 1.5f * Room.Width;
+                    var deck = Local(Room.Center) - Vector2.up;
+                    float pulse = .9f + .06f * Mathf.Cos(time * 17 + seed) + .04f * Mathf.Sin(time * 31);
+                    float strength = Mathf.Sqrt(fire) * pulse;
+                    float heat = Mathf.Max(strength, Mathf.Clamp01((_heat - .32f) * .81f));
+                    Draw(_glow, deck + new Vector2(.185f, .813f), 0,
+                        Mathf.Min(2 * half - .52f, 1.97f + heat * 2.4f), 1.58f,
+                        new Color(1, .32f, .041f, heat * .81f));
+
                     for (int i = 0; i < _clouds.Length; i++)
                     {
-                        float t = Mathf.Repeat(time * (cut ? .569f : .393f) + i * .38197f + seed, 1);
-                        float ease = Mathf.Sin(t * Mathf.PI);
-                        float r = cut ? .713f + t * .721f : 1 + t * (2.12f + fire * 2.67f);
-                        float x = cut ? (t * 2 - 1) * (i % 2 == 0 ? 1 : -1) * Room.Width * .85f : -t * 3.2f;
-                        float y = cut ? .68f + t * .762f : .438f + t * 5.151f;
-                        Draw(_clouds[i], source + new Vector2(x, y), 54 * i + t * 77, 1.53f * r, .84f * r,
-                            new Color(.135f, .127f, .116f, soot * ease * (cut ? .711f : .937f)));
+                        float t = Mathf.Repeat(time * (.527f + i * .027f) + i * .38197f + seed, 1);
+                        float roll = Mathf.SmoothStep(0, 1, Mathf.Clamp01((t - .21f) / .79f));
+                        float width = .677f + .589f * t + .39f * roll;
+                        float size = .633f + .204f * t - .224f * roll;
+                        float side = i % 2 == 0 ? 1 : -1;
+                        float y = .76f + .783f * Mathf.SmoothStep(0, 1, Mathf.Min(1, 2.08f * t));
+                        float x = Mathf.Lerp(.185f, side * (half - width * .54f - .154f), roll);
+                        float curl = Mathf.Sin(14 * t + i) * (1 - roll);
+                        float opacity = Mathf.Sin(t * Mathf.PI) * Mathf.Sqrt(soot);
+                        Draw(_clouds[i], deck + new Vector2(x + .107f * curl, y), 14 * curl,
+                            width, size, new Color(.15f + fire * .22f * (1 - t), .134f, .121f, opacity * .92f));
                     }
                     for (int i = 0; i < _tongues.Length; i++)
                     {
-                        float t = Mathf.Repeat(time * (1.615f + .125f * i) + .4433f * i + seed, 1);
-                        float x = span * (.318f * i - .794f);
+                        float t = Mathf.Repeat(time * (1.39f + .106f * i) + .38196f * i + seed, 1);
                         float wave = Mathf.Sin(t * Mathf.PI);
-                        float h = (.523f + wave * fire + .262f * t) * (cut ? 1 : 1.379f);
-                        float a = wave * Mathf.Clamp01(fire * 3.22f);
-                        Draw(_tongues[i], source + new Vector2(x, h * .384f + t * .183f), 77 + t * 30,
-                            h, span * (.378f + .201f * wave), new Color(1, .28f + i % 2 * .376f, .069f, a));
+                        bool core = i >= 6;
+                        float x = core ? (i - 7) * .181f : (i - 2.5f) * (.122f + strength * .042f);
+                        float h = (.28f + strength * (.69f + .39f * t) + wave * .144f) * (core ? .59f : 1);
+                        float bend = Mathf.Sin(7 * t + i * 2.155f);
+                        float alpha = wave * Mathf.Clamp01(strength * 2.66f);
+                        var at = deck + new Vector2(.185f + x + bend * .058f, .218f + h * .478f);
+                        Draw(_tongues[i], at, 90 - bend * 12, h, (.321f + strength * .349f),
+                            core ? new Color(1, .868f, .341f, alpha) : new Color(1, .25f + wave * .207f, .032f, alpha));
                     }
                     for (int i = 0; i < _embers.Length; i++)
                     {
-                        float t = Mathf.Repeat(time * 1.57f + seed + .7233f * i, 1);
-                        Draw(_embers[i], source + new Vector2(.366f * (i - 1.5f) - .21f * t, 1.61f * t),
-                            99, .154f, .054f, new Color(1, .764f, .294f, Mathf.Sin(Mathf.PI * t) * fire));
+                        float t = Mathf.Repeat(time * (1.34f + .158f * i) + seed + .7233f * i, 1);
+                        float x = .315f * (i - 1.5f) + .185f + .147f * Mathf.Sin(i + t * 9.2f);
+                        Draw(_embers[i], deck + new Vector2(x, .54f + 1.1f * t),
+                            90 + 22 * Mathf.Cos(i * 3.27f + 9 * t), .126f, .038f,
+                            new Color(1, .87f - .35f * t, .392f, Mathf.Sin(Mathf.PI * t) * strength));
                     }
                 }
             }

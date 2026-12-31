@@ -84,6 +84,7 @@ namespace BastionMarch.Presentation.Bastions
                 if (_inside == null) return;
                 if (powered) _kit.Tick(dt);
                 if (!Visible(_inside, cut && !domestic)) return;
+                foreach (var bay in _bays) bay.Illuminate(this, time, powered, effects);
                 foreach (var door in _doors) door.Sample(this);
                 foreach (var machine in _machines) machine.Sample(this, powered, _stores);
                 foreach (var person in _crew) person.Pose(this, time, _advance);
@@ -94,12 +95,16 @@ namespace BastionMarch.Presentation.Bastions
             {
                 _inside = Node(_parent, "Operation cutaway");
                 ShowcaseRooms.OperationShell(_inside, _hull, _steel);
+                var plant = _hull.Find(OpRole.Generator);
                 foreach (var bay in _bays)
                 {
                     var room = bay.Room;
                     switch (room.Role)
                     {
                         case OpRole.Hull:
+                            if (room.Width == 1 && room.Y == plant.Y && room.Max.X == plant.Min.X)
+                                _machines.Add(new Fitting(this, bay, null, 1, 0, 1));
+                            continue;
                         case OpRole.Shaft:
                         case OpRole.Hangar: continue;
                     }
@@ -167,7 +172,7 @@ namespace BastionMarch.Presentation.Bastions
                     _art.sharedMaterial = view._sprites;
                     _art.sortingOrder = 1;
                     _running = Node(group, "Live");
-                    view._kit.AddMarchMotion(_running, id, Vector2.zero, view._sprites, true);
+                    if (id != null) view._kit.AddMarchMotion(_running, id, Vector2.zero, view._sprites, true);
                 }
 
                 internal void Sample(Interior view, bool powered, bool stores)
@@ -176,9 +181,12 @@ namespace BastionMarch.Presentation.Bastions
                     int key = _room.Condition + (live ? 1000 : 0) + (stores ? 2000 : 0);
                     if (key == _key) return;
                     _key = key;
-                    _art.sprite = _id == ModuleDefinitionIds.StandardAmmoStorage
-                        ? view._kit.Get(_id, _native, live, stores)
-                        : view._kit.MarchEquipment(_id, _native, live);
+                    _art.sprite = _id switch
+                    {
+                        null => view._kit.IsolationPanel(live),
+                        ModuleDefinitionIds.StandardAmmoStorage => view._kit.Get(_id, _native, live, stores),
+                        _ => view._kit.MarchEquipment(_id, _native, live)
+                    };
                     _art.color = Color.Lerp(new Color(.37f, .29f, .23f), Color.white, _room.Condition * .01f);
                     if (_running.childCount == 0) return;
                     Visible(_running, live);

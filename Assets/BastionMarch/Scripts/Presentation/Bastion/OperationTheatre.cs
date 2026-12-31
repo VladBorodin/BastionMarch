@@ -109,6 +109,9 @@ namespace BastionMarch.Presentation.Bastions
 
         internal void Display(BastionOperation game,float time)
         {
+            var clock=new Vector4(1,time,0,0);
+            _sky.SetVector("_OperationTime",clock);
+            _sky2.SetVector("_OperationTime",clock);
             var h=game.Hull;
             var stage=game.Run?.Stage;
             var b=game.Combat ? game.Run.Battle : null;

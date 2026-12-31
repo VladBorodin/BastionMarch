@@ -3,6 +3,8 @@ Shader "BastionMarch/Showcase/Plate"
     Properties
     {
         _LightLevel ("Light level", Range(0, 1)) = 1
+        [HideInInspector] _Relief ("Projected side depth", 2D) = "black" {}
+        [HideInInspector] _Hull ("Hull size, relief and exterior", Vector) = (0,0,0,0)
         _Wear ("Surface wear", Range(0, 1)) = 1
     }
     SubShader
@@ -24,8 +26,12 @@ Shader "BastionMarch/Showcase/Plate"
             CBUFFER_START(UnityPerMaterial)
                 float _LightLevel;
                 float _Wear;
+                float4 _Hull, _Across, _Up, _Battery;
+                float4 _Discharge, _Embers, _TintFlash;
             CBUFFER_END
 
+            TEXTURE2D(_Relief);
+            SAMPLER(sampler_Relief);
             struct Vertex
             {
                 float4 p : POSITION;
@@ -39,6 +45,7 @@ Shader "BastionMarch/Showcase/Plate"
                 float2 surface : TEXCOORD0;
                 half3 paint : COLOR;
                 half3 n : TEXCOORD1;
+                float3 local : TEXCOORD2;
             };
             Sample Vert(Vertex v)
             {
@@ -49,6 +56,8 @@ Shader "BastionMarch/Showcase/Plate"
                 o.surface = v.rest.z > .5 ? v.rest.xy : v.p.xy;
                 o.n = TransformObjectToWorldNormal(v.n);
                 o.paint = v.paint.rgb;
+                float4 world = float4(TransformObjectToWorld(v.p.xyz), 1);
+                o.local = float3(dot(world,_Across), dot(world,_Up), -v.p.z);
                 return o;
             }
             float grain(float2 p)
@@ -64,6 +73,30 @@ Shader "BastionMarch/Showcase/Plate"
                 f = f*f*(3-2*f);
                 return lerp(lerp(grain(i),grain(i+float2(1,0)),f.x),
                     lerp(grain(i+float2(0,1)),grain(i+1),f.x),f.y);
+            }
+            float Relief(float2 at)
+            {
+                return SAMPLE_TEXTURE2D_LOD(_Relief, sampler_Relief, at / max(1.,_Hull.xy), 0).r * (255./64.);
+            }
+            float flare(float2 p, float4 source)
+            {
+                float2 delta = (p - source.xy) * source.z;
+                return source.w / (1 + dot(delta, delta));
+            }
+            // Four near samples catch occlusion in seams. Two longer samples
+            // face the warm sky. Depth is measured in hull metres and never
+            // sampled across the exposed face of a cutaway.
+            float2 Joints(float3 q, float detail)
+            {
+                float2 pos = q.xy;
+                float4 nearZ = float4(Relief(pos+float2(.048,0)),Relief(pos-float2(.048,0)),
+                    Relief(pos+float2(0,.048)),Relief(pos-float2(0,.048)));
+                float4 block = saturate((nearZ - q.z - .009)*11.);
+                float4 chip = saturate((q.z - nearZ - .015)*19.);
+                float2 upper = float2(Relief(pos+float2(.057,.086)),Relief(pos+float2(.13,.21)));
+                float2 shelter = saturate((upper - q.z - float2(.042,.12))*float2(9.,6.));
+                float shadow = dot(block, float4(.10,.066,.135,.044)) + dot(shelter,float2(.16,.12));
+                return float2(shadow * (.57+.43*detail), saturate(dot(chip,float4(.6,.3,1,.21)))*detail);
             }
             half4 Shade(Sample i) : SV_Target
             {
@@ -85,6 +118,58 @@ Shader "BastionMarch/Showcase/Plate"
                 float lighting = .51 + .76 * saturate(d);
                 patina *= lerp(1,lighting,_Wear);
                 patina += _Wear * smoothstep(.80,.98,d) * float3(.14,.125,.095);
+                UNITY_BRANCH if (_Hull.x > 0)
+                {
+                    float3 q = i.local;
+                    float2 pos = q.xy;
+                    float pixel = length(fwidth(p));
+                    float sharp = 1 - smoothstep(.012,.065,pixel);
+                    float high = smoothstep(-1., _Hull.y + 1., pos.y);
+                    float2 joint = 0;
+                    UNITY_BRANCH if (_Hull.z > .5 && _Hull.w > .5 && pos.y > .05 && pos.y < _Hull.y &&
+                        abs(pos.x - p.x) + abs(pos.y - p.y) < .025)
+                        joint = Joints(q,sharp);
+                    float oil = stains(p*float2(1.7,.39)+float2(21.3,4.7));
+                    float rust = stains(p*float2(7.7,.86) + float2(14.2,5.1));
+                    float pits = stains(p*float2(48.,41.));
+                    float coarse = stains(p*float2(14.,21.)+45.7);
+                    float fleck = lerp(.5,.53*pits+.28*coarse+.19*g,sharp);
+                    float dry = smoothstep(.46,.79, .64*rust+.36*streak);
+                    float3 undercoat = float3(.75,.417,.212);
+                    float edge = saturate(joint.y+max(n.y,0.)*.63);
+                    float broken = smoothstep(.603,.756,fleck+.13*(coarse-.52));
+                    float stain = saturate(joint.x*1.6+dry*.22+edge*.21);
+                    // Cool reflected light below, warm glancing light above.
+                    float3 sky = lerp(float3(.749,.847,.913),float3(1.058,1.048,.993),high);
+                    float openAir = max(_Hull.w, smoothstep(_Hull.y-.1, _Hull.y+.02,pos.y));
+                    float relief = saturate(.35 + .38*(q.z-1.6));
+                    float3 surface = i.paint*(.962+.26*(a-.5)+.17*(oil-.5)+.135*(dirt-.5)
+                        +.233*(fleck-.5)+.082*(streak-.5));
+                    surface *= (1.-.19*dry)*(.942+.12*relief);
+                    surface = lerp(surface,undercoat,stain*broken*.57);
+                    surface = lerp(surface,float3(.86,.814,.701),edge*broken*.58);
+                    float sunlight = saturate(dot(n,float3(.366,.805,-.467)));
+                    float key = .485+1.05*sunlight;
+                    float3 glint = normalize(float3(.21,.426,-.88));
+                    float spec = pow(saturate(dot(n,glint)),34.)*(.25+.75*fleck);
+                    float rim = smoothstep(.61,.96,n.y);
+                    float3 finish = sky * surface * key;
+                    finish += float3(1,.84,.59) * (spec*.468 + rim*.161);
+                    finish += float3(.022,.037,.048) * (1.-sunlight);
+                    float ledge = .21*exp2(-abs(_Hull.y-pos.y)*6.)*step(pos.y,_Hull.y);
+                    float2 foot = (pos-_Battery.xy) * float2(.43,1.98);
+                    float cast = .32*exp2(-dot(foot,foot));
+                    float shade = min(.67, joint.x*.9+ledge+cast);
+                    finish = lerp(finish,finish*float3(.26,.32,.38),min(1.,shade*1.44));
+                    finish += float3(.098,.088,.071)*edge*(.32+.68*fleck);
+                    // The thin belts and tyres still need a diffuse bounce
+                    // from the road, especially below the shadow of the hull.
+                    float road = 1 - smoothstep(-.5,.45,pos.y);
+                    finish = lerp(finish,patina * float3(.91,.957,1.01),.68*road);
+                    patina = lerp(patina,finish,openAir);
+                    patina += (.47+surface) * (flare(pos,_Discharge)*_TintFlash.rgb+
+                        flare(pos,_Embers)*float3(1,.375,.073)) * openAir;
+                }
                 patina *= _LightLevel;
                 #ifndef UNITY_COLORSPACE_GAMMA
                     patina = SRGBToLinear(saturate(patina));

@@ -10,6 +10,8 @@ namespace BastionMarch.Presentation.Bastions
         {
             private readonly OpFrame _frame;
             private readonly Transform _cover, _mast, _beacon;
+            internal Transform Mast => _mast;
+            internal Texture2D Relief { get; }
             private readonly Transform[] _fans = new Transform[2];
             private readonly SpriteRenderer[] _exhaust;
             private readonly Lights _lights = new();
@@ -61,6 +63,11 @@ namespace BastionMarch.Presentation.Bastions
                 _end = right;
                 foreach (var p in hull.Panels) Armour(belt, p);
                 var insignia = Features(face, symbols, (float)hull.TurretPivot.X, owner);
+                if (_frame == OpFrame.Tracked)
+                {
+                    Relief = Press.Relief(_width, _height, face, belt);
+                    metal.SetTexture("_Relief", Relief);
+                }
                 envelope.Mount(_cover, "Operation pressure shell", metal);
                 face.Mount(_cover, "Operation service doors", metal, _lights);
                 symbols.Mount(insignia, "Operation insignia", flat);
@@ -73,7 +80,7 @@ namespace BastionMarch.Presentation.Bastions
                 var pin = OperationBallistics.MastBase(hull);
                 _mast.localPosition = P((float)pin.X, (float)pin.Y);
                 _beacon = Aerial(_mast, metal, flat);
-                _exhaust = fx.Pool(fx.Body, 11, Mask.Smoke, 3);
+                _exhaust = fx.Pool(fx.Body, 16, Mask.Smoke, 3);
             }
 
             internal void Sample(float time, bool cut, bool powered, bool radio, bool effects)
@@ -89,12 +96,12 @@ namespace BastionMarch.Presentation.Bastions
                 if (!effects) return;
                 for (int i = 0; i < _exhaust.Length; i++)
                 {
-                    float t = Mathf.Repeat(time * .346f + .423f * i, 1);
-                    float r = .61f + t * (2.76f + .297f * (i % 5));
-                    float x = _stack.x - t * t * 5.84f + .152f * Mathf.Sin(i * 5.2f + time);
-                    float y = _stack.y + t * (3.194f + .434f * (i % 3));
+                    float t = Mathf.Repeat(time * .292f + .381966f * i, 1);
+                    float r = .83f + t * (3.3f + .357f * (i % 5));
+                    float x = _stack.x - t * t * 7.24f + .197f * Mathf.Sin(i * 5.2f + time);
+                    float y = _stack.y + t * (4.07f + .535f * (i % 3));
                     Draw(_exhaust[i], P(x, y), 127 * i + t * 44, r * 1.372f, r,
-                        new Color(.227f, .225f, .204f, powered ? .574f * (1 - t) : 0));
+                        new Color(.49f, .475f, .443f, powered ? .73f * (1 - t) * Mathf.Min(1, t * 19) : 0));
                 }
             }
 
@@ -219,6 +226,8 @@ namespace BastionMarch.Presentation.Bastions
                     else
                     {
                         m.Panel(x + .287f, y + .404f, x + span - .274f, y + 1.641f, 1.907f, _paint);
+                        if (_frame == OpFrame.Tracked && y + Deck == _height && i == count - 2)
+                            OilStation(m, x, y, span);
                         m.Studs(P(x + .438f, y + 1.498f), P(x + span - .451f, y + 1.498f), 7, 1.968f);
                         m.Bar(P(x + .62f, y + .628f), P(x + span - .917f, y + .628f), .091f, 1.939f, Shade);
                         m.Pipe(2.017f, Bare, .047f, P(x + .789f, y + .916f), P(x + .956f, y + 1.117f),

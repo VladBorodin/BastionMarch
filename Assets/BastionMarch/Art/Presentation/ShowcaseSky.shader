@@ -14,6 +14,7 @@ Shader "BastionMarch/Showcase/Quarry"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
             float2 _Observer;
+            float2 _OperationTime;
             struct View {float4 pos:SV_POSITION; float2 p:TEXCOORD0;};
             View Vert(float4 vertex:POSITION)
             {
@@ -50,7 +51,7 @@ Shader "BastionMarch/Showcase/Quarry"
             {
                 float2 p = i.p;
                 float h = saturate((p.y+.6)/17);
-                float2 wind = float2(_Time.y*.012,0);
+                float2 wind = float2(lerp(_Time.y,-_OperationTime.y, _OperationTime.x)*.012,0);
                 float v = cloud(p*float2(.10,.24)-wind);
                 float smog = cloud(p*float2(.22,.54)+v*.6-wind*1.5);
                 float grain = (H(floor(i.pos.xy))-.5)*.021;
@@ -61,6 +62,45 @@ Shader "BastionMarch/Showcase/Quarry"
                 sky += .16*veil*float3(1,.87,.70) - .08*smog;
                 sky += exp(-glow*.21)*float3(.44,.30,.15);
                 sky = lerp(sky,float3(1,.976,.778), (1-smoothstep(1.31,1.36,glow))*(1-veil*.41));
+                if (_OperationTime.x > .5)
+                {
+                    // Low sun above a warm inversion layer. Long strata of
+                    // dust move separately from the tops of the clouds.
+                    float2 focus = p - float2(22.7,16.3);
+                    float d = length(focus);
+                    float upper = smoothstep(1.,23.,p.y);
+                    float sheets = cloud(p*float2(.055,.435)-wind*.83+smog*.21);
+                    float hazeLine = smoothstep(.21,.875,sheets*.48+v*.63);
+                    float3 cool = lerp(float3(.616,.642,.61),float3(.104,.244,.315),upper);
+                    float3 bank = lerp(float3(.99,.767,.488),float3(.581,.69,.683),upper);
+                    sky = lerp(cool, bank, saturate(.57*hazeLine+.31*smog));
+                    sky = lerp(sky,float3(.926,.735,.517),.66*exp2(-abs(p.y-4.)*.24));
+                    float backlit = exp2(-d*.148);
+                    float stray = pow(saturate(1.-abs(focus.y+.25*focus.x)*.082),5.);
+                    sky += float3(1,.667,.311)*(backlit*(.47-.28*hazeLine)+stray*backlit*.16);
+                    sky += float3(.193,.103,.057)*exp2(-d*.059);
+                    float shadow = smoothstep(.39,.66,sheets*.61+v*.39);
+                    sky = lerp(sky,float3(1,.984,.867), (1-smoothstep(1.72,1.812,d))*(1-.48*shadow));
+                    sky -= (.37*shadow+.2*v)*upper*upper*float3(.17,.13,.099);
+                    // Remote blast furnaces occupy a slower parallax plane
+                    // than the conveyors. Smoke breaks up before cloud height.
+                    float colx = floor((p.x+19.)/36.);
+                    float x = p.x + 19. - colx*36. - 17. - 2.*H(float2(colx,1.));
+                    float tower = 9.16 + 4.12*H(float2(colx,4.));
+                    float2 flues = float2(x-2.6,x+1.3);
+                    float2 height = float2(tower*.78,tower);
+                    float2 cap = abs(p.y-height+.16);
+                    float2 cone = .228 + .036*(height-p.y) + .069*step(cap,.134);
+                    float2 silhouette = (1-smoothstep(cone-.043,cone+.043,abs(flues))) * (1-smoothstep(height-.04,height+.04,p.y));
+                    float plume = p.y-tower;
+                    float column = abs(flues.y+.034*plume*plume+(v-.5)*.49);
+                    float soot = saturate(1-column/max(.27,.29+plume*.42));
+                    soot *= (1-smoothstep(0.,6.,plume))*step(-.1,plume)*saturate((smog-.23)*3.);
+                    float stripes = smoothstep(.47,.52,frac((tower-p.y)*1.21))*smoothstep(6.7,8.,p.y);
+                    sky = lerp(sky,float3(.478,.451,.402),.39*soot);
+                    sky = lerp(sky,lerp(float3(.532,.493,.422),float3(.847,.686,.516),stripes),
+                        .43*max(silhouette.x,silhouette.y));
+                }
                 // Distant terraces dissolve into dust above the hardpan.
                 float ridge1 = 2.3 + cloud(float2(p.x*.095,12.7))*6.5 + .13*N(p*2.7);
                 float ridge2 = 1.0 + cloud(float2(p.x*.165,7.8))*5.0 + .05*N(p*4);

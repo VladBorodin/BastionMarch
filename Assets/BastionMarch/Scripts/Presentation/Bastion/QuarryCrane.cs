@@ -10,7 +10,7 @@ namespace BastionMarch.Presentation.Bastions
 
         // Permanently fitted winch, hydraulic pack and front slew bearing.
         // The arm and wire belong to the operation, not to an unseen scout.
-        internal static Transform ScoutHoist(Transform truck, Material steel)
+        internal static Transform ScoutHoist(Transform truck, Material steel, ReconSheet sheet = null)
         {
             var m = new Press();
             m.Panel(-2.154f, 1.238f, -.713f, 1.744f, .449f, Coal, .073f);
@@ -30,6 +30,7 @@ namespace BastionMarch.Presentation.Bastions
             m.Disk(Hoist.x, Hoist.y, .187f, .857f, Shade, 16, .036f, .134f);
             m.Stud(Hoist.x, Hoist.y, .899f, .113f);
             m.Pipe(.832f, Rust, .035f, P(.563f, 1.149f), P(.815f, 1.149f), P(1.096f, 1.353f));
+            if (sheet != null) return m.Print(truck, "Scout engineering kit", sheet);
             m.Mount(truck, "Scout engineering kit", steel);
             return truck.GetChild(truck.childCount - 1);
         }

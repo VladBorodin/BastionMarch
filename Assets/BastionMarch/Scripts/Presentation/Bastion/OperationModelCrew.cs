@@ -29,7 +29,7 @@ namespace BastionMarch.Presentation.Bastions
                 private int _room, _from, _index;
                 private Vector2 _start, _end;
                 private float _portal, _length, _offset;
-                private SpriteRenderer _figure;
+                private SpriteRenderer _figure, _shadow, _contact;
                 internal Vector2 Location => _end;
                 internal Vector2 At { get; private set; }
 
@@ -61,7 +61,7 @@ namespace BastionMarch.Presentation.Bastions
                     float w = bay.Room.Width * 3;
                     float gap = Mathf.Min(1.63f, (w - .98f) / Mathf.Max(1, bay.Occupants - 1));
                     _end = Local(bay.Room.Center) + Vector2.right * ((_index - .5f * (bay.Occupants - 1)) * gap);
-                    _left = (_member.Id & 1) != 0;
+                    _left = bay.Occupants > 1 ? _index % 2 == 1 : (_member.Id & 1) != 0;
                     _offset = 0;
                 }
 
@@ -125,6 +125,7 @@ namespace BastionMarch.Presentation.Bastions
                     if (!_visible)
                     {
                         if (_figure) _figure.enabled = false;
+                        if (_shadow) _shadow.enabled = _contact.enabled = false;
                         return;
                     }
                     if (!_figure)
@@ -132,6 +133,11 @@ namespace BastionMarch.Presentation.Bastions
                         var tr = Node(view._inside, "Crew " + _member.Id);
                         _figure = tr.gameObject.AddComponent<SpriteRenderer>();
                         _figure.sharedMaterial = view._sprites;
+                        var back = Node(view._inside, "Cast shadow " + _member.Id);
+                        _shadow = back.gameObject.AddComponent<SpriteRenderer>();
+                        _shadow.sharedMaterial = view._sprites;
+                        _shadow.sortingOrder = 3;
+                        _contact = view._fx.SpriteView(view._inside, Mask.Glow, 3);
                     }
                     _figure.enabled = true;
                     float t = Mathf.Clamp01(progress);
@@ -143,11 +149,12 @@ namespace BastionMarch.Presentation.Bastions
                     bool work = !moving && _specialist;
                     bool shortPose = !prone && !work && (moving || _health == OpHealth.Light ||
                         _team.Duty == OpDuty.Blocked);
-                    // The standing drawing is 80 px. The travel and cover
-                    // set is 72 px, so compensate around the same foot line.
-                    float scale = shortPose ? 1.292f : 1.151f;
-                    float y = At.y - .357f;
-                    float pulse = Mathf.Sin(3.43f * time + _member.Id * 2.718f);
+                    // The new standing drawing is 96 px tall. Align the
+                    // 72 px travel and 80 px service sets on the same sill.
+                    bool standing = !shortPose && !work && !prone;
+                    float scale = shortPose ? 1.43f : 1.151f;
+                    float y = At.y - (standing ? .23f : shortPose ? .285f : .357f);
+                    float pulse = Mathf.Sin((1.41f + _member.Id % 5 * .177f) * time + _member.Id * 2.313f);
                     if (prone)
                     {
                         _figure.sprite = view._kit.Casualty(_health, _carried);
@@ -169,15 +176,27 @@ namespace BastionMarch.Presentation.Bastions
                         _figure.sprite = view._wardrobe.Cover();
                     else
                     {
-                        _figure.sprite = view._kit.DeckHand(_trade, pulse > .566f);
+                        _figure.sprite = view._kit.DeckHand(_trade, pulse > .51f, _member.Id % 3);
                         y += .011f * pulse;
                     }
                     _figure.transform.localScale = new Vector3(scale, scale, 1);
                     _figure.transform.localPosition = new Vector3(At.x, y, -.45f);
                     _figure.flipX = left;
                     _figure.sortingOrder = _carried ? 6 : prone || work ? 5 : 4;
-                    _figure.color = _health == OpHealth.Light ? new Color(1, .74f, .52f) :
+                    var tint = _health == OpHealth.Light ? new Color(1, .74f, .52f) :
                         _trade == BrigadeType.Medical && !prone ? new Color(.84f, 1, .99f) : Color.white;
+                    var light = view._bays[_room].BodyLight(At.x, out float cast);
+                    _figure.color = light * tint;
+                    _shadow.enabled = true;
+                    _shadow.sprite = _figure.sprite;
+                    _shadow.flipX = left;
+                    _shadow.color = new Color(.016f, .026f, .034f, .52f);
+                    _shadow.transform.localPosition = new Vector3(At.x + cast, y - .036f, -.26f);
+                    _shadow.transform.localScale = new Vector3(scale * 1.05f, scale * .937f, 1);
+                    _contact.enabled = !ladder && !_carried;
+                    _contact.color = new Color(.025f, .018f, .012f, .84f);
+                    _contact.transform.localPosition = new Vector3(At.x, At.y - .858f, -.376f);
+                    _contact.transform.localScale = new Vector3(prone ? 2 : 1.19f, .189f, 1);
                 }
             }
 

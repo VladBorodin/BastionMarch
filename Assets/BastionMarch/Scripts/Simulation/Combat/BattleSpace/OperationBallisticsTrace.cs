@@ -19,6 +19,11 @@ namespace BastionMarch.Simulation.Combat
         public int PanelId { get; }
         public OpRole Part { get; }
         public int StationId { get; }
+        public OpSurface Surface { get; }
+        public OpPoint SurfacePoint { get; }
+        public OpPoint SurfaceDirection { get; }
+        public OpPoint SurfaceNormal { get; }
+        public double SurfaceDepth { get; }
         public bool HitCover { get; }
 
         internal sealed class Receipt
@@ -38,7 +43,8 @@ namespace BastionMarch.Simulation.Combat
         internal Receipt Record { get; }
 
         internal OpContact(OpTrajectory shot,int age,OpPose target,double step,int panel,
-            OpRole part,OpPoint normal,OpPoint direction,int station=-1,bool cover=false)
+            OpRole part,OpPoint normal,OpPoint direction,int station=-1,bool cover=false,
+            OpSurface surface=OpSurface.Hull,OpOutline shape=null)
         {
             bool hit=part!=OpRole.Hull || panel>=0;
             PathTime=age+step;
@@ -52,6 +58,19 @@ namespace BastionMarch.Simulation.Combat
             PanelId=panel;
             Part=part;
             StationId=station;
+            // Freeze the part transform now. A replay, a later change of
+            // elevation or the impact itself must never move its local anchor.
+            var hull=target.Hull;
+            var origin=station>=0 ? hull.Posts[station].Pivot :
+                part==OpRole.Radio ? OperationBallistics.MastBase(hull) : default;
+            double angle=surface==OpSurface.Barrel ? hull.Posts[station].Angle :
+                part==OpRole.Radio ? OperationBallistics.MastAngle(hull) : 0;
+            Surface=part==OpRole.Engine ? OpSurface.Drive : part==OpRole.Radio ? OpSurface.Mast :
+                station>=0 && surface!=OpSurface.Barrel ? OpSurface.Base : surface;
+            SurfacePoint=angle==0 ? Local-origin : (Local-origin).Rotated(-angle);
+            SurfaceDirection=angle==0 ? direction : direction.Rotated(-angle);
+            SurfaceNormal=angle==0 ? normal : normal.Rotated(-angle);
+            SurfaceDepth=shape?.Depth(SurfacePoint,SurfaceNormal) ?? 0;
             Record=hit ? new Receipt(target.Hull,shot.Weapon) : null;
         }
     }
@@ -79,13 +98,15 @@ namespace BastionMarch.Simulation.Combat
             return contact;
         }
 
-        private struct Sweep
+        private partial struct Sweep
         {
             private readonly OpPoint _origin,_velocity,_halfAcceleration;
             private double _limit,_incidence;
             private int _panel,_station;
             private OpRole _part;
             private OpPoint _normal;
+            private OpSurface _surface;
+            private OpOutline _shape;
 
             internal Sweep(OpTrajectory shot,int age,OpPose target)
             {
@@ -99,11 +120,13 @@ namespace BastionMarch.Simulation.Combat
                 _station=-1;
                 _part=OpRole.Hull;
                 _normal=default;
+                _surface=OpSurface.Hull;
+                _shape=null;
             }
 
             internal OpContact Contact(OpTrajectory shot,int age,OpPose target) =>
                 new(shot,age,target,_limit,_panel,_part,_normal,
-                (_velocity+2*_limit*_halfAcceleration).Unit,_station);
+                (_velocity+2*_limit*_halfAcceleration).Unit,_station,surface:_surface,shape:_shape);
 
             internal bool Hit => _part!=OpRole.Hull || _panel>=0;
 
@@ -118,6 +141,8 @@ namespace BastionMarch.Simulation.Combat
                 _panel=_station=-1;
                 _part=OpRole.Hull;
                 _normal=default;
+                _surface=OpSurface.Hull;
+                _shape=null;
             }
 
             internal static bool Terrain(OpTrajectory shot,out double time)
@@ -138,8 +163,14 @@ namespace BastionMarch.Simulation.Combat
                 }
                 foreach (var role in Fixtures)
                 {
+                    if (hull.DetailedMounts && role!=OpRole.Engine) continue;
                     if (role==ownMount || !Bounds(hull,role,out var low,out var high)) continue;
                     Box(low,high,role,-1,role==OpRole.Turret ? 0 : role==OpRole.Gun ? 1 : -1);
+                }
+                if (hull.DetailedMounts)
+                {
+                    Equipment(hull,station);
+                    return;
                 }
                 if (!field) return;
                 for (int i=2;i<hull.Posts.Count;i++)
@@ -161,7 +192,8 @@ namespace BastionMarch.Simulation.Combat
                 Test(topLeft,low,new OpPoint(-1,0),role,panel,station);
             }
 
-            private void Test(OpPoint start,OpPoint end,OpPoint normal,OpRole part,int panel,int station=-1)
+            private void Test(OpPoint start,OpPoint end,OpPoint normal,OpRole part,int panel,int station=-1,
+                OpSurface surface=OpSurface.Hull,OpOutline shape=null)
             {
                 // Outward normals give signed distance d(t)=a*t²+b*t+c.
                 // At the entering root d'(t)=-sqrt(discriminant). Rationalize
@@ -199,6 +231,8 @@ namespace BastionMarch.Simulation.Combat
                 _part=part;
                 _panel=panel;
                 _station=station;
+                _surface=surface;
+                _shape=shape;
             }
         }
 
@@ -256,12 +290,18 @@ namespace BastionMarch.Simulation.Combat
             }
             foreach (var role in Fixtures)
             {
+                if (hull.DetailedMounts && role!=OpRole.Engine) continue;
                 if (role==mount || !Bounds(hull,role,out var low,out var high)) continue;
                 var padding=new OpPoint(radius,radius);
                 if (Clip(start,delta,low-padding,high+padding,out double entry,out double exit)
                     && entry<1 && exit>0) return false;
             }
-            if (field)
+            if (hull.DetailedMounts)
+            {
+                station??=bow ? hull.Bow : hull.Roof;
+                if (BlockedByEquipment(hull,station,start,end,radius)) return false;
+            }
+            else if (field)
                 for(int i=2;i<hull.Posts.Count;i++)
                 {
                     var post=hull.Posts[i];

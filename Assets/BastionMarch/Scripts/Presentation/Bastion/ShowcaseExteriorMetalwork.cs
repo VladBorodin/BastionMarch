@@ -27,7 +27,7 @@ namespace BastionMarch.Presentation.Bastions
         // The hull is assembled once in side elevation. Depth grows towards the observer (-Z).
         // Large parts are closed solids with hard bevel normals. Stencils and fine trim use
         // small coplanar faces at explicit offsets. No colliders, GameObjects per bolt or RNG.
-        private sealed class Press
+        private sealed partial class Press
         {
             private readonly List<Vector3> _xyz = new List<Vector3>();
             private readonly List<Vector3> _normals = new List<Vector3>();

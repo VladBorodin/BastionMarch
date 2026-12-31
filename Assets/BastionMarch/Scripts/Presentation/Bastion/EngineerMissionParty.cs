@@ -24,11 +24,13 @@ namespace BastionMarch.Presentation.Bastions
             private readonly Transform[] _wheels = new Transform[4];
             private readonly Sapper[] _team = new Sapper[3];
 
-            internal EngineerParty(Transform parent, Material steel, bool enemy)
+            internal static float HubX(int i) => (i - 1.5f) * 1.216f + (i < 2 ? -.109f : .109f);
+
+            internal EngineerParty(Transform parent, Material steel, bool enemy, ReconSheet sheet = null)
             {
                 _root = Node(parent, "Engineer detachment");
                 _carrier = Node(_root, "Armoured carrier");
-                Carrier(enemy).Mount(_carrier, "Carrier hull", steel);
+                Mount(_carrier, "Carrier hull", Carrier(enemy), steel, sheet);
                 var door = new Press();
                 door.Panel(-.38f, .66f, .39f, 1.596f, .82f, Steel, .081f, .026f);
                 door.Panel(-.329f, .72f, .336f, 1.549f, .849f, enemy ? Rust : Moss, .069f, .021f);
@@ -37,16 +39,16 @@ namespace BastionMarch.Presentation.Bastions
                 door.Bar(P(.116f, 1.179f), P(.257f, 1.179f), .047f, .895f, Bare, .014f);
                 for (int i = 0; i < 3; i++)
                     door.Panel(-.373f, .827f + i*.285f, -.291f, .901f + i*.285f, .91f, Bare, .023f);
-                _door = Mount(_carrier, "Side hatch", door, steel);
+                _door = Mount(_carrier, "Side hatch", door, steel, sheet);
                 for (int i = 0; i < _wheels.Length; i++)
                 {
-                    _wheels[i] = Mount(_carrier, "Armoured hub " + i, Tire(enemy), steel);
-                    _wheels[i].localPosition = P((i-1.5f)*1.216f + (i<2 ? -.109f : .109f), .483f);
+                    _wheels[i] = Mount(_carrier, "Armoured hub " + i, Tire(enemy), steel, sheet);
+                    _wheels[i].localPosition = P(HubX(i), .483f);
                 }
 
                 _crew = Node(_root, "Field engineers");
                 for (int i = 0; i < _team.Length; i++)
-                    _team[i] = new Sapper(_crew, steel, enemy, i);
+                    _team[i] = new Sapper(_crew, steel, enemy, i, sheet);
             }
 
             internal void Hide() => Visible(_root, false);
@@ -72,8 +74,9 @@ namespace BastionMarch.Presentation.Bastions
                 }
             }
 
-            private static Transform Mount(Transform parent, string name, Press p, Material steel)
+            private static Transform Mount(Transform parent, string name, Press p, Material steel, ReconSheet sheet)
             {
+                if (sheet != null) return p.Print(parent, name, sheet);
                 p.Mount(parent, name, steel);
                 return parent.GetChild(parent.childCount - 1);
             }
@@ -169,7 +172,7 @@ namespace BastionMarch.Presentation.Bastions
                     _shoe = new Transform[2], _upper = new Transform[2], _fore = new Transform[2];
                 private readonly int _role;
 
-                internal Sapper(Transform parent, Material steel, bool enemy, int role)
+                internal Sapper(Transform parent, Material steel, bool enemy, int role, ReconSheet sheet)
                 {
                     _role = role;
                     _root = Node(parent, "Bridge crew " + role);
@@ -213,7 +216,7 @@ namespace BastionMarch.Presentation.Bastions
                     m.Box(.074f,.403f,.122f,.429f,.339f,0x9bd6c3);
                     m.Disk(-.043f,.403f,.047f,.356f,Shade,9);
                     m.Disk(-.043f,.403f,.028f,.36f,Bare,8);
-                    _body = Mount(_root,"Sapper jacket and equipment",m,steel);
+                    _body = Mount(_root,"Sapper jacket and equipment",m,steel,sheet);
                     for (int i=0;i<2;i++)
                     {
                         float z=i==0 ? .08f : .376f;
@@ -225,7 +228,7 @@ namespace BastionMarch.Presentation.Bastions
                         var boot = new Press();
                         boot.Panel(-.055f,-.065f,.118f,.005f,z+.043f,Ink,.019f,.007f);
                         boot.Box(-.053f,-.061f,.109f,-.049f,z+.048f,Steel);
-                        _shoe[i]=Mount(_root,"Work boot",boot,steel);
+                        _shoe[i]=Mount(_root,"Work boot",boot,steel,sheet);
                     }
 
                     Transform Joint(string name, int cloth, float z, float w, float length, int cuff)
@@ -235,7 +238,7 @@ namespace BastionMarch.Presentation.Bastions
                         bar.Panel(-w*.5f,-length,w*.5f,.014f,z+.004f,cloth,w*.22f,.01f);
                         bar.Box(-w*.43f,-length*.816f,w*.42f,-length*.638f,z+.012f,cuff);
                         bar.Disk(0,-length,w*.455f,z+.015f,cuff,10,.005f,.016f);
-                        return Mount(_root,name,bar,steel);
+                        return Mount(_root,name,bar,steel,sheet);
                     }
                 }
 

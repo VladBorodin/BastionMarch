@@ -172,12 +172,24 @@ namespace BastionMarch.Simulation.Combat
                         // is no second HP bar for the same radio module.
                         int radio=Reserve(room,loss,0);
                         _hull.Note("op.gear",_room,radio);
-                        Scar(-1,_room,hit.Local,hit.Direction,_mark,Heat(0),Radius(),true);
+                        EquipmentScar(hit);
                         return units-radio;
                 }
                 _hull.Note("op.gear",_room,_gear);
-                Scar(-1,_room,hit.Local,hit.Direction,_mark,Heat(0),Radius(),true);
+                EquipmentScar(hit);
                 return units-_gear;
+            }
+
+            private void EquipmentScar(OpContact hit)
+            {
+                _hull.Scar(new OpScar
+                {
+                    RoomId=_room,Point=hit.Local,Direction=hit.Direction,Mark=_mark,
+                    Weapon=_weapon,Size=Radius(),Heat=Heat(0),External=true,
+                    StationId=hit.StationId,Surface=hit.Surface,SurfacePoint=hit.SurfacePoint,
+                    SurfaceDirection=hit.SurfaceDirection,SurfaceNormal=hit.SurfaceNormal,
+                    SurfaceDepth=hit.SurfaceDepth
+                });
             }
 
             // Pressure and plasma spread only around a shared edge inside

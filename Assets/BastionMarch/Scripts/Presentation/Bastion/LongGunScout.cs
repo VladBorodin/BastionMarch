@@ -13,28 +13,37 @@ namespace BastionMarch.Presentation.Bastions
         private readonly bool _enemy;
         private readonly Transform _truck, _standard, _mast, _binoculars, _engineers;
         private readonly Material _steel;
+        private readonly ShowcaseExterior.ReconSheet _sheet;
+        private ShowcaseExterior.ReconSheet _detachment;
         private ShowcaseExterior.EngineerParty _party;
         private EngineerMission _mission;
         private bool _dismounted, _working;
         private readonly Transform[] _wheels = new Transform[3];
         private readonly LongGunEffects _effects;
-        private readonly SpriteRenderer[] _dust;
+        private readonly SpriteRenderer[] _dust, _ground;
         private readonly SpriteRenderer _lamp, _beam;
         private bool _visible;
         private float _x, _time, _lastMotion, _mastLevel, _stride;
         private int _facing;
 
-        internal LongGunScout(Transform root, Material steel, Material flat, Material sprites, bool enemy)
+        internal LongGunScout(Transform root, Material steel, Material flat, Material sprites, bool enemy, bool printed = false)
         {
             _enemy = enemy;
             _steel = steel;
             _truck = Node(root, enemy ? "Long gun enemy scout" : "Long gun scout");
             Visible(_truck, false);
             _standard = Node(_truck, "Reconnaissance chassis");
-            ShowcaseExterior.ScoutCar(_standard, steel, flat, enemy, _wheels, out _mast, out _binoculars);
-            _engineers = ShowcaseExterior.ScoutHoist(_standard, steel);
+            if (printed) _sheet = new ShowcaseExterior.ReconSheet(sprites);
+            ShowcaseExterior.ScoutCar(_standard, steel, flat, enemy, _wheels, out _mast, out _binoculars, _sheet);
+            _engineers = ShowcaseExterior.ScoutHoist(_standard, steel, _sheet);
+            _sheet?.Seal();
             Visible(_engineers, false);
             _effects = new LongGunEffects(_truck, sprites);
+            if (printed)
+            {
+                _ground = _effects.Pool(_truck, 5, Mask.Glow, -9);
+                foreach (var r in _ground) r.name = "Operation contact shade";
+            }
             _dust = _effects.Pool(_truck, 6, Mask.Smoke, 3);
             _lamp = _effects.SpriteView(_truck, Mask.Glow, 5);
             _beam = _effects.SpriteView(_truck, Mask.Flame, 4);
@@ -101,7 +110,12 @@ namespace BastionMarch.Presentation.Bastions
             Visible(_standard, !team);
             if (team)
             {
-                _party ??= new ShowcaseExterior.EngineerParty(_truck, _steel, _enemy);
+                if (_party == null)
+                {
+                    if (_sheet != null) _detachment = new ShowcaseExterior.ReconSheet(_sheet.Finish, 1024);
+                    _party = new ShowcaseExterior.EngineerParty(_truck, _steel, _enemy, _detachment);
+                    _detachment?.Seal();
+                }
                 _party.Sample(foot, _dismounted, _working, time, time - _lastMotion, at, sign, _stride);
             }
             else _party?.Hide();
@@ -110,6 +124,8 @@ namespace BastionMarch.Presentation.Bastions
                 float angle = sign * (i * 131 - at / Radius * Mathf.Rad2Deg);
                 _wheels[i].localRotation = Quaternion.AngleAxis(angle, Vector3.forward);
             }
+
+            if (_ground != null) GroundContact(foot, team);
 
             float pause = time - _lastMotion;
             float parked = Mathf.SmoothStep(0, 1, _mastLevel);
@@ -132,9 +148,30 @@ namespace BastionMarch.Presentation.Bastions
             Visible(_truck, true);
         }
 
+        private void GroundContact(bool onFoot, bool team)
+        {
+            // Light is diffuse at the ground. Keep a narrower patch directly
+            // under each tyre. Contact shadows belong to the unit, not its FX.
+            Color shade = new(.084f, .059f, .044f, onFoot ? 0 : .68f);
+            Draw(_ground[0], new Vector2(-.147f, .048f), 0, team ? 10.36f : 8.67f, 1.18f, shade);
+            for (int i = 0; i < 4; i++)
+            {
+                float x = 0;
+                if (team) x = ShowcaseExterior.EngineerParty.HubX(i);
+                else if (i < _wheels.Length) x = _wheels[i].localPosition.x;
+                shade.a = onFoot || (!team && i == 3) ? 0 : .79f;
+                Draw(_ground[i + 1], new Vector2(x, .013f), 0, 1.968f, .392f, shade);
+            }
+        }
+
         public void Dispose()
         {
             if (!_effects.Disposed && _truck != null) Visible(_truck, false);
+            if (!_effects.Disposed)
+            {
+                _sheet?.Dispose();
+                _detachment?.Dispose();
+            }
             _effects.Dispose();
         }
     }
@@ -142,10 +179,11 @@ namespace BastionMarch.Presentation.Bastions
     internal static partial class ShowcaseExterior
     {
         internal static void ScoutCar(Transform truck, Material steel, Material flat, bool enemy,
-            Transform[] wheels, out Transform mast, out Transform binoculars)
+            Transform[] wheels, out Transform mast, out Transform binoculars, ReconSheet sheet = null)
         {
             Transform Part(Press p, string name, bool paint = false)
             {
+                if (sheet != null) return p.Print(truck, "Long gun scout " + name, sheet);
                 p.Mount(truck, "Long gun scout " + name, paint ? flat : steel);
                 return truck.GetChild(truck.childCount - 1);
             }

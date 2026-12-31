@@ -6,12 +6,12 @@ namespace BastionMarch.Presentation.Bastions
 {
     internal sealed partial class ShowcaseInterior
     {
-        internal Sprite DeckHand(BrigadeType post, bool checking)
+        internal Sprite DeckHand(BrigadeType post, bool checking, int variant)
         {
-            var key = ("operation.post", (int)post, checking, false);
+            var key = ("operation.post", (int)post * 3 + variant, checking, false);
             if (_images.TryGetValue(key, out var saved)) return saved.sprite;
-            var art = new Art(48, 80, true);
-            art.OnStation(post, checking);
+            var art = new Art(52, 96, true);
+            art.OnStation(post, checking, variant);
             return CacheSprite(key, art, new Vector2(.5f, .5f));
         }
 
@@ -39,7 +39,7 @@ namespace BastionMarch.Presentation.Bastions
         {
             // Bright hard hats and reflective yokes survive reduction to
             // a dozen screen pixels against the machinery behind the watch.
-            internal void OnStation(BrigadeType post, bool checking)
+            internal void OnStation(BrigadeType post, bool checking, int variant)
             {
                 var (coat, cap) = post switch
                 {
@@ -52,43 +52,115 @@ namespace BastionMarch.Presentation.Bastions
                     BrigadeType.Gunner => (0xc8916e, 0xff9852),
                     _ => (0xc0ad76, 0xffce8e)
                 };
-                // Boots at y=77, sleeve moves between belt and instrument.
-                Line(20, 45, 14, 71, Ink, 11);
-                Line(29, 45, 32, 71, Ink, 11);
-                Line(19, 46, 15, 69, 0x695a40, 6);
-                Line(29, 46, 32, 69, 0x8d8158, 6);
-                Rect(10, 70, 14, 8, Ink);
-                Rect(28, 70, 14, 8, Ink);
-                Rect(11, 72, 10, 2, Nickel);
-                Rect(29, 72, 10, 2, Nickel);
-                Rect(11, 59, 9, 3, Cream);
-                Rect(27, 59, 10, 3, Cream);
-                Rect(12, 19, 24, 28, Ink);
-                Rect(15, 22, 18, 19, coat);
-                Rect(17, 25, 16, 4, Cream);
-                Rect(14, 42, 19, 4, 0x483a2b);
-                Rect(28, 42, 5, 3, Brass);
-                Rect(7, 23, 10, 19, Ink);
-                Rect(9, 25, 6, 14, 0x9a6d39);
-                Rect(10, 28, 4, 3, WorkLight);
-                int hand = checking ? 28 : 39;
-                Line(21, 27, 24, 38, Ink, 10);
-                Line(24, 38, 38, hand, Ink, 9);
-                Line(21, 27, 24, 37, coat, 6);
-                Line(24, 37, 38, hand, coat, 5);
-                Rect(36, hand - 2, 6, 5, 0x9e713d);
-                Rect(18, 26, 8, 4, post == BrigadeType.Medical ? 0x248077 : Cream);
-                int dip = checking ? 2 : 0;
-                Rect(15 + dip, 5, 21, 18, Ink);
-                Rect(21 + dip, 12, 13, 9, 0xebae72);
-                Rect(28 + dip, 13, 8, 5, Ink);
-                Rect(29 + dip, 13, 6, 2, Mint);
-                Rect(17 + dip, 13, 6, 6, 0x7d8177);
-                Rect(13 + dip, 4, 23, 10, Ink);
-                Rect(16 + dip, 4, 18, 8, cap);
-                Rect(19 + dip, 3, 12, 3, 0xffffe0);
-                Rect(12 + dip, 9, 27, 4, cap);
-                Rect(24 + dip, 8, 12, 2, Cream);
+                // Keep the trade colour, vary the jacket, headgear and tools
+                // by service number so changing shifts never changes identity.
+                if (variant == 1)
+                {
+                    coat = Tint(coat, -32);
+                    cap = 0xffe6b3;
+                }
+                else if (variant == 2)
+                {
+                    coat = Tint(coat, 17);
+                    cap = Tint(cap, -31);
+                }
+                // Leather boots, a double row of reflector tape and separate
+                // knee guards stay readable against the light machine cases.
+                int hide = 0x392c22, leather = 0x835337, sole = 0x141718;
+                int cloth = Tint(coat, -36), seam = Tint(coat, -71);
+                for (int j = 0; j < 2; j++)
+                {
+                    int hip = 20 + j * 9, foot = 13 + 19 * j, knee = 21 + j * 11;
+                    int leg = j == 0 ? 0x625747 : 0x908168;
+                    Line(hip, 50, knee, 68, Ink, 12);
+                    Line(knee, 68, foot, 86, Ink, 11);
+                    Line(hip, 49, knee, 67, leg, 8);
+                    Line(knee, 68, foot, 86, leg, 7);
+                    Line(knee + 2, 70, foot + 2, 84, 0xafa384, 1);
+                    Rect(knee - 4, 64, 10, 7, hide);
+                    Rect(knee - 1, 65, 6, 4, 0x918777);
+                    Rect(foot - 5, 80, 11, 12, sole);
+                    Rect(foot - 4, 81, 9, 7, hide);
+                    Rect(foot - 4, 89, 15, 5, sole);
+                    Rect(foot + 3, 88, 7, 3, hide);
+                    Rect(foot + 5, 88, 4, 1, Nickel);
+                    Rect(foot - 3, 77, 9, 2, 0xe7d59d);
+                }
+                // A folded jacket and radio pack carry the brigade colours.
+                Plate(12, 21, 24, 34, Ink);
+                Plate(14, 23, 20, 29, cloth);
+                Rect(18, 24, 15, 21, coat);
+                Rect(18, 26, 15, 2, Tint(coat, 31));
+                Rect(17, 33, 17, 3, Cream);
+                Rect(13, 45, 22, 6, hide);
+                Rect(28, 46, 5, 3, Brass);
+                Rect(9, 43, 8, 11, Ink);
+                Rect(10, 44, 6, 9, leather);
+                Rect(10, 45, 6, 1, Brass);
+                Rect(11, 55, 10, 5, hide);
+                Rect(12, 55, 8, 3, leather);
+                Rect(5, 25, 10, 18, Ink);
+                Rect(6, 26, 8, 15, variant == 1 ? 0x965333 : 0x46534c);
+                Rect(6, 29, 8, 2, Nickel);
+                Rect(8, 37, 4, 2, WorkLight);
+                Rect(7, 20, 2, 6, Ink);
+                if (variant == 2) Line(16, 23, 30, 43, hide, 3);
+                // A handset, a hand instrument or a folded maintenance sheet.
+                int hand = variant == 1 ? (checking ? 22 : 36) :
+                    variant == 2 ? (checking ? 40 : 47) : (checking ? 30 : 46);
+                int elbow = checking ? 39 : 42;
+                Line(20, 29, 23, elbow, Ink, 11);
+                Line(23, elbow, 37, hand, Ink, 10);
+                Line(20, 29, 23, elbow, cloth, 7);
+                Line(23, elbow, 37, hand, coat, 6);
+                Line(20, 34, 22, elbow, seam, 2);
+                Rect(17, 30, 7, 5, post == BrigadeType.Medical ? 0x248077 : Cream);
+                Rect(18, 31, 5, 2, seam);
+                Rect(34, hand - 3, 8, 7, hide);
+                Rect(35, hand - 2, 6, 4, leather);
+                if (variant == 1)
+                {
+                    Line(34, hand - 3, 37, hand - 12, Ink, 6);
+                    Line(34, hand - 4, 36, hand - 10, 0x667369, 3);
+                    Line(36, hand - 12, 38, hand - 18, Ink, 2);
+                    Cable(39, hand + 2, 31, 47, 13, Ink, 1);
+                }
+                else if (variant == 2)
+                {
+                    Plate(37, hand - 7, 11, 12, hide);
+                    Rect(38, hand - 6, 9, 8, 0xd3c59a);
+                    Rect(39, hand - 4, 6, 1, Iron);
+                    Rect(39, hand - 2, 4, 1, Iron);
+                }
+                else if (checking)
+                {
+                    Line(40, 30, 45, 21, Ink, 5);
+                    Line(39, 28, 43, 21, Mint, 2);
+                }
+                // Earmuffs, goggles, lamp and chin strap. Reserve the whitest
+                // pixels for the lamp edge and the forward edge of the helmet.
+                int d = checking && variant != 1 ? 2 : variant == 1 ? -1 : 0;
+                Rect(18, 14, 12, 11, hide);
+                Plate(16 + d, 5, 18, 18, Ink);
+                Rect(21 + d, 11, 11, 10, 0xbc7747);
+                Rect(27 + d, 16, 7, 3, 0xe5ab70);
+                Rect(24 + d, 19, 7, 2, 0x83452c);
+                Rect(22 + d, 11, 13, 6, Ink);
+                Rect(28 + d, 12, 6, 3, 0x347179);
+                Rect(30 + d, 12, 4, 1, Mint);
+                Disc(19 + d, 15, 5, Ink);
+                Disc(19 + d, 15, 3, 0x8d896d);
+                Rect(19 + d, 14, 2, 2, Cream);
+                Line(20 + d, 19, 27 + d, 22, Ink, 2);
+                Plate(13 + d, 2, 21, 10, Ink);
+                Plate(15 + d, 3, 18, 8, cap);
+                Rect(13 + d, 9, 24, 3, cap);
+                Rect(17 + d, 8, 15, 1, Tint(cap, -80));
+                if (variant == 1) Rect(18 + d, 5, 10, 2, 0xaa4528);
+                if (variant == 2) Rect(20 + d, 4, 4, 6, 0xf0f0d7);
+                Rect(20 + d, 3, 8, 2, 0xffffe0);
+                Rect(30 + d, 5, 5, 5, Ink);
+                Rect(33 + d, 6, 2, 3, 0xfff9d1);
             }
 
             internal void FieldCare(OpHealth health, bool carried)

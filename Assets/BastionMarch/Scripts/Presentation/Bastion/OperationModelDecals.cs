@@ -62,7 +62,19 @@ namespace BastionMarch.Presentation.Bastions
                 float grain = Mathf.Repeat(Mathf.Sin(21.316f * u + 72.81f * v + seed * 2.82f) * 1424, 1);
                 float crust = Mathf.Sin(7 * angle + 1.22f * seed) + .58f * Mathf.Cos(12 * angle - seed);
                 float tear = Mathf.Sin(17 * angle + seed + .877f * crust);
-                float edge = r + .057f * crust + .046f * grain + .031f * tear;
+                float edge = r + .044f * crust + .048f * grain + .023f * tear;
+                // Laser burns follow the surface tangent. A dark glassy
+                // centre is bordered by oxide, fused beads and slag, without
+                // the radial tears of a kinetic penetration.
+                float ripple = 0;
+                if (mark == OpMark.Melt)
+                {
+                    ripple = Mathf.PerlinNoise(3 + x * 6 + seed, 7 + y * 4);
+                    float bead = Mathf.PerlinNoise(17 + x * 13, 9 + y * 16 + seed);
+                    float path = y - x * (.135f - seed * .11f) + .049f * Mathf.Sin(8 * x + seed);
+                    edge = Mathf.Sqrt(x * x * .73f + path * path * 1.53f)
+                        + .144f * (ripple - .5f) + .103f * (bead - .47f) + .064f * (grain - .5f);
+                }
                 float shine = Mathf.Clamp01(.61f * x - .739f * y + .311f + grain * .37f);
                 float opacity = Mathf.Clamp01((.89f - edge) * 2.1f) * (.64f + grain * .35f);
                 float light = 0;
@@ -141,19 +153,28 @@ namespace BastionMarch.Presentation.Bastions
                             opacity = 1;
                             color = edge < .336f ? 0x06080a : shine > .473f ? 0xedd1a1 : 0x9b5938;
                         }
-                        if (melt && y < -.137f)
+                        // Temper colours survive cooling. The cut is dark at
+                        // its centre, with a bright, uneven fused rim. Use the
+                        // same edge for the emissive pass as for the cold pit.
+                        if (melt && edge < .714f)
                         {
-                            float runner = Mathf.Abs(Mathf.Sin((x + .027f * crust) * 23.9f + seed));
-                            if (runner < .619f + .523f * y && Mathf.Abs(x) < .394f && r < .899f)
+                            float pool = edge + .017f * (ripple - .45f);
+                            opacity = Mathf.Max(opacity, .74f + .23f * grain);
+                            color = pool > .642f ? 0x322c25 : pool > .534f ? 0x343338 :
+                                pool > .443f ? 0x47343a : pool > .386f ? 0x9c6544 :
+                                pool > .289f ? (shine + grain * .3f > .573f ? 0xe7be82 : 0x80472b) :
+                                pool > .231f ? 0x492c21 : 0x120f0f;
+                            float lip = Mathf.Clamp01(1 - 9.3f * Mathf.Abs(pool - .343f));
+                            light = lip * (.59f + .41f * grain) + Mathf.Clamp01(1 - 4.77f * pool) * .22f;
+                            if (grain > .882f && ripple > .5f && pool > .394f && pool < .553f)
                             {
-                                opacity = 1;
-                                color = runner < .118f ? 0xb26938 : 0x502e20;
-                                light = Mathf.Clamp01(1.43f + y);
+                                color = 0xbd8052;
+                                light = grain * .84f;
                             }
                         }
-                        light = Mathf.Max(light, hole ?
-                            Mathf.Clamp01(1 - 8.144f * Mathf.Abs(edge - .391f)) :
-                            Mathf.Clamp01(1.08f - 1.851f * edge + .332f * grain));
+                        if (!melt)
+                            light = hole ? Mathf.Clamp01(1 - 8.144f * Mathf.Abs(edge - .391f)) :
+                                Mathf.Clamp01(1.08f - 1.851f * edge + .332f * grain);
                         break;
                     }
                 }

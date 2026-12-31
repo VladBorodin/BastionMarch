@@ -21,11 +21,12 @@ namespace BastionMarch.Presentation.Bastions
             private readonly float _rise, _half, _span;
             private float _height, _origin, _sin, _cos, _x;
             private OperationRoad _road;
+            internal Transform Chassis { get; }
 
             internal OperationBogie(Transform parent, OperationHull hull, Material steel, Material flat,
                 Material sprites)
             {
-                var chassis = Node(parent, "Operation running gear");
+                var chassis = Chassis = Node(parent, "Operation running gear");
                 float width = (float)hull.Width;
                 if (hull.Stationary)
                 {

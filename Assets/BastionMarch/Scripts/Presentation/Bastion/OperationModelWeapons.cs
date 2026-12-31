@@ -8,9 +8,12 @@ namespace BastionMarch.Presentation.Bastions
     {
         internal sealed partial class LongCarriage
         {
+            internal Transform Slide => _slide;
+            internal Transform PedestalMesh { get; }
+
             // Use the common elevation gear and recoil slide. Position and
             // length come exclusively from the installed weapon socket.
-            internal LongCarriage(Transform station, Material metal, Material flat, float length, float height)
+            internal LongCarriage(Transform station, Material metal, Material flat, float length, float height, bool quadrant = false)
             {
                 Transform Part(string name, Press part, bool unlit = false)
                 {
@@ -18,10 +21,15 @@ namespace BastionMarch.Presentation.Bastions
                     return station.GetChild(station.childCount - 1);
                 }
 
-                Part("pedestal", Pedestal()).localScale = new Vector3(1, (height + .045f) / 2.57f, 1);
-                _slide = Part("barrel", Barrel());
+                var foot = Pedestal();
+                var saddle = Saddle();
+                var barrel = Barrel();
+                if (quadrant) Quadrant(foot, saddle, barrel);
+                PedestalMesh = Part("pedestal", foot);
+                PedestalMesh.localScale = new Vector3(1, (height + .045f) / 2.57f, 1);
+                _slide = Part("barrel", barrel);
                 _slide.localScale = new Vector3(length / 10.5f, 1, 1);
-                _saddle = Part("saddle", Saddle());
+                _saddle = Part("saddle", saddle);
                 _pinion = Part("pinion", Pinion());
                 _pinion.localPosition = P(.12f, -1.775f);
                 _ram = Part("jack", Ram());
@@ -32,14 +40,16 @@ namespace BastionMarch.Presentation.Bastions
             }
         }
 
-        internal sealed class OperationWeapons
+        internal sealed partial class OperationWeapons
         {
             private readonly Auxiliary[] _auxiliary;
             private readonly LongCarriage _mount;
             private readonly Vector2 _axis, _nose;
+            private Vector2 _roofAxis, _noseAxis, _roofTip, _noseTip;
             private readonly float _tube, _bore;
             private readonly float _scale;
             private readonly Transform _elevation, _slide, _sight, _kinetic, _optical, _flash;
+            private readonly Transform _cheek;
             private readonly Discharge _blast;
             private readonly SpriteRenderer[] _jet, _wake;
             private readonly SpriteRenderer _spot, _core, _pilot;
@@ -55,7 +65,8 @@ namespace BastionMarch.Presentation.Bastions
                 roof.localPosition = _axis;
                 _scale = hull.Stationary || hull.Frame == OpFrame.Tracked ? .647f : .574f;
                 roof.localScale = new Vector3(_scale, _scale, 1);
-                _mount = new LongCarriage(roof, steel, flat, _tube / _scale, (_axis.y - (float)hull.Height) / _scale);
+                _mount = new LongCarriage(roof, steel, flat, _tube / _scale, (_axis.y - (float)hull.Height) / _scale,
+                    hull.Frame == OpFrame.Tracked);
                 _blast = new Discharge(fx);
                 var post = Node(parent, "Operation bow gun");
                 post.localPosition = _nose;
@@ -79,6 +90,7 @@ namespace BastionMarch.Presentation.Bastions
                     b.Stud(p.x, p.y, 3.698f, .044f);
                 }
                 b.Mount(post, "Operation cheek", steel);
+                _cheek = post.GetChild(post.childCount - 1);
                 b = new Press();
                 b.Disk(0, 0, .096f, 3.763f, 0xe6b660, 12);
                 b.Mount(_sight, "Operation safety", flat);
@@ -127,6 +139,21 @@ namespace BastionMarch.Presentation.Bastions
 
             private const int CastMetal = 0xab7848;
 
+            internal void Muzzle(bool turret, out Vector2 position, out Vector2 direction)
+            {
+                position = turret ? _roofTip : _noseTip;
+                direction = turret ? _roofAxis : _noseAxis;
+            }
+
+            // Return the moving steel, including the actual recoil transform.
+            // A pedestal hit must stay put when the tube above it elevates.
+            internal Transform Metal(int id, bool barrel) => id switch
+            {
+                0 => barrel ? _mount.Slide : _mount.PedestalMesh,
+                1 => barrel ? _slide : _cheek,
+                _ => _auxiliary[id - 2].Metal(barrel)
+            };
+
             internal void SampleAuxiliary(float phase, bool observe, bool animate, bool effects)
             {
                 foreach (var post in _auxiliary) post.Sample(phase, observe, animate, effects);
@@ -139,6 +166,7 @@ namespace BastionMarch.Presentation.Bastions
                 private readonly OpMount _post;
                 private readonly Vector2 _pivot;
                 private readonly Transform _bearing, _tube, _flash;
+                private readonly Transform _ring;
                 private readonly SpriteRenderer _spark, _glow;
                 private readonly LongCarriage _mount;
                 private readonly float _scale;
@@ -165,6 +193,7 @@ namespace BastionMarch.Presentation.Bastions
                         baseplate.Bar(P(.426f,-.5f), P(.12f,.014f), .123f, 2.81f, Steel);
                         baseplate.Studs(P(-.54f,-.607f), P(.54f,-.607f), 5, 2.91f, .039f);
                         baseplate.Mount(root, "Operation ring", steel);
+                        _ring = root.GetChild(root.childCount - 1);
                         _bearing = Node(root, "Operation gun axis");
                         _tube = Node(_bearing, "Operation gun recoil");
                         var gun = new Press();
@@ -185,6 +214,8 @@ namespace BastionMarch.Presentation.Bastions
                     _spark = fx.SpriteView(_flash, Mask.Flame, 13);
                     _glow = fx.SpriteView(_flash, Mask.Glow, 12);
                 }
+
+                internal Transform Metal(bool barrel) => barrel ? _mount?.Slide ?? _tube : _mount?.PedestalMesh ?? _ring;
 
                 internal void Sample(float phase, bool observe, bool animate, bool effects)
                 {
@@ -220,7 +251,9 @@ namespace BastionMarch.Presentation.Bastions
                 float rise = Mathf.Clamp01(since / .071f);
                 float kick = .663f * rise * (2 - rise) * Mathf.SmoothStep(1, 0, (since - .071f) / .77f);
                 _mount.Pose(elevation, along, kick, working);
-                if (effects) _blast.Sample(_axis + along * (_tube - kick * _scale), along, elevation, since);
+                _roofAxis = along;
+                _roofTip = _axis + along * (_tube - kick * _scale);
+                if (effects) _blast.Sample(_roofTip, along, elevation, since);
 
                 bool machine = weapon == RangeWeapon.MachineGun;
                 bool plasma = weapon == RangeWeapon.Plasma;
@@ -233,11 +266,13 @@ namespace BastionMarch.Presentation.Bastions
                     Mathf.Sin(Mathf.PI * Mathf.Clamp01(pulse / (machine ? .1f : life))) : 0;
                 _elevation.localRotation = Quaternion.AngleAxis(direct, Vector3.forward);
                 _slide.localPosition = P(-slide, 0);
+                _noseAxis = Polar(direct * Mathf.Deg2Rad);
+                _noseTip = _nose + _noseAxis * (_bore - slide);
                 Visible(_kinetic, !beam && !plasma);
                 Visible(_optical, beam || plasma);
                 Visible(_sight, bow);
                 if (!effects || !Visible(_flash, age >= 0 && age < life + .677f)) return;
-                _flash.localPosition = _nose + Polar(direct * Mathf.Deg2Rad) * (_bore - slide);
+                _flash.localPosition = _noseTip;
                 _flash.localRotation = _elevation.localRotation;
                 float alpha = !active ? 0 : beam ? .89f + .11f * Mathf.Cos(age * 56) :
                     Mathf.Clamp01(1 - pulse / (machine ? .079f : life));

@@ -16,7 +16,7 @@ namespace BastionMarch.Presentation.Bastions
         private readonly Sprite[] _masks = new Sprite[4];
         internal enum Mask { Smoke, Glow, Spark, Flame }
 
-        internal LongGunEffects(Transform body, Material material)
+        internal LongGunEffects(Transform body, Material material, bool turbulent = false)
         {
             Body = body;
             _material = material;
@@ -42,6 +42,20 @@ namespace BastionMarch.Presentation.Bastions
                 float fire = Mathf.Clamp01(1 - Mathf.Abs(y - centre) / taper);
                 pixels[p + 3 * size] = White(Mathf.Clamp01(6 * mask) *
                     Mathf.SmoothStep(0, 1, (fire + eddy * .77f - .53f) * 1.43f));
+                if (!turbulent) continue;
+                // Coarse billows fold the fine turbulence. Both masks keep a
+                // clear gutter for the mip chain and use straight alpha.
+                float curl = Mathf.PerlinNoise(11 + 5.2f * x + 2.5f * soft, 13 + 5.4f * y + 1.7f * grain);
+                float knots = Mathf.PerlinNoise(21 + 18 * x + curl, 30 + 22 * y + soft);
+                float density = .39f * soft + .24f * curl + .21f * grain + .16f * knots;
+                float air = Mathf.Clamp01((density * 1.58f - r2 - .077f) * 1.49f);
+                float silver = Mathf.Clamp01(.49f + .42f * r2 + .44f * (curl - .45f) + .36f * (knots - .5f));
+                pixels[p] = new Color(silver, silver, silver, air * Mathf.Min(1, mask * 5));
+                float thread = .62f - .47f * x;
+                float across = Mathf.Abs(y - (soft + curl * .45f - .72f) * (.55f + .38f * x));
+                float bodyHeat = Mathf.Clamp01(1.09f - across / thread + (density - .54f) * 2 - .41f * x);
+                float tongue = Mathf.SmoothStep(0, 1, (bodyHeat - .22f) * 2.1f) * Mathf.Min(1, mask * 5);
+                pixels[p + 3 * size] = new Color(1, .32f + bodyHeat * .68f, .22f + bodyHeat * .78f, tongue);
             }
 
             _sheet = new Texture2D(width, size, TextureFormat.RGBA32, true)

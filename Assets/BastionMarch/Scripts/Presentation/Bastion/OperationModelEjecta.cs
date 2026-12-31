@@ -34,13 +34,14 @@ namespace BastionMarch.Presentation.Bastions
             internal bool Same(Vector2 point, int tick) => _outside && tick == _tick &&
                 Vector2.Distance(_point, point) < .053f;
 
-            internal void Emit(OpScar scar, Vector2 outward, float time)
+            internal void Emit(OpScar scar, Vector2 outward, Vector2 visible, float time)
             {
                 var incoming = Local(scar.Direction).normalized;
                 bool reflected = scar.Mark == OpMark.Ricochet;
                 var normal = reflected ? incoming - outward * (2 * Vector2.Dot(incoming, outward)) : outward;
                 Emit(Local(scar.Point), normal, scar.Weapon, (float)scar.Size, time, scar.Tick, scar.External,
                     reflected, scar.Mark == OpMark.Blast || scar.Size >= 1);
+                _at.localPosition = visible;
             }
 
             internal void Emit(Vector2 at, Vector2 normal, RangeWeapon weapon, float radius, float time, int tick,
