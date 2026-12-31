@@ -22,6 +22,7 @@ namespace BastionMarch.Presentation.Bastions
             private Sprite _field;
             private float _fieldTime;
             private float _treadBlur;
+            private float _centre = FirstMarchRoad.HalfWidth;
 
             internal int AxleCount => _axles.Count;
             internal int FootCount => _legs.Count;
@@ -96,7 +97,7 @@ namespace BastionMarch.Presentation.Bastions
                             axle.Roll(distance, axis, ground, _treadBlur);
                     }
                     foreach (var leg in _legs)
-                        leg.Step(distance, axis, ground, speed, dt > 0 ? _dust : null);
+                        leg.Step(distance, axis, ground, speed, dt > 0 ? _dust : null, _centre);
                 }
                 if (EmitterCount == 0) return;
                 if (powered) _fieldTime = Mathf.Repeat(_fieldTime + dt, 60);

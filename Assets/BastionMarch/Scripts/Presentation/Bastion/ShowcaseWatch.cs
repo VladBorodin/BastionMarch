@@ -20,11 +20,10 @@ namespace BastionMarch.Presentation.Bastions
             internal readonly Vector3 Origin;
             internal readonly float Offset, Pace;
 
-            internal Actor(SpriteRenderer figure, HabitationRoom room, int watch, int slot)
+            internal Actor(SpriteRenderer figure, HabitationKind kind, int x, int deck, int width, int watch, int slot)
             {
                 Figure = figure;
-                Kind = room.Kind;
-                int x = room.Position.X, deck = room.Position.Deck;
+                Kind = kind;
                 int seed = x * 4 + deck * 23 + watch * 13 + slot * 5;
                 Offset = 2f + seed;
                 Pace = .94f + (seed % 11) * .013f;
@@ -33,7 +32,7 @@ namespace BastionMarch.Presentation.Bastions
                 int column = 0, surface = 147;
                 if (Kind == HabitationKind.Bunks)
                 {
-                    int bed = (slot + x + deck + watch) % VisibleBeds(room);
+                    int bed = (slot + x + deck + watch) % (width == 2 ? 8 : 2);
                     column = 82 + 96 * (bed / 2);
                     surface = 64 + 44 * (bed % 2);
                 }
@@ -77,9 +76,12 @@ namespace BastionMarch.Presentation.Bastions
         // A larger ship supplies its own visible roster and walking aisles,
         // while using the same furniture anchors and motion as machine 17.
         internal void Seat(SpriteRenderer figure, HabitationRoom room, int watchIndex, int slot)
+            => Seat(figure, room.Kind, room.Position.X, room.Position.Deck, room.Width, watchIndex, slot);
+
+        internal void Seat(SpriteRenderer figure, HabitationKind kind, int x, int deck, int width, int watchIndex, int slot)
         {
             if (_sheet == null) CreateSheet();
-            _actors.Add(new Actor(figure, room, watchIndex, slot));
+            _actors.Add(new Actor(figure, kind, x, deck, width, watchIndex, slot));
         }
 
         internal Sprite AisleFrame(bool moving, bool linen, float distance, float time)

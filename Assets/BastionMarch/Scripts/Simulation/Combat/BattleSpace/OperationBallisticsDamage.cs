@@ -135,7 +135,8 @@ namespace BastionMarch.Simulation.Combat
             {
                 // A fixture in front of a plate spends part of the incoming
                 // budget. The rest can only travel further along this ray.
-                var room=_hull.Find(hit.Part);
+                var mount=hit.StationId>=2 ? _hull.Posts[hit.StationId] : null;
+                var room=mount==null ? _hull.Find(hit.Part) : _hull.Rooms[mount.RoomId];
                 if (hit.Part==OpRole.Engine)
                 {
                     foreach (var other in _hull.Rooms)
@@ -147,7 +148,12 @@ namespace BastionMarch.Simulation.Combat
                 _mark=_thermal ? OpMark.Melt : _weapon==RangeWeapon.HighExplosive ?
                     OpMark.Blast : _weapon==RangeWeapon.MachineGun ? OpMark.Scratch : OpMark.Dent;
                 int loss=Math.Max(1,units*(hit.Part==OpRole.Engine ? 3 : 2)/5);
-                switch (hit.Part)
+                if (mount!=null)
+                {
+                    _gear=Math.Min(loss,mount.Hp);
+                    mount.Hp-=_gear;
+                }
+                else switch (hit.Part)
                 {
                     case OpRole.Turret:
                         _gear=Math.Min(loss,_hull.TurretHp);

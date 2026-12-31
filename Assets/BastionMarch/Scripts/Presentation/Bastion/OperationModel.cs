@@ -52,7 +52,8 @@ namespace BastionMarch.Presentation.Bastions
         // language or looking inside never turns the current hit into a new one.
         internal void Sample(float time, float distance, float turretDegrees, float gunDegrees, float turretAge,
             float gunAge, RangeWeapon direct, bool cutaway, bool effects, float progress = 1,
-            bool observe = true, bool animateNew = true, float clearance = 2)
+            bool observe = true, bool animateNew = true, float clearance = 2, float pitch = 0,
+            OperationRoad road = null, bool domestic = false, int rotation = -1)
         {
             if (_effects.Disposed || Root == null) return;
             cutaway &= _owner && (observe || _rooms != null);
@@ -77,14 +78,19 @@ namespace BastionMarch.Presentation.Bastions
                 _marks.Observe(time, animateNew && effects);
             }
 
-            _bogie.Sample(distance, travel, _speed, dt, _powered, effects, clearance);
-            _skin.Sample(time, cutaway, _powered, _radio, effects);
+            _bogie.Sample(distance, travel, _speed, dt, _powered, effects, clearance, pitch, road);
+            _skin.Sample(time, cutaway, _powered && road?.Boost != true, _radio, effects);
             _arms.Sample(turretDegrees, gunDegrees, turretAge, gunAge, direct, _turret, _gun, effects);
+            _arms.SampleAuxiliary(progress, observe, animateNew, effects);
             _marks.Sample(time, cutaway, effects);
             if (_owner && _rooms == null && observe)
                 _rooms = new Interior(Root, _hull, _steel, _flat, _sprites, _effects);
-            _rooms?.Sample(time, dt, progress, cutaway, observe, effects, _powered);
+            _rooms?.Sample(time, dt, progress, cutaway, observe, effects, _powered && road?.Boost != true,
+                cutaway && domestic, rotation);
         }
+
+        internal int Resting => _rooms?.Resting ?? 0;
+        internal string Habitat(int id) => _rooms?.Habitat(id);
 
         // A round passing through an existing opening may leave no new
         // mark. The caller supplies only confirmed, observed local contacts.

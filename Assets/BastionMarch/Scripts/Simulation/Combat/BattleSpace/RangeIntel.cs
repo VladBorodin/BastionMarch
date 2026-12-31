@@ -8,7 +8,7 @@ namespace BastionMarch.Simulation.Combat
     /// The caller owns the phase clock and supplies completed movement and loud launches.
     /// Orders and AI choices use the preceding RangeIntelView for their own side only.
     /// </summary>
-    public sealed class RangeIntel
+    public sealed partial class RangeIntel
     {
         public const decimal PatrolSpeed = 95m;
         public const decimal Sight = 130m;
@@ -26,6 +26,9 @@ namespace BastionMarch.Simulation.Combat
         private readonly decimal _min, _max;
         private readonly Guid _westId, _eastId;
         private readonly bool _crossing;
+        private readonly bool _field;
+        private decimal WestBank => _field ? OpField.GapWest : GapWest;
+        private decimal EastBank => _field ? OpField.GapEast : GapEast;
         private bool _bridge;
         public RangeIntelView West { get; private set; }
         public RangeIntelView East { get; private set; }
@@ -38,6 +41,7 @@ namespace BastionMarch.Simulation.Combat
             _min = minX;
             _max = maxX;
             _crossing = crossing;
+            _field = crossing && minX == 0 && maxX == OpField.Length;
             if (!OnStrip(westX, eastX))
                 throw new ArgumentException("Both batteries must fit without overlapping on the strip.");
             _westId = westId ?? ReportId(true, 1);
@@ -59,11 +63,13 @@ namespace BastionMarch.Simulation.Combat
 
             // Both advance on the same road. A surviving team finishing the bridge
             // changes the next movement phase for both sides, never this one.
-            RangePatrol a = West.Squad.Advance(west, blasts, _crossing, _bridge);
-            RangePatrol b = East.Squad.Advance(east, blasts, _crossing, _bridge);
+            RangePatrol a = West.Squad.Advance(west, blasts, _crossing, _bridge, _field, out var westLoss);
+            RangePatrol b = East.Squad.Advance(east, blasts, _crossing, _bridge, _field, out var eastLoss);
             bool bridge = _bridge || a.Sections == BridgePhases || b.Sections == BridgePhases;
-            var westView = Observe(true, West, west, a, east, b, tick, turn, number, bridge);
-            var eastView = Observe(false, East, east, b, west, a, tick, turn, number, bridge);
+            var westSmoke = _field ? new OpSmoke(West, west) : default;
+            var eastSmoke = _field ? new OpSmoke(East, east) : default;
+            var westView = Observe(true, West, west, a, east, b, tick, turn, number, bridge, westSmoke, eastSmoke, eastLoss);
+            var eastView = Observe(false, East, east, b, west, a, tick, turn, number, bridge, eastSmoke, westSmoke, westLoss);
             _bridge = bridge;
             West = westView;
             East = eastView;
@@ -84,29 +90,43 @@ namespace BastionMarch.Simulation.Combat
         private bool OnStrip(decimal west, decimal east) =>
             west >= _min + HalfHull && west <= _max - HalfHull &&
             east >= _min + HalfHull && east <= _max - HalfHull && east - west >= 2m * HalfHull &&
-            (!_crossing || west <= GapWest - HalfHull && east >= GapEast + HalfHull);
+            (!_crossing || west <= WestBank - HalfHull && east >= EastBank + HalfHull);
 
         private bool Valid(RangeIntelInput input) =>
+            (!_field || input.Sight <= OpField.Length && input.PatrolDamage >= 0 && input.PatrolDamage <= 100 &&
+             input.HullWidth > 0 && input.HullWidth <= 250 && input.HullHeight > 0 && input.HullHeight <= 100 &&
+             (input.Signal & ~(OpSignal.Motion | OpSignal.Light | OpSignal.Artillery | OpSignal.Energy | OpSignal.Flyover)) == 0) &&
             input.Mission >= EngineerMission.Scout && input.Mission <= EngineerMission.Carrier &&
             (_crossing || input.Mission <= EngineerMission.BridgeLayer) &&
             input.Sight >= 0 && (input.Order == ScoutOrder.Keep || input.Order == ScoutOrder.Recall ||
             input.Order == ScoutOrder.Send && input.Destination >= _min && input.Destination <= _max);
 
         private RangeIntelView Observe(bool west, RangeIntelView previous, RangeIntelInput home, RangePatrol own,
-            RangeIntelInput enemy, RangePatrol other, int tick, int turn, int phase, bool bridge)
+            RangeIntelInput enemy, RangePatrol other, int tick, int turn, int phase, bool bridge,
+            OpSmoke smoke, OpSmoke screen, decimal? loss)
         {
-            bool Visible(decimal x) => home.Sight > 0 && (Math.Abs(home.X - x) <= home.Sight ||
-                !home.RadioOffline && own.X.HasValue && Math.Abs(own.X.Value - x) <= home.Sight);
+            bool online = !home.RadioOffline && own.Damage < 75;
+            bool relay = online && own.X.HasValue;
+            bool Visible(decimal x, bool scout = false)
+            {
+                if (!_field) return home.Sight > 0 && (Math.Abs(home.X - x) <= home.Sight ||
+                    !home.RadioOffline && own.X.HasValue && Math.Abs(own.X.Value - x) <= home.Sight);
+                bool Sees(decimal from, double eye, decimal reach) =>
+                    home.Sight > 0 && Math.Abs(from - x) <= home.Sight * reach / Sight && !smoke.Obscures(from, x) &&
+                    !screen.Obscures(from, x) && OpField.ClearSight(from, eye, x, scout ? 2 : 8);
+                return Sees(home.X, 8, scout ? OpField.ScoutDetection : OpField.HullSight) ||
+                    relay && Sees(own.X.Value, 2, scout ? OpField.ScoutDetection : OpField.PatrolSight);
+            }
 
-            bool enemyScout = other.X.HasValue && Visible(other.X.Value);
-            bool ownReport = !home.RadioOffline || own.X.HasValue && Visible(own.X.Value);
+            bool enemyScout = other.X.HasValue && Visible(other.X.Value, true);
+            bool ownReport = (_field ? online : !home.RadioOffline) || own.X.HasValue && Visible(own.X.Value, true);
             int bridgeWork = 0;
             if (bridge)
             {
-                bool report = !home.RadioOffline && (own.UsedBridge || own.AtBarrier);
+                bool report = (_field ? online : !home.RadioOffline) && (own.UsedBridge || own.AtBarrier);
                 bool debrief = own.Status == ScoutStatus.Ready &&
                     (previous.Squad.UsedBridge || previous.Squad.Sections == BridgePhases);
-                if (previous.BridgeKnown || report || debrief || Visible((GapWest + GapEast) / 2m))
+                if (previous.BridgeKnown || report || debrief || Visible((WestBank + EastBank) / 2m))
                     bridgeWork = BridgePhases;
             }
             else if (_crossing)
@@ -116,6 +136,11 @@ namespace BastionMarch.Simulation.Combat
                 if (ownReport) bridgeWork = own.Sections;
                 if (enemyScout) bridgeWork = Math.Max(bridgeWork, other.Sections);
             }
+            if (_field)
+                return ObserveField(west, previous, home, own, enemy, enemyScout ? other : null,
+                    tick, turn, phase, bridgeWork, smoke, online, ownReport, Visible(enemy.X),
+                    loss.HasValue && Visible(loss.Value, true));
+
             var contacts = Array.Empty<BattleIntelContact>();
             var areas = Array.Empty<BattleIntelAreaObservation>();
             var events = Array.Empty<BattleIntelCombatEventObservation>();

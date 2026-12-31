@@ -168,8 +168,7 @@ namespace BastionMarch.Simulation.Combat
 
         private int External(OpRoom room) => room.Role switch
         {
-            OpRole.Turret=>_hull.TurretHp,
-            OpRole.Gun=>_hull.GunHp,
+            OpRole.Turret or OpRole.Gun=>_hull.Posts.First(p=>p.RoomId==room.Id).Hp,
             OpRole.Engine=>_hull.DriveHp,
             _=>0
         };
@@ -184,8 +183,8 @@ namespace BastionMarch.Simulation.Combat
             int restored=Math.Min(30,(inner ? RepairLimit(room) : 75)-before);
             if (before<=0 || restored<=0 || _hull.Kits<=0) return;
             if (inner) room.Hp+=restored;
-            else if (room.Role==OpRole.Turret) _hull.TurretHp+=restored;
-            else if (room.Role==OpRole.Gun) _hull.GunHp+=restored;
+            else if (room.Role is OpRole.Turret or OpRole.Gun)
+                _hull.Posts.First(p=>p.RoomId==room.Id).Hp+=restored;
             else if (room.Role==OpRole.Engine) _hull.DriveHp+=restored;
             else return;
             _hull.Kits--;

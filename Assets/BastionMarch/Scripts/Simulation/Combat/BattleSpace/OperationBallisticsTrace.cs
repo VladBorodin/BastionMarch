@@ -18,6 +18,8 @@ namespace BastionMarch.Simulation.Combat
         public double Incidence => Math.Acos(Math.Clamp(-OpPoint.Dot(Direction,Normal),0,1))*180/Math.PI;
         public int PanelId { get; }
         public OpRole Part { get; }
+        public int StationId { get; }
+        public bool HitCover { get; }
 
         internal sealed class Receipt
         {
@@ -36,18 +38,20 @@ namespace BastionMarch.Simulation.Combat
         internal Receipt Record { get; }
 
         internal OpContact(OpTrajectory shot,int age,OpPose target,double step,int panel,
-            OpRole part,OpPoint normal,OpPoint direction)
+            OpRole part,OpPoint normal,OpPoint direction,int station=-1,bool cover=false)
         {
             bool hit=part!=OpRole.Hull || panel>=0;
             PathTime=age+step;
             Time=shot.Instant ? 0 : step;
-            Ended=hit || shot.Duration<=PathTime+1e-10;
+            HitCover=!hit && (cover || shot.HitsCover && shot.Duration<=PathTime+1e-10);
+            Ended=hit || HitCover || shot.Duration<=PathTime+1e-10;
             Point=shot.At(PathTime);
             Local=target.Local(Point,Time);
             Direction=direction;
             Normal=normal;
             PanelId=panel;
             Part=part;
+            StationId=station;
             Record=hit ? new Receipt(target.Hull,shot.Weapon) : null;
         }
     }
@@ -57,20 +61,29 @@ namespace BastionMarch.Simulation.Combat
         // Each phase has its own measured pose and linear travel. Recompute
         // acceleration in local space as well: on a slope gravity has both
         // components. No assumption about roof height or descending flight.
-        public static OpContact Trace(OpTrajectory shot,int age,OpPose target)
+        public static OpContact Trace(OpTrajectory shot,int age,OpPose target,bool field=false)
         {
             if (!shot.Valid || target.Hull==null || age<0 || age>=shot.Duration)
                 throw new ArgumentOutOfRangeException(nameof(age),"Expected an active flight and a target pose.");
             var curve=new Sweep(shot,age,target);
-            curve.Scan(target.Hull);
-            return curve.Contact(shot,age,target);
+            curve.Scan(target.Hull,field);
+            var contact=curve.Contact(shot,age,target);
+            // Imported shots can predate the current terrain. Resolve the
+            // first solid surface even if the caller did not pre-clip the ray.
+            if (field && !shot.HitsCover && Sweep.Terrain(shot,out double t) && t<=contact.PathTime)
+            {
+                if (t<age) throw new ArgumentOutOfRangeException(nameof(age),"Flight already stopped at cover.");
+                return new OpContact(shot,age,target,t-age,-1,OpRole.Hull,default,
+                    target.LocalVector(shot.Tangent(t)).Unit,cover:true);
+            }
+            return contact;
         }
 
         private struct Sweep
         {
             private readonly OpPoint _origin,_velocity,_halfAcceleration;
             private double _limit,_incidence;
-            private int _panel;
+            private int _panel,_station;
             private OpRole _part;
             private OpPoint _normal;
 
@@ -83,36 +96,72 @@ namespace BastionMarch.Simulation.Combat
                 _limit=Math.Min(1,shot.Duration-age);
                 _incidence=-1;
                 _panel=-1;
+                _station=-1;
                 _part=OpRole.Hull;
                 _normal=default;
             }
 
             internal OpContact Contact(OpTrajectory shot,int age,OpPose target) =>
                 new(shot,age,target,_limit,_panel,_part,_normal,
-                    (_velocity+2*_limit*_halfAcceleration).Unit);
+                (_velocity+2*_limit*_halfAcceleration).Unit,_station);
 
             internal bool Hit => _part!=OpRole.Hull || _panel>=0;
 
-            internal void Scan(OperationHull hull,OpRole? ownMount=null)
+            // Same quadratic first-entry test as the hull, in world space.
+            private Sweep(OpTrajectory shot)
+            {
+                _origin=shot.Muzzle;
+                _velocity=shot.Velocity;
+                _halfAcceleration=shot.Acceleration*.5;
+                _limit=shot.Duration;
+                _incidence=-1;
+                _panel=_station=-1;
+                _part=OpRole.Hull;
+                _normal=default;
+            }
+
+            internal static bool Terrain(OpTrajectory shot,out double time)
+            {
+                var test=new Sweep(shot);
+                foreach (var obstacle in OpField.Cover)
+                    test.Box(new OpPoint(obstacle.Left,0),new OpPoint(obstacle.Right,obstacle.Height),OpRole.Hull,0);
+                time=test._limit;
+                return test.Hit;
+            }
+
+            internal void Scan(OperationHull hull,bool field,OpRole? ownMount=null,OpMount station=null)
             {
                 foreach (var panel in hull.Panels)
                 {
-                    if (ownMount.HasValue && panel.Hp<=0) continue;
+                    if ((ownMount.HasValue || station!=null) && panel.Hp<=0) continue;
                     Test(panel.Start,panel.End,panel.Normal,OpRole.Hull,panel.Id);
                 }
                 foreach (var role in Fixtures)
                 {
                     if (role==ownMount || !Bounds(hull,role,out var low,out var high)) continue;
-                    var bottomRight=new OpPoint(high.X,low.Y);
-                    var topLeft=new OpPoint(low.X,high.Y);
-                    Test(low,bottomRight,new OpPoint(0,-1),role,-1);
-                    Test(bottomRight,high,new OpPoint(1,0),role,-1);
-                    Test(high,topLeft,new OpPoint(0,1),role,-1);
-                    Test(topLeft,low,new OpPoint(-1,0),role,-1);
+                    Box(low,high,role,-1,role==OpRole.Turret ? 0 : role==OpRole.Gun ? 1 : -1);
+                }
+                if (!field) return;
+                for (int i=2;i<hull.Posts.Count;i++)
+                {
+                    var post=hull.Posts[i];
+                    if (station==post || post.Hp<=0) continue;
+                    var extent=PostExtent(post);
+                    Box(post.Pivot-extent,post.Pivot+extent,post.Artillery ? OpRole.Turret : OpRole.Gun,-1,i);
                 }
             }
 
-            private void Test(OpPoint start,OpPoint end,OpPoint normal,OpRole part,int panel)
+            private void Box(OpPoint low,OpPoint high,OpRole role,int panel,int station=-1)
+            {
+                var bottomRight=new OpPoint(high.X,low.Y);
+                var topLeft=new OpPoint(low.X,high.Y);
+                Test(low,bottomRight,new OpPoint(0,-1),role,panel,station);
+                Test(bottomRight,high,new OpPoint(1,0),role,panel,station);
+                Test(high,topLeft,new OpPoint(0,1),role,panel,station);
+                Test(topLeft,low,new OpPoint(-1,0),role,panel,station);
+            }
+
+            private void Test(OpPoint start,OpPoint end,OpPoint normal,OpRole part,int panel,int station=-1)
             {
                 // Outward normals give signed distance d(t)=a*t²+b*t+c.
                 // At the entering root d'(t)=-sqrt(discriminant). Rationalize
@@ -149,6 +198,7 @@ namespace BastionMarch.Simulation.Combat
                 _normal=normal;
                 _part=part;
                 _panel=panel;
+                _station=station;
             }
         }
 
@@ -186,11 +236,14 @@ namespace BastionMarch.Simulation.Combat
         // Test the physical barrel from trunnion to lip, not only the
         // outbound projectile. The bow installation has a port cut through
         // its own front panel, but no exemption for neighbouring plates.
-        private static bool Clear(OpPose pose,OpPoint pivot,OpTrajectory shot)
+        private static OpPoint PostExtent(OpMount station) =>
+            station.Artillery ? new OpPoint(1.6,.75) : new OpPoint(.6,.4);
+
+        private static bool Clear(OpPose pose,OpPoint pivot,OpTrajectory shot,bool field,OpMount station)
         {
             var hull=pose.Hull;
             bool bow=RangeArmament.Direct(shot.Weapon);
-            var mount=bow ? OpRole.Gun : OpRole.Turret;
+            OpRole? mount=station!=null && station.Id>=2 ? null : bow ? OpRole.Gun : OpRole.Turret;
             var start=pose.Local(pivot);
             var end=pose.Local(shot.Muzzle);
             var delta=end-start;
@@ -198,7 +251,7 @@ namespace BastionMarch.Simulation.Combat
             foreach (var panel in hull.Panels)
             {
                 if (panel.Hp<=0) continue;
-                if (bow && hull.Rooms[panel.RoomId].Role==OpRole.Gun && panel.Normal.X>.99) continue;
+                if (mount==OpRole.Gun && panel.RoomId==hull.Bow.RoomId && panel.Normal.X>.99) continue;
                 if (Distance(start,end,panel.Start,panel.End)<radius-Epsilon) return false;
             }
             foreach (var role in Fixtures)
@@ -208,8 +261,17 @@ namespace BastionMarch.Simulation.Combat
                 if (Clip(start,delta,low-padding,high+padding,out double entry,out double exit)
                     && entry<1 && exit>0) return false;
             }
+            if (field)
+                for(int i=2;i<hull.Posts.Count;i++)
+                {
+                    var post=hull.Posts[i];
+                    if (post==station || post.Hp<=0) continue;
+                    var extent=PostExtent(post)+new OpPoint(radius,radius);
+                    if (Clip(start,delta,post.Pivot-extent,post.Pivot+extent,out var entry,out var exit)
+                        && entry<1 && exit>0) return false;
+                }
             var sweep=new Sweep(shot,0,pose);
-            sweep.Scan(hull,mount);
+            sweep.Scan(hull,field,mount,station);
             return !sweep.Hit;
         }
 

@@ -18,8 +18,9 @@ namespace BastionMarch.Presentation.Bastions
             private readonly Transform _dust;
             private readonly float _scale;
             private readonly Func<float, float> _ground;
-            private readonly float _rise;
-            private float _road;
+            private readonly float _rise, _half, _span;
+            private float _height, _origin, _sin, _cos, _x;
+            private OperationRoad _road;
 
             internal OperationBogie(Transform parent, OperationHull hull, Material steel, Material flat,
                 Material sprites)
@@ -39,10 +40,12 @@ namespace BastionMarch.Presentation.Bastions
                     _ => 2.6f
                 };
                 _rise = clearance * .5f;
-                _ground = _ => _road;
+                _half = width * .5f;
+                _ground = LocalHeight;
                 float scale = 2 / clearance;
                 int groups = Mathf.Max(3, Mathf.RoundToInt(width / 14));
-                float span = width / groups;
+                _span = width / groups;
+                float span = _span;
                 _scale = scale;
 
                 if (hull.Frame == OpFrame.Tracked)
@@ -68,16 +71,41 @@ namespace BastionMarch.Presentation.Bastions
                 _gear.FitOperation(hull.Frame, width / _scale, groups);
             }
 
+            // Invert the hull's rigid transform on the local suspension
+            // axis. Each train has its own origin and nonuniform mesh scale.
+            private float LocalHeight(float u)
+            {
+                float dx = _origin + u * _scale - _half;
+                float y = (-_height - dx * _sin) / _cos;
+                if (_road != null)
+                {
+                    float x = _x + dx * _cos;
+                    for (int i = 0; i < 3; i++)
+                        y = (_road.Height(x - y * _sin) - _height - dx * _sin) / _cos;
+                }
+                return y * _rise;
+            }
+
             internal void Sample(float distance, float travel, float speed, float dt, bool powered, bool effects,
-                float clearance)
+                float height, float pitch, OperationRoad road)
             {
                 if (_gear == null) return;
-                _road = -clearance * _rise;
+                _height = height;
+                _sin = Mathf.Sin(pitch * Mathf.Deg2Rad);
+                _cos = Mathf.Cos(pitch * Mathf.Deg2Rad);
+                _road = road;
+                _x = road?.X ?? 0;
+                _origin = 0;
                 Visible(_dust, effects);
                 distance /= _scale;
-                _gear.Sample(distance, travel / _scale, _ground, powered, speed / _scale, dt, 0);
+                _gear.Sample(distance, travel / _scale, _ground, powered, speed / _scale, dt,
+                    road?.Boost == true ? 1 : 0);
                 if (_trains == null) return;
-                foreach (var train in _trains) train.Sample(distance, _ground);
+                for (int i = 0; i < _trains.Length; i++)
+                {
+                    _origin = i * _span + .285f;
+                    _trains[i].Sample(distance, _ground);
+                }
             }
 
             private static Press Foundation(float width)
@@ -124,6 +152,7 @@ namespace BastionMarch.Presentation.Bastions
         {
             internal void FitOperation(OpFrame drive, float width, int groups)
             {
+                _centre = width * .5f;
                 var beam = new Press();
                 float span = width / groups;
                 for (int i = 0; i < groups; i++)

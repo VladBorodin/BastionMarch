@@ -128,8 +128,8 @@ namespace BastionMarch.Simulation.Combat
         public OpPoint GunPivot { get; private set; }
         public double BarrelLength { get; private set; }
         public double GunLength { get; private set; }
-        public int TurretHp { get; internal set; }=100;
-        public int GunHp { get; internal set; }=100;
+        public int TurretHp { get=>Roof.Hp; internal set=>Roof.Hp=value; }
+        public int GunHp { get=>Bow.Hp; internal set=>Bow.Hp=value; }
         public int DriveHp { get; internal set; }=100;
         public int Shells { get; internal set; }
         public int Belts { get; internal set; }
@@ -144,14 +144,19 @@ namespace BastionMarch.Simulation.Combat
         public OperationCrew Crew { get; }
         public OpOrder Emergency { get; internal set; }
         public int Priority { get; internal set; }=-1;
-        public OperationHull(OpFrame frame)
+        public bool IsFront { get; }
+        public static OperationHull Front(OpFrame frame)=>new(frame,true);
+        public OperationHull(OpFrame frame):this(frame,false) {}
+        internal OperationHull(OpFrame frame,bool front)
         {
+            IsFront=front;
             Frame=frame;
             Rooms=_rooms.AsReadOnly();
             Walls=_walls.AsReadOnly();
             Panels=_panels.AsReadOnly();
             Scars=_scars.AsReadOnly();
             Assemble();
+            FitPosts();
             Crew=new OperationCrew(this);
         }
 

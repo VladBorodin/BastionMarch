@@ -30,8 +30,8 @@ namespace BastionMarch.Simulation.Combat
     // resolution are committed by separate commands on the same roster.
     public sealed partial class OperationRun
     {
-        private readonly OperationHull _patrol=new(OpFrame.Walker);
-        private readonly OperationHull _redoubt=new(OpFrame.Base);
+        private readonly OperationHull _patrol;
+        private readonly OperationHull _redoubt;
         private readonly List<string> _history=new();
         private int _contacts;
         private OpPlace _departure;
@@ -52,11 +52,16 @@ namespace BastionMarch.Simulation.Combat
         public bool ReadyToSave => Stage==OpStage.Map || Stage==OpStage.Report ||
             Stage==OpStage.Victory || Stage==OpStage.Defeat || Stage==OpStage.Battle && !Battle.Active;
 
-        public OperationRun(OpFrame frame,int seed=71)
+        public bool IsFront=>Player.IsFront;
+        public static OperationRun Front(OpFrame frame,int seed=71)=>new(frame,seed,true);
+        public OperationRun(OpFrame frame,int seed=71):this(frame,seed,false) {}
+        private OperationRun(OpFrame frame,int seed,bool front)
         {
             if(frame<OpFrame.Tracked || frame>OpFrame.Gravity || seed<1)
                 throw new ArgumentOutOfRangeException(nameof(frame));
-            Player=new OperationHull(frame);
+            _patrol=new OperationHull(OpFrame.Walker,front);
+            _redoubt=new OperationHull(OpFrame.Base,front);
+            Player=new OperationHull(frame,front);
             Seed=seed;
         }
 
@@ -148,9 +153,21 @@ namespace BastionMarch.Simulation.Combat
         public bool Issue(BattleTimeSnapshot time,OpCommand cmd)
         {
             if(Stage!=OpStage.Battle || !Battle.Issue(time,cmd)) return false;
-            Record(3,cmd.X,cmd.Offset,cmd.Height,cmd.Angle,cmd.Course,cmd.Phases,cmd.Roof ? 1 : 0,
+            var record=new List<int>{
+                3,cmd.X,cmd.Offset,cmd.Height,cmd.Angle,cmd.Course,cmd.Phases,cmd.Roof ? 1 : 0,
                 cmd.Bow ? 1 : 0,cmd.Track ? 1 : 0,cmd.Lead ? 1 : 0,cmd.Withdraw ? 1 : 0,(int)cmd.Scout,
-                (int)cmd.Kit,(int)cmd.Shell,(int)cmd.Direct,(int)cmd.Emergency,cmd.Priority);
+                (int)cmd.Kit,(int)cmd.Shell,(int)cmd.Direct,(int)cmd.Emergency,cmd.Priority};
+            if(IsFront)
+            {
+                record.AddRange(new[]{(int)cmd.Fire,cmd.Smoke ? 1 : 0,cmd.ScoutX});
+                foreach(var post in Player.Posts)
+                {
+                    var q=cmd.GetPost(post.Id);
+                    record.AddRange(new[]{(int)q.Mode,(int)q.Weapon,q.X,q.Offset,q.Height,q.Angle,
+                        q.Track ? 1 : 0,q.Lead ? 1 : 0});
+                }
+            }
+            Record(record.ToArray());
             return true;
         }
 
@@ -246,10 +263,22 @@ namespace BastionMarch.Simulation.Combat
 
         // Rehydrate from accepted orders, not a Unity hierarchy. The redundant
         // footer catches truncated records and a different simulation version.
+        private const int MaxSaveLength=1000000,MaxRecords=50000;
+
+        public bool TrySave(out string data)
+        {
+            data=null;
+            if(!ReadyToSave || _history.Count>MaxRecords) return false;
+            string text=Save();
+            if(text.Length>MaxSaveLength || _history.Any(line=>line.Length>(IsFront ? 256 : 160))) return false;
+            data=text;
+            return true;
+        }
+
         public string Save()
         {
             if(!ReadyToSave) throw new InvalidOperationException("Not a command boundary.");
-            var header=FormattableString.Invariant($"BM1,{(int)Player.Frame},{Seed},{_history.Count}");
+            var header=FormattableString.Invariant($"BM{(IsFront ? 2 : 1)},{(int)Player.Frame},{Seed},{_history.Count}");
             var result=new StringBuilder(header);
             foreach(string record in _history) result.Append('\n').Append(record);
             return result.Append('\n').Append(Footer()).ToString();
@@ -261,19 +290,22 @@ namespace BastionMarch.Simulation.Combat
         public static bool TryRestore(string data,out OperationRun restored)
         {
             restored=null;
-            if(string.IsNullOrEmpty(data) || data.Length>1000000) return false;
+            if(string.IsNullOrEmpty(data) || data.Length>MaxSaveLength) return false;
             string[] lines=data.Split('\n');
-            if(lines.Length<2 || lines.Length>50002 || !lines[0].StartsWith("BM1,",StringComparison.Ordinal)) return false;
+            bool front=lines[0].StartsWith("BM2,",StringComparison.Ordinal);
+            if(lines.Length<2 || lines.Length>MaxRecords+2 ||
+                !front && !lines[0].StartsWith("BM1,",StringComparison.Ordinal)) return false;
             static int[] Decode(string s) => s.Split(',').Select(x=>int.Parse(x,NumberStyles.AllowLeadingSign,
                 CultureInfo.InvariantCulture)).ToArray();
             try
             {
                 var header=Decode(lines[0].Substring(4));
                 if(header.Length!=3 || header[2]!=lines.Length-2) return false;
-                var run=new OperationRun((OpFrame)header[0],header[1]);
+                var run=new OperationRun((OpFrame)header[0],header[1],front);
                 for(int i=1;i<lines.Length-1;i++)
                 {
-                    if(lines[i].Length>160 || !run.PlayBack(Decode(lines[i])) || run._history[i-1]!=lines[i]) return false;
+                    if(lines[i].Length>(front ? 256 : 160) || !run.PlayBack(Decode(lines[i])) ||
+                        run._history[i-1]!=lines[i]) return false;
                 }
                 if(!run.ReadyToSave || run.Footer()!=lines[^1]) return false;
                 restored=run;
@@ -289,14 +321,30 @@ namespace BastionMarch.Simulation.Combat
             {
                 case 1 when x.Length==5: return Depart((OpPlace)x[1],(ConvoyRoute)x[2],x[3]==1,(RangeWeather)x[4]);
                 case 2 when x.Length==1: return Arrive();
-                case 3 when x.Length==18 && Battle!=null:
-                    return Issue(Battle.Time,new OpCommand
+                case 3 when x.Length==(IsFront ? 21+8*Player.Posts.Count : 18) && Battle!=null:
+                    var order=new OpCommand
                     {
                         X=x[1],Offset=x[2],Height=x[3],Angle=x[4],Course=x[5],Phases=x[6],
                         Roof=x[7]==1,Bow=x[8]==1,Track=x[9]==1,Lead=x[10]==1,Withdraw=x[11]==1,
                         Scout=(ScoutOrder)x[12],Kit=(EngineerMission)x[13],Shell=(RangeWeapon)x[14],
                         Direct=(RangeWeapon)x[15],Emergency=(OpOrder)x[16],Priority=x[17]
-                    });
+                    };
+                    if(IsFront)
+                    {
+                        order.Fire=(OpFire)x[18];
+                        order.Smoke=x[19]==1;
+                        order.ScoutX=x[20];
+                        foreach(var p in Player.Posts)
+                        {
+                            int i=21+8*p.Id;
+                            order.SetPost(p.Id,new OpPostOrder
+                            {
+                                Mode=(OpMode)x[i],Weapon=(RangeWeapon)x[i+1],X=x[i+2],Offset=x[i+3],
+                                Height=x[i+4],Angle=x[i+5],Track=x[i+6]==1,Lead=x[i+7]==1
+                            });
+                        }
+                    }
+                    return Issue(Battle.Time,order);
                 case 4 when x.Length==4: return Assign(x[1],(OpOrder)x[2],x[3]);
                 case 5 when x.Length==1 && Battle!=null: return Interrupt(Battle.Time);
                 case 6 when x.Length==1 && Battle!=null: return Step(Battle.Time);

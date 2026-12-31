@@ -4979,6 +4979,530 @@ MonoBehaviour:
     m_Localized: "Ремкомплекты {0}    /    заплаты {1}    /    отсеков повреждено {2}"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371491000
+    m_Localized: "Начать операцию    /    5 км"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491001
+    m_Localized: "Учебный бой    /    3,6 км"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491002
+    m_Localized: "Прежние два поста, общий прицел и короткая дистанция"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491003
+    m_Localized: "1   Броня"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491004
+    m_Localized: "2   Посты"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491005
+    m_Localized: "3   Быт"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491006
+    m_Localized: "Быт"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491007
+    m_Localized: "Две башни     •     лазер     •     два пулемёта"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491008
+    m_Localized: "Башня     •     плазмомёт     •     два пулемёта"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491009
+    m_Localized: "Башня     •     курсовой и крышный пулемёты"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491010
+    m_Localized: "Башня     •     лазер     •     пулемёт"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491011
+    m_Localized: "Пусков и очередей {0}    /    следов {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491012
+    m_Localized: "Колесо — масштаб    •    ПКМ — сдвиг    •    ЛКМ — осмотр    •    Home — общий вид    •    H — скрыть панель"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491013
+    m_Localized: "Сменить вахту    /    {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491014
+    m_Localized: "Отдыхают {0} чел."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491015
+    m_Localized: "Рядом — {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491016
+    m_Localized: "Бытовые помещения недоступны"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491017
+    m_Localized: "Продолжить путь"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491018
+    m_Localized: "На стоянку"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491019
+    m_Localized: "Стоянка    /    клиренс снижен"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491020
+    m_Localized: "Остановка и снижение клиренса"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491021
+    m_Localized: "Форсаж    /    все на постах"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491022
+    m_Localized: "Стоянка у разлома невозможна"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491023
+    m_Localized: "По центру"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491024
+    m_Localized: "Ходовая"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491025
+    m_Localized: "Дозор"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491026
+    m_Localized: "Ход    /    {0} фаз"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491027
+    m_Localized: "Живучесть"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491028
+    m_Localized: "№{0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491029
+    m_Localized: "Пулемёт"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491030
+    m_Localized: "Малая башня"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491031
+    m_Localized: "Прямая"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491032
+    m_Localized: "Упреждение"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491033
+    m_Localized: "Высота {0} м"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491034
+    m_Localized: "{0}   /   ресурс {1}   /   до {2} м   /   нагрев {3}   /   {4}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491035
+    m_Localized: "заряжено {0}, запас {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491036
+    m_Localized: "заряд {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491037
+    m_Localized: "Щелчок по оптике или шкале задаст личный приказ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491038
+    m_Localized: "Личный приказ разрешает огонь этому посту. Общий стоп блокирует все посты."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491039
+    m_Localized: "Последний доклад    /    фаза {0}    /    {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491040
+    m_Localized: "Фиксированная точка X {0} м"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491041
+    m_Localized: "Сопровождение цели"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491042
+    m_Localized: "Расчёт"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491043
+    m_Localized: "Моя цель"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491044
+    m_Localized: "Не стрелять"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491045
+    m_Localized: "По дозору"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491046
+    m_Localized: "Только самооборона"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491047
+    m_Localized: "Огонь по готовности"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491048
+    m_Localized: "По видимым целям"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491049
+    m_Localized: "Огонь по району"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491050
+    m_Localized: "Все орудия молчат"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491051
+    m_Localized: "Снять стоп"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491052
+    m_Localized: "Общий стоп"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491053
+    m_Localized: "Сближение"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491054
+    m_Localized: "Поставить дым   /   {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491055
+    m_Localized: "Завеса    /    {0} фаз"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491056
+    m_Localized: "Пожары {0}    /    тяжелораненые {1}    /    пробоины {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491057
+    m_Localized: "Боевая тревога. Экипаж покинул бытовой слой."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491058
+    m_Localized: "Пулемёты прикрывают от дозора. Остальные ждут разрешения или личной цели."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491059
+    m_Localized: "Приказ расчётам    /    {0}. Для ручной наводки выберите орудие."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491060
+    m_Localized: "Дозор    /    {0}    •    {1}                Манёвр    /    {2}    •    X {3:0} м"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491061
+    m_Localized: "Поиск дозором"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491062
+    m_Localized: "Отозвать"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491063
+    m_Localized: "Без изменений"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491064
+    m_Localized: "Прикрыть от дозора"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491065
+    m_Localized: "Связь с дозором потеряна"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491066
+    m_Localized: "{0}    /    {1}    /    повреждения {2}%    /    {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491067
+    m_Localized: "Следовать к X {0} м"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491068
+    m_Localized: "Чужой дозор на X {0:0} м"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491069
+    m_Localized: "Щёлкните на шкале, чтобы указать дозору точку. Мост строят у разлома."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491070
+    m_Localized: "Назначить отсек"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491071
+    m_Localized: "Управление ходом    /    Пробел — пауза или завершение хода. I — прервать приказ."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491072
+    m_Localized: "Автопауза"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491073
+    m_Localized: "Автопауза при контакте, потере дозора, пробитии, тяжёлом ранении и угрозе взрыва. Прерывание стоит до одной фазы."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491074
+    m_Localized: "Готово"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491075
+    m_Localized: "Жду разрешения"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491076
+    m_Localized: "Нет цели"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491077
+    m_Localized: "Нет дозора"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491078
+    m_Localized: "Прикрытие"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491079
+    m_Localized: "Общий стоп"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491080
+    m_Localized: "Общий стоп. Ни одно орудие не откроет огонь."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491081
+    m_Localized: "Недолёт"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491082
+    m_Localized: "Перелёт"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491083
+    m_Localized: "Рикошет от цели"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491084
+    m_Localized: "Результат не подтверждён"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491085
+    m_Localized: "Очередь по дозору"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491086
+    m_Localized: "Чужой дозор потерян из виду"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491087
+    m_Localized: "Замечен чужой дозор"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491088
+    m_Localized: "Дозор противника уничтожен"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491089
+    m_Localized: "Дымовая завеса поставлена"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491090
+    m_Localized: "Развернуть"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491091
+    m_Localized: "Оптика ×{0:0.0}    /    колесо — масштаб    •    ПКМ — сдвиг    •    Home — сброс"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491092
+    m_Localized: "Дальность {0:0} м"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491093
+    m_Localized: "X {0:0}–{1:0} м   •   давность {2} фаз"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491094
+    m_Localized: "Поиск цели"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491095
+    m_Localized: "НАБЛЮДЕНИЕ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491096
+    m_Localized: "ДВИЖЕНИЕ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491097
+    m_Localized: "ВЫСТРЕЛ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491098
+    m_Localized: "МАЛЫЙ КАЛИБР"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491099
+    m_Localized: "ИЗЛУЧЕНИЕ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491100
+    m_Localized: "АВИАЦИЯ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491101
+    m_Localized: "ПОСЛЕДНЯЯ ОТМЕТКА"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491102
+    m_Localized: "Цель не видна. Отправьте дозор и сблизьтесь с противником. Для непрерывного движения включите автоповтор."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491103
+    m_Localized: "Дозор потерян. Выберите «Дозор» для отправки резерва."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491104
+    m_Localized: "Отметка на шкале показывает район поиска. Для обстрела выберите башню и укажите точку."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491105
+    m_Localized: "Вижу цель на X {0} м"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491106
+    m_Localized: "Получена новая отметка"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491107
+    m_Localized: "Рубеж    /    к бою готовы"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491108
+    m_Localized: "Дозор    /    проверьте маршрут и задачу"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491109
+    m_Localized: "Радиорубка    /    нажмите для смены канала"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491110
+    m_Localized: "Радиорубка    •    все каналы"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491111
+    m_Localized: "Командование"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491112
+    m_Localized: "Разведка"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491113
+    m_Localized: "Огонь"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491114
+    m_Localized: "Аварийная служба"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491115
+    m_Localized: "Медицинская служба"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491116
+    m_Localized: "Штаб"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491117
+    m_Localized: "Дозор"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491118
+    m_Localized: "Орудия"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491119
+    m_Localized: "Борьба за живучесть"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491120
+    m_Localized: "Лазарет"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491150
+    m_Localized: "Замечен тепловой след оружия"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491151
+    m_Localized: "Обнаружено движение"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491152
+    m_Localized: "Слышна очередь малого калибра"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491153
+    m_Localized: "Непрерывный поиск"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491154
+    m_Localized: "Потеря дозора. Резерв продолжит поиск по готовности."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491155
+    m_Localized: "По видимым целям. После потери контакта башня ещё две фазы бьёт по последней отметке."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491156
+    m_Localized: "Башни могут обстреливать обнаруженную область. Без наблюдения результат неизвестен."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491157
+    m_Localized: "Огонь разрешён личным приказом для постов {0}. Остальные — только самооборона."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491158
+    m_Localized: "Редут с артиллерией и ближней защитой. Нарушьте управление или энергоснабжение на три фазы."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491200
+    m_Localized: "Журнал приказов переполнен. Сохранён прежний слот."
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

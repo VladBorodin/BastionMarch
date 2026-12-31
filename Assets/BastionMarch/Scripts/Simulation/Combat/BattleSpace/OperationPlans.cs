@@ -80,6 +80,18 @@ namespace BastionMarch.Simulation.Combat
                 },
                 _=>throw new ArgumentOutOfRangeException(nameof(Frame))
             };
+            // Dedicated stations under the light and auxiliary mounts. Preserve
+            // the old room numbering and the single roof post on BM1 hulls.
+            if(IsFront)
+                rows[^1]=Frame switch
+                {
+                    OpFrame.Tracked=>"UAAXTTTYYU",
+                    OpFrame.Walker=>"URRATTXU",
+                    OpFrame.Wheeled=>"RAXTTU",
+                    OpFrame.Gravity=>"RRATTU",
+                    OpFrame.Base=>"UAATTTXU",
+                    _=>throw new ArgumentOutOfRangeException(nameof(Frame))
+                };
             Columns=rows[0].Length;
             Decks=rows.Length;
             Chassis=Frame switch
@@ -103,7 +115,7 @@ namespace BastionMarch.Simulation.Combat
                         'D'=>OpRole.Engine,'C'=>OpRole.Command,'O'=>OpRole.Helm,'R'=>OpRole.Radio,
                         'F'=>OpRole.Fuel,'G'=>OpRole.Generator,'M'=>OpRole.Magazine,'H'=>OpRole.Hospital,
                         'P'=>OpRole.Pump,'V'=>OpRole.Vent,'W'=>OpRole.Workshop,'B'=>OpRole.Battery,
-                        'T'=>OpRole.Turret,'N'=>OpRole.Gun,'Q'=>OpRole.Quarters,'A'=>OpRole.Radar,
+                        'T' or 'Y'=>OpRole.Turret,'N' or 'U'=>OpRole.Gun,'Q'=>OpRole.Quarters,'A'=>OpRole.Radar,
                         'K'=>OpRole.Hangar,'S'=>OpRole.Shaft,'X'=>OpRole.Hull,
                         _=>throw new InvalidOperationException("Unknown compartment")
                     };

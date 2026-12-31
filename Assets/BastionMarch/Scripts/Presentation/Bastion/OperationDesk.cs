@@ -15,6 +15,7 @@ namespace BastionMarch.Presentation.Bastions
         private readonly BastionOperation _game;
         private OperationRun Run=>_game.Run;
         private readonly Dictionary<string,Text> _fields=new();
+        private readonly RectTransform _front;
         private readonly RectTransform _base,_yard,_chart,_drive,_fight,_report,_files;
         private static string T(string key,params object[] args) =>
             BastionTexts.Ui(key.StartsWith("op.",StringComparison.Ordinal) ? key : "op."+key,args);
@@ -63,6 +64,8 @@ namespace BastionMarch.Presentation.Bastions
             BuildCombat(screen);
             BuildReport();
             BuildPersonnel(_files);
+            _front=Page("Front");
+            BuildFront(screen);
             var head=Block(_base,"Head",0,0,1600,92,Ink).rectTransform;
             Block(head,"Rule",0,90,1600,2,0x906f44);
             for(int i=0;i<3;i++) Block(head,"Bars",22+i*12,22-i*4,8,46+i*4,Brass);
@@ -106,11 +109,13 @@ namespace BastionMarch.Presentation.Bastions
             bool trip=stage==OpStage.March;
             if(_game.Playing || trip || files || stage==null) _menuPending=false;
             if(!combat) { _enlarge=false; _lastContact=null; _lastImpact=null; }
+            if(!_game.Inspecting) Show(_outline,false);
             Show(_files,files);
             Show(_yard,stage==null);
             Show(_chart,!files && stage==OpStage.Map);
             Show(_drive,trip);
-            Show(_fight,!files && combat);
+            Show(_fight,!files && combat && !_game.Front);
+            Show(_front,!files && combat && _game.Front);
             Show(_report,!files && !combat && stage is OpStage.Report or OpStage.Victory or OpStage.Defeat);
             Write("section",T("operation")+"    /    "+T(files ? "peopleFile" : combat ? "Battle" : stage?.ToString() ?? "Yard"));
             Write("title",T("id"+h.Frame));
@@ -118,8 +123,11 @@ namespace BastionMarch.Presentation.Bastions
                 combat ? T("phase",Run.Battle.Turn,Run.Battle.Phase,Run.Battle.Tick) :
                 T("condition",h.Integrity,h.Protection,h.Openings),_menuPending || _game.Notice!=null ? Brass : Letter);
             if(!pending || stage==null || string.IsNullOrEmpty(_fields["supply"].text))
-                Write("supply",T("supply",h.Fuel,h.Shells+h.Roof.Loaded,h.Crew.Alive,h.Crew.Wounded));
+                Write("supply",T("supply",h.Fuel,h.Shells+h.Posts.Where(p=>p.Artillery).Sum(p=>p.Loaded),h.Crew.Alive,h.Crew.Wounded));
             bool idle=stage!=null && !_game.Playing && !trip && !files;
+            _buttons["files"].button.gameObject.SetActive(!trip && stage!=null);
+            _buttons["save"].button.gameObject.SetActive(!trip && stage!=null);
+            _buttons["menu"].button.gameObject.SetActive(!trip);
             Key("files",T("staff"),Face,idle);
             Key("save",T("save"),Face,idle && Run.ReadyToSave);
             Key("language",BastionTexts.CurrentLanguageCode=="ru" ? "EN" : "RU");
@@ -127,11 +135,12 @@ namespace BastionMarch.Presentation.Bastions
                 idle || stage==null && !Application.isEditor);
             if(files) UpdatePersonnel(reset);
             else if(stage==null) UpdateHangar(h);
+            else if(combat && _game.Front) UpdateFront(pending);
             else if(combat) UpdateCombat(pending);
             else if(trip) UpdateMarch();
             else if(stage==OpStage.Map) UpdateMap();
             else UpdateReport(h);
-            Show(_base,true);
+            Show(_base,!_game.Hidden || !_game.Inspecting);
         }
 
         private void BuildHangar()
@@ -148,8 +157,11 @@ namespace BastionMarch.Presentation.Bastions
                 Field(side,"prop"+i,24,y+1,196,48,18,Muted);
                 Field(side,"value"+i,215,y+1,251,48,20,Letter,true,TextAnchor.MiddleRight);
             }
-            Add(side,"cut",24,482,220,50,_game.Section);
-            Add(side,"zoom",256,482,208,50,_game.Magnify);
+            Add(side,"cut",24,482,123,50,_game.Section);
+            Add(side,"living",154,482,107,50,()=>_game.SelectLayer(2));
+            Field(_yard,"battery",25,492,1030,48,20,Brass,true,TextAnchor.MiddleCenter);
+            Field(_yard,"inspect",25,541,1030,58,18,Letter,true,TextAnchor.MiddleCenter);
+            Add(side,"zoom",268,482,196,50,_game.Magnify);
             var bar=Block(p,"Hangar",0,620,1600,188,Ink).rectTransform;
             Field(bar,"select",25,9,800,43,20,Muted,true);
             for(int i=0;i<4;i++)
@@ -157,7 +169,9 @@ namespace BastionMarch.Presentation.Bastions
                 int id=i;
                 Add(bar,"frame"+i,25+259*i,62,248,81,()=>_game.Hangar((OpFrame)id));
             }
-            Add(bar,"start",1084,22,492,74,_game.StartRun);
+            Add(bar,"front",1084,22,492,74,_game.StartFront);
+            Add(bar,"start",26,151,275,32,_game.StartRun);
+            Field(bar,"legacyHint",315,149,736,36,16,Muted);
             Add(bar,"load",1084,107,492,52,_game.LoadGame);
         }
 
@@ -178,7 +192,12 @@ namespace BastionMarch.Presentation.Bastions
                 Key("frame"+i,T("id"+(OpFrame)i),i==(int)h.Frame ? Mint : Face);
             Key("cut",T(_game.Cutaway ? "outside" : "inside"));
             Key("zoom",T(_game.Zoom>1 ? "wide" : "close"));
-            Key("start",T("start"),Brass);
+            Key("front",T("frontStart"),Brass);
+            Key("start",T("training"));
+            Key("living",T("quarters"),_game.Domestic ? Mint : Face);
+            Write("legacyHint",T("legacyHint"));
+            Write("battery",T("battery"+h.Frame));
+            Write("inspect",Inspection(h));
             Key("load",T("load"),Face,_game.Saved);
         }
 
@@ -187,8 +206,12 @@ namespace BastionMarch.Presentation.Bastions
             var bar=Block(_drive,"Transit",0,667,1600,141,Ink).rectTransform;
             Field(bar,"route",28,16,685,51,25,Brass,true);
             Field(bar,"moving",28,71,715,51,19);
-            Add(bar,"travelCut",778,34,216,72,_game.Section);
-            Add(bar,"travelSpeed",1006,34,143,72,_game.Faster);
+            BuildViews(_drive,"drive");
+            Add(_drive,"watch",1060,13,258,44,_game.Shift);
+            Add(_drive,"park",1325,13,251,44,_game.Park);
+            Field(_drive,"watchNote",23,601,1547,58,20,Letter,true,TextAnchor.MiddleCenter);
+            Add(bar,"travelPause",732,34,230,72,_game.Pause);
+            Add(bar,"travelSpeed",972,34,166,72,_game.Faster);
             Add(bar,"arrive",1161,34,417,72,_game.Arrive);
         }
 
@@ -197,7 +220,13 @@ namespace BastionMarch.Presentation.Bastions
             var r=Run.Route;
             Write("route",T(r.From.ToString())+"    /    "+T(r.To.ToString()));
             Write("moving",T("marchCost",T("route"+r.Terrain),r.Distance,r.Time,r.Cost));
-            Key("travelCut",T(_game.Cutaway ? "outside" : "inside"));
+            ViewKeys("drive");
+            var view=_game.View;
+            Key("park",T(view.Parking ? "travel" : "park"),view.Parking ? Brass : Face);
+            Key("watch",view.Watch==0 ? T("boost") : T("shift",view.Watch),Face,view.Watch!=0);
+            Write("watchNote",_game.Inspected>=0 ? Inspection(_game.Hull) :
+                T(view.Parked ? "parked" : view.Parking ? "parking" : "watching",view.Resting)+"     /     "+T("mouse"));
+            Key("travelPause",T(_game.Paused ? "resume" : "pause"),_game.Paused ? Brass : Face);
             Key("travelSpeed","× "+_game.Speed);
             Key("arrive",T(r.To==OpPlace.Home ? "return" : "enter"),Brass);
         }
@@ -230,7 +259,7 @@ namespace BastionMarch.Presentation.Bastions
             Write("outcome",T("end"+result));
             Write("dispatch",T("info"+result));
             Write("summary0",T("stat",Run.Encounters,h.Tick,Run.Elapsed,Run.ServiceDays));
-            Write("summary1",T("spent",h.Roof.Fired,h.Bow.Fired,h.Scars.Count));
+            Write("summary1",Run.IsFront ? T("allSpent",h.Posts.Sum(p=>p.Fired),h.Scars.Count) : T("spent",h.Roof.Fired,h.Bow.Fired,h.Scars.Count));
             Write("summary2",T("condition",h.Integrity,h.Protection,h.Openings));
             Write("summary3",T("peopleSummary",h.Crew.Alive-h.Crew.Wounded,h.Crew.Wounded,h.Crew.Dead,h.Crew.Sorties));
             Write("summary4",T("afterCosts",h.Kits,h.Seals,h.Rooms.Count(r=>r.Hp<r.MaxHp)));

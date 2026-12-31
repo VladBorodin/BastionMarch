@@ -22,10 +22,18 @@ namespace BastionMarch.Simulation.Combat
         public decimal Sight { get; }
         public EngineerMission Mission { get; }
         public bool PatrolHit { get; }
+        public OpSignal Signal { get; }
+        public bool Scanner { get; }
+        public bool Smoke { get; }
+        public decimal HullWidth { get; }
+        public int PatrolDamage { get; }
+        public decimal HullHeight { get; }
 
         public RangeIntelInput(decimal x, bool fired, ScoutOrder order = ScoutOrder.Keep, decimal destination = 0,
             bool radioOffline = false, bool engineers = false, decimal? launchX = null, decimal sight = RangeIntel.Sight,
-            EngineerMission mission = EngineerMission.Scout, bool patrolHit = false)
+            EngineerMission mission = EngineerMission.Scout, bool patrolHit = false,
+            OpSignal signal = OpSignal.None, bool scanner = false, bool smoke = false,
+            decimal hullWidth = 48m, int patrolDamage = 0, decimal hullHeight = 8m)
         {
             X = x;
             Fired = fired;
@@ -36,6 +44,12 @@ namespace BastionMarch.Simulation.Combat
             LaunchX = launchX;
             Sight = sight;
             PatrolHit = patrolHit;
+            Signal = signal;
+            Scanner = scanner;
+            Smoke = smoke;
+            HullWidth = hullWidth;
+            HullHeight = hullHeight;
+            PatrolDamage = patrolDamage;
         }
     }
 
@@ -51,17 +65,23 @@ namespace BastionMarch.Simulation.Combat
         public bool Visual => Snapshot.Contacts.Count != 0;
         public bool Heard => Snapshot.CombatEvents.Count != 0;
         public decimal? IdentifiedX => Visual ? Snapshot.Contacts[0].ObservedPosition.X : (decimal?)null;
-        public decimal? MinX => Visual ? IdentifiedX - RangeIntel.HalfHull : Area?.Bounds.Min.X;
-        public decimal? MaxX => Visual ? IdentifiedX + RangeIntel.HalfHull : Area?.Bounds.Max.X;
+        public decimal? MinX => Visual ? IdentifiedX - Snapshot.Contacts[0].ObservedGeometry.Width / 2m : Area?.Bounds.Min.X;
+        public decimal? MaxX => Visual ? IdentifiedX + Snapshot.Contacts[0].ObservedGeometry.Width / 2m : Area?.Bounds.Max.X;
         public decimal? EnemyPatrolX { get; }
         public EngineerMission? EnemyMission { get; }
         public bool EnemyDismounted { get; }
+        public bool EnemyPatrolDestroyed { get; }
+        public OpSignal Signal { get; }
+        public int SmokeLeft { get; }
+        public decimal? SmokeX { get; }
+        public bool PatrolLinked { get; }
+        public int PatrolDamage => Squad.Damage;
         public ScoutStatus Patrol => Squad.Status;
-        public decimal? PatrolX => Squad.X;
+        public decimal? PatrolX { get; }
         public decimal? Destination => Squad.Destination;
         public int ReserveIn => Squad.ReserveIn;
-        public bool CanSend => Patrol != ScoutStatus.Lost;
-        public bool CanRecall => Patrol == ScoutStatus.Outbound || Patrol == ScoutStatus.Watching;
+        public bool CanSend => PatrolLinked && Patrol != ScoutStatus.Lost;
+        public bool CanRecall => PatrolLinked && (Patrol == ScoutStatus.Outbound || Patrol == ScoutStatus.Watching);
         public EngineerMission Mission => Squad.Mission;
         public bool Engineers => Mission != EngineerMission.Scout;
         public bool Dismounted => Squad.Dismounted;
@@ -75,18 +95,35 @@ namespace BastionMarch.Simulation.Combat
         // A report-constrained choice of world X. Free map orders are independent.
         public bool CanAim(decimal x) => x >= MinX && x <= MaxX;
 
+        // The issuing gun owns the random draw. Repeated previews only
+        // project the same disclosed interval and cannot affect the shot.
+        public double? AreaAim(double sample)
+        {
+            if (!double.IsFinite(sample) || sample < 0 || sample > 1)
+                throw new ArgumentOutOfRangeException(nameof(sample));
+            if (!MinX.HasValue || Visual || Age > OpField.FireMemory) return null;
+            return (double)MinX.Value + sample * (double)(MaxX.Value - MinX.Value);
+        }
+
         internal BattleIntelAreaObservation Area => Snapshot.Areas.Count == 0 ? null : Snapshot.Areas[0];
         internal RangePatrol Squad { get; }
 
         internal RangeIntelView(BattleIntelSnapshot snapshot, int tick, int age,
             RangePatrol squad, RangePatrol? enemy, int bridgeWork = 0, decimal sight = RangeIntel.Sight,
-            int buildWork = 0)
+            int buildWork = 0, OpSignal signal = OpSignal.None, OpSmoke smoke = default,
+            bool linked = true, bool report = true, bool enemyDestroyed = false)
         {
             Snapshot = snapshot;
             Tick = tick;
             Age = age;
             Squad = squad;
+            Signal = signal;
+            SmokeLeft = smoke.Remaining;
+            SmokeX = smoke.X;
+            PatrolLinked = linked;
+            PatrolX = report ? squad.X : null;
             EnemyPatrolX = enemy?.X;
+            EnemyPatrolDestroyed = enemyDestroyed;
             EnemyMission = enemy?.Mission;
             EnemyDismounted = enemy?.Dismounted ?? false;
             BridgeWork = bridgeWork;
@@ -108,10 +145,11 @@ namespace BastionMarch.Simulation.Combat
         internal int Work { get; }
         internal int Sections => Mission.RequiredWork() == 0 ? 0 : Work * RangeIntel.BridgePhases / Mission.RequiredWork();
         internal bool UsedBridge { get; }
+        internal int Damage { get; }
 
         private RangePatrol(ScoutStatus status, decimal? x = null, decimal? destination = null, int reserveIn = 0,
             EngineerMission mission = EngineerMission.Scout, bool atBarrier = false, int work = 0,
-            bool usedBridge = false, bool dismounted = false)
+            bool usedBridge = false, bool dismounted = false, int damage = 0)
         {
             Status = status;
             X = x;
@@ -122,21 +160,28 @@ namespace BastionMarch.Simulation.Combat
             AtBarrier = atBarrier;
             Work = work;
             UsedBridge = usedBridge;
+            Damage = damage;
         }
 
-        internal RangePatrol Advance(RangeIntelInput own, IReadOnlyList<decimal> blasts, bool crossing, bool bridge)
+        internal RangePatrol Advance(RangeIntelInput own, IReadOnlyList<decimal> blasts, bool crossing, bool bridge,
+            bool field, out decimal? destruction)
         {
+            destruction = null;
             if (Status == ScoutStatus.Lost)
-                return ReserveIn > 1 ? new RangePatrol(ScoutStatus.Lost, reserveIn: ReserveIn - 1) : default;
+                return ReserveIn > 1 ? new RangePatrol(ScoutStatus.Lost, reserveIn: ReserveIn - 1, damage: Damage) : default;
             if (Status == ScoutStatus.Ready && own.Order != ScoutOrder.Send)
                 return default;
 
             // Direct fire was resolved against this deployed patrol's starting
             // point. It cannot strike a new sortie or the unit standing beside it.
-            if (own.PatrolHit && X.HasValue)
-                return new RangePatrol(ScoutStatus.Lost, reserveIn: RangeIntel.ReserveDelay);
+            int damage = field && X.HasValue ? Damage + own.PatrolDamage : 0;
+            if ((own.PatrolHit || damage >= 100) && X.HasValue)
+            {
+                destruction = X;
+                return new RangePatrol(ScoutStatus.Lost, reserveIn: RangeIntel.ReserveDelay, damage: 100);
+            }
 
-            bool returning = own.Order == ScoutOrder.Recall ||
+            bool returning = damage >= 75 || own.Order == ScoutOrder.Recall ||
                              own.Order == ScoutOrder.Keep && Status == ScoutStatus.Returning;
             decimal goal = returning ? own.X : own.Order == ScoutOrder.Send ? own.Destination : Destination.Value;
             // Equipment is chosen at departure only. The home position can change
@@ -144,23 +189,45 @@ namespace BastionMarch.Simulation.Combat
             var mission = X.HasValue ? Mission : crossing ? own.Mission : EngineerMission.Scout;
             decimal from = X ?? own.LaunchX ?? own.X;
             decimal limit = goal;
+            decimal stopWest = field ? OpField.GapWest - 3 : RangeIntel.StopWest;
+            decimal stopEast = field ? OpField.GapEast + 3 : RangeIntel.StopEast;
             if (crossing && !bridge)
             {
-                if (from <= RangeIntel.StopWest) limit = Math.Min(goal, RangeIntel.StopWest);
-                if (from >= RangeIntel.StopEast) limit = Math.Max(goal, RangeIntel.StopEast);
+                if (from <= stopWest) limit = Math.Min(goal, stopWest);
+                if (from >= stopEast) limit = Math.Max(goal, stopEast);
             }
             // A carrier dismounts only after reaching a blocked bank. Returning
             // to the vehicle consumes a whole stationary phase, even on recall.
             bool dismounted = mission == EngineerMission.Carrier && from == limit && goal != limit;
             bool boarding = Dismounted && !dismounted;
             decimal speed = boarding ? 0 : mission.Speed();
+            if (damage >= 25) speed /= 2m;
             decimal x = from + Math.Clamp(limit - from, -speed, speed);
 
             // Both sides use the same end-of-movement blasts, including friendly fire.
             if (blasts != null)
+            {
                 for (int i = 0; i < blasts.Count; i++)
-                    if (blasts[i] >= x - RangeIntel.BlastRadius && blasts[i] <= x + RangeIntel.BlastRadius)
-                        return new RangePatrol(ScoutStatus.Lost, reserveIn: RangeIntel.ReserveDelay);
+                {
+                    decimal radius = field ? OpField.FragmentRadius : RangeIntel.BlastRadius;
+                    if (blasts[i] < x - radius || blasts[i] > x + radius ||
+                        field && !OpField.ClearSight(blasts[i], 1, x, 1)) continue;
+                    damage += Math.Abs(blasts[i] - x) <= RangeIntel.BlastRadius ? 100 : 25;
+                    if (damage >= 100)
+                    {
+                        destruction = x;
+                        return new RangePatrol(ScoutStatus.Lost, reserveIn: RangeIntel.ReserveDelay, damage: 100);
+                    }
+                }
+                if (damage >= 75)
+                {
+                    // This damage was suffered after movement. The first
+                    // step back happens on the next phase.
+                    returning = true;
+                    goal = own.X;
+                    limit = goal;
+                }
+            }
 
             if (returning && x == goal) return default;
 
@@ -170,11 +237,11 @@ namespace BastionMarch.Simulation.Combat
             bool ready = mission == EngineerMission.Carrier ? Dismounted : mission != EngineerMission.Scout;
             int work = blocked && ready && from == x ? Work + 1 : 0;
             bool used = UsedBridge || bridge &&
-                Math.Min(from, x) <= RangeIntel.StopEast && Math.Max(from, x) >= RangeIntel.StopWest;
+                Math.Min(from, x) <= stopEast && Math.Max(from, x) >= stopWest;
             var status = returning ? ScoutStatus.Returning :
                 x == limit ? ScoutStatus.Watching : ScoutStatus.Outbound;
             return new RangePatrol(status, x, goal, mission: mission, atBarrier: blocked,
-                work: work, usedBridge: used, dismounted: dismounted);
+                work: work, usedBridge: used, dismounted: dismounted, damage: damage);
         }
     }
 }

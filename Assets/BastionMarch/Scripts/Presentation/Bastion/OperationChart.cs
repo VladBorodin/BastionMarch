@@ -157,7 +157,7 @@ namespace BastionMarch.Presentation.Bastions
             Write("bypass",T("bypass"));
             Write("objective",T(Run.BaseGone ? "returnGoal" : "goal"));
             Write("target",T(to.ToString()));
-            Write("help",T("help"+to));
+            Write("help",T(Run.IsFront && to==OpPlace.Redoubt ? "helpFort" : "help"+to));
             Key("terrain",T("route"+route.Terrain)+(direct ? "   ›" : ""),Face,direct);
             Write("distance",T("length",route.Distance,route.Time));
             Write("fuel",T("fuel",route.Cost,Run.Player.Fuel));

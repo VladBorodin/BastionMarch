@@ -43,8 +43,8 @@ namespace BastionMarch.Presentation.Bastions
                 internal void Read(Interior view)
                 {
                     _health = _member.Health;
-                    _visible = _member.Alive || _member.DeathTick == view._hull.Tick &&
-                        _member.DeathSortie == view._hull.Crew.Sorties;
+                    _visible = !view._living.IsResting(_member) && (_member.Alive ||
+                        _member.DeathTick == view._hull.Tick && _member.DeathSortie == view._hull.Crew.Sorties);
                     _specialist = _carried = false;
                     if (!_visible) return;
                     _room = _member.Room;

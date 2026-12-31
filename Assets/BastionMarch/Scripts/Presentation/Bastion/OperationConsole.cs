@@ -336,6 +336,11 @@ namespace BastionMarch.Presentation.Bastions
 
         internal void Motion(OperationTheatre field)
         {
+            if(_game.Inspecting && (_game.Front || !_game.Combat))
+            {
+                InstrumentMotion(field);
+                return;
+            }
             if(!_game.Combat || _game.Personnel) return;
             var b=Run.Battle;
             var i=b.Intel;

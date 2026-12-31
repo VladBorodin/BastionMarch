@@ -7,7 +7,7 @@ namespace BastionMarch.Simulation.Combat
 {
     // One world marker, two independent mounts. A tracked point is an offset
     // from a confirmed contact. Losing it freezes the last reported point.
-    public struct OpCommand
+    public partial struct OpCommand
     {
         public int X, Offset, Height, Angle, Course, Phases;
         public bool Roof, Bow, Track, Lead, Withdraw;
@@ -16,6 +16,10 @@ namespace BastionMarch.Simulation.Combat
         public RangeWeapon Shell, Direct;
         public OpOrder Emergency;
         public int Priority;
+        public OpFire Fire;
+        public bool Smoke;
+        public int ScoutX;
+        private OpPostOrder _main,_bow,_forward,_rear,_aux;
         public static OpCommand Initial => new()
         {
             X=2280,Height=6,Phases=8,Roof=true,Bow=true,Track=true,Lead=true,
@@ -23,15 +27,15 @@ namespace BastionMarch.Simulation.Combat
             Scout=ScoutOrder.Send,Kit=EngineerMission.BridgeLayer
         };
 
-        internal bool Valid(OperationHull h) => X>=0 && X<=GunneryRange.MobileLength &&
-            Height>=0 && Height<=22 && Offset>=-42 && Offset<=42 && Course>=-1 && Course<=1 &&
+        internal bool Valid(OperationHull h) => X>=0 && X<=(h.IsFront ? OpField.Length : GunneryRange.MobileLength) &&
+            Height>=0 && Height<=22 && Offset>=-42 && Offset<=42 && Course>=-1 && Course<=(h.IsFront ? 2 : 1) &&
             Phases>=1 && Phases<=12 && Angle is 0 or 38 or 50 or 65 &&
             Scout>=ScoutOrder.Keep && Scout<=ScoutOrder.Recall &&
             Kit>=EngineerMission.Scout && Kit<=EngineerMission.Carrier &&
             Shell>=RangeWeapon.Standard && Shell<=RangeWeapon.Incendiary &&
             Direct>=RangeWeapon.Laser && Direct<=RangeWeapon.MachineGun &&
             Emergency>=OpOrder.Auto && Emergency<=OpOrder.Repair &&
-            Priority>=-1 && Priority<h.Rooms.Count;
+            Priority>=-1 && Priority<h.Rooms.Count && StationsValid(h);
     }
 
     public enum OpOutcome { Fighting, Suppressed, Retreat, Overrun }
@@ -43,6 +47,11 @@ namespace BastionMarch.Simulation.Combat
         public readonly double Until;
         public readonly bool Friendly,Hit;
         public readonly OpPoint End,Reflection;
+        internal OpFlight(OpTrajectory path,bool friendly)
+        {
+            Path=path; Friendly=friendly; Age=0; Until=path.AimTime;
+            End=path.Target; Hit=false; Reflection=default;
+        }
         internal OpFlight(OpTrajectory path,int age,OpContact contact,bool friendly,
             bool visible,OpPoint reflection)
         {
@@ -53,7 +62,7 @@ namespace BastionMarch.Simulation.Combat
         }
     }
 
-    public sealed class OperationEngagement
+    public sealed partial class OperationEngagement
     {
         private readonly RangeIntel _intel;
         private readonly BattleRandomSource _random;
@@ -77,6 +86,8 @@ namespace BastionMarch.Simulation.Combat
             public OpTrajectory Path;
             public int Started;
             public OpContact Contact;
+            public OpMount Post;
+            public bool Bounce;
         }
 
         public OperationHull Own { get; }
@@ -84,6 +95,9 @@ namespace BastionMarch.Simulation.Combat
         public RangeIntelView Intel => _intel.West;
         public RangeWeather Weather { get; }
         public bool Ai { get; }
+        public bool Searching=>Own.IsFront && _search && !Stopped;
+        public int Length=>Own.IsFront ? OpField.Length : (int)GunneryRange.MobileLength;
+        public OpCommand InitialOrder=>OpCommand.Deploy(Own);
         public int Tick => Intel.Tick;
         public bool Active => Time?.Stage==TurnStage.ActionResolution;
         public BattleTimeSnapshot Time { get; private set; }
@@ -116,7 +130,14 @@ namespace BastionMarch.Simulation.Combat
             _east=foe.Stationary ? 2490 : 2190;
             _westMarker=2280;
             _eastMarker=1200;
-            _intel=new RangeIntel(0,GunneryRange.MobileLength,(decimal)_west,(decimal)_east,crossing:true);
+            if(player.IsFront)
+            {
+                _west=180;
+                _east=Length-180;
+                _westMarker=_eastMarker=Length/2;
+                _orders=InitialOrder;
+            }
+            _intel=new RangeIntel(0,Length,(decimal)_west,(decimal)_east,crossing:true);
             WestPose=Pose(player,_west,false,0);
             _eastPose=Pose(foe,_east,true,0);
             Flights=_visible.AsReadOnly();
@@ -125,7 +146,7 @@ namespace BastionMarch.Simulation.Combat
 
         public static OpPose Pose(OperationHull hull,double center,bool east,double velocity)
         {
-            double pitch=hull.Stationary ? 0 : (east ? -1 : 1)*(.85*Math.Sin(center/40)+.45*Math.Cos(center/17));
+            double pitch=hull.Stationary || hull.IsFront ? 0 : (east ? -1 : 1)*(.85*Math.Sin(center/40)+.45*Math.Cos(center/17));
             double y=hull.Stationary ? 2 : 1.75+Math.Min(.25,Math.Abs(velocity)*.12);
             return new OpPose(hull,center,east,y,pitch,velocity);
         }
@@ -145,8 +166,9 @@ namespace BastionMarch.Simulation.Combat
         internal bool Issue(BattleTimeSnapshot token,OpCommand cmd)
         {
             if(!ReferenceEquals(Time,token) || Active || Settled || !cmd.Valid(Own)) return false;
+            if(Own.IsFront && !Stopped && cmd.Smoke && (Own.SmokeCharges<=0 || Intel.SmokeLeft>0)) return false;
             if(!Stopped && cmd.Withdraw && !Own.CanLeave) return false;
-            if(!Stopped && cmd.Scout!=ScoutOrder.Keep && (!Own.RadioOnline ||
+            if(!Stopped && cmd.Scout!=ScoutOrder.Keep && !(Searching && cmd.Scout==ScoutOrder.Recall) && (!Own.RadioOnline ||
                 cmd.Scout==ScoutOrder.Recall && !Intel.CanRecall ||
                 cmd.Scout==ScoutOrder.Send && (!Intel.CanSend || !Own.Working(OpRole.Hangar)))) return false;
             if(_clock==null) _clock=new TurnCycle(1,cmd.Phases);
@@ -156,7 +178,8 @@ namespace BastionMarch.Simulation.Combat
             _orders=cmd;
             Own.Emergency=cmd.Emergency;
             Own.Priority=cmd.Priority;
-            if(!cmd.Track || !Intel.Visual || Turn==0) _westMarker=cmd.X;
+            if(Own.IsFront) _westMarker=AimPoint(cmd,0)?.X ?? cmd.GetPost(0).X;
+            else if(!cmd.Track || !Intel.Visual || Turn==0) _westMarker=cmd.X;
             Time=new BattleTimeSnapshot(_clock);
             return true;
         }
@@ -170,6 +193,7 @@ namespace BastionMarch.Simulation.Combat
 
         public OpTrajectory Preview(OpCommand cmd,bool direct)
         {
+            if(Own.IsFront) return Preview(cmd,direct ? 1 : 0);
             if(!cmd.Valid(Own) || direct && !Intel.Visual) return default;
             var pose=Pose(Own,_west,false,Travel(Own,_west,false,cmd.Course));
             double aim=cmd.Track && Intel.Visual ? _east+cmd.Offset : cmd.X;
@@ -260,14 +284,9 @@ namespace BastionMarch.Simulation.Combat
                 sight:GunneryWeather.Sight(weather)*(h.Working(OpRole.Radar) ? 1 : .65m),mission:kit);
         }
 
-        internal bool Step(BattleTimeSnapshot token)
+        private void LegacyCombat(RangeIntelView old,RangeIntelView foe,bool detected,bool enemyFix,
+            out RangeIntelInput westInput,out RangeIntelInput eastInput)
         {
-            if(!Active || !ReferenceEquals(Time,token)) return false;
-            Turn=Time.TurnNumber; Phase=Time.CurrentActionPhase.Value;
-            bool detected=Intel.Visual, enemyFix=_intel.East.Visual;
-            var old=Intel;
-            var foe=_intel.East;
-            Own.BeginStep(); _enemy.BeginStep();
             var ai=OpCommand.Initial;
             ai.Height=Tick%14<7 ? 4 : 7;
             ai.Roof=Ai && (enemyFix || foe.MinX.HasValue);
@@ -310,8 +329,21 @@ namespace BastionMarch.Simulation.Combat
                 ScoutOrder.Send : ScoutOrder.Keep;
             decimal enemyGoal=enemyFix ? (decimal)_west+60 :
                 foe.PatrolX.HasValue && foe.PatrolX<1500 ? Math.Max(200,foe.PatrolX.Value-125) : 1360;
-            var westInput=Sense(Own,WestPose,order,_orders.Kit,goal,Weather);
-            var eastInput=Sense(_enemy,_eastPose,eastOrder,EngineerMission.BridgeLayer,enemyGoal,Weather);
+            westInput=Sense(Own,WestPose,order,_orders.Kit,goal,Weather);
+            eastInput=Sense(_enemy,_eastPose,eastOrder,EngineerMission.BridgeLayer,enemyGoal,Weather);
+        }
+
+        internal bool Step(BattleTimeSnapshot token)
+        {
+            if(!Active || !ReferenceEquals(Time,token)) return false;
+            Turn=Time.TurnNumber; Phase=Time.CurrentActionPhase.Value;
+            bool detected=Intel.Visual, enemyFix=_intel.East.Visual;
+            var old=Intel;
+            var foe=_intel.East;
+            Own.BeginStep(); _enemy.BeginStep();
+            RangeIntelInput westInput,eastInput;
+            if(Own.IsFront) FrontCombat(old,foe,out westInput,out eastInput);
+            else LegacyCombat(old,foe,detected,enemyFix,out westInput,out eastInput);
             _west+=WestPose.Velocity;
             _east+=_eastPose.Velocity;
             if(!_intel.Advance(Tick+1,westInput,eastInput,_blasts,Turn,Phase))
@@ -320,17 +352,30 @@ namespace BastionMarch.Simulation.Combat
             _enemyObservation=enemyFix && _intel.East.Visual ? WestPose.Velocity : 0;
             if(!detected && Intel.Visual) Own.Note("fix",-1,(int)_east);
             if(detected && !Intel.Visual) Own.Note("lost");
-            if(Intel.Heard && !Intel.Visual) Own.Note("heard");
+            if(!Intel.Visual && (Intel.Heard || Intel.Signal==OpSignal.Motion && Intel.Age==0))
+                Own.Note(Intel.Signal switch
+                {
+                    OpSignal.Motion=>"movementSignal", OpSignal.Light=>"lightSignal",
+                    OpSignal.Energy=>"thermalSignal", _=>"heard"
+                });
             if(Intel.BridgeKnown && !old.BridgeKnown) Own.Note("bridge");
             if(Intel.Patrol==ScoutStatus.Lost && old.Patrol!=ScoutStatus.Lost) Own.Note("scoutLost");
+            if(Own.IsFront) ReportFront(old);
             // The scout can be lost to this very salvo. Only publish the
             // result if the sighting survived the observation step.
             foreach(var report in _reports)
             {
                 if(!Intel.Visual)
                 {
-                    if(report.Contact.Hit && Tick+1-report.Started<report.Path.Duration)
+                    if(Tick+1-report.Started<report.Path.Duration)
                         _predictions.Add(report);
+                    else if(Own.IsFront) ReportImpact(report,"impactUnknown");
+                    continue;
+                }
+                if(Own.IsFront)
+                {
+                    if(report.Contact.Hit) Own.Crew.Credit(report.Post.RoomId);
+                    ReportImpact(report,ImpactResult(report));
                     continue;
                 }
                 if(!report.Contact.Hit) { Own.Note("miss"); continue; }
@@ -362,12 +407,17 @@ namespace BastionMarch.Simulation.Combat
         private void ResolveFlights()
         {
             _blasts.Clear(); _visible.Clear(); _reports.Clear();
+            _visible.AddRange(_bursts);
+            _bursts.Clear();
             foreach(var r in _predictions)
+            {
                 _visible.Add(new OpFlight(r.Path,Tick+1-r.Started,default,true,false,default));
+                if(Own.IsFront && Tick+2-r.Started>=r.Path.Duration) ReportImpact(r,"impactUnknown");
+            }
             _predictions.RemoveAll(r=>Tick+2-r.Started>=r.Path.Duration);
             Reveal=EnemyReveal=0;
             foreach(var r in _rounds)
-                r.Contact=OperationBallistics.Trace(r.Path,Tick+1-r.Started,r.West ? _eastPose : WestPose);
+                r.Contact=OperationBallistics.Trace(r.Path,Tick+1-r.Started,r.West ? _eastPose : WestPose,Own.IsFront);
             foreach(var r in _rounds.OrderBy(r=>r.Contact.Time))
             {
                 int age=Tick+1-r.Started;
@@ -383,18 +433,21 @@ namespace BastionMarch.Simulation.Combat
                         var source=r.West ? Own : _enemy;
                         var strike=OperationBallistics.Apply(target,hit,r.Path.Weapon);
                         var role=RangeArmament.Direct(r.Path.Weapon) ? OpRole.Gun : OpRole.Turret;
-                        if(!r.West && _intel.East.Visual) source.Crew.Credit(source.Find(role).Id);
+                        if(!r.West && _intel.East.Visual) source.Crew.Credit(r.Post?.RoomId ?? source.Find(role).Id);
+                        r.Bounce=strike.Mark==OpMark.Ricochet;
                         if(strike.Mark==OpMark.Ricochet)
                             bounce=(r.West ? _eastPose : WestPose).WorldVector(strike.Reflection);
                         if(r.West)
                         {
                             if(Intel.Visual) _reports.Add(r);
                             else if(age+1<r.Path.Duration) _predictions.Add(r);
+                            else if(Own.IsFront) ReportImpact(r,"impactUnknown");
                             if(Intel.Visual) EnemyReveal=Math.Max(EnemyReveal,hit.Time);
                         }
                         else Reveal=Math.Max(Reveal,hit.Time);
                     }
                     else if(r.West && Intel.Visual) _reports.Add(r);
+                    else if(r.West && Own.IsFront) ReportImpact(r,"impactUnknown");
                 }
                 if(r.West || r.Seen && Intel.Visual)
                     _visible.Add(new OpFlight(r.Path,age,hit,r.West,Intel.Visual || !r.West,bounce));
@@ -410,6 +463,8 @@ namespace BastionMarch.Simulation.Combat
             if(_orders.Withdraw && Own.CanLeave) _withdrawal++; else _withdrawal=0;
             bool disarmed=(_enemy.TurretHp==0 || !_enemy.Find(OpRole.Turret).Active) &&
                 (_enemy.GunHp==0 || !_enemy.Find(OpRole.Gun).Active);
+            if(Own.IsFront && disarmed)
+                disarmed=!_enemy.Posts.Any(p=>p.Id>=2 && p.Artillery && p.Hp>0 && _enemy.Rooms[p.RoomId].Active);
             bool broken=_enemy.Find(OpRole.Command).Hp==0 || _enemy.Find(OpRole.Generator).Hp==0 ||
                 disarmed || _enemy.Integrity<=72 || _enemy.Crew.Alive==0;
             _suppression=broken ? _suppression+1 : 0;

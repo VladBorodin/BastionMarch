@@ -24,6 +24,9 @@ namespace BastionMarch.Presentation.Bastions
         private float _time;
         private OperationHull _preview;
         private bool _revealed;
+        private RangeIntelView _previousIntel;
+        private double _reportAt;
+        internal RangeIntelView Bulletin => Playing && !_revealed ? _previousIntel : Run.Battle.Intel;
         public Camera ViewCamera => _camera;
         public OperationRun Run { get; private set; }
         public OperationHull Hull => Run?.Player ?? _preview;
@@ -31,7 +34,9 @@ namespace BastionMarch.Presentation.Bastions
         public bool Playing { get; private set; }
         public bool Paused { get; private set; }
         public bool Loop { get; private set; }
-        public int Speed { get; private set; }=1;
+        public float Speed { get; private set; }=1;
+        public bool FollowingScout => _desk!=null && _desk.ScoutSelected;
+        public bool OnPatrol => FollowingScout && !Personnel && Front && Combat && Run.Battle.Intel.PatrolX.HasValue;
         public bool Personnel { get; private set; }
         public bool Cutaway { get; private set; }
         public bool Effects { get; private set; }=true;
@@ -49,6 +54,17 @@ namespace BastionMarch.Presentation.Bastions
         internal string Notice;
         internal float Zoom=1;
         internal bool Confirm;
+        public bool Domestic { get; private set; }
+        public int Inspected { get; private set; }=-1;
+        public float Magnification => Zoom;
+        internal OperationTheatre View => _field;
+        internal bool Front => Run?.IsFront==true;
+        internal bool Inspecting => !Personnel && (Run==null || Combat || Run.Stage==OpStage.March);
+        internal bool AutoPause=true;
+        internal bool Hidden;
+        private bool _pauseAtReport;
+        private bool _drag;
+        private Vector2 _lastMouse;
         private bool _known;
         // Editor tests have a private slot inside their Library. They never
         // read or replace a player's last sortie, even on an assertion failure.
@@ -82,13 +98,15 @@ namespace BastionMarch.Presentation.Bastions
         internal void Hangar(OpFrame frame)
         {
             Run=null;
-            _preview=new OperationHull(frame);
+            _preview=OperationHull.Front(frame);
             ResetView();
         }
 
         private void ResetView()
         {
-            Loop=Paused=Playing=Personnel=Cutaway=Confirm=false;
+            Loop=Paused=Playing=Personnel=Cutaway=Confirm=Domestic=Hidden=_drag=_pauseAtReport=false;
+            Inspected=-1;
+            _desk.ResetStation();
             Speed=1;
             Zoom=1;
             Transit=0;
@@ -97,13 +115,15 @@ namespace BastionMarch.Presentation.Bastions
             Plan=OpCommand.Initial;
             if(Run!=null)
             {
-                if(Run.Place==OpPlace.Redoubt) Plan.X=2500;
+                if(Front && Run.Battle!=null) Plan=Run.Battle.InitialOrder;
+                else if(Run.Place==OpPlace.Redoubt) Plan.X=2500;
                 if(Run.Battle!=null && Run.Battle.Tick>0)
                 {
                     Plan=Run.Battle.LastOrder;
                     Plan.Withdraw=false;
                     Plan.Scout=ScoutOrder.Keep;
-                    Plan.X=Mathf.Clamp((int)Run.Battle.Marker,0,3600);
+                    if(!Front) Plan.X=Mathf.Clamp((int)Run.Battle.Marker,0,3600);
+                    Plan.Smoke=false;
                     Plan.Emergency=Hull.Emergency;
                     Plan.Priority=Hull.Priority;
                 }
@@ -115,6 +135,12 @@ namespace BastionMarch.Presentation.Bastions
             }
             _field.Reset(_time);
             Refresh();
+        }
+
+        internal void StartFront()
+        {
+            Run=OperationRun.Front(Hull.Frame);
+            ResetView();
         }
 
         internal void StartRun()
@@ -157,10 +183,30 @@ namespace BastionMarch.Presentation.Bastions
             Refresh();
         }
 
-        internal void Section() { Cutaway=!Cutaway; Refresh(); }
+        internal int Layer => Domestic ? 2 : Cutaway ? 1 : 0;
+        internal void SelectLayer(int layer)
+        {
+            Domestic=layer==2;
+            Cutaway=layer!=0;
+            Refresh();
+        }
+        internal void Section() => SelectLayer(Cutaway ? 0 : 1);
+        internal void Inspect(int room) { Inspected=room; Refresh(); }
+        internal void Park()
+        {
+            Notice=_field.ToggleParking() ? null : "noPark";
+            Refresh();
+        }
+        internal void Shift() { _field.ChangeWatch(); Refresh(); }
         internal void ToggleFx() { Effects=!Effects; Refresh(); }
-        internal void Magnify() { Zoom=Zoom>1 ? 1 : 1.51f; Refresh(); }
-        internal void Faster() { Speed=Speed==4 ? 1 : Speed*2; Refresh(); }
+        internal void Magnify()
+        {
+            if(Zoom>1) _field.Home(this);
+            else if(Inspected>=0) _field.Focus(this,Inspected);
+            else Zoom=1.51f;
+            Refresh();
+        }
+        internal void Faster() { Speed=Speed>=4 ? Front ? .25f : 1 : Speed*2; Refresh(); }
         internal void Repeat() { Loop=!Loop; Refresh(); }
 
         internal void SaveGame()
@@ -169,7 +215,13 @@ namespace BastionMarch.Presentation.Bastions
             try
             {
                 string temp=SavePath+".new";
-                File.WriteAllText(temp,Run.Save());
+                if(!Run.TrySave(out var data))
+                {
+                    Notice="logFull";
+                    Refresh();
+                    return;
+                }
+                File.WriteAllText(temp,data);
                 if(Saved) File.Replace(temp,SavePath,SavePath+".prev");
                 else File.Move(temp,SavePath);
                 Notice="saved";
@@ -216,6 +268,7 @@ namespace BastionMarch.Presentation.Bastions
                 return;
             }
             Plan.Scout=ScoutOrder.Keep;
+            Plan.Smoke=false;
             Paused=Confirm=false;
             Notice=null;
             BeginPhase();
@@ -224,13 +277,30 @@ namespace BastionMarch.Presentation.Bastions
         private void BeginPhase()
         {
             var b=Run.Battle;
-            _known=b.Intel.Visual;
+            _previousIntel=b.Intel;
+            _known=_previousIntel.Visual;
+            var patrol=b.Intel.Patrol;
+            var fuse=Hull.Fuse;
+            var severe=Hull.Crew.Severe;
+            var taken=Hull.Openings;
             _field.Before(b);
             if(!Run.Step(b.Time)) throw new InvalidOperationException("Stale operation phase");
             _clock=0;
             Playing=true;
             _revealed=false;
-            if(b.Stopped || b.Intel.Patrol==ScoutStatus.Lost ||
+            // Keep the old intelligence bulletin on screen until the last
+            // observable impact, including misses and estimated end of flight.
+            double end=Math.Max(b.Reveal,b.EnemyReveal);
+            if(Front)
+                foreach(var f in b.Flights)
+                    if(f.Friendly && !f.Path.Instant && (f.Hit || f.Until>=f.Path.Duration-1e-8 || f.Until<f.Age+1-1e-8))
+                        end=Math.Max(end,Math.Min(1,f.Until-f.Age));
+            _reportAt=.15+.85*end;
+            _pauseAtReport=Front && AutoPause && !b.Stopped && (
+                !_known && b.Intel.Visual || patrol!=ScoutStatus.Lost && b.Intel.Patrol==ScoutStatus.Lost ||
+                fuse<=0 && Hull.Fuse>0 || severe<Hull.Crew.Severe || taken<Hull.Openings);
+            if(b.Stopped || Front && (!Hull.RadioOnline || Hull.Roof.Status=="empty") ||
+                b.Intel.Patrol==ScoutStatus.Lost && (!Front || !b.Searching) || !Front &&
                 Hull.Roof.Status=="empty" && (!b.Intel.Visual || !Plan.Bow ||
                 Hull.Bow.Status is "op.range" or "op.mount" or "empty")) Loop=false;
             Refresh();
@@ -238,7 +308,7 @@ namespace BastionMarch.Presentation.Bastions
 
         internal void Pause()
         {
-            if(Playing) Paused=!Paused;
+            if(Playing || Run?.Stage==OpStage.March) Paused=!Paused;
             Refresh();
         }
 
@@ -260,9 +330,13 @@ namespace BastionMarch.Presentation.Bastions
             seconds*=Speed;
             if(!Playing)
             {
-                if(Run?.Stage==OpStage.March) Transit+=(float)seconds;
+                bool march=Run?.Stage==OpStage.March;
+                int watch=march ? _field.Watch : 0;
+                bool parked=march && _field.Parked;
+                if(march) Transit+=(float)seconds;
                 _time+=(float)seconds;
                 Draw();
+                if(march && (watch!=_field.Watch || parked!=_field.Parked)) Refresh();
                 return;
             }
             while(seconds>1e-8 && Playing)
@@ -272,15 +346,23 @@ namespace BastionMarch.Presentation.Bastions
                 _clock+=dt;
                 _time+=(float)dt;
                 var b=Run.Battle;
-                if(!_revealed && Progress>=.15+.85*Math.Max(b.Reveal,b.EnemyReveal)-1e-6)
+                if(!_revealed && Progress>=_reportAt-1e-6)
                 {
                     _revealed=true;
+                    if(_pauseAtReport && b.Active && !b.Interrupting)
+                    {
+                        Paused=true;
+                        Hidden=false;
+                        Loop=false;
+                    }
+                    if(_pauseAtReport) Loop=false;
                     Refresh();
+                    if(Paused) return;
                 }
                 Draw();
                 if(_clock<PhaseSeconds-1e-8) return;
                 Playing=false;
-                if(Plan.Track) Plan.X=Mathf.Clamp((int)Math.Round(b.Marker),0,3600);
+                if(!Front && Plan.Track) Plan.X=Mathf.Clamp((int)Math.Round(b.Marker),0,3600);
                 if(b.Active) BeginPhase();
                 else if(b.Stopped && !b.Settled || Loop && !b.Stopped) Execute();
                 else { Loop=Paused=false; Refresh(); }
@@ -307,7 +389,24 @@ namespace BastionMarch.Presentation.Bastions
 
         public void PointAt(Vector2 screen)
         {
-            if(Ready && Planning && !Personnel) _desk.Pick(screen,_field);
+            if(!Ready || !Inspecting || Hidden) return;
+            if(Combat && !Front)
+            {
+                if(Planning) _desk.Pick(screen,_field);
+            }
+            else _desk.SelectAt(screen,_field);
+        }
+
+        public void Navigate(Vector2 screen,float wheel,Vector2 pan)
+        {
+            if(!Ready || !Inspecting) return;
+            if(!_desk.CameraAt(screen,wheel,pan))
+            {
+                if(!Hidden && !_desk.OnHull(screen)) return;
+                if(wheel!=0) _field.ZoomAt(this,screen,Mathf.Pow(1.19f,Mathf.Clamp(wheel,-3,3)));
+                if(pan!=Vector2.zero) _field.Pan(pan);
+            }
+            Refresh();
         }
 
         private void Update()
@@ -318,18 +417,37 @@ namespace BastionMarch.Presentation.Bastions
             if(keys!=null && keys.escapeKey.wasPressedThisFrame)
             {
                 if(Personnel) ClosePanel();
-                else if(Playing) Pause();
+                else if(Hidden) { Hidden=false; Refresh(); }
+                else if(!_desk.Back() && Playing) Pause();
             }
-            if(!Personnel)
+            if(Inspecting && keys!=null)
             {
-                if(keys!=null && keys.spaceKey.wasPressedThisFrame)
+                if(keys.hKey.wasPressedThisFrame) { Hidden=!Hidden; Refresh(); }
+                if(keys.homeKey.wasPressedThisFrame) { _desk.Home(); Refresh(); }
+                if(keys.tabKey.wasPressedThisFrame) SelectLayer((Layer+1)%3);
+                if(keys.digit1Key.wasPressedThisFrame) SelectLayer(0);
+                if(keys.digit2Key.wasPressedThisFrame) SelectLayer(1);
+                if(keys.digit3Key.wasPressedThisFrame || keys.bKey.wasPressedThisFrame) SelectLayer(2);
+                if(keys.iKey.wasPressedThisFrame && Playing) Interrupt();
+                if(keys.spaceKey.wasPressedThisFrame)
                 {
-                    if(Playing) Pause();
+                    if(Playing || Run?.Stage==OpStage.March) Pause();
                     else if(Planning) Execute();
                 }
-                if(Mouse.current!=null && Mouse.current.leftButton.wasPressedThisFrame && Planning)
-                    PointAt(Mouse.current.position.ReadValue());
             }
+            var mouse=Mouse.current;
+            if(Inspecting && mouse!=null)
+            {
+                var point=mouse.position.ReadValue();
+                if(mouse.leftButton.wasPressedThisFrame) PointAt(point);
+                float wheel=mouse.scroll.ReadValue().y;
+                if(Mathf.Abs(wheel)>3) wheel/=120;
+                var delta=_drag && mouse.rightButton.isPressed ? point-_lastMouse : Vector2.zero;
+                if(delta!=Vector2.zero || wheel!=0) Navigate(point,wheel,delta);
+                _drag=mouse.rightButton.isPressed;
+                _lastMouse=point;
+            }
+            else _drag=false;
             AdvancePlayback(Time.deltaTime);
         }
 

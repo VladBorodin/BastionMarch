@@ -4886,6 +4886,530 @@ MonoBehaviour:
     m_Localized: "Kits {0}    /    patches {1}    /    damaged rooms {2}"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371491000
+    m_Localized: "Start operation    /    5 km"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491001
+    m_Localized: "Training range    /    3.6 km"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491002
+    m_Localized: "Original two stations, shared sight and shorter range"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491003
+    m_Localized: "1   Armour"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491004
+    m_Localized: "2   Stations"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491005
+    m_Localized: "3   Quarters"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491006
+    m_Localized: "Quarters"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491007
+    m_Localized: "Two turrets     •     laser     •     two machine guns"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491008
+    m_Localized: "Turret     •     plasma     •     two machine guns"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491009
+    m_Localized: "Turret     •     bow and roof machine guns"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491010
+    m_Localized: "Turret     •     laser     •     machine gun"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491011
+    m_Localized: "Shots and bursts {0}    /    scars {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491012
+    m_Localized: "Wheel to zoom    •    drag right to pan    •    click to inspect    •    Home to frame    •    H to hide"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491013
+    m_Localized: "Change watch    /    {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491014
+    m_Localized: "Off duty {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491015
+    m_Localized: "Near {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491016
+    m_Localized: "No living space"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491017
+    m_Localized: "Resume march"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491018
+    m_Localized: "Park"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491019
+    m_Localized: "Parked    /    hull lowered"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491020
+    m_Localized: "Braking and lowering hull"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491021
+    m_Localized: "Boost    /    all hands on deck"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491022
+    m_Localized: "Cannot park at the crossing"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491023
+    m_Localized: "Centre"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491024
+    m_Localized: "Drive"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491025
+    m_Localized: "Recon"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491026
+    m_Localized: "Turn    /    {0} phases"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491027
+    m_Localized: "Damage control"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491028
+    m_Localized: "#{0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491029
+    m_Localized: "MG"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491030
+    m_Localized: "Light turret"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491031
+    m_Localized: "Direct fire"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491032
+    m_Localized: "Lead"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491033
+    m_Localized: "Height {0} m"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491034
+    m_Localized: "{0}   /   condition {1}   /   reach {2} m   /   heat {3}   /   {4}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491035
+    m_Localized: "loaded {0}, reserve {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491036
+    m_Localized: "charge {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491037
+    m_Localized: "Click the scope or scale to issue a personal order"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491038
+    m_Localized: "A personal order clears this gun to fire. Cease fire blocks all stations."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491039
+    m_Localized: "Latest report    /    phase {0}    /    {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491040
+    m_Localized: "Fixed point X {0} m"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491041
+    m_Localized: "Tracking contact"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491042
+    m_Localized: "Crew"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491043
+    m_Localized: "My target"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491044
+    m_Localized: "Hold fire"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491045
+    m_Localized: "Engage scouts"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491046
+    m_Localized: "Self-defence only"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491047
+    m_Localized: "Fire when ready"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491048
+    m_Localized: "Visual targets"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491049
+    m_Localized: "Area fire"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491050
+    m_Localized: "All stations silent"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491051
+    m_Localized: "Release"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491052
+    m_Localized: "Cease fire"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491053
+    m_Localized: "Approach"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491054
+    m_Localized: "Lay smoke   /   {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491055
+    m_Localized: "Smoke    /    {0} phases"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491056
+    m_Localized: "Fires {0}    /    critical {1}    /    breaches {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491057
+    m_Localized: "Battle stations. All hands have left the quarters."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491058
+    m_Localized: "Machine guns cover against scouts. Other crews await clearance or a personal target."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491059
+    m_Localized: "Crew orders    /    {0}. Select a weapon for manual aim."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491060
+    m_Localized: "Recon    /    {0}    •    {1}                Helm    /    {2}    •    X {3:0} m"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491061
+    m_Localized: "Sweep"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491062
+    m_Localized: "Recall"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491063
+    m_Localized: "Keep order"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491064
+    m_Localized: "Cover against scouts"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491065
+    m_Localized: "Patrol link lost"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491066
+    m_Localized: "{0}    /    {1}    /    damage {2}%    /    {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491067
+    m_Localized: "Proceed to X {0} m"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491068
+    m_Localized: "Enemy scout at X {0:0} m"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491069
+    m_Localized: "Click the scale to send the patrol to a point. Engineers build at the gap."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491070
+    m_Localized: "Prioritise room"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491071
+    m_Localized: "Turn orders    /    Space pauses or ends a turn. I interrupts execution."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491072
+    m_Localized: "Auto-pause"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491073
+    m_Localized: "Pause on contact, scout loss, breach, critical wound or cook-off risk. Interrupting takes up to one phase."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491074
+    m_Localized: "Ready"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491075
+    m_Localized: "Awaiting clearance"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491076
+    m_Localized: "No target"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491077
+    m_Localized: "No scout in sight"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491078
+    m_Localized: "Guarding"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491079
+    m_Localized: "Cease fire"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491080
+    m_Localized: "Cease fire. All stations will hold fire."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491081
+    m_Localized: "Short"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491082
+    m_Localized: "Long"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491083
+    m_Localized: "Ricochet off target"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491084
+    m_Localized: "Unconfirmed"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491085
+    m_Localized: "Burst at scout"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491086
+    m_Localized: "Enemy scout out of view"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491087
+    m_Localized: "Enemy scout spotted"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491088
+    m_Localized: "Enemy scout destroyed"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491089
+    m_Localized: "Smoke deployed"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491090
+    m_Localized: "Enlarge"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491091
+    m_Localized: "Scope ×{0:0.0}    /    wheel to zoom    •    drag right to pan    •    Home to reset"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491092
+    m_Localized: "Range {0:0} m"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491093
+    m_Localized: "X {0:0}–{1:0} m   •   age {2} phases"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491094
+    m_Localized: "Searching"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491095
+    m_Localized: "LOOKOUT"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491096
+    m_Localized: "MOTION"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491097
+    m_Localized: "GUNFIRE"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491098
+    m_Localized: "LIGHT ARMS"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491099
+    m_Localized: "EMISSION"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491100
+    m_Localized: "AIR RECON"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491101
+    m_Localized: "LAST FIX"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491102
+    m_Localized: "No contact. Send scouts and approach. Enable repeat to continue moving."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491103
+    m_Localized: "Scout lost. Open Recon to dispatch a reserve."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491104
+    m_Localized: "The scale shows a search area. Select a turret and click a point to fire on it."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491105
+    m_Localized: "Visual contact at X {0} m"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491106
+    m_Localized: "New observation"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491107
+    m_Localized: "Command    /    stations ready"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491108
+    m_Localized: "Recon    /    check route and mission"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491109
+    m_Localized: "Wireless    /    click to switch channel"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491110
+    m_Localized: "Wireless    •    all channels"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491111
+    m_Localized: "Command"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491112
+    m_Localized: "Reconnaissance"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491113
+    m_Localized: "Fire control"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491114
+    m_Localized: "Damage control"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491115
+    m_Localized: "Medical"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491116
+    m_Localized: "HQ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491117
+    m_Localized: "Recon"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491118
+    m_Localized: "Guns"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491119
+    m_Localized: "Repairs"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491120
+    m_Localized: "Medical"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491150
+    m_Localized: "Weapon heat detected"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491151
+    m_Localized: "Movement detected"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491152
+    m_Localized: "Light weapons heard"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491153
+    m_Localized: "Continuous search"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491154
+    m_Localized: "Scout lost. Reserves resume the search when ready."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491155
+    m_Localized: "Engage on sight. Turrets may use the last fix for two phases after contact is lost."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491156
+    m_Localized: "Turrets can cover a reported area. Unobserved hits are unconfirmed."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491157
+    m_Localized: "Personal fire orders on stations {0}. Others cover against scouts only."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491158
+    m_Localized: "Redoubt with artillery and local defence. Disrupt command or power for three phases."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491200
+    m_Localized: "Order log full. Previous save kept."
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

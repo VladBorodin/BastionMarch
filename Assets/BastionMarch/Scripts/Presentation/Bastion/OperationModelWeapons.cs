@@ -9,7 +9,7 @@ namespace BastionMarch.Presentation.Bastions
         internal sealed partial class LongCarriage
         {
             // Use the common elevation gear and recoil slide. Position and
-            // length come exclusively from this hull's two weapon sockets.
+            // length come exclusively from the installed weapon socket.
             internal LongCarriage(Transform station, Material metal, Material flat, float length, float height)
             {
                 Transform Part(string name, Press part, bool unlit = false)
@@ -34,6 +34,7 @@ namespace BastionMarch.Presentation.Bastions
 
         internal sealed class OperationWeapons
         {
+            private readonly Auxiliary[] _auxiliary;
             private readonly LongCarriage _mount;
             private readonly Vector2 _axis, _nose;
             private readonly float _tube, _bore;
@@ -119,9 +120,98 @@ namespace BastionMarch.Presentation.Bastions
                 _pilot = fx.SpriteView(_flash, Mask.Glow, 11);
                 _jet = fx.Pool(_flash, 4, Mask.Flame, 13);
                 _wake = fx.Pool(_flash, 6, Mask.Smoke, 11);
+                _auxiliary = new Auxiliary[hull.Posts.Count - 2];
+                for (int i = 0; i < _auxiliary.Length; i++)
+                    _auxiliary[i] = new Auxiliary(parent, hull.Posts[2 + i], steel, flat, fx);
             }
 
             private const int CastMetal = 0xab7848;
+
+            internal void SampleAuxiliary(float phase, bool observe, bool animate, bool effects)
+            {
+                foreach (var post in _auxiliary) post.Sample(phase, observe, animate, effects);
+            }
+
+            // The trunnion is exactly the pivot used to launch the shot. Rear
+            // guns turn through 180 degrees in local coordinates on either bank.
+            private sealed class Auxiliary
+            {
+                private readonly OpMount _post;
+                private readonly Vector2 _pivot;
+                private readonly Transform _bearing, _tube, _flash;
+                private readonly SpriteRenderer _spark, _glow;
+                private readonly LongCarriage _mount;
+                private readonly float _scale;
+                private bool _damage;
+
+                internal Auxiliary(Transform parent, OpMount post, Material steel, Material flat, LongGunEffects fx)
+                {
+                    _post = post;
+                    _pivot = P((float)post.Pivot.X, (float)post.Pivot.Y);
+                    var root = Node(parent, "Operation station " + post.Id);
+                    root.localPosition = _pivot;
+                    if (post.Artillery)
+                    {
+                        _scale = .386f;
+                        root.localScale = new Vector3(_scale, _scale, 1);
+                        _mount = new LongCarriage(root, steel, flat, (float)post.Length / _scale, .94f / _scale);
+                    }
+                    else
+                    {
+                        var baseplate = new Press();
+                        baseplate.Panel(-.67f, -.707f, .67f, -.509f, 2.67f, Steel, .044f);
+                        baseplate.Panel(-.543f, -.55f, .543f, -.452f, 2.7f, Bare, .023f);
+                        baseplate.Bar(P(-.426f,-.5f), P(-.14f,.014f), .123f, 2.81f, Steel);
+                        baseplate.Bar(P(.426f,-.5f), P(.12f,.014f), .123f, 2.81f, Steel);
+                        baseplate.Studs(P(-.54f,-.607f), P(.54f,-.607f), 5, 2.91f, .039f);
+                        baseplate.Mount(root, "Operation ring", steel);
+                        _bearing = Node(root, "Operation gun axis");
+                        _tube = Node(_bearing, "Operation gun recoil");
+                        var gun = new Press();
+                        gun.Tube(.21f, (float)post.Length, 0, 3.04f, .064f, Bare);
+                        gun.Tube(.252f, 1.24f, 0, 3.07f, .115f, Steel);
+                        gun.Tube(1.724f, (float)post.Length, 0, 3.08f, .104f, Shade);
+                        for (int j = 0; j < 5; j++)
+                            gun.Box(.54f + .137f * j, -.044f, .62f + .137f * j, .044f, 3.2f, Coal);
+                        gun.Panel(-.682f,-.146f,.437f,.178f,3.257f,Shade,.064f);
+                        gun.Panel(-.61f,-.096f,-.067f,.112f,3.304f,Moss,.031f);
+                        gun.Panel(-.246f,.176f,.23f,.291f,3.238f,Steel,.026f);
+                        gun.Box(.078f,.199f,.169f,.264f,3.364f,0xe6b660);
+                        gun.Disk(0,0,.172f,3.39f,CastMetal,14,.019f,.035f);
+                        gun.Stud(0,0,3.409f,.061f);
+                        gun.Mount(_tube, "Operation automatic gun", steel);
+                    }
+                    _flash = Node(fx.Body, "Operation post flash");
+                    _spark = fx.SpriteView(_flash, Mask.Flame, 13);
+                    _glow = fx.SpriteView(_flash, Mask.Glow, 12);
+                }
+
+                internal void Sample(float phase, bool observe, bool animate, bool effects)
+                {
+                    if (observe) _damage = _post.Hp <= 0;
+                    float angle = (float)_post.Angle;
+                    var along = Polar(angle * Mathf.Deg2Rad);
+                    float age = animate && _post.Status == "fired" ? phase * (float)BastionOperation.PhaseSeconds : 10;
+                    bool heavy = _mount != null;
+                    float pulse = heavy ? age : Mathf.Repeat(age, .094f);
+                    float kick = pulse < .36f && age < .57f ? Mathf.Sin(Mathf.PI * pulse / (heavy ? .36f : .094f)) : 0;
+                    float slide = kick * (heavy ? .23f : .062f);
+                    if (heavy) _mount.Pose(angle, along, slide / _scale, !_damage);
+                    else
+                    {
+                        _bearing.localRotation = Quaternion.AngleAxis(_damage ? (_post.Id == 3 ? 193 : -13) : angle,
+                            Vector3.forward);
+                        _tube.localPosition = P(-slide, 0);
+                    }
+                    if (!Visible(_flash, effects && age < (heavy ? .237f : .56f))) return;
+                    _flash.localPosition = _pivot + along * ((float)_post.Length - slide);
+                    float fade = Mathf.Clamp01(1 - pulse / (heavy ? .237f : .086f));
+                    float size = (heavy ? 4.36f : 1.27f) * (.36f + fade);
+                    Draw(_spark, along * (.37f * size), angle, size, size * .386f,
+                        new Color(1, .817f, .54f, fade));
+                    Draw(_glow, default, angle, size * 1.48f, size, new Color(1, .482f, .078f, .86f * fade));
+                }
+            }
 
             internal void Sample(float elevation, float direct, float since, float age, RangeWeapon weapon,
                 bool working, bool bow, bool effects)

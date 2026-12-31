@@ -52,6 +52,7 @@ namespace BastionMarch.Simulation.Combat
         public double AimTime { get; }
         public double Elevation { get; }
         public double LocalAngle { get; }
+        public bool HitsCover { get; }
         public OpPoint Target { get; }
         public bool Instant => RangeArmament.Direct(Weapon) && Weapon!=RangeWeapon.Plasma;
         public OpPoint At(double age) => Muzzle+age*(Velocity+(.5*age)*Acceleration);
@@ -64,7 +65,7 @@ namespace BastionMarch.Simulation.Combat
         }
 
         internal OpTrajectory(RangeWeapon weapon,OpPoint muzzle,OpPoint velocity,OpPoint acceleration,
-            double duration,double aimTime,double pitch,OpPoint target)
+            double duration,double aimTime,double pitch,OpPoint target,bool rear=false,bool cover=false)
         {
             Error=string.Empty;
             Weapon=weapon;
@@ -74,8 +75,10 @@ namespace BastionMarch.Simulation.Combat
             Duration=duration;
             AimTime=aimTime;
             Elevation=Math.Atan2(velocity.Y,Math.Abs(velocity.X))*180/Math.PI;
+            if (rear) Elevation=180-Elevation;
             LocalAngle=Elevation-pitch;
             Target=target;
+            HitsCover=cover;
         }
     }
 
@@ -87,26 +90,34 @@ namespace BastionMarch.Simulation.Combat
         // The target and its estimated speed are the observer's order. No
         // access to the opposing hull, random source, stores or phase clock.
         public static OpTrajectory Aim(OpPose source,OpPoint target,RangeWeapon weapon,
-            int angle=0,RangeWeather weather=RangeWeather.Calm,double lead=0)
+            int angle=0,RangeWeather weather=RangeWeather.Calm,double lead=0,
+            bool field=false,OpMount station=null)
         {
             var hull=source.Hull;
             if (hull==null || weapon<RangeWeapon.Standard || weapon>RangeWeapon.MachineGun)
                 return new OpTrajectory(weapon,"op.mount");
             bool direct=RangeArmament.Direct(weapon);
-            if ((direct ? hull.GunHp : hull.TurretHp)<=0)
+            if (station!=null && (station.Id<0 || station.Id>=hull.Posts.Count ||
+                hull.Posts[station.Id]!=station || station.Artillery==direct ||
+                !System.Linq.Enumerable.Contains(station.Options,weapon)))
                 return new OpTrajectory(weapon,"op.mount");
-            var pivot=source.World(direct ? hull.GunPivot : hull.TurretPivot);
+            if ((station?.Hp ?? (direct ? hull.GunHp : hull.TurretHp))<=0)
+                return new OpTrajectory(weapon,"op.mount");
+            var pivot=source.World(station?.Pivot ?? (direct ? hull.GunPivot : hull.TurretPivot));
+            double length=station?.Length ?? (direct ? hull.GunLength : hull.BarrelLength);
             double distance=source.Facing*(target.X-pivot.X);
+            bool rear=station!=null && station.Id>=2 && station.Light && distance<0;
+            if (rear) distance=-distance;
             if (!double.IsFinite(distance) || !double.IsFinite(target.Y) || !double.IsFinite(lead) ||
                 target.Y<0 || distance<=Epsilon || weather<RangeWeather.Calm || weather>RangeWeather.Rain)
                 return new OpTrajectory(weapon,"op.arc");
-            if (distance>RangeArmament.Reach(weapon)+(direct ? hull.GunLength : hull.BarrelLength))
+            if (distance>RangeArmament.Reach(weapon)+length)
                 return new OpTrajectory(weapon,"op.range");
-            if (direct) return Direct(source,pivot,target,weapon,lead);
+            if (direct) return Direct(source,pivot,target,weapon,lead,field,station,rear);
             if (angle!=0 && angle!=38 && angle!=50 && angle!=65)
                 return new OpTrajectory(weapon,"op.arc");
             double wind=(double)GunneryWeather.Acceleration(weather);
-            if (angle!=0) return Arc(source,pivot,target,weapon,angle,wind,lead);
+            if (angle!=0) return Arc(source,pivot,target,weapon,angle,wind,lead,field,station);
 
             // Prefer a flatter arc for piercing and a steeper one for shells
             // that burst on contact. Raise the angle if the roof masks it.
@@ -120,24 +131,24 @@ namespace BastionMarch.Simulation.Combat
             double start=preferred+Math.Min(6,distance/520)+
                 .5*Math.Atan2(target.Y-pivot.Y,distance)*180/Math.PI;
             start=Math.Clamp(start,32,66);
-            var shot=Arc(source,pivot,target,weapon,start,wind,lead);
+            var shot=Arc(source,pivot,target,weapon,start,wind,lead,field,station);
             if (shot.Valid) return shot;
             for (double higher=Math.Ceiling(start)+1;higher<=70;higher+=1)
             {
-                var alternative=Arc(source,pivot,target,weapon,higher,wind,lead);
+                var alternative=Arc(source,pivot,target,weapon,higher,wind,lead,field,station);
                 if (alternative.Valid) return alternative;
             }
             return shot;
         }
 
         private static OpTrajectory Arc(OpPose source,OpPoint pivot,OpPoint point,
-            RangeWeapon weapon,double degrees,double wind,double lead)
+            RangeWeapon weapon,double degrees,double wind,double lead,bool field,OpMount station)
         {
             if (degrees-source.Pitch<20 || degrees-source.Pitch>78)
                 return new OpTrajectory(weapon,"op.arc");
             var axis=new OpPoint(1,0).Rotated(degrees);
             axis=new OpPoint(source.Facing*axis.X,axis.Y);
-            var muzzle=pivot+axis*source.Hull.BarrelLength;
+            var muzzle=pivot+axis*(station?.Length ?? source.Hull.BarrelLength);
             if (muzzle.Y<=0 || source.Facing*(point.X-muzzle.X)<=0)
                 return new OpTrajectory(weapon,"op.arc");
 
@@ -160,12 +171,13 @@ namespace BastionMarch.Simulation.Combat
             double duration=(velocity.Y+Math.Sqrt(velocity.Y*velocity.Y+2*Gravity*muzzle.Y))/Gravity;
             var shot=new OpTrajectory(weapon,muzzle,velocity,new OpPoint(wind,-Gravity),
                 duration,t,source.Pitch,aim);
-            return Clear(source,pivot,shot) ? shot : new OpTrajectory(weapon,"op.blocked");
+            return CheckLane(source,pivot,shot,field,station,false);
         }
 
-        private static OpTrajectory Direct(OpPose source,OpPoint pivot,OpPoint point,RangeWeapon weapon,double lead)
+        private static OpTrajectory Direct(OpPose source,OpPoint pivot,OpPoint point,RangeWeapon weapon,
+            double lead,bool field,OpMount station,bool rear)
         {
-            double length=source.Hull.GunLength;
+            double length=station?.Length ?? source.Hull.GunLength;
             bool plasma=weapon==RangeWeapon.Plasma;
             double speed=plasma ? (double)RangeArmament.PlasmaSpeed : RangeArmament.Reach(weapon);
             var delta=point-pivot;
@@ -181,17 +193,33 @@ namespace BastionMarch.Simulation.Combat
                 delta=point-pivot;
             }
             double distance=delta.Length-length;
-            if (distance<=0 || delta.X*source.Facing<=0) return new OpTrajectory(weapon,"op.arc");
+            if (distance<=0 || delta.X*source.Facing*(rear ? -1 : 1)<=0) return new OpTrajectory(weapon,"op.arc");
             if (distance>RangeArmament.Reach(weapon)+Epsilon) return new OpTrajectory(weapon,"op.range");
             var velocity=delta.Unit*speed;
             var muzzle=pivot+delta.Unit*length;
             double duration=RangeArmament.Reach(weapon)/speed;
             if (velocity.Y<0) duration=Math.Min(duration,-muzzle.Y/velocity.Y);
             var shot=new OpTrajectory(weapon,muzzle,velocity,default,duration,
-                distance/speed,source.Pitch,point);
-            if (!shot.Valid || shot.LocalAngle < -22 || shot.LocalAngle > 35)
+                distance/speed,source.Pitch,point,rear);
+            double elevation=rear ? 180-shot.LocalAngle : shot.LocalAngle;
+            if (!shot.Valid || elevation < -22 || elevation > 35)
                 return new OpTrajectory(weapon,"op.arc");
-            return Clear(source,pivot,shot) ? shot : new OpTrajectory(weapon,"op.blocked");
+            return CheckLane(source,pivot,shot,field,station,rear);
+        }
+
+        private static OpTrajectory CheckLane(OpPose source,OpPoint pivot,OpTrajectory shot,
+            bool field,OpMount station,bool rear)
+        {
+            if (!Clear(source,pivot,shot,field,station))
+                return new OpTrajectory(shot.Weapon,"op.blocked");
+            if (!field) return shot;
+            // Cover is known terrain. Clip even beyond the commanded
+            // point so a missed beam cannot keep travelling through rock.
+            if (!Sweep.Terrain(shot,out double t)) return shot;
+            if (t<=Epsilon || t<shot.AimTime-Epsilon)
+                return new OpTrajectory(shot.Weapon,"op.blocked");
+            return new OpTrajectory(shot.Weapon,shot.Muzzle,shot.Velocity,shot.Acceleration,
+                t,shot.AimTime,source.Pitch,shot.Target,rear,true);
         }
     }
 }

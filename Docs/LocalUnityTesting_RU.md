@@ -65,11 +65,30 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.p
 времени из корня проекта выполните
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform EditMode -TestFilter 'Convoy;BastionRoofPlacementTests;GameRunningGearTests;FirstMarch;ShowcaseScenarioTests;ReferenceBattery;BastionMissionContourTests;BastionDesignValidatorTests;BastionFireValidatorTests;BastionHabitationPreviewTests;ShowcaseSceneToolsTests;HabitationPlanTests;ShowcaseHabitationTests;BattleCommandWindowTests;BattleTurnCoordinatorTests;BattleSessionTests;DuelRangeTests;MarchSuspensionTests;TurnCycle;BattleTime;BattlePhase;TurnPhaseResolver;BastionTurnSession;BattleSpatial;DefaultModuleWorkPhaseIntegrationTests;MoveBrigadePhaseResolverTests;Gunnery;DamageControl;RangeIntel;WeaponPreparationSessionTests;WeaponReloadSessionTests;WeaponMount;Brigade;ModuleWork;Maneuver;MobileArcTests;CrossingTests;RangeImpactTests;RangeArsenalTests;EngineerMissionTests;EnergyAccumulatorTests;BattleStationTests;RangeHazardTests;OperationRunTests;OperationCrewTests;OperationBallisticsTests' -ExpectedCount 1241
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter 'ConvoyTests;FirstMarchTests;BastionShowcaseTests;BastionLocalizationCatalogTests;ConvoyGearTests;ParkingTests;DuelSceneTests;TechnicalBattle;ArtilleryTests;ManeuverTests;ArsenalTests;TechnicalContactFactTests;StationSceneTests;EngineerStrideTests;OperationSceneTests;OperationPersonnelTests' -ExpectedCount 194
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform EditMode -TestFilter 'Convoy;BastionRoofPlacementTests;GameRunningGearTests;FirstMarch;ShowcaseScenarioTests;ReferenceBattery;BastionMissionContourTests;BastionDesignValidatorTests;BastionFireValidatorTests;BastionHabitationPreviewTests;ShowcaseSceneToolsTests;HabitationPlanTests;ShowcaseHabitationTests;BattleCommandWindowTests;BattleTurnCoordinatorTests;BattleSessionTests;DuelRangeTests;MarchSuspensionTests;TurnCycle;BattleTime;BattlePhase;TurnPhaseResolver;BastionTurnSession;BattleSpatial;DefaultModuleWorkPhaseIntegrationTests;MoveBrigadePhaseResolverTests;Gunnery;DamageControl;RangeIntel;WeaponPreparationSessionTests;WeaponReloadSessionTests;WeaponMount;Brigade;ModuleWork;Maneuver;MobileArcTests;CrossingTests;RangeImpactTests;RangeArsenalTests;EngineerMissionTests;EnergyAccumulatorTests;BattleStationTests;RangeHazardTests;OperationRunTests;OperationCrewTests;OperationBallisticsTests;OperationFrontTests;OperationCoverTests;OperationIntelTests' -ExpectedCount 1289
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter 'ConvoyTests;FirstMarchTests;BastionShowcaseTests;BastionLocalizationCatalogTests;ConvoyGearTests;ParkingTests;DuelSceneTests;TechnicalBattle;ArtilleryTests;ManeuverTests;ArsenalTests;TechnicalContactFactTests;StationSceneTests;EngineerStrideTests;OperationSceneTests;OperationPersonnelTests;OperationFrontTests;OperationMarchTests' -ExpectedCount 207
 ```
 
-Для [операции «Рубеж»](Operation_RU.md) достаточно запустить два фильтра.
+Для короткой проверки основного выезда в [операции «Рубеж»](Operation_RU.md)
+запустите два фильтра ниже. Имена классов OperationFrontTests совпадают
+в двух разных сборках. PlayMode сохраняет 13 кадров `Front` и два
+кадра `Forward` в `Library/BastionMarch` тестовой копии. Точные каталоги
+указаны в журнале PlayMode. Переменная в примере включает дополнительную
+запись `Forward/…/Front.mp4` длительностью 55 секунд при 1920×1080 и
+30 кадрах/с. Для обычной проверки пропустите установку переменной.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform EditMode -TestFilter 'OperationFrontTests;OperationCoverTests;OperationIntelTests' -ExpectedCount 48
+$previous = $env:BASTIONMARCH_CAPTURE_FRONT
+try {
+    $env:BASTIONMARCH_CAPTURE_FRONT = '1'
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter 'OperationFrontTests;OperationMarchTests' -ExpectedCount 13
+} finally {
+    $env:BASTIONMARCH_CAPTURE_FRONT = $previous
+}
+```
+
+Для проверки учебного боя на 3,6 км используйте прежние фильтры.
 Проверка PlayMode сохраняет 19 кадров. Путь указан в журнале после
 `Operation frames`. Для записи ролика `Operation.mp4` длительностью
 75 секунд установите переменную как в примере. При проверке только

@@ -468,11 +468,11 @@ namespace BastionMarch.Presentation.Bastions
                 }
                 var e=_records[index];
                 _logTimes[i].text=T("peopleTick",e.Tick);
-                _logTeams[i].text=e.Team>0 ? T("peopleTeam",e.Team) : "";
+                _logTeams[i].text=FromPost(e) ? T("postNo",e.Team) : e.Team>0 ? T("peopleTeam",e.Team) : "";
                 int color=e.Code is "crewKilled" or "crewSevere" or "crewBled" or "blast" ? Fault :
                     e.Team>0 ? Mint : Brass;
                 _logBar[i].color=ShowcaseBatch.Paint(color);
-                Key(key,Event(_staffHull,e),Face,e.Team>0 && _staffHull.Crew.Team(e.Team)!=null);
+                Key(key,Event(_staffHull,e),Face,!FromPost(e) && e.Team>0 && _staffHull.Crew.Team(e.Team)!=null);
             }
             ShowStaffPager("Journal",_journalPage,_records.Count,JournalRows);
         }

@@ -52,8 +52,7 @@ namespace BastionMarch.Simulation.Combat
             foreach(var scar in _scars) scar.Heat=Math.Max(0,scar.Heat-loss);
             foreach(var panel in _panels) panel.Heat=Math.Max(0,panel.Heat-loss);
             foreach(var room in _rooms) room.Heat=Math.Max(0,room.Heat-loss);
-            Roof.Cycle(vent);
-            Bow.Cycle(vent);
+            foreach(var post in Posts) post.Cycle(vent);
             if(Powered && Working(OpRole.Battery))
                 Charge=Math.Min(RangeArmament.Capacity,Charge+RangeArmament.Recharge);
         }
@@ -177,8 +176,7 @@ namespace BastionMarch.Simulation.Combat
                 r.Heat=Math.Max(0,r.Heat-loss);
                 r.Smoke=Math.Max(0,r.Smoke-duration);
             }
-            Roof.Rest();
-            Bow.Rest();
+            foreach(var post in Posts) post.Rest();
         }
 
         internal void Service()
@@ -203,14 +201,14 @@ namespace BastionMarch.Simulation.Combat
             Priority=-1;
             Emergency=OpOrder.Auto;
             Fuse=Cooling=_leak=0;
-            Roof.Refit();
-            Bow.Refit();
+            SmokeCharges=2;
+            foreach(var post in Posts) post.Refit();
             Crew.Home();
             Note("service");
         }
     }
 
-    public sealed class OpMount
+    public sealed partial class OpMount
     {
         public bool Artillery { get; }
         public int Loaded { get; internal set; }
@@ -238,12 +236,15 @@ namespace BastionMarch.Simulation.Combat
         {
             Heat=Delay=0;
             Status="hold";
+            Report=null;
+            ReportTick=0;
         }
         internal void Refit()
         {
             Rest();
             Feeding=0;
-            Loaded=Artillery ? 8 : RangeArmament.Belt;
+            Hp=100;
+            Loaded=Capacity;
         }
     }
 }

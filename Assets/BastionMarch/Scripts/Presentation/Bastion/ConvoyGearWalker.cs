@@ -47,7 +47,8 @@ namespace BastionMarch.Presentation.Bastions
                     if (!far) HipMount(frame, x);
                 }
 
-                internal void Step(float distance, Vector3 axis, Func<float, float> ground, float speed, Dust dust)
+                internal void Step(float distance, Vector3 axis, Func<float, float> ground, float speed, Dust dust,
+                    float centre)
                 {
                     // In stance, t advances by exactly dx / stride: world X stays
                     // fixed. Reversing traverses the same footprints in reverse.
@@ -61,7 +62,6 @@ namespace BastionMarch.Presentation.Bastions
                     // Undo hull pitch about its middle, including the horizontal
                     // offset of a lowered foot. Solve with the same ground query
                     // as the controller; a screen-space sine would slip on hills.
-                    const float centre = Simulation.Bastions.FirstMarchRoad.HalfWidth;
                     float target = _station - centre + dx;
                     float x = _station + dx;
                     for (int i = 0; i < 3; i++)

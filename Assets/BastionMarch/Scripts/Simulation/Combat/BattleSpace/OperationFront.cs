@@ -1,0 +1,161 @@
+using System;
+
+namespace BastionMarch.Simulation.Combat
+{
+    public sealed partial class OperationEngagement
+    {
+        private OpMount _interceptor;
+        private EngineerMission _searchKit;
+        private int _westSeenAt=-10,_eastSeenAt=-10;
+        private double _westLast,_eastLast;
+
+        // Both approaches use the same metre and phase. A four-fold movement
+        // scale keeps deployment measurable without charging travel per metre twice.
+        private OpPose Maneuver(OperationHull hull,double center,bool east,int course)
+        {
+            if(Stopped || hull.Stationary) course=0;
+            double radius=hull.Width/2+14;
+            double lo=east ? OpField.GapEast+radius : radius;
+            double hi=east ? Length-radius : OpField.GapWest-radius;
+            double direction=east ? -1 : 1;
+            double delta=course==2
+                ? Math.Max(0,1550-(east ? Length-center : center))
+                : course*Length;
+            double speed=hull.SpeedLimit*4;
+            double next=Math.Clamp(center+direction*Math.Clamp(delta,-speed,speed),lo,hi);
+            double distance=next-center;
+            if(hull.Fuel<BattleFuel(hull,distance)) distance=0;
+            return Pose(hull,center,east,distance);
+        }
+
+        private static int BattleFuel(OperationHull hull,double distance)=>
+            distance==0 ? 0 : (hull.MobilityCost(distance/4)+1)/2;
+
+        private OpCommand OpposingOrder(RangeIntelView view)
+        {
+            var order=OpCommand.Deploy(_enemy);
+            order.Fire=Ai ? OpFire.Area : OpFire.Stop;
+            order.Course=Ai ? 1 : 0;
+            if(Ai && view.IdentifiedX is decimal x && _east-(double)x<540) order.Course=0;
+            var shell=order.GetPost(0);
+            shell.Weapon=(RangeWeapon)((Tick/15)%4);
+            shell.Height=Tick%14<7 ? 4 : 7;
+            // Alternate between the centre and sectors of the visible outline.
+            // Do not read enemy room coordinates for fire control.
+            if(view.Visual)
+            {
+                shell.Mode=OpMode.Player;
+                int half=(int)((view.MaxX.Value-view.MinX.Value)/2);
+                int sector=(_enemy.Roof.Fired/3)%3;
+                shell.Offset=Math.Min(42,half/2)*(sector==2 ? -1 : sector);
+            }
+            order.SetPost(0,shell);
+            return order;
+        }
+
+        private void FrontCombat(RangeIntelView old,RangeIntelView foe,
+            out RangeIntelInput westInput,out RangeIntelInput eastInput)
+        {
+            var ai=OpposingOrder(foe);
+            _enemy.Emergency=Ai ? _enemy.Fuse>0 ? OpOrder.Cool : OpOrder.Seal : OpOrder.Auto;
+            WestPose=Maneuver(Own,_west,false,_orders.Withdraw ? -1 : _orders.Course);
+            _eastPose=Maneuver(_enemy,_east,true,ai.Course);
+            _interceptor=null;
+            if(old.IdentifiedX is decimal first) { _westLast=(double)first; _westSeenAt=Tick; }
+            if(foe.IdentifiedX is decimal other) { _eastLast=(double)other; _eastSeenAt=Tick; }
+            int eastDamage=ExecuteBattery(WestPose,_orders,old,_observedSpeed);
+            int westDamage=ExecuteBattery(_eastPose,ai,foe,_enemyObservation);
+            Own.Fuel-=BattleFuel(Own,WestPose.Velocity);
+            _enemy.Fuel-=BattleFuel(_enemy,_eastPose.Velocity);
+            ResolveFlights();
+            Own.EndStep();
+            _enemy.EndStep();
+
+            var order=Phase==1 && !Stopped ? _orders.Scout : ScoutOrder.Keep;
+            if(order!=ScoutOrder.Keep)
+            {
+                _search=order==ScoutOrder.Send && _orders.ScoutX==0;
+                if(_search) _searchKit=_orders.Kit;
+            }
+            // A search order starts the next reserve only when available.
+            // Cancelling the order while disconnected stops future launches.
+            if(order==ScoutOrder.Recall && (!old.CanRecall || !Own.RadioOnline)) order=ScoutOrder.Keep;
+            if(!Stopped && !_orders.Withdraw && _search && old.CanSend && old.Patrol!=ScoutStatus.Returning &&
+                Own.RadioOnline && Own.Working(OpRole.Hangar)) order=ScoutOrder.Send;
+            decimal goal=_search ? ScoutGoal(old,false) : _orders.ScoutX;
+            var eastOrder=Ai && !Stopped && _enemy.RadioOnline && _enemy.Working(OpRole.Hangar) &&
+                foe.CanSend && foe.Patrol!=ScoutStatus.Returning ? ScoutOrder.Send : ScoutOrder.Keep;
+            bool smoke=Phase==1 && _orders.Smoke && !Stopped;
+            if(smoke)
+            {
+                Own.SmokeCharges--;
+                Own.Note("screen");
+            }
+            westInput=ReportSenses(WestPose,old,order,_search ? _searchKit : _orders.Kit,goal,smoke,westDamage);
+            eastInput=ReportSenses(_eastPose,foe,eastOrder,EngineerMission.BridgeLayer,ScoutGoal(foe,true),false,eastDamage);
+        }
+
+        private static decimal ScoutGoal(RangeIntelView view,bool east)
+        {
+            if(view.IdentifiedX is decimal x)
+            {
+                decimal distance=380m*view.SightRadius/260m;
+                return Math.Clamp(x+(east ? distance : -distance),0,OpField.Length);
+            }
+            return east ? 60 : OpField.Length-60;
+        }
+
+        private RangeIntelInput ReportSenses(OpPose pose,RangeIntelView view,ScoutOrder order,
+            EngineerMission kit,decimal goal,bool screen,int losses)
+        {
+            var h=pose.Hull;
+            var signal=OpSignal.None;
+            if(pose.Velocity!=0 && !(pose.Facing*pose.Velocity<0 && (screen || view.SmokeLeft>0)))
+                signal=OpSignal.Motion;
+            foreach(var p in h.Posts)
+                if(p.Status=="fired")
+                    signal|=p.Artillery ? OpSignal.Artillery : p.Light ? OpSignal.Light : OpSignal.Energy;
+            bool sensors=h.Powered && h.Working(OpRole.Radar);
+            return new RangeIntelInput((decimal)(pose.X+pose.Velocity),(signal&OpSignal.Artillery)!=0,
+                order,goal,!h.RadioOnline,launchX:(decimal)pose.X,
+                sight:GunneryWeather.Sight(Weather)*(sensors ? 1 : .65m),mission:kit,signal:signal,
+                scanner:sensors,smoke:screen,hullWidth:(decimal)h.Width,patrolDamage:losses,hullHeight:(decimal)h.Height);
+        }
+
+        private void ReportFront(RangeIntelView old)
+        {
+            if(Intel.EnemyPatrolDestroyed)
+            {
+                if(_interceptor!=null)
+                {
+                    Own.Crew.Credit(_interceptor.RoomId);
+                    ReportImpact(_interceptor,"patrolDown",RangeWeapon.MachineGun);
+                }
+                else Own.Note("patrolDown");
+            }
+            else if(old.EnemyPatrolX.HasValue && !Intel.EnemyPatrolX.HasValue)
+                Own.Note("patrolFaded");
+            if(Intel.EnemyPatrolX.HasValue && !old.EnemyPatrolX.HasValue)
+                Own.Note("patrolSeen",-1,(int)Intel.EnemyPatrolX.Value);
+        }
+
+        private string ImpactResult(Round r)
+        {
+            if(r.Contact.Hit) return r.Bounce ? "impactBounce" : "hit";
+            // A miss classification uses the observed silhouette only.
+            if(r.Contact.Point.X<(double)Intel.MinX.Value) return "impactShort";
+            if(r.Contact.Point.X>(double)Intel.MaxX.Value) return "impactLong";
+            return "miss";
+        }
+
+        private void ReportImpact(Round r,string code)=>ReportImpact(r.Post,code,r.Path.Weapon);
+
+        private void ReportImpact(OpMount p,string code,RangeWeapon type)
+        {
+            p.Report=code;
+            p.ReportWeapon=type;
+            p.ReportTick=Own.Tick;
+            Own.Note(code,p.RoomId,(int)type,p.Id+1);
+        }
+    }
+}

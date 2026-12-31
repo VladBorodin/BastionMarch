@@ -43,6 +43,7 @@ namespace BastionMarch.Presentation.Bastions
                 for (int i = 0; i < _bays.Length; i++) _bays[i] = new Bay(hull.Rooms[i]);
                 _doors = new Door[hull.Walls.Count];
                 for (int i = 0; i < _doors.Length; i++) _doors[i] = new Door(hull.Walls[i]);
+                _living = new OperationWatch(hull);
                 _parties = new Party[hull.Crew.Teams.Count];
                 _crew = new Person[hull.Crew.People.Count];
                 for (int i = 0; i < _parties.Length; i++)
@@ -58,14 +59,15 @@ namespace BastionMarch.Presentation.Bastions
             }
 
             internal void Sample(float time, float dt, float progress, bool cut,
-                bool observe, bool effects, bool powered)
+                bool observe, bool effects, bool powered, bool domestic, int rotation)
             {
                 if (observe)
                 {
                     _stores = _hull.Shells > 0;
                     foreach (var bay in _bays) bay.Observe();
                     foreach (var door in _doors) door.Observe();
-                    if (_tick != _hull.Tick)
+                    bool change = _living.Schedule(rotation);
+                    if (_tick != _hull.Tick || change)
                     {
                         SnapshotRoster();
                         _advance = 0;
@@ -76,11 +78,12 @@ namespace BastionMarch.Presentation.Bastions
                     _advance = Mathf.Max(_advance, progress);
                 }
 
-                if (cut && _inside == null) Open();
+                _living.Display(_parent, _kit, _steel, _sprites, dt, domestic, powered);
+                if (cut && !domestic && _inside == null) Open();
                 foreach (var bay in _bays) bay.Fumes(this, time, cut, effects);
                 if (_inside == null) return;
                 if (powered) _kit.Tick(dt);
-                if (!Visible(_inside, cut)) return;
+                if (!Visible(_inside, cut && !domestic)) return;
                 foreach (var door in _doors) door.Sample(this);
                 foreach (var machine in _machines) machine.Sample(this, powered, _stores);
                 foreach (var person in _crew) person.Pose(this, time, _advance);
@@ -191,9 +194,14 @@ namespace BastionMarch.Presentation.Bastions
 
             public void Dispose()
             {
+                _living.Dispose();
                 _kit.Dispose();
                 _wardrobe.Dispose();
             }
+
+            private readonly OperationWatch _living;
+            internal int Resting => _living.Resting;
+            internal string Habitat(int id) => _living.Habitat(id);
         }
     }
 }

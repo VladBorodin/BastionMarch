@@ -41,6 +41,20 @@ namespace BastionMarch.Presentation.Bastions
             _road.SetVector("_Vehicle", _shadows);
         }
 
+        // The operation reuses the same 576 m of surveyed ground. Project
+        // distant landmarks from the continuous route coordinate, so that
+        // rebasing the road never teleports the skyline. The apparent angle
+        // to the works is bounded by the painted width of the backdrop.
+        internal void OperationView(float anchor, float distance, float rise, bool march)
+        {
+            float works = 132 * Mathf.Atan(distance / (march ? 400 : 2200));
+            float horizon = march ? .148f * works : 13 + .367f * works;
+            float sky = .03f * works + (march ? 0 : 1.3f);
+            _middle.position = new Vector3(anchor - works, rise * .72f);
+            _far.position = new Vector3(anchor - horizon, 1.24f + rise * .81f);
+            _sky.SetVector("_Observer", new Vector4(anchor - sky, rise * .9f + 2.4f, 0, 0));
+        }
+
         private static void BuildRoad(Transform parent, FirstMarchRoad road, Material material)
         {
             const int count = (FirstMarchRoad.End + 192) * FirstMarchRoad.SamplesPerUnit;
