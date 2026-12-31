@@ -55,15 +55,17 @@ namespace BastionMarch.Presentation.Bastions
                         else right = (float)panel.End.X;
                     }
                     envelope.Panel(left, bottom, right, bottom + Deck, 1.53f, Shade, .017f, .008f);
-                    if (deck == 0) Keel(face, left, right);
+                    if (hull.Design != null) WorkshopDeck(face, hull, owner, deck, left, right);
+                    else if (deck == 0) Keel(face, left, right);
                     else if (deck == 1) Promenade(face, left, right);
                     else Gallery(face, left, right, bottom, deck);
                 }
                 _crown = left;
                 _end = right;
                 foreach (var p in hull.Panels) Armour(belt, p);
-                var insignia = Features(face, symbols, (float)hull.TurretPivot.X, owner);
-                if (_frame == OpFrame.Tracked)
+                var insignia = hull.Design == null ? Features(face, symbols, (float)hull.TurretPivot.X, owner)
+                    : BuilderPlate(face, symbols, hull, owner);
+                if (_frame == OpFrame.Tracked || hull.Design != null)
                 {
                     Relief = Press.Relief(_width, _height, face, belt);
                     metal.SetTexture("_Relief", Relief);
@@ -73,7 +75,8 @@ namespace BastionMarch.Presentation.Bastions
                 symbols.Mount(insignia, "Operation insignia", flat);
                 belt.Mount(root, "Operation plate edges", metal);
                 var deckGear = new Press();
-                _stack = Topside(deckGear, (float)hull.TurretPivot.X);
+                _stack = hull.Design == null ? Topside(deckGear, (float)hull.TurretPivot.X)
+                    : WorkshopRoof(deckGear, hull);
                 deckGear.Mount(root, "Operation catwalks", metal, _lights);
 
                 _mast = Node(root, "Operation mast");
@@ -90,7 +93,7 @@ namespace BastionMarch.Presentation.Bastions
                 _mast.localRotation = Quaternion.AngleAxis(radio ? 0 : 68, Vector3.forward);
                 _lights.SetPowered(powered);
                 if (powered && !cut)
-                    for (int i = 0; i < _fans.Length; i++)
+                    for (int i = 0; i < _fans.Length && _fans[i]; i++)
                         _fans[i].localRotation = Quaternion.AngleAxis((i == 0 ? 1 : -1) * time * 159,
                             Vector3.forward);
                 if (!effects) return;

@@ -155,6 +155,7 @@ namespace BastionMarch.Presentation.Bastions
                 bool newEast=_theirs!=east.Hull;
                 if(newEast)
                 {
+                    _east?.Dispose();
                     _theirs=east.Hull;
                     _east=new OperationModel(_remote,_theirs,false,_steel,_flat,_sprites);
                 }

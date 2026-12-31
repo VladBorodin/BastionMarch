@@ -50,6 +50,7 @@ namespace BastionMarch.Presentation.Bastions
                     BrigadeType.Signal => (0x89b3cd, 0xffe6a8),
                     BrigadeType.Driver => (0xc2b275, 0xffbe55),
                     BrigadeType.Gunner => (0xc8916e, 0xff9852),
+                    BrigadeType.Assault => (0x868f6f, 0xa2ad84),
                     _ => (0xc0ad76, 0xffce8e)
                 };
                 // Keep the trade colour, vary the jacket, headgear and tools

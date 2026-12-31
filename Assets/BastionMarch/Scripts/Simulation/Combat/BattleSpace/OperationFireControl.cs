@@ -81,15 +81,21 @@ namespace BastionMarch.Simulation.Combat
             return Calculate(pose,post,cmd.GetPost(index),SelectTarget(cmd,post,Intel,_observedSpeed));
         }
 
-        private static string Equipment(OperationHull h,OpMount p,RangeWeapon type)
+        private static string Equipment(OperationHull h,OpMount p,RangeWeapon type,out OpFeedRoute route)
         {
+            route=default;
             if(p.Hp<=0 || h.Rooms[p.RoomId].Hp<=0) return "op.mount";
-            if(!h.Powered || !h.Working(OpRole.Generator)) return "power";
+            if(!h.AllCircuits || !h.Working(OpRole.Generator)) return "power";
             if(!h.Crew.CanWork(p.RoomId)) return "unmanned";
             int cost=RangeArmament.Cost(type);
             if(cost>0) return !h.Working(OpRole.Battery) || h.Charge<cost ? "charge" : null;
             if(p.Loaded>=(p.Artillery ? 1 : RangeArmament.Burst)) return null;
             if((p.Artillery ? h.Shells : h.Belts)==0) return "empty";
+            if(h.Design!=null)
+            {
+                route=h.FeedRoute(p);
+                return route.Available ? "loading" : "feed";
+            }
             return h.Working(OpRole.Magazine) && (!p.Artillery || h.Working(OpRole.Shaft)) ? "loading" : "feed";
         }
 
@@ -111,7 +117,7 @@ namespace BastionMarch.Simulation.Combat
             var q=cmd.GetPost(index);
             var s=SelectTarget(cmd,p,Intel,_observedSpeed);
             if(s.Hold is "cease" or "hold") return s.Hold;
-            string state=Equipment(Own,p,q.Weapon);
+            string state=Equipment(Own,p,q.Weapon,out _);
             if(state!=null) return state;
             if(!s.Point.HasValue) return s.Hold;
             var pose=Maneuver(Own,_west,false,cmd.Withdraw ? -1 : cmd.Course);
@@ -160,8 +166,13 @@ namespace BastionMarch.Simulation.Combat
         {
             if(target.Hold is "cease" or "hold") return target.Hold;
             var h=pose.Hull;
-            var state=Equipment(h,p,q.Weapon);
-            if(state=="loading") Reload(h,p);
+            var state=Equipment(h,p,q.Weapon,out var route);
+            if(h.Design!=null)
+            {
+                if(route.Available) h.Deliver(p,route);
+                else p.Delivery=default;
+            }
+            else if(state=="loading") Reload(h,p);
             if(state!=null) return state;
             if(!target.Point.HasValue) return target.Hold;
             var shot=Calculate(pose,p,q,target);

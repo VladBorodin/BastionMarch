@@ -457,8 +457,8 @@ namespace BastionMarch.Simulation.Combat
 
         private void CheckResult()
         {
-            if(Own.Crew.Alive==0 || Own.Integrity<32 || Own.Find(OpRole.Command).Hp==0 &&
-                Own.Find(OpRole.Helm).Hp==0) Outcome=OpOutcome.Overrun;
+            if(Own.Crew.Alive==0 || Own.Integrity<32 || Own.Destroyed(OpRole.Command) &&
+                Own.Destroyed(OpRole.Helm)) Outcome=OpOutcome.Overrun;
             if(Stopped) return;
             if(_orders.Withdraw && Own.CanLeave) _withdrawal++; else _withdrawal=0;
             bool disarmed=(_enemy.TurretHp==0 || !_enemy.Find(OpRole.Turret).Active) &&

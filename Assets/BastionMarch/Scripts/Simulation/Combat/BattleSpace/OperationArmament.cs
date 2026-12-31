@@ -49,7 +49,12 @@ namespace BastionMarch.Simulation.Combat
             Posts=list.AsReadOnly();
             Roof.Install(list,Find(OpRole.Turret),TurretPivot,BarrelLength,8,
                 RangeWeapon.Standard,RangeWeapon.Piercing,RangeWeapon.HighExplosive,RangeWeapon.Incendiary);
-            var direct=IsFront ? Frame switch
+            var direct=Design!=null ? Design.BowWeapon switch
+            {
+                RangeWeapon.MachineGun=>new[]{RangeWeapon.MachineGun},
+                RangeWeapon.Plasma=>new[]{RangeWeapon.Plasma},
+                _=>new[]{RangeWeapon.Laser,RangeWeapon.ContinuousLaser}
+            } : IsFront ? Frame switch
             {
                 OpFrame.Walker or OpFrame.Base=>new[]{RangeWeapon.Plasma},
                 OpFrame.Wheeled=>new[]{RangeWeapon.MachineGun},

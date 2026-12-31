@@ -10,6 +10,8 @@ namespace BastionMarch.Presentation.Bastions
         protected const int Ink=0x171f20, Face=0x314042, Letter=0xf3ebd7, Muted=0xb3beb4;
         protected const int Brass=0xf3b65b, Mint=0x85e0c3, Fault=0xff805f;
         protected readonly GameObject _canvas;
+        private readonly Canvas _view;
+        private float _labelScale=-1;
         protected readonly Font _font;
         protected readonly Dictionary<string,(Button button,Text label)> _buttons = new();
 
@@ -21,7 +23,7 @@ namespace BastionMarch.Presentation.Bastions
             _canvas=new GameObject("Showcase instruments",typeof(RectTransform),typeof(Canvas),
                 typeof(CanvasScaler),typeof(GraphicRaycaster));
             _canvas.transform.SetParent(runtime,false);
-            var view=_canvas.GetComponent<Canvas>();
+            var view=_view=_canvas.GetComponent<Canvas>();
             view.renderMode=RenderMode.ScreenSpaceCamera;
             view.worldCamera=camera;
             view.planeDistance=2;
@@ -30,6 +32,21 @@ namespace BastionMarch.Presentation.Bastions
             scale.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scale.referenceResolution=new Vector2(1600,900);
             scale.matchWidthOrHeight=0;
+        }
+
+        // A display or capture target can change scale without changing the
+        // layout. Refresh the glyph cache only when the raster size changes,
+        // including hidden pages that might reopen at a different scale.
+        internal void RefreshTextScale()
+        {
+            float scale=_view.scaleFactor;
+            if(Mathf.Approximately(scale,_labelScale)) return;
+            _labelScale=scale;
+            foreach(var field in _canvas.GetComponentsInChildren<Text>(true))
+            {
+                field.cachedTextGenerator.Invalidate();
+                field.SetVerticesDirty();
+            }
         }
 
         protected RectTransform Band(bool top,float height)

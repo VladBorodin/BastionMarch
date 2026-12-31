@@ -37,10 +37,22 @@ namespace BastionMarch.Presentation.Bastions
             var id=_game.Inspected;
             if(id<0) return T("mouse");
             var room=h.Rooms[id];
-            if(!_game.Domestic) return Condition(room);
+            if(!_game.Domestic) return Condition(room)+Storage(h,room);
             var kind=_game.View.Habitat(id);
             return (kind==null ? T("unavailable") : BastionTexts.Ui("showcase.room"+kind))+
                 "   /   "+T("under",Room(room))+"   /   "+T("watching",_game.View.Resting);
+        }
+
+        private static string Storage(OperationHull hull,OpRoom room)
+        {
+            if(hull.Design==null) return "";
+            return room.Role switch
+            {
+                OpRole.Magazine=>"    "+T("yardDepot",hull.ShellsAt(room.Id),hull.BeltsAt(room.Id),hull.FuseAt(room.Id)),
+                OpRole.Workshop=>"    "+T("yardParts",hull.KitsAt(room.Id)),
+                OpRole.Generator=>"    "+T("yardGrid",hull.AvailablePower,hull.Demand),
+                _=>""
+            };
         }
 
         private void BuildViews(RectTransform root,string prefix)
@@ -165,7 +177,7 @@ namespace BastionMarch.Presentation.Bastions
                     if(intel.PatrolX is decimal own && Mathf.Abs(ProjectX((double)own)-mark.x)<14 && -mark.y>30)
                         Choose(Scout);
                     else if(intel.EnemyPatrolX is decimal enemy && Mathf.Abs(ProjectX((double)enemy)-mark.x)<14 && -mark.y>30)
-                        Choose(_game.Hull.Posts.First(p=>p.Light).Id);
+                        Choose(_game.Hull.Posts.FirstOrDefault(p=>p.Light)?.Id ?? 0);
                     else if(_station==Scout)
                         Edit(()=>{if(intel.CanSend){ _game.Plan.ScoutX=Math.Max(1,x); _game.Plan.Scout=ScoutOrder.Send; }});
                     else if(Gun) OrderTarget(x,_game.Plan.GetPost(_station).Height,false);

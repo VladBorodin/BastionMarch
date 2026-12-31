@@ -14,7 +14,7 @@ namespace BastionMarch.Presentation.Bastions
         private const int Lines=3;
         private static bool FromPost(OpEvent e)=>e.Team>0 && e.Code is
             "fired" or "hit" or "miss" or "impactShort" or "impactLong" or "impactBounce" or
-            "impactUnknown" or "patrolFire" or "patrolDown";
+            "impactUnknown" or "patrolFire" or "patrolDown" or "op.resupply" or "op.resupplyBelt";
 
         private void BuildMonitor(RenderTexture screen)
         {
@@ -150,7 +150,7 @@ namespace BastionMarch.Presentation.Bastions
             "fired" or "hit" or "miss" or "patrolFire" or "patrolDown" or "blind" or "empty" or "op.range"
                 or "impactShort" or "impactLong" or "impactBounce" or "impactUnknown" or
                 "pending" or "charge" or "feed" or "loading" or "op.mount" or "op.arc" or "op.blocked"
-                or "unmanned" or "hot" or "power" => 3,
+                or "unmanned" or "hot" or "power" or "op.resupply" or "op.resupplyBelt" => 3,
             "screen" or "retreat" or "depart" or "silenced" or "service" or "crewLegend" => 1,
             _=>4
         };
@@ -164,6 +164,7 @@ namespace BastionMarch.Presentation.Bastions
             for(int j=events.Count-1;j>=0;j--)
             {
                 var e=events[j];
+                if(e.Archived) continue;
                 if(_channel!=0 && RadioBand(e)!=_channel) continue;
                 if(count>=skip+Lines) { count++; break; }
                 int index=count++-skip;

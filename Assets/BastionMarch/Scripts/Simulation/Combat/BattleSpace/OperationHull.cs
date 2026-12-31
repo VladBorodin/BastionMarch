@@ -1,12 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using BastionMarch.Simulation.Bastions;
 
 namespace BastionMarch.Simulation.Combat
 {
     public enum OpFrame { Tracked, Walker, Wheeled, Gravity, Base }
     public enum OpRole { Hull, Command, Helm, Radio, Engine, Generator, Fuel, Magazine, Hospital,
-        Pump, Vent, Workshop, Battery, Turret, Gun, Quarters, Shaft, Radar, Hangar }
+        Pump, Vent, Workshop, Battery, Turret, Gun, Quarters, Shaft, Radar, Hangar,
+        Feed, Assault, Engineers, Scouts }
     public enum OpOrder { Auto, Cool, Seal, Rescue, Repair }
     public enum OpPlate { Steel, Hardened, Composite }
     public enum OpMark { Dent, Scratch, Ricochet, Hole, Scorch, Melt, Spall, Blast, Patch }
@@ -35,6 +37,8 @@ namespace BastionMarch.Simulation.Combat
     public sealed class OpRoom
     {
         public int Id { get; internal set; }
+        public char Key { get; internal set; }
+        public HabitationKind? Habitat { get; internal set; }
         public int X { get; internal set; }
         public int Y { get; internal set; }
         public int Width { get; internal set; }
@@ -118,7 +122,15 @@ namespace BastionMarch.Simulation.Combat
         public IReadOnlyList<OpPanel> Panels { get; }
         public IReadOnlyList<OpWall> Walls { get; }
         public IReadOnlyList<OpScar> Scars { get; }
-        public OpRoom Find(OpRole role) => _rooms.Find(r=>r.Role==role);
+        public OpRoom Find(OpRole role)
+        {
+            if(Design!=null)
+            {
+                if(role==OpRole.Turret) return _rooms.Find(r=>r.Key=='T');
+                if(role==OpRole.Gun) return _rooms.Find(r=>r.Key=='N');
+            }
+            return _rooms.Find(r=>r.Role==role);
+        }
         public OpRoom RoomAt(OpPoint p) => _rooms.Find(r=>p.X>=r.Min.X && p.Y>=r.Min.Y &&
             p.X<r.Max.X && p.Y<r.Max.Y);
         public IEnumerable<OpRoom> Neighbors(int roomId,bool air=false)
@@ -146,16 +158,30 @@ namespace BastionMarch.Simulation.Combat
         public int Fuse { get; internal set; }
         public int Cooling { get; internal set; }
         public int Tick { get; internal set; }
-        public bool Powered => Find(OpRole.Generator).Active && Fuel>0;
+        public bool Powered => Design==null ? Find(OpRole.Generator).Active && Fuel>0 : AvailablePower>0;
         public OperationCrew Crew { get; }
         public OpOrder Emergency { get; internal set; }
         public int Priority { get; internal set; }=-1;
         public bool IsFront { get; }
         public bool DetailedMounts { get; }
+        public OpBlueprint Design { get; }
+        public int DesignLeft { get; private set; }
         public bool MastUpright => !DetailedMounts || Find(OpRole.Radio).Active;
         public static OperationHull Front(OpFrame frame)=>new(frame,true);
         public OperationHull(OpFrame frame):this(frame,false) {}
         internal OperationHull(OpFrame frame,bool front,bool detailedMounts=true)
+            :this(frame,front,detailedMounts,null,null) {}
+
+        // A rejected draft stays private. No caller receives a partly fitted
+        // hull, and a second deployment always starts with independent state.
+        internal static OperationHull Evaluate(OpBlueprint design,out OpReview report)
+        {
+            report=new OpReview(design.Frame);
+            var hull=new OperationHull(design.Frame,true,true,design,report);
+            return report.Valid ? hull : null;
+        }
+
+        private OperationHull(OpFrame frame,bool front,bool detailedMounts,OpBlueprint design,OpReview report)
         {
             IsFront=front;
             DetailedMounts=front && detailedMounts;
@@ -164,11 +190,24 @@ namespace BastionMarch.Simulation.Combat
             Walls=_walls.AsReadOnly();
             Panels=_panels.AsReadOnly();
             Scars=_scars.AsReadOnly();
-            Assemble();
+            Design=design;
+            if(design==null) Assemble();
+            else
+            {
+                AssembleDesign(report);
+                if(!report.Valid) return;
+            }
             FitPosts();
             if(DetailedMounts)
                 foreach(var post in Posts) post.BuildProfile(frame);
             Crew=new OperationCrew(this);
+            if(design!=null)
+            {
+                InitializeLogistics();
+                var route=FeedRoute(Roof);
+                if(route.Available && !route.Automatic && route.Path.Count>6)
+                    report.At("feed",0,Rooms[Roof.RoomId],DesignLeft);
+            }
         }
 
         public void Scar(OpScar scar)

@@ -14,7 +14,7 @@ namespace BastionMarch.Presentation.Bastions
             {
                 float x = (float)room.Min.X, y = (float)room.Min.Y, w = room.Width * 3;
                 if (room.Role == OpRole.Hangar) Hangar(b, x, y, w);
-                if (room.Role == OpRole.Shaft) Winders(b, x, y, w);
+                if (room.Role == OpRole.Shaft && hull.Design == null) Winders(b, x, y, w);
             }
             b.Finish(root, "Handling equipment", steel);
         }
@@ -67,6 +67,7 @@ namespace BastionMarch.Presentation.Bastions
                 b.Plate(u, y + .14f, .2f, 1.49f, .71f, Rim);
                 for (int j = 0; j < 7; j++)
                     b.Line(u, y + .21f + .194f * j, u + .184f, y + .28f + .194f * j, .094f, .64f, Ink);
+                if (w < 4 && i > 0) continue;
                 float left = x + .61f + i * (w - 2.82f);
                 b.Plate(left, y + .186f, 1.57f, .618f, .524f, 0x645b48);
                 b.Plate(left + .06f, y + .29f, 1.45f, .408f, .469f, 0x3f433c);
@@ -115,6 +116,7 @@ namespace BastionMarch.Presentation.Bastions
 
                 internal void Sample(Interior view)
                 {
+                    if (Wall.MaxHp == 0) return; // A shaft route, no physical bulkhead.
                     if (_shut && !_screen) _screen = Overlay(view, false);
                     if (_broken && !_fracture) _fracture = Overlay(view, true);
                     if (_screen) Visible(_screen, _shut);

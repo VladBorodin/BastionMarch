@@ -12,6 +12,12 @@ namespace BastionMarch.Simulation.Combat
         private int _leak;
         public bool Working(OpRole role)
         {
+            if(Design!=null)
+            {
+                foreach(var post in _rooms)
+                    if(post.Role==role && Crew.CanWork(post.Id)) return true;
+                return false;
+            }
             var room=Find(role);
             return room!=null && room.Active && Crew.CanWork(room.Id);
         }
@@ -53,7 +59,7 @@ namespace BastionMarch.Simulation.Combat
             foreach(var panel in _panels) panel.Heat=Math.Max(0,panel.Heat-loss);
             foreach(var room in _rooms) room.Heat=Math.Max(0,room.Heat-loss);
             foreach(var post in Posts) post.Cycle(vent);
-            if(Powered && Working(OpRole.Battery))
+            if(AllCircuits && Working(OpRole.Battery))
                 Charge=Math.Min(RangeArmament.Capacity,Charge+RangeArmament.Recharge);
         }
 
@@ -62,8 +68,6 @@ namespace BastionMarch.Simulation.Combat
             _smoke ??= new int[_rooms.Count];
             _fire ??= new int[_rooms.Count];
             bool vent=Powered && Working(OpRole.Vent);
-            var depot=Find(OpRole.Magazine);
-            var tank=Find(OpRole.Fuel);
             foreach(var r in _rooms)
             {
                 _fire[r.Id]=r.Fire;
@@ -101,29 +105,25 @@ namespace BastionMarch.Simulation.Combat
                 }
             }
 
-            // An empty tank cannot fuel another explosion. A holed tank keeps leaking
-            // until the crew restores a safe pressure margin.
-            if(tank.Hp*2<tank.MaxHp && Fuel>0)
+            if(Design!=null)
             {
-                int loss=Math.Min(Fuel,Math.Min(180,FuelLimit/100));
-                if(_leak==0) Note("leak",tank.Id,loss);
-                _leak+=loss;
-                Fuel-=loss;
-                if(tank.Fire>0 && Fuel>0)
-                {
-                    int burned=Math.Min(Fuel,900);
-                    Fuel-=burned;
-                    if(burned>=500) tank.Fire=Math.Min(6,tank.Fire+1);
-                }
+                AdvanceStores();
+                return;
             }
-            else _leak=0;
+            var depot=Find(OpRole.Magazine);
+            Leak(Find(OpRole.Fuel));
             if(Fuse>0 && Shells>0) depot.Fire=Math.Max(1,depot.Fire);
             bool pending=Fuse>0;
             Crew.Advance();
             if(Shells<=0) Fuse=Cooling=0;
             else if(pending)
             {
-                if(Fuse>0 && --Fuse==0) Detonate(depot);
+                if(Fuse>0 && --Fuse==0)
+                {
+                    int amount=Shells;
+                    Shells=Belts=Cooling=0;
+                    Detonate(depot,amount);
+                }
             }
             else if(depot.Fire>0 || depot.Hp==0)
             {
@@ -132,12 +132,8 @@ namespace BastionMarch.Simulation.Combat
             }
         }
 
-        private void Detonate(OpRoom depot)
+        private void Detonate(OpRoom depot,int amount)
         {
-            int amount=Shells;
-            Shells=0;
-            Belts=0;
-            Cooling=0;
             Note("blast",depot.Id,amount);
             Damage(depot,depot.Hp,6);
             depot.Smoke=8;
@@ -167,7 +163,8 @@ namespace BastionMarch.Simulation.Combat
 
         internal void Travel(int fuel,int duration)
         {
-            Fuel-=fuel;
+            SpendFuel(fuel);
+            if(duration>0) Crew.RestOnMarch();
             int loss=Math.Min(100,5*duration);
             foreach(var s in _scars) s.Heat=Math.Max(0,s.Heat-loss);
             foreach(var p in _panels) p.Heat=Math.Max(0,p.Heat-loss);
@@ -201,6 +198,7 @@ namespace BastionMarch.Simulation.Combat
             Priority=-1;
             Emergency=OpOrder.Auto;
             Fuse=Cooling=_leak=0;
+            if(Design!=null) InitializeLogistics();
             SmokeCharges=2;
             foreach(var post in Posts) post.Refit();
             Crew.Home();
@@ -234,6 +232,7 @@ namespace BastionMarch.Simulation.Combat
         }
         internal void Rest()
         {
+            Delivery=default;
             Heat=Delay=0;
             Status="hold";
             Report=null;

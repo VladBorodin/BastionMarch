@@ -65,8 +65,8 @@ namespace BastionMarch.Simulation.Combat
             if(foe.IdentifiedX is decimal other) { _eastLast=(double)other; _eastSeenAt=Tick; }
             int eastDamage=ExecuteBattery(WestPose,_orders,old,_observedSpeed);
             int westDamage=ExecuteBattery(_eastPose,ai,foe,_enemyObservation);
-            Own.Fuel-=BattleFuel(Own,WestPose.Velocity);
-            _enemy.Fuel-=BattleFuel(_enemy,_eastPose.Velocity);
+            Own.SpendFuel(BattleFuel(Own,WestPose.Velocity));
+            _enemy.SpendFuel(BattleFuel(_enemy,_eastPose.Velocity));
             ResolveFlights();
             Own.EndStep();
             _enemy.EndStep();
@@ -116,9 +116,10 @@ namespace BastionMarch.Simulation.Combat
                 if(p.Status=="fired")
                     signal|=p.Artillery ? OpSignal.Artillery : p.Light ? OpSignal.Light : OpSignal.Energy;
             bool sensors=h.Powered && h.Working(OpRole.Radar);
+            decimal visibility=sensors ? 1m : h.Design!=null && h.Working(OpRole.Scouts) ? .8m : .65m;
             return new RangeIntelInput((decimal)(pose.X+pose.Velocity),(signal&OpSignal.Artillery)!=0,
                 order,goal,!h.RadioOnline,launchX:(decimal)pose.X,
-                sight:GunneryWeather.Sight(Weather)*(sensors ? 1 : .65m),mission:kit,signal:signal,
+                sight:GunneryWeather.Sight(Weather)*visibility,mission:kit,signal:signal,
                 scanner:sensors,smoke:screen,hullWidth:(decimal)h.Width,patrolDamage:losses,hullHeight:(decimal)h.Height);
         }
 

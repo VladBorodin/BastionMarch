@@ -69,6 +69,31 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.p
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter 'ConvoyTests;FirstMarchTests;BastionShowcaseTests;BastionLocalizationCatalogTests;ConvoyGearTests;ParkingTests;DuelSceneTests;TechnicalBattle;ArtilleryTests;ManeuverTests;ArsenalTests;TechnicalContactFactTests;StationSceneTests;EngineerStrideTests;OperationSceneTests;OperationPersonnelTests;OperationFrontTests;OperationMarchTests' -ExpectedCount 207
 ```
 
+Для [конструктора](Shipyard_RU.md) проверьте отдельно расчёт, снабжение,
+переоборудование, органы управления и представление четырёх ходовых.
+Второй фильтр включает сборку машины с нуля, выезд и выстрел.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform EditMode -TestFilter 'OperationBlueprintTests;OperationLogisticsTests;ShipyardDrawingTests' -ExpectedCount 39
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter 'ShipyardDeskTests;ShipyardVisualTests' -ExpectedCount 12
+```
+
+Для отдельной записи сборки и боя используйте команду ниже. При включённой
+записи тест сохраняет `ShipyardTour/…/Shipyard.mp4` (32 секунды, 1920×1080,
+30 кадров/с). При обычном прогоне вместо ролика остаются четыре кадра.
+Точные пути к материалам ищите в `PlayMode.log` по строкам `ShipyardTour frames`,
+`Shipyard frames`, `YardDetails frames` и [названиям шасси](ShipyardVisual_RU.md).
+
+```powershell
+$previous = $env:BASTIONMARCH_CAPTURE_YARD
+try {
+    $env:BASTIONMARCH_CAPTURE_YARD = '1'
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter 'BuildFromTheKeelAndFightInTheSameVehicle' -ExpectedCount 1
+} finally {
+    $env:BASTIONMARCH_CAPTURE_YARD = $previous
+}
+```
+
 Для короткой проверки основного выезда в [операции «Рубеж»](Operation_RU.md)
 запустите два фильтра ниже. Имена классов OperationFrontTests совпадают
 в двух разных сборках. PlayMode сохраняет 13 кадров `Front` и два

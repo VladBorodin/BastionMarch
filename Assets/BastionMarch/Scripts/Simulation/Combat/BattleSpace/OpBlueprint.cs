@@ -1,0 +1,195 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using BastionMarch.Simulation.Bastions;
+using BastionMarch.Simulation.Modules.Features;
+
+namespace BastionMarch.Simulation.Combat
+{
+    // One placed unit. Mass and generation scale with the occupied area;
+    // a contiguous room shares the same duty team and power connection.
+    public readonly struct OpPart
+    {
+        public OpRole Role { get; }
+        public int Width { get; }
+        public int MassKg { get; }
+        public int Generation { get; }
+        public int Demand { get; }
+        public int Crew { get; }
+        public bool Required { get; }
+
+        internal OpPart(char key,int width,int mass,int draw)
+        {
+            Role=OpBlueprint.Role(key);
+            Width=width;
+            MassKg=mass;
+            Generation=key=='G' ? OpBlueprint.Power : 0;
+            Demand=draw;
+            Crew=Role is OpRole.Hull or OpRole.Quarters ? 0 : OpTeam.Staff(Role);
+            Required=OpBlueprint.Required.IndexOf(key)>=0;
+        }
+    }
+
+    /// <summary>
+    /// A fixed-size drawing board, origin at the lower left. Keep the margins
+    /// in saved drawings. Combat positions are relative to the portmost cell.
+    /// No presentation state, IDs from a previous hull, or mutable room data.
+    /// </summary>
+    public sealed class OpBlueprint
+    {
+        public const int Width=32, Height=6;
+        public const int MinArmor=16, MaxArmor=96;
+        public const int Shells=12, Belts=96, Fuel=12000, SpareKits=3, Power=40;
+        public const string Keys="XDGSFMCORAVBPWHQKTNYULEIZ";
+        internal const string Required="DGSFMCORAVBPWHKTN";
+
+        public OpFrame Frame { get; }
+        public int Armor { get; }
+        public RangeWeapon BowWeapon { get; }
+        public IReadOnlyList<string> Rows { get; }
+        internal bool Malformed { get; }
+        private OpReview _review;
+
+        public OpBlueprint(OpFrame frame,IEnumerable<string> rows,int armor,RangeWeapon bowWeapon)
+        {
+            Frame=frame;
+            Armor=armor;
+            BowWeapon=bowWeapon;
+            var grid=new string[Height];
+            int y=0;
+            if(rows==null) Malformed=true;
+            else foreach(var row in rows)
+            {
+                if(y==Height) { Malformed=true; break; }
+                if(row==null || row.Length>Width) Malformed=true;
+                var cells=row ?? string.Empty;
+                grid[y++]=cells.Length>Width ? cells.Substring(0,Width) : cells.PadRight(Width,'.');
+            }
+            while(y<Height) grid[y++]=new string('.',Width);
+            Rows=Array.AsReadOnly(grid);
+        }
+
+        public OpReview Review()
+        {
+            if(_review==null)
+            {
+                OperationHull.Evaluate(this,out var report);
+                _review=report;
+            }
+            return _review;
+        }
+
+        public OperationHull Build()
+        {
+            var hull=OperationHull.Evaluate(this,out var report);
+            _review=report;
+            return hull ?? throw new InvalidOperationException("Invalid design: "+
+                report.Issues.First(i=>i.Severity==2).Code);
+        }
+
+        public static int MaxDecks(OpFrame frame) => frame switch
+        {
+            OpFrame.Tracked=>5,
+            OpFrame.Walker or OpFrame.Wheeled or OpFrame.Gravity=>4,
+            _=>0
+        };
+
+        internal static int StockArmor(OpFrame frame) => frame switch
+        {
+            OpFrame.Tracked=>64, OpFrame.Walker=>45, OpFrame.Wheeled=>28, OpFrame.Gravity=>34, _=>72
+        };
+
+        // Refitted service examples. Keep the original operation plans frozen
+        // for prior recordings. Every new example is built by the editor's
+        // normal validation and deployment path, with no exemptions.
+        public static OpBlueprint Template(OpFrame frame)
+        {
+            string[] hull=frame switch
+            {
+                OpFrame.Tracked=>new[]
+                {
+                    "FFDXGGXDXWWSBBXDKKMMMDNN",
+                    "XXXXXXPPXXSVVVHHHXXXXX",
+                    "QQQXCCCCSXXXXXQQQQ",
+                    "RRRXXXSXXXOOOO",
+                    "UAAXSTTYYU"
+                },
+                OpFrame.Walker=>new[]
+                {
+                    "XFDDGGDDSWWDDMMKNN",
+                    "BBPPXVXSXXHHHXXX",
+                    "QQQCCSOOOXXX",
+                    "URASTTXU"
+                },
+                OpFrame.Wheeled=>new[]
+                {
+                    "FFDGGWDSBBDMMKNN",
+                    "XXQPPVSHHHXXXX",
+                    "RCCSOOOX",
+                    "UASXTT"
+                },
+                OpFrame.Gravity=>new[]
+                {
+                    "FDDGGDDSKDDMMN",
+                    "WWPPVVSBBHHX",
+                    "RRCCSOOQ",
+                    "UAXSTT"
+                },
+                _=>throw new ArgumentOutOfRangeException(nameof(frame))
+            };
+            var weapon=frame switch
+            {
+                OpFrame.Walker=>RangeWeapon.Plasma, OpFrame.Wheeled=>RangeWeapon.MachineGun,
+                _=>RangeWeapon.Laser
+            };
+            return new OpBlueprint(frame,hull.Select(r=>new string('.',(Width-r.Length)/2)+r),
+                StockArmor(frame),weapon);
+        }
+
+        internal static OpRole Role(char key) => key switch
+        {
+            'X'=>OpRole.Hull,'D'=>OpRole.Engine,'G'=>OpRole.Generator,'S'=>OpRole.Shaft,
+            'F'=>OpRole.Fuel,'M'=>OpRole.Magazine,'C'=>OpRole.Command,'O'=>OpRole.Helm,
+            'R'=>OpRole.Radio,'A'=>OpRole.Radar,'V'=>OpRole.Vent,'B'=>OpRole.Battery,
+            'P'=>OpRole.Pump,'W'=>OpRole.Workshop,'H'=>OpRole.Hospital,'Q'=>OpRole.Quarters,
+            'K'=>OpRole.Hangar,'T' or 'Y'=>OpRole.Turret,'N' or 'U'=>OpRole.Gun,
+            'L'=>OpRole.Feed,'I'=>OpRole.Assault,'E'=>OpRole.Engineers,'Z'=>OpRole.Scouts,
+            _=>throw new ArgumentOutOfRangeException(nameof(key))
+        };
+
+        internal static MarchChassis Chassis(OpFrame frame) => frame switch
+        {
+            OpFrame.Gravity=>MarchChassis.Gravity, OpFrame.Walker=>MarchChassis.Walking,
+            OpFrame.Wheeled=>MarchChassis.Wheeled, _=>MarchChassis.Tracked
+        };
+
+        private static readonly Modules.Catalog.ModuleDefinitionCatalog Catalog=FirstMarchCatalog.Create();
+
+        internal static PropulsionFeatureDefinition Motor(OpFrame frame) =>
+            Catalog.GetRequired(FirstMarchCatalog.DriveId(Chassis(frame)))
+                .GetFeatures<PropulsionFeatureDefinition>().Single();
+
+        public static OpPart Part(char key,OpFrame frame)
+        {
+            if(key=='D')
+            {
+                var motor=Catalog.GetRequired(FirstMarchCatalog.DriveId(Chassis(frame)));
+                return new OpPart(key,motor.Size.Width,(int)motor.MassKg,(int)motor.ActivePowerConsumption);
+            }
+            // Figures for a single bay in the operation, including its loaded
+            // stores. Standard command/utility modules use their catalogue
+            // mass divided across the footprint, with one shared shift.
+            var (kg,load)=key switch
+            {
+                'X'=>(1000,0),'G'=>(12000,1),'S'=>(1000,0),'F'=>(7000,1),
+                'M'=>(3250,1),'C'=>(4000,2),'O'=>(3500,2),'R'=>(6000,2),
+                'A'=>(2500,2),'V'=>(7000,2),'B'=>(3000,1),'P'=>(2200,2),
+                'W'=>(3000,2),'H'=>(4500,2),'Q'=>(1600,1),'K'=>(2000,2),
+                'T'=>(5000,3),'Y'=>(4000,3),'N'=>(3500,3),'U'=>(1800,1),
+                'L'=>(5000,4),'I'=>(3000,1),'E'=>(3500,1),'Z'=>(2000,1),
+                _=>throw new ArgumentOutOfRangeException(nameof(key))
+            };
+            return new OpPart(key,1,kg,load);
+        }
+    }
+}

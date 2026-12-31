@@ -124,9 +124,9 @@ namespace BastionMarch.Presentation.Bastions
             }
             var h = pose.Hull;
             bool march = _route != null;
-            float focus = game.Combat ? 522 : march ? 800 : 540;
-            float middle = game.Combat ? 356 : march ? 452 : 409;
-            float scale = Mathf.Min((game.Combat ? 928 : march ? 1310 : 977) / ((float)h.Width + 12),
+            float focus = game.Designing ? 622 : game.Combat ? 522 : march ? 800 : 540;
+            float middle = game.Designing ? 435 : game.Combat ? 356 : march ? 452 : 409;
+            float scale = Mathf.Min((game.Designing ? 1160 : game.Combat ? 928 : march ? 1310 : 977) / ((float)h.Width + 12),
                 game.Combat ? 18 : 24) * game.Zoom;
             float height = Mathf.Max(900, 1600 / _camera.aspect);
             if (_following) scale = 23.5f * game.Zoom;

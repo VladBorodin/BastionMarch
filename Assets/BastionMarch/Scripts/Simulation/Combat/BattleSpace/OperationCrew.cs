@@ -20,7 +20,7 @@ namespace BastionMarch.Simulation.Combat
         public IReadOnlyList<OpTeam> Teams { get; }
         public IReadOnlyList<OpPerson> People { get; }
         public IReadOnlyList<OpPerson> Memorial { get; }
-        public int Alive => _people.Count-_memorial.Count;
+        public int Alive => _people.Count-_memorial.Count-_reserveCount;
         public int Dead => _memorial.Count;
         public int Vacancies => _teams.Sum(t=>t.Capacity-t.Alive);
         public int Wounded => _people.Count(p=>p.Alive && p.Health!=OpHealth.Fit);
@@ -41,8 +41,11 @@ namespace BastionMarch.Simulation.Combat
             foreach (var room in hull.Rooms)
             {
                 if (room.Role is OpRole.Hull or OpRole.Quarters) continue;
+                if (hull.Design!=null && room.Role==OpRole.Shaft && room.Y>0) continue;
                 int number=room.Role switch
                 {
+                    OpRole.Turret when hull.Design!=null && room.Key!='T'=>extra++,
+                    OpRole.Gun when hull.Design!=null && room.Key!='N'=>extra++,
                     OpRole.Command=>1, OpRole.Helm=>2, OpRole.Generator=>3,
                     OpRole.Engine=>4+_teams.Count(t=>t.Role==OpRole.Engine),
                     OpRole.Radio=>7, OpRole.Magazine=>8, OpRole.Turret=>9,
@@ -88,6 +91,18 @@ namespace BastionMarch.Simulation.Combat
             }
         }
 
+        // Off-watch rest needs one berth per two people. A march is not a
+        // combat phase: no work, ammunition feed or wound clock advances.
+        internal void RestOnMarch()
+        {
+            if (_hull.Design==null) return;
+            int watch=(Alive+1)/2;
+            if (watch<=_hull.Beds) return;
+            int penalty=(20*(watch-_hull.Beds)+watch-1)/watch;
+            foreach (var team in _teams)
+                if (team.Alive>0 && team.Morale>40) team.Morale=Math.Max(40,team.Morale-penalty);
+        }
+
         internal void Home()
         {
             if (!_deployed) return;
@@ -107,6 +122,7 @@ namespace BastionMarch.Simulation.Combat
                 Replenish(team);
                 team.Room=team.From=team.Home;
                 team.Carrying=team.Target=team.Patient=-1;
+                team.HasKit=false;
                 team.Order=OpOrder.Auto;
                 team.Priority=-1;
                 team.Progress=0;
@@ -184,7 +200,7 @@ namespace BastionMarch.Simulation.Combat
                     || team.Ready<2 || !_hull.Rooms[team.Home].Active || CanWork(team.Home)) continue;
                 if(team.Carrying>=0)
                 {
-                    var ward=_hull.Find(OpRole.Hospital);
+                    var ward=Ward(team.Room);
                     if(!ward.Active || Route(team.Room,ward.Id)<0) continue;
                 }
                 else if(Route(team.Room,team.Home)<0 && !_hull.Rooms.Any(r=>r.Smoke>=7)) continue;
@@ -202,8 +218,9 @@ namespace BastionMarch.Simulation.Combat
             if (!_deployed) Deploy();
             _busy.Clear();
             _claimed.Clear();
+            _details.Clear();
             foreach (var person in _people)
-                if (person.Alive) person.From=person.Room;
+                if (person.Alive && person.Room>=0) person.From=person.Room;
             foreach (var team in _teams)
             {
                 team.From=team.Room;
@@ -215,6 +232,11 @@ namespace BastionMarch.Simulation.Combat
             foreach (var team in _teams)
             {
                 if (team.Ready>=2) continue;
+                if (team.HasKit && team.Alive==0)
+                {
+                    team.HasKit=false;
+                    _hull.Kits--;
+                }
                 team.Carrying=team.Patient=-1;
                 Occupy(team,team.Alive==0 ? OpDuty.Lost : OpDuty.Blocked);
             }
@@ -235,7 +257,7 @@ namespace BastionMarch.Simulation.Combat
             }
             // Aid on the last admissible watch still saves the casualty.
             foreach (var person in _people)
-                if (person.Health==OpHealth.Severe && person.Deadline<=_hull.Tick) Die(person,true);
+                if (person.Room>=0 && person.Health==OpHealth.Severe && person.Deadline<=_hull.Tick) Die(person,true);
         }
 
         private bool Free(OpTeam team) => team!=null && !_busy.Contains(team.Number);

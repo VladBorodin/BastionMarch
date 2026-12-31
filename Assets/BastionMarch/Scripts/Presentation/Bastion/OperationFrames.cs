@@ -17,6 +17,7 @@ namespace BastionMarch.Presentation.Bastions
                 float l = (float)room.Min.X, r = (float)room.Max.X;
                 float y = (float)room.Min.Y;
                 bool first = true, last = true;
+                bool shaft = hull.Design != null && room.Role == OpRole.Shaft;
                 float from = l;
                 foreach (var wall in hull.Walls)
                 {
@@ -26,7 +27,7 @@ namespace BastionMarch.Presentation.Bastions
                         if (room.Id == wall.A) last = false;
                         else first = false;
                     }
-                    else if (wall.Passage && room.Id == wall.B)
+                    else if (!shaft && wall.Passage && room.Id == wall.B)
                     {
                         float axis = (float)(wall.Start.X + wall.End.X) * .5f;
                         Girder(load, from, axis - .32f, y);
@@ -34,8 +35,18 @@ namespace BastionMarch.Presentation.Bastions
                         from = axis + .32f;
                     }
                 }
-                Girder(load, from, r, y);
-                if (room.Y == hull.Decks - 1) Girder(load, l, r, y + 2);
+                if (!shaft || room.Y == 0) Girder(load, from, r, y);
+                if (room.Y == hull.Decks - 1)
+                {
+                    if (hull.Design != null && room.Role == OpRole.Turret)
+                    {
+                        float hatch = (l + r) * .5f;
+                        Girder(load, l, hatch - .32f, y + 2);
+                        LadderWell(load, hatch, y + 2, OpRole.Turret);
+                        Girder(load, hatch + .32f, r, y + 2);
+                    }
+                    else Girder(load, l, r, y + 2);
+                }
                 if (first) Pier(load, l, y, false);
                 if (last) Pier(load, r, y, false);
 
@@ -43,15 +54,53 @@ namespace BastionMarch.Presentation.Bastions
                 for (int j = 0; j < room.Width; j++)
                 {
                     float x = l + 3 * j;
+                    if (shaft) continue;
                     RearPanel(back, x, y, room.Role == OpRole.Hull);
                     LampGuard(load, x + SectionLamp(hull, room, j), y);
                 }
             }
+            if (hull.Design != null)
+                foreach (var room in hull.Rooms)
+                    if (room.Y == 0 && room.Role == OpRole.Shaft)
+                        Trunk(back, load, (float)room.Center.X, (float)hull.Height);
             foreach (var wall in hull.Walls)
                 if (wall.Start.X == wall.End.X)
                     Pier(load, (float)wall.Start.X, (float)wall.Start.Y, wall.Passage);
             back.Mount(parent, "Operation structure", finish);
             load.Mount(parent, "Deck girders and portals", finish);
+        }
+
+        private static void Trunk(Press back, Press load, float x, float top)
+        {
+            // One shaft, two rear escape ladders and an open hoist lane.
+            // Nodes for each deck do not create floors across the lift.
+            back.Panel(x - 1.418f, .036f, x + 1.418f, top - .041f, -1.395f, 0x142126);
+            for (int i = -1; i <= 1; i += 2)
+            {
+                float c = x + i * .948f;
+                for (int edge = -1; edge <= 1; edge += 2)
+                {
+                    float post = c + edge * .237f;
+                    back.Panel(post - .036f, .105f, post + .036f, top - .113f, -.681f, 0x907451, .023f);
+                    back.Box(post - .027f, .147f, post - .017f, top - .147f, -.655f, 0xe7d3a6);
+                }
+                for (float y = .199f; y < top - .163f; y += .179f)
+                    back.Panel(c - .235f, y, c + .242f, y + .048f, -.579f, Bare, .014f, .008f);
+                float rail = x + i * .514f;
+                load.Panel(rail - .059f, .101f, rail + .059f, top - .072f, .427f, Steel, .044f, .018f);
+                load.Box(rail - .021f, .121f, rail + .026f, top - .113f, .451f, Bare);
+                for (float y = .2f; y < top; y += Deck)
+                {
+                    load.Panel(rail - .122f, y, rail + .126f, y + .162f, .496f, 0x856033, .027f);
+                    load.Stud(rail, y + .079f, .533f);
+                    load.Lamp(rail - .033f, y + 1.271f, rail + .033f, y + 1.423f, .521f, Amber);
+                }
+                float u = x + .296f * i;
+                load.Disk(u, top - .339f, .261f, .617f, 0x9b6941, 18);
+                load.Disk(u, top - .339f, .181f, .677f, Ink, 18);
+                load.Stud(u, top - .339f, .718f, .093f);
+                back.Box(u - .012f, .103f, u + .012f, top - .287f, -.227f, Bare);
+            }
         }
 
         // A drop light must clear the opening of a ladder to the deck above.

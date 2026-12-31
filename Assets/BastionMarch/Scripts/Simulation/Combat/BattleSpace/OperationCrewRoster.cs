@@ -20,8 +20,10 @@ namespace BastionMarch.Simulation.Combat
         public int Merits { get; }
         public int OtherPerson { get; }
 
-        internal OpServiceEntry(OpService service,int sortie,int tick,int room,int merits,int other)
+        public OpRole? PreviousRoom { get; }
+        internal OpServiceEntry(OpService service,int sortie,int tick,int room,int merits,int other,OpRole? previousRoom=null)
         {
+            PreviousRoom=previousRoom;
             Service=service;
             Sortie=sortie;
             Tick=tick;
@@ -33,7 +35,7 @@ namespace BastionMarch.Simulation.Combat
 
     /// <summary>A roster entry, never an independently ordered game unit.
     /// The ID is permanent within this hull, including after replacement.</summary>
-    public sealed class OpPerson
+    public sealed partial class OpPerson
     {
         private readonly List<OpServiceEntry> _history=new();
         public IReadOnlyList<OpServiceEntry> History { get; }
@@ -76,7 +78,7 @@ namespace BastionMarch.Simulation.Combat
 
     /// <summary>The permanent brigade and all its successive crews. Every
     /// headcount is a projection of the same records as the memorial.</summary>
-    public sealed class OpTeam
+    public sealed partial class OpTeam
     {
         private readonly List<OpPerson> _people=new();
         public IReadOnlyList<OpPerson> People { get; }
@@ -117,13 +119,21 @@ namespace BastionMarch.Simulation.Combat
             Number=number;
             From=Room=Home=home.Id;
             Role=home.Role;
-            Capacity=Role switch
-            {
-                OpRole.Workshop or OpRole.Hospital or OpRole.Generator => 4,
-                OpRole.Pump or OpRole.Battery or OpRole.Vent or OpRole.Shaft or OpRole.Fuel => 2,
-                _ => 3
-            };
+            Capacity=Staff(Role);
         }
+
+        public static int Staff(OpRole role) => role switch
+        {
+            OpRole.Hull or OpRole.Quarters => 0,
+            OpRole.Assault => 6,
+            OpRole.Workshop or OpRole.Hospital or OpRole.Generator or OpRole.Engineers => 4,
+            OpRole.Pump or OpRole.Battery or OpRole.Vent or OpRole.Shaft or OpRole.Fuel or OpRole.Feed => 2,
+            _ => 3
+        };
+
+        // A detail can collect one kit from a workshop before setting out.
+        // It stays with the same detail if a later order interrupts the trip.
+        public bool HasKit { get; internal set; }
 
         internal void Enlist(OpPerson member) => _people.Add(member);
     }

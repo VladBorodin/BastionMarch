@@ -276,7 +276,7 @@ namespace BastionMarch.Presentation.Bastions
                         e.Code is "crewKilled" or "crewSevere" or "blast" or "fuse" ? Fault : line==0 ? Brass : Muted);
                 }
                 Write("room",_enlarge ? T("focus") : cmd.Priority<0 ? T("chooseRoom") : Condition(h.Rooms[cmd.Priority]));
-                Write("damage",T("damage",h.Openings,h.Rooms.Count(r=>r.Fire>0),h.Walls.Count(w=>w.Hp==0),h.Kits,h.Seals));
+                Write("damage",T("damage",h.Openings,h.Rooms.Count(r=>r.Fire>0),h.Walls.Count(w=>w.MaxHp>0 && w.Hp==0),h.Kits,h.Seals));
                 Write("personnel",h.Fuse>0 ? T("imminent",h.Fuse) : T("casualties",h.Crew.Severe,h.Crew.Dead,h.Crew.Rescued),
                     h.Fuse>0 || h.Crew.Severe>0 ? Fault : Muted);
             }

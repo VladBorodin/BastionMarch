@@ -187,7 +187,7 @@ namespace BastionMarch.Presentation.Bastions
                 Key("assignRoom",T("assign"),cmd.Priority>=0 && cmd.Priority==_game.Inspected ? Mint : Face,plan && _game.Inspected>=0);
                 Key("clearRoom",T("unpin"),Face,plan && cmd.Priority>=0);
                 Key("crew",T("staff"),Face,plan);
-                Write("repairs",T("damage",h.Openings,h.Rooms.Count(r=>r.Fire>0),h.Walls.Count(w=>w.Hp==0),h.Kits,h.Seals)+
+                Write("repairs",T("damage",h.Openings,h.Rooms.Count(r=>r.Fire>0),h.Walls.Count(w=>w.MaxHp>0 && w.Hp==0),h.Kits,h.Seals)+
                     (cmd.Priority>=0 ? "   /   "+Room(h.Rooms[cmd.Priority])+" #"+cmd.Priority : ""));
             }
             if(_station==TimePanel)
@@ -239,6 +239,12 @@ namespace BastionMarch.Presentation.Bastions
             bool plan=_game.Planning;
             var path=plan ? b.Preview(_game.Plan,_station) : default;
             string supply=gun.Artillery || gun.Light ? T("supplyGun",gun.Loaded,gun.Artillery ? h.Shells : h.Belts) : T("cell",h.Charge);
+            if(h.Design!=null && (gun.Artillery || gun.Light))
+            {
+                var route=h.FeedRoute(gun);
+                supply+="   /   "+(route.Available ? T(route.Automatic ? "yardAuto" : "yardManual",
+                    route.Depot,route.Progress,route.Phases) : T("yardCut"));
+            }
             Write("gunDetail",T("weaponInfo",Identify(gun),gun.Hp,RangeArmament.Reach(q.Weapon),gun.Heat,supply));
             Key("control",T("mode"+q.Mode)+"  ›",q.Mode==OpMode.Player ? Brass : Face,plan);
             Key("payload",Weapon(q.Weapon)+(gun.Options.Count>1 ? "   ›" : ""),Face,plan && gun.Options.Count>1);

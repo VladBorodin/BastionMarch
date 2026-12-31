@@ -13,10 +13,12 @@ namespace BastionMarch.Presentation.Bastions
             {
                 foreach (var bay in _bays) bay.Occupants = 0;
                 foreach (var team in _parties) team.Reset(this);
-                foreach (var person in _crew) person.Read(this);
-                foreach (var person in _crew) person.Allocate(this);
+                // Roster IDs survive a refit. Personnel in reserve or in the
+                // roll of honour no longer have a station or an actor on board.
+                foreach (var person in _crew) person?.Read(this);
+                foreach (var person in _crew) person?.Allocate(this);
                 foreach (var team in _parties) team.Formation(this);
-                foreach (var person in _crew) person.Route(this);
+                foreach (var person in _crew) person?.Route(this);
             }
 
             private sealed class Person
@@ -217,11 +219,12 @@ namespace BastionMarch.Presentation.Bastions
                     Trade = team.Role switch
                     {
                         OpRole.Command or OpRole.Helm => BrigadeType.Officer,
-                        OpRole.Radio or OpRole.Radar => BrigadeType.Signal,
+                        OpRole.Radio or OpRole.Radar or OpRole.Scouts => BrigadeType.Signal,
+                        OpRole.Assault => BrigadeType.Assault,
                         OpRole.Engine => BrigadeType.Driver,
                         OpRole.Hospital => BrigadeType.Medical,
                         OpRole.Turret or OpRole.Gun => BrigadeType.Gunner,
-                        OpRole.Magazine or OpRole.Fuel or OpRole.Hangar => BrigadeType.Logistics,
+                        OpRole.Magazine or OpRole.Fuel or OpRole.Hangar or OpRole.Feed => BrigadeType.Logistics,
                         OpRole.Workshop or OpRole.Pump => BrigadeType.Mechanic,
                         _ => BrigadeType.Engineer
                     };

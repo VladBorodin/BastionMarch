@@ -5503,6 +5503,730 @@ MonoBehaviour:
     m_Localized: "Журнал приказов переполнен. Сохранён прежний слот."
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371491300
+    m_Localized: "Конструктор"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491301
+    m_Localized: "Испытания  /  {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491302
+    m_Localized: "Проект  /  {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491303
+    m_Localized: "В ангар"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491304
+    m_Localized: "Переоборудовать"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491305
+    m_Localized: "Снаряды {0} · патроны {1} · до взрыва {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491306
+    m_Localized: "Комплекты {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491307
+    m_Localized: "Питание {0} из {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491308
+    m_Localized: "Склад №{0} · автомат {1}/{2} ф."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491309
+    m_Localized: "Склад №{0} · подача {1}/{2} ф."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491310
+    m_Localized: "Подача недоступна"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491311
+    m_Localized: "Автоподача"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491312
+    m_Localized: "Штурмовое отделение"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491313
+    m_Localized: "Сапёрное отделение"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491314
+    m_Localized: "Разведотделение"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491315
+    m_Localized: "{0} · доставлено снарядов {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491316
+    m_Localized: "{0} · доставлено патронов {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491317
+    m_Localized: "Отмена"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491318
+    m_Localized: "Повтор"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491319
+    m_Localized: "Образец"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491320
+    m_Localized: "С нуля"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491321
+    m_Localized: "Проект {0} / 4"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491322
+    m_Localized: "Записать"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491323
+    m_Localized: "Открыть"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491324
+    m_Localized: "К карте"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491325
+    m_Localized: "В ангар"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491326
+    m_Localized: "К чертежу"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491327
+    m_Localized: "Модули"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491328
+    m_Localized: "01   КОРПУС И ЭНЕРГИЯ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491329
+    m_Localized: "02   УПРАВЛЕНИЕ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491330
+    m_Localized: "03   ВООРУЖЕНИЕ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491331
+    m_Localized: "04   ОБЕСПЕЧЕНИЕ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491332
+    m_Localized: "05   СПЕЦБРИГАДЫ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491333
+    m_Localized: "* Необходим для выезда. Выберите модуль и поставьте на сетку."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491334
+    m_Localized: "Разместить"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491335
+    m_Localized: "Перенос"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491336
+    m_Localized: "Копия"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491337
+    m_Localized: "Снять"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491338
+    m_Localized: "Перетащите отсек. Модули в месте назначения займут освободившиеся клетки."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491339
+    m_Localized: "Перетащите отсек на пустые клетки или каркас. Копируется вся ширина модуля."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491340
+    m_Localized: "Проведите по клеткам для удаления. Разрыв в палубе можно закрыть каркасом."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491341
+    m_Localized: "Вместить"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491342
+    m_Localized: "3D вид"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491343
+    m_Localized: "Отсеки"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491344
+    m_Localized: "Проходы"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491345
+    m_Localized: "Подача   ›"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491346
+    m_Localized: "Быт"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491347
+    m_Localized: "Паспорт машины"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491348
+    m_Localized: "Броня"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491349
+    m_Localized: "{0} мм"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491350
+    m_Localized: "В носу"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491351
+    m_Localized: "Испытать без сохранения"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491352
+    m_Localized: "Утвердить перестройку"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491353
+    m_Localized: "На карту  /  5 км"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491354
+    m_Localized: "1–3 слои · колесо — масштаб · ПКМ — сдвиг · Home — по центру"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491355
+    m_Localized: "Масса, т"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491356
+    m_Localized: "Сеть"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491357
+    m_Localized: "Люди · сон / мест"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491358
+    m_Localized: "Сетка / палубы"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491359
+    m_Localized: "Масса брони"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491360
+    m_Localized: "Приводы / л.с."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491361
+    m_Localized: "Топливо / расход"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491362
+    m_Localized: "По шоссе"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491363
+    m_Localized: "Снар. / патроны"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491364
+    m_Localized: "Рем. / заплаты"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491365
+    m_Localized: "Запас массы"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491366
+    m_Localized: "{0:0.0} т"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491367
+    m_Localized: "{0:0.0} / {1:0.0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491368
+    m_Localized: "{0:+0.0;-0.0;0} т"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491369
+    m_Localized: "{0} км"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491370
+    m_Localized: "Подтвердить"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491371
+    m_Localized: "Вернуть заводскую схему?"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491372
+    m_Localized: "Очистить чертёж?"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491373
+    m_Localized: "Заменить проект в ячейке?"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491374
+    m_Localized: "Заменить черновик проектом?"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491375
+    m_Localized: "Перестроить корпус и перевести экипаж?"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491376
+    m_Localized: "Выйти без записи чертежа?"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491377
+    m_Localized: "Чертёж сохранён"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491378
+    m_Localized: "Чертёж загружен"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491379
+    m_Localized: "Ошибка файла. Чертёж не изменён."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491380
+    m_Localized: "Для переноса не хватает места"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491381
+    m_Localized: "Проект отклонён"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491382
+    m_Localized: "Выезд запрещён · ошибок {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491383
+    m_Localized: "Можно выдвигаться"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491384
+    m_Localized: "Проверка    /    Ошибки  {0}      Риски  {1}      Замечания  {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491385
+    m_Localized: "ОШИБКА"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491386
+    m_Localized: "РИСК"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491387
+    m_Localized: "СОВЕТ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491388
+    m_Localized: "Свободно"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491389
+    m_Localized: "Сетка {0} × {1} палуб"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491390
+    m_Localized: "Пост №{0}   /   {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491391
+    m_Localized: "Автоподача · фаз {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491392
+    m_Localized: "Ручная подача · фаз {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491393
+    m_Localized: "Склад №{0}   —   переходов {1}   —   орудийный отсек №{2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491394
+    m_Localized: "Нажмите «Подача» ещё раз, чтобы сменить пост. Автоподача ускоряет доставку на маршруте."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491395
+    m_Localized: "Двери и лестницы"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491396
+    m_Localized: "Бытовая палуба"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491397
+    m_Localized: "Отсек №{0} · выходов {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491398
+    m_Localized: "Быт недоступен"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491399
+    m_Localized: "Линии соединяют отсеки через реальные двери и межпалубные проходы."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491400
+    m_Localized: "Светлые клетки заняты бытовыми помещениями. Тёмные участки исключены из жилой зоны."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491401
+    m_Localized: "Наведите на отсек для осмотра. Вернитесь в «Отсеки» для правки."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491402
+    m_Localized: "Обязательный"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491403
+    m_Localized: "По выбору"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491404
+    m_Localized: "{0} × 1    /    {1} кг    /    сеть {2:+0;-0;0}    /    бригада {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491405
+    m_Localized: "ЛКМ — провести по сетке · Alt + ЛКМ — взять образец · ПКМ — сдвиг · колесо — масштаб · Ctrl+Z — отмена"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491406
+    m_Localized: "Каркас"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491407
+    m_Localized: "Связывает палубу и оставляет место для прохода или будущего оборудования."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491408
+    m_Localized: "Шахта"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491409
+    m_Localized: "Проведите вертикально от днища до крыши. Нужна непрерывная колонна."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491410
+    m_Localized: "Ходовая"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491411
+    m_Localized: "Установите на нижней палубе по обе стороны от центра масс. Каждый привод расходует топливо."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491412
+    m_Localized: "Генератор"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491413
+    m_Localized: "Питает общую сеть. Дополнительный генератор страхует от аварии."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491414
+    m_Localized: "Топливо"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491415
+    m_Localized: "Увеличивает дальность. Держите вдали от пороха и жилых отсеков."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491416
+    m_Localized: "АКБ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491417
+    m_Localized: "Обслуживает заряд боевой энергосистемы."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491418
+    m_Localized: "Штаб"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491419
+    m_Localized: "Приказы и координация. Запасной пост снижает риск потери управления."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491420
+    m_Localized: "Рулевая"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491421
+    m_Localized: "Отвечает за управление движением. Защитите доступ к посту."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491422
+    m_Localized: "Радио"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491423
+    m_Localized: "Связывает машину с дозором и обеспечивает передачу приказов."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491424
+    m_Localized: "Радар"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491425
+    m_Localized: "Установите на крыше для обнаружения и сопровождения целей."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491426
+    m_Localized: "Гараж"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491427
+    m_Localized: "Для наземной техники и группы разведки. Нужен выход на первой палубе."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491428
+    m_Localized: "Гл. башня"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491429
+    m_Localized: "Один пост на верхней палубе под тяжёлым орудием. Оставьте место для ствола."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491430
+    m_Localized: "Курсовое"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491431
+    m_Localized: "На носовом краю нижней палубы. Тип оружия выбирается в паспорте справа."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491432
+    m_Localized: "Мал. башня"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491433
+    m_Localized: "Вторая артиллерийская установка на крыше с отдельной бригадой и подачей."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491434
+    m_Localized: "Пулемёт"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491435
+    m_Localized: "До двух лёгких постов на крыше. Защищают от вражеского дозора."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491436
+    m_Localized: "Погреб"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491437
+    m_Localized: "Хранит снаряды и патроны. Разделите запасы, чтобы снизить потери при взрыве."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491438
+    m_Localized: "Подача"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491439
+    m_Localized: "Ускоряет доставку по соседней линии. Проверьте маршрут на схеме подачи."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491440
+    m_Localized: "Мастерская"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491441
+    m_Localized: "Хранит ремкомплекты. Короткий путь до повреждения ускоряет ремонт."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491442
+    m_Localized: "Госпиталь"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491443
+    m_Localized: "Принимает раненых. Оставьте доступ для носилок."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491444
+    m_Localized: "Насосная"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491445
+    m_Localized: "Обеспечивает борьбу с пожаром и охлаждение."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491446
+    m_Localized: "Вентиляция"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491447
+    m_Localized: "Выводит дым и ускоряет остывание металла при наличии питания."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491448
+    m_Localized: "Каюты"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491449
+    m_Localized: "Добавляют по 32 места на клетку. Погреба и топливо должны быть отделены."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491450
+    m_Localized: "Штурмовая"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491451
+    m_Localized: "Шесть человек. При тревоге помогают доставлять стабилизированных раненых в госпиталь."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491452
+    m_Localized: "Сапёры"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491453
+    m_Localized: "Четыре человека. Могут чинить механизмы и закрывать пробоины."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491454
+    m_Localized: "Разведка"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491455
+    m_Localized: "Три человека. Сохраняют часть дальности наблюдения при потере радара."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491456
+    m_Localized: "Проверьте размер сетки, обозначения и тип орудия."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491457
+    m_Localized: "Поставьте первый отсек на нижнюю палубу или начните с образца."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491458
+    m_Localized: "Слишком много палуб для этой ходовой. Уменьшите высоту корпуса."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491459
+    m_Localized: "Разрыв в палубе. Добавьте отсек или секцию каркаса."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491460
+    m_Localized: "Палубе нужна опора. Продлите нижнюю палубу или уменьшите свес."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491461
+    m_Localized: "Соедините палубы одной непрерывной вертикальной шахтой."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491462
+    m_Localized: "Нет прохода к отсеку. Проверьте двери, лестницы и шахту."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491463
+    m_Localized: "Привод должен быть целиком на нижней палубе. Проверьте его ширину."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491464
+    m_Localized: "Центр масс вне опор. Разнесите приводы или переместите тяжёлые модули."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491465
+    m_Localized: "Необходим модуль «{0}». Нажмите на строку, чтобы выбрать его."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491466
+    m_Localized: "Перенесите гараж на нижнюю палубу."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491467
+    m_Localized: "Орудие или радар требует свободного места на крыше."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491468
+    m_Localized: "Установите курсовое орудие у правого края нижней палубы."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491469
+    m_Localized: "Оставьте по одной главной и курсовой установке, до двух пулемётов и одной малой башни."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491470
+    m_Localized: "Опора выходит за край крыши или мешает соседней установке. Сдвиньте пост."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491471
+    m_Localized: "Превышена грузоподъёмность. Облегчите броню или добавьте привод."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491472
+    m_Localized: "Не хватает энергии. Установите генератор или снизьте потребление."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491473
+    m_Localized: "Допустимая базовая толщина брони от 16 до 96 мм."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491474
+    m_Localized: "Погреб рядом с топливом. Разделите их, чтобы снизить риск взрыва."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491475
+    m_Localized: "Отделите каюты от топливных баков и боезапаса."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491476
+    m_Localized: "Мало мест для отдыха. Добавьте каюты или сократите экипаж."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491477
+    m_Localized: "Несколько башен зависят от одного погреба. Разнесите запас по отсекам."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491478
+    m_Localized: "Длинный путь подачи. Приблизьте погреб или установите автоподачу."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491479
+    m_Localized: "Архив  /  {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491480
+    m_Localized: "Гарнизон завершил перестройку корпуса"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

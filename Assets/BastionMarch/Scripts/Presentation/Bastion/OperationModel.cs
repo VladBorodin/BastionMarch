@@ -65,7 +65,7 @@ namespace BastionMarch.Presentation.Bastions
 
             if (observe)
             {
-                if (_owner) _powered = _generator.Active && _hull.Fuel > 0;
+                if (_owner) _powered = _hull.Design != null ? _hull.Powered : _generator.Active && _hull.Fuel > 0;
                 _turret = _hull.TurretHp > 0;
                 _gun = _hull.GunHp > 0;
                 _radio = _hull.MastUpright;

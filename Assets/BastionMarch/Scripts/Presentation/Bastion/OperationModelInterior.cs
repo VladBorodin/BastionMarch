@@ -28,7 +28,6 @@ namespace BastionMarch.Presentation.Bastions
             private Transform _inside;
             private int _tick = -1;
             private float _advance;
-            private bool _stores;
 
             internal Interior(Transform parent, OperationHull hull, Material steel, Material flat,
                 Material sprites, LongGunEffects fx)
@@ -53,6 +52,10 @@ namespace BastionMarch.Presentation.Bastions
                     for (int j = 0; j < team.People.Count; j++)
                     {
                         var member = team.People[j];
+                        // A refit can share the last tick of the old hull.
+                        // Its fallen stay in the unit's service record, but
+                        // have no physical station on this hull.
+                        if (!member.Alive && member.Room < 0) continue;
                         _crew[member.Id - 1] = new Person(member, _parties[i]);
                     }
                 }
@@ -63,8 +66,8 @@ namespace BastionMarch.Presentation.Bastions
             {
                 if (observe)
                 {
-                    _stores = _hull.Shells > 0;
-                    foreach (var bay in _bays) bay.Observe();
+                    foreach (var bay in _bays) bay.Observe(_hull);
+                    ObserveDelivery();
                     foreach (var door in _doors) door.Observe();
                     bool change = _living.Schedule(rotation);
                     if (_tick != _hull.Tick || change)
@@ -86,8 +89,9 @@ namespace BastionMarch.Presentation.Bastions
                 if (!Visible(_inside, cut && !domestic)) return;
                 foreach (var bay in _bays) bay.Illuminate(this, time, powered, effects);
                 foreach (var door in _doors) door.Sample(this);
-                foreach (var machine in _machines) machine.Sample(this, powered, _stores);
-                foreach (var person in _crew) person.Pose(this, time, _advance);
+                foreach (var machine in _machines) machine.Sample(this, powered);
+                DisplayDelivery();
+                foreach (var person in _crew) person?.Pose(this, time, _advance);
                 foreach (var party in _parties) party.Work(this, time, effects);
             }
 
@@ -104,9 +108,22 @@ namespace BastionMarch.Presentation.Bastions
                         case OpRole.Hull:
                             if (room.Width == 1 && room.Y == plant.Y && room.Max.X == plant.Min.X)
                                 _machines.Add(new Fitting(this, bay, null, 1, 0, 1));
+                            else if (_hull.Design != null && AdjacentSwitchgear(room))
+                                _machines.Add(new Fitting(this, bay, null, 1, room.Width - 1, 1));
                             continue;
                         case OpRole.Shaft:
                         case OpRole.Hangar: continue;
+                        case OpRole.Turret when _hull.Design != null:
+                            // Even widths put the hatch on a grid line. Split
+                            // the instrument racks around the exact trunnion.
+                            float flank = (room.Width - 1) * .5f;
+                            if (flank > 0)
+                            {
+                                _machines.Add(new Fitting(this, bay, ConvoyEquipment.RelayId, 1, 0, flank));
+                                _machines.Add(new Fitting(this, bay, ConvoyEquipment.RelayId, 1, flank + 1, flank));
+                            }
+                            _machines.Add(new Fitting(this, bay, ModuleDefinitionIds.CrewedTurretStation, 1, flank, 1));
+                            continue;
                     }
                     int at = 0;
                     while (at < room.Width)
@@ -118,6 +135,14 @@ namespace BastionMarch.Presentation.Bastions
                     }
                 }
                 SetLayers(_inside, _inside.gameObject.layer);
+            }
+
+            private bool AdjacentSwitchgear(OpRoom room)
+            {
+                foreach (var adjacent in _hull.Rooms)
+                    if (adjacent.Role == OpRole.Generator && adjacent.Y == room.Y && adjacent.Min.X == room.Max.X)
+                        return true;
+                return false;
             }
 
             // Large rooms have a single gun well or loading platform, with
@@ -132,12 +157,19 @@ namespace BastionMarch.Presentation.Bastions
                     case OpRole.Engine: return (FirstMarchCatalog.DriveId(_hull.Chassis), room.Width);
                     case OpRole.Generator: return (FirstMarchCatalog.GeneratorId, 2);
                     case OpRole.Fuel: return (FirstMarchCatalog.FuelId, 2);
-                    case OpRole.Magazine: return (ModuleDefinitionIds.StandardAmmoStorage, 2);
+                    case OpRole.Magazine: return _hull.Design == null
+                        ? (ModuleDefinitionIds.StandardAmmoStorage, 2) : (ShowcaseInterior.LockerId, 1);
                     case OpRole.Hospital: return (FirstMarchCatalog.HospitalId, 2);
                     case OpRole.Pump: return (ConvoyEquipment.PumpId, 1);
                     case OpRole.Vent: return (FirstMarchCatalog.VentId, 2);
                     case OpRole.Workshop: return (ModuleDefinitionIds.StandardRepairBay, 2);
                     case OpRole.Battery: return (ConvoyEquipment.BankId, 1);
+                    case OpRole.Feed: return (ShowcaseInterior.HoistId, 1);
+                    case OpRole.Assault: return (ShowcaseInterior.ArmouryId, 1);
+                    case OpRole.Engineers: return (ShowcaseInterior.ForgeId, 1);
+                    case OpRole.Scouts: return (ShowcaseInterior.ScoutId, 1);
+                    case OpRole.Gun when _hull.Design != null && room.Id == _hull.Bow.RoomId &&
+                        !_hull.Bow.Light && at == room.Width - 1: return (ModuleDefinitionIds.BeamWeaponPlatform, 1);
                     case OpRole.Gun: return at == room.Width - 1
                         ? (ModuleDefinitionIds.ProjectileWeaponPlatform, 1) : (FirstMarchCatalog.AutomationId, 1);
                     case OpRole.Turret: return at == room.Width / 2
@@ -158,7 +190,7 @@ namespace BastionMarch.Presentation.Bastions
                 private Transform _idle;
                 private int _key = -1;
 
-                internal Fitting(Interior view, Bay bay, string id, int native, int at, int cells)
+                internal Fitting(Interior view, Bay bay, string id, int native, float at, float cells)
                 {
                     _room = bay;
                     _id = id;
@@ -175,9 +207,10 @@ namespace BastionMarch.Presentation.Bastions
                     if (id != null) view._kit.AddMarchMotion(_running, id, Vector2.zero, view._sprites, true);
                 }
 
-                internal void Sample(Interior view, bool powered, bool stores)
+                internal void Sample(Interior view, bool powered)
                 {
                     bool live = powered && _room.Live;
+                    bool stores = _room.Stocked;
                     int key = _room.Condition + (live ? 1000 : 0) + (stores ? 2000 : 0);
                     if (key == _key) return;
                     _key = key;
@@ -185,6 +218,9 @@ namespace BastionMarch.Presentation.Bastions
                     {
                         null => view._kit.IsolationPanel(live),
                         ModuleDefinitionIds.StandardAmmoStorage => view._kit.Get(_id, _native, live, stores),
+                        ShowcaseInterior.LockerId => view._kit.SpecialBay(_id, live, stores),
+                        ShowcaseInterior.HoistId or ShowcaseInterior.ArmouryId or
+                            ShowcaseInterior.ForgeId or ShowcaseInterior.ScoutId => view._kit.SpecialBay(_id, live),
                         _ => view._kit.MarchEquipment(_id, _native, live)
                     };
                     _art.color = Color.Lerp(new Color(.37f, .29f, .23f), Color.white, _room.Condition * .01f);

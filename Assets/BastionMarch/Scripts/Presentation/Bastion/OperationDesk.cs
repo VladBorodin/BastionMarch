@@ -23,7 +23,8 @@ namespace BastionMarch.Presentation.Bastions
         private static string Weapon(RangeWeapon w)=>BastionTexts.Ui("arty."+w);
         private static string Event(OperationHull h,OpEvent e)
         {
-            string location=e.RoomId>=0 ? Room(h.Rooms[e.RoomId]) : "";
+            string location=e.PreviousRoom.HasValue ? T("room"+e.PreviousRoom.Value) :
+                e.RoomId>=0 ? Room(h.Rooms[e.RoomId]) : "";
             object value=e.Value;
             if(e.Code is "crewLight" or "crewSevere" or "crewKilled" or "crewBled" or "crewAid" or "crewEvac" or "crewSaved")
                 value=CrewName(h.Crew.Person(e.Value));
@@ -89,6 +90,7 @@ namespace BastionMarch.Presentation.Bastions
         private bool _menuPending;
         private void Menu()
         {
+            if(_game.Trial) { _game.ReturnFromTrial(); return; }
             if(Run==null)
             {
                 #if !UNITY_EDITOR
@@ -118,7 +120,7 @@ namespace BastionMarch.Presentation.Bastions
             Show(_front,!files && combat && _game.Front);
             Show(_report,!files && !combat && stage is OpStage.Report or OpStage.Victory or OpStage.Defeat);
             Write("section",T("operation")+"    /    "+T(files ? "peopleFile" : combat ? "Battle" : stage?.ToString() ?? "Yard"));
-            Write("title",T("id"+h.Frame));
+            Write("title",h.Design==null ? T("id"+h.Frame) : T(_game.Trial ? "yardTrialTitle" : "yardModel",T("id"+h.Frame)));
             Write("brief",_menuPending ? T("lose") : _game.Notice!=null ? T(_game.Notice) :
                 combat ? T("phase",Run.Battle.Turn,Run.Battle.Phase,Run.Battle.Tick) :
                 T("condition",h.Integrity,h.Protection,h.Openings),_menuPending || _game.Notice!=null ? Brass : Letter);
@@ -129,9 +131,9 @@ namespace BastionMarch.Presentation.Bastions
             _buttons["save"].button.gameObject.SetActive(!trip && stage!=null);
             _buttons["menu"].button.gameObject.SetActive(!trip);
             Key("files",T("staff"),Face,idle);
-            Key("save",T("save"),Face,idle && Run.ReadyToSave);
+            Key("save",T("save"),Face,idle && !_game.Trial && Run.ReadyToSave);
             Key("language",BastionTexts.CurrentLanguageCode=="ru" ? "EN" : "RU");
-            Key("menu",T(stage==null ? "quit" : _menuPending ? "yes" : "menu"),_menuPending ? Fault : Face,
+            Key("menu",T(_game.Trial ? "yardBack" : stage==null ? "quit" : _menuPending ? "yes" : "menu"),_menuPending ? Fault : Face,
                 idle || stage==null && !Application.isEditor);
             if(files) UpdatePersonnel(reset);
             else if(stage==null) UpdateHangar(h);
@@ -163,7 +165,8 @@ namespace BastionMarch.Presentation.Bastions
             Field(_yard,"inspect",25,541,1030,58,18,Letter,true,TextAnchor.MiddleCenter);
             Add(side,"zoom",268,482,196,50,_game.Magnify);
             var bar=Block(p,"Hangar",0,620,1600,188,Ink).rectTransform;
-            Field(bar,"select",25,9,800,43,20,Muted,true);
+            Field(bar,"select",25,9,703,43,20,Muted,true);
+            Add(bar,"shipyard",742,8,308,46,_game.OpenWorkshop);
             for(int i=0;i<4;i++)
             {
                 int id=i;
@@ -178,6 +181,7 @@ namespace BastionMarch.Presentation.Bastions
         private void UpdateHangar(OperationHull h)
         {
             Write("select",T("select"));
+            Key("shipyard",T("yardTitle"),Mint);
             Write("number",T("frame"+h.Frame));
             Write("purpose",T("about"+h.Frame));
             string[] values={T("size",h.Columns,h.Decks,h.Rooms.Count),T("tonnes",h.MassKg/1000,h.CapacityKg/1000),

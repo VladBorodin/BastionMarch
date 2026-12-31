@@ -88,6 +88,7 @@ namespace BastionMarch.Presentation.Bastions
             Block(map,"Margin",18,16,1014,63,Ink);
             Field(map,"sector",38,17,720,60,22,Letter,true);
             Field(map,"time",760,17,247,60,18,Brass,true,TextAnchor.MiddleRight);
+            Add(map,"refit",38,105,259,50,_game.OpenWorkshop);
             Field(map,"bypass",401,657,273,38,19,Letter,true,TextAnchor.MiddleCenter);
             Block(map,"Orders",18,703,1014,62,Ink);
             Field(map,"objective",32,703,982,62,20,Letter,true,TextAnchor.MiddleCenter);
@@ -152,6 +153,9 @@ namespace BastionMarch.Presentation.Bastions
                 Key("point"+i,T(p.ToString()),here ? Mint : p==to ? Brass : Face,!here && !gone);
                 Write("state"+i,T(here ? "here" : gone ? "gone" : i==0 ? "friendly" : "hostile"),here ? Mint : gone || i==0 ? Muted : Fault);
             }
+            bool refit=Run.CanRefit && !_game.Trial;
+            _buttons["refit"].button.gameObject.SetActive(refit);
+            Key("refit",T("yardRefit"),Mint,refit);
             Write("sector",T("sector"));
             Write("time",T("time",Run.Elapsed,Run.ServiceDays));
             Write("bypass",T("bypass"));

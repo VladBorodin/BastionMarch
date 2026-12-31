@@ -11,7 +11,7 @@ using UnityEngine.InputSystem.UI;
 namespace BastionMarch.Presentation.Bastions
 {
     [DisallowMultipleComponent]
-    public sealed class BastionOperation : MonoBehaviour
+    public sealed partial class BastionOperation : MonoBehaviour
     {
         public const double PhaseSeconds=.84;
         [SerializeField] private Camera _camera;
@@ -29,7 +29,7 @@ namespace BastionMarch.Presentation.Bastions
         internal RangeIntelView Bulletin => Playing && !_revealed ? _previousIntel : Run.Battle.Intel;
         public Camera ViewCamera => _camera;
         public OperationRun Run { get; private set; }
-        public OperationHull Hull => Run?.Player ?? _preview;
+        public OperationHull Hull => _fitting ?? Run?.Player ?? _preview;
         public bool Ready => _locale!=null;
         public bool Playing { get; private set; }
         public bool Paused { get; private set; }
@@ -59,7 +59,7 @@ namespace BastionMarch.Presentation.Bastions
         public float Magnification => Zoom;
         internal OperationTheatre View => _field;
         internal bool Front => Run?.IsFront==true;
-        internal bool Inspecting => !Personnel && (Run==null || Combat || Run.Stage==OpStage.March);
+        internal bool Inspecting => !Designing && !Personnel && (Run==null || Combat || Run.Stage==OpStage.March);
         internal bool AutoPause=true;
         internal bool Hidden;
         private bool _pauseAtReport;
@@ -97,6 +97,7 @@ namespace BastionMarch.Presentation.Bastions
 
         internal void Hangar(OpFrame frame)
         {
+            if(Trial) { ReturnFromTrial(); return; }
             Run=null;
             _preview=OperationHull.Front(frame);
             ResetView();
@@ -211,7 +212,7 @@ namespace BastionMarch.Presentation.Bastions
 
         internal void SaveGame()
         {
-            if(Run==null || !Run.ReadyToSave || Playing) return;
+            if(Trial || Designing || Run==null || !Run.ReadyToSave || Playing) return;
             try
             {
                 string temp=SavePath+".new";
@@ -326,7 +327,7 @@ namespace BastionMarch.Presentation.Bastions
         // multiple phases, but each phase must finish its visible flight first.
         public void AdvancePlayback(double seconds)
         {
-            if(!Ready || Paused || Personnel || seconds<=0 || !double.IsFinite(seconds)) return;
+            if(!Ready || Designing || Paused || Personnel || seconds<=0 || !double.IsFinite(seconds)) return;
             seconds*=Speed;
             if(!Playing)
             {
@@ -377,6 +378,7 @@ namespace BastionMarch.Presentation.Bastions
                 return;
             }
             _locale=BastionTexts.CurrentLanguageCode;
+            if(Designing) { _dock.Refresh(); return; }
             Draw();
             _desk.Refresh(reset,Playing && !_revealed);
         }
@@ -413,6 +415,17 @@ namespace BastionMarch.Presentation.Bastions
         {
             if(BastionTexts.IsReady && _locale!=BastionTexts.CurrentLanguageCode) Refresh();
             if(!Ready) return;
+            if(Designing)
+            {
+                _dock.UpdateInput();
+                if(_fitting!=null)
+                {
+                    _time+=Time.deltaTime;
+                    _field.Display(this,_time);
+                }
+                return;
+            }
+            _desk.RefreshTextScale();
             var keys=Keyboard.current;
             if(keys!=null && keys.escapeKey.wasPressedThisFrame)
             {

@@ -5410,6 +5410,730 @@ MonoBehaviour:
     m_Localized: "Order log full. Previous save kept."
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371491300
+    m_Localized: "Shipyard"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491301
+    m_Localized: "Trial run  /  {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491302
+    m_Localized: "Refit  /  {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491303
+    m_Localized: "Return"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491304
+    m_Localized: "Refit in garrison"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491305
+    m_Localized: "Shells {0} · rounds {1} · fuse {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491306
+    m_Localized: "Repair kits {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491307
+    m_Localized: "Power {0} of {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491308
+    m_Localized: "Depot #{0} · auto {1}/{2} ph."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491309
+    m_Localized: "Depot #{0} · supply {1}/{2} ph."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491310
+    m_Localized: "No supply route"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491311
+    m_Localized: "Autoloader"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491312
+    m_Localized: "Assault section"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491313
+    m_Localized: "Engineer section"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491314
+    m_Localized: "Recon section"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491315
+    m_Localized: "{0} · shells delivered {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491316
+    m_Localized: "{0} · rounds delivered {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491317
+    m_Localized: "Undo"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491318
+    m_Localized: "Redo"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491319
+    m_Localized: "Template"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491320
+    m_Localized: "Blank grid"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491321
+    m_Localized: "Design {0} / 4"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491322
+    m_Localized: "Save design"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491323
+    m_Localized: "Load"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491324
+    m_Localized: "Back to map"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491325
+    m_Localized: "Hangar"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491326
+    m_Localized: "Drawing board"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491327
+    m_Localized: "Modules"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491328
+    m_Localized: "01   HULL & POWER"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491329
+    m_Localized: "02   CONTROL"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491330
+    m_Localized: "03   ORDNANCE"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491331
+    m_Localized: "04   SERVICES"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491332
+    m_Localized: "05   SPECIALISTS"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491333
+    m_Localized: "* Required to deploy. Pick a part, then place it on the grid."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491334
+    m_Localized: "Place"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491335
+    m_Localized: "Move"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491336
+    m_Localized: "Copy"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491337
+    m_Localized: "Remove"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491338
+    m_Localized: "Drag a bay. Any parts at the destination move into the original space."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491339
+    m_Localized: "Drag a whole bay onto empty space or bare frame cells."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491340
+    m_Localized: "Drag across cells to remove them. Bridge any gaps with frame cells."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491341
+    m_Localized: "Fit"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491342
+    m_Localized: "3D view"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491343
+    m_Localized: "Bays"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491344
+    m_Localized: "Access"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491345
+    m_Localized: "Supply   ›"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491346
+    m_Localized: "Quarters"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491347
+    m_Localized: "Specifications"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491348
+    m_Localized: "Armour"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491349
+    m_Localized: "{0} mm"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491350
+    m_Localized: "Bow"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491351
+    m_Localized: "Test without saving"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491352
+    m_Localized: "Apply refit"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491353
+    m_Localized: "Deploy  /  5 km"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491354
+    m_Localized: "1–3 layers · scroll to zoom · right drag to pan · Home to centre"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491355
+    m_Localized: "Mass, t"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491356
+    m_Localized: "Power"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491357
+    m_Localized: "Crew · rest / beds"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491358
+    m_Localized: "Size / deck limit"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491359
+    m_Localized: "Armour mass"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491360
+    m_Localized: "Drives / hp"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491361
+    m_Localized: "Fuel / use"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491362
+    m_Localized: "Road range"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491363
+    m_Localized: "Shells / rounds"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491364
+    m_Localized: "Kits / seals"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491365
+    m_Localized: "Spare capacity"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491366
+    m_Localized: "{0:0.0} t"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491367
+    m_Localized: "{0:0.0} / {1:0.0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491368
+    m_Localized: "{0:+0.0;-0.0;0} t"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491369
+    m_Localized: "{0} km"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491370
+    m_Localized: "Confirm"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491371
+    m_Localized: "Restore the factory design?"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491372
+    m_Localized: "Clear this drawing?"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491373
+    m_Localized: "Overwrite this design slot?"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491374
+    m_Localized: "Replace the draft with this design?"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491375
+    m_Localized: "Rebuild the hull and reassign crew?"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491376
+    m_Localized: "Leave without saving the draft?"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491377
+    m_Localized: "Design saved"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491378
+    m_Localized: "Design loaded"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491379
+    m_Localized: "File error. Drawing unchanged."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491380
+    m_Localized: "Not enough room for the bay"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491381
+    m_Localized: "Design rejected"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491382
+    m_Localized: "Cannot deploy · {0} errors"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491383
+    m_Localized: "Cleared to deploy"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491384
+    m_Localized: "Review    /    Errors  {0}      Risks  {1}      Notes  {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491385
+    m_Localized: "ERROR"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491386
+    m_Localized: "RISK"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491387
+    m_Localized: "NOTE"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491388
+    m_Localized: "Empty"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491389
+    m_Localized: "Grid {0} × {1} decks"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491390
+    m_Localized: "Post #{0}   /   {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491391
+    m_Localized: "Automatic · {0} phases"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491392
+    m_Localized: "Manual · {0} phases"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491393
+    m_Localized: "Depot #{0}   —   {1} crossings   —   gun room #{2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491394
+    m_Localized: "Press Supply again for the next post. An autoloader along the route speeds up delivery."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491395
+    m_Localized: "Doors and ladders"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491396
+    m_Localized: "Living spaces"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491397
+    m_Localized: "Bay #{0} · {1} exits"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491398
+    m_Localized: "No living space"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491399
+    m_Localized: "Lines follow actual doors and vertical passages between bays."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491400
+    m_Localized: "Light cells contain living facilities. Dark areas cannot be used for quarters."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491401
+    m_Localized: "Point to inspect a bay. Return to Bays to edit."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491402
+    m_Localized: "Required"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491403
+    m_Localized: "Optional"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491404
+    m_Localized: "{0} × 1    /    {1} kg    /    grid {2:+0;-0;0}    /    crew {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491405
+    m_Localized: "Drag to draw · Alt + click to sample · right drag to pan · scroll to zoom · Ctrl+Z to undo"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491406
+    m_Localized: "Frame"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491407
+    m_Localized: "Connects bays and leaves space for a route or equipment."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491408
+    m_Localized: "Shaft"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491409
+    m_Localized: "Draw vertically from keel to roof. The shaft must be continuous."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491410
+    m_Localized: "Drive"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491411
+    m_Localized: "Keep drives on the lowest deck on both sides of the mass centre. Each drive consumes fuel."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491412
+    m_Localized: "Generator"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491413
+    m_Localized: "Powers the grid. A second generator provides redundancy."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491414
+    m_Localized: "Tank"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491415
+    m_Localized: "Adds range. Keep clear of magazines and living quarters."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491416
+    m_Localized: "Battery"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491417
+    m_Localized: "Supports charging of the weapon power bank."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491418
+    m_Localized: "Command"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491419
+    m_Localized: "Coordinates orders. A backup post can take command after damage."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491420
+    m_Localized: "Helm"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491421
+    m_Localized: "Controls movement. Protect the route to this post."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491422
+    m_Localized: "Radio"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491423
+    m_Localized: "Links the vehicle to its patrol and relays orders."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491424
+    m_Localized: "Radar"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491425
+    m_Localized: "Place on the roof to detect and track contacts."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491426
+    m_Localized: "Garage"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491427
+    m_Localized: "Houses vehicles and a patrol. Requires ground deck access."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491428
+    m_Localized: "Main turret"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491429
+    m_Localized: "One top-deck post below the heavy gun. Leave space for the barrel."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491430
+    m_Localized: "Bow gun"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491431
+    m_Localized: "Place at the bow of the lowest deck. Select its weapon on the right."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491432
+    m_Localized: "Aux. turret"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491433
+    m_Localized: "A second roof gun with its own crew and feed."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491434
+    m_Localized: "MG"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491435
+    m_Localized: "Up to two light roof stations. Intercept enemy scouts."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491436
+    m_Localized: "Magazine"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491437
+    m_Localized: "Stores shells and rounds. Separate stores to limit losses in a blast."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491438
+    m_Localized: "Autoloader"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491439
+    m_Localized: "Speeds up a nearby delivery line. Check the Supply overlay."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491440
+    m_Localized: "Workshop"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491441
+    m_Localized: "Holds repair kits. Keep routes to likely damage sites short."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491442
+    m_Localized: "Hospital"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491443
+    m_Localized: "Takes casualties. Keep a stretcher route open."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491444
+    m_Localized: "Pumps"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491445
+    m_Localized: "Supports cooling and firefighting."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491446
+    m_Localized: "Ventilation"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491447
+    m_Localized: "Removes smoke and accelerates cooling while powered."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491448
+    m_Localized: "Quarters"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491449
+    m_Localized: "Adds 32 beds per cell. Separate from magazines and fuel tanks."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491450
+    m_Localized: "Assault"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491451
+    m_Localized: "Six crew. Help carry stabilised casualties to hospital."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491452
+    m_Localized: "Engineers"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491453
+    m_Localized: "Four crew. Repair machinery and seal breaches."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491454
+    m_Localized: "Scouts"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491455
+    m_Localized: "Three crew. Retain part of the sight range after radar loss."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491456
+    m_Localized: "Check the grid, part codes and bow weapon."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491457
+    m_Localized: "Start on the lowest deck or load a template."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491458
+    m_Localized: "Too many decks for this drive. Reduce hull height."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491459
+    m_Localized: "Gap in deck. Place a bay or a frame section."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491460
+    m_Localized: "Unsupported deck. Extend the lower deck or reduce overhang."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491461
+    m_Localized: "Connect all decks with one continuous vertical shaft."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491462
+    m_Localized: "Unreachable bay. Check doors, ladders and the shaft."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491463
+    m_Localized: "Fit a complete drive on the lowest deck. Check its width."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491464
+    m_Localized: "Mass centre outside supports. Spread drives or move heavy equipment."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491465
+    m_Localized: "Required part missing — {0}. Click this row to select it."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491466
+    m_Localized: "Move the garage to the bottom deck."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491467
+    m_Localized: "Gun or radar requires a free roof position."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491468
+    m_Localized: "Place the bow gun at the right end of the lowest deck."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491469
+    m_Localized: "Keep one main and one bow gun, up to two MGs and one auxiliary turret."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491470
+    m_Localized: "Mount outside the roof or too close to another post. Move it."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491471
+    m_Localized: "Overweight. Lighten armour or add another drive."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491472
+    m_Localized: "Power deficit. Install a generator or reduce consumption."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491473
+    m_Localized: "Base armour must be 16 to 96 mm."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491474
+    m_Localized: "Magazine next to fuel. Separate them to reduce blast risk."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491475
+    m_Localized: "Separate quarters from fuel and ammunition."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491476
+    m_Localized: "Too few beds. Add quarters or reduce crew."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491477
+    m_Localized: "Several guns depend on one magazine. Split stores between bays."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491478
+    m_Localized: "Long feed route. Move a magazine closer or fit an autoloader."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491479
+    m_Localized: "Archive  /  {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491480
+    m_Localized: "Garrison refit completed"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

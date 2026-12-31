@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Combat;
 using UnityEngine;
@@ -17,6 +18,8 @@ namespace BastionMarch.Presentation.Bastions
             private readonly MarchTrack[] _trains;
             private readonly Transform _dust;
             private readonly float _scale;
+            private readonly float[] _trainStarts, _trainScales;
+            private float _localScale;
             private readonly Func<float, float> _ground;
             private readonly float _rise, _half, _span;
             private float _height, _origin, _sin, _cos, _x;
@@ -44,7 +47,8 @@ namespace BastionMarch.Presentation.Bastions
                 _half = width * .5f;
                 _ground = LocalHeight;
                 float scale = 2 / clearance;
-                int groups = Mathf.Max(3, Mathf.RoundToInt(width / 14));
+                var sections = hull.Design == null ? null : DriveSections(hull, width);
+                int groups = sections == null ? Mathf.Max(3, Mathf.RoundToInt(width / 14)) : sections.Length - 1;
                 _span = width / groups;
                 float span = _span;
                 _scale = scale;
@@ -52,15 +56,21 @@ namespace BastionMarch.Presentation.Bastions
                 if (hull.Frame == OpFrame.Tracked)
                 {
                     _trains = new MarchTrack[groups];
-                    float run = span - .57f;
-                    int bays = Mathf.Max(3, Mathf.RoundToInt(run / (Pitch * scale)));
-                    _scale = run / (Pitch * bays);
-                    var template = new BastionAttachmentLocalBounds(.06m, -1.30m, bays - .06m, 0);
+                    _trainStarts = new float[groups];
+                    _trainScales = new float[groups];
                     for (int i = 0; i < groups; i++)
                     {
+                        float from = sections == null ? span * i : sections[i];
+                        float run = sections == null ? span - .57f : sections[i + 1] - from - .57f;
+                        int bays = Mathf.Clamp(Mathf.RoundToInt(run / (Pitch * scale)), sections == null ? 3 : 2, 16);
+                        var template = new BastionAttachmentLocalBounds(.06m, -1.30m, bays - .06m, 0);
+                        float stretch = run / (Pitch * bays);
+                        if (sections == null) _scale = stretch;
                         var carrier = Node(chassis, "Operation track " + i);
-                        carrier.localPosition = P(span * i + .285f, 0);
-                        carrier.localScale = new Vector3(_scale, scale, 1);
+                        _trainStarts[i] = from + .285f;
+                        _trainScales[i] = stretch;
+                        carrier.localPosition = P(_trainStarts[i], 0);
+                        carrier.localScale = new Vector3(stretch, scale, 1);
                         _trains[i] = new MarchTrack(carrier, i, template, steel);
                     }
                 }
@@ -69,14 +79,37 @@ namespace BastionMarch.Presentation.Bastions
                 gear.localScale = new Vector3(_scale, scale, 1);
                 _gear = new ConvoyGear(gear, steel, flat, sprites);
                 _dust = gear.GetChild(0);
-                _gear.FitOperation(hull.Frame, width / _scale, groups);
+                if (sections != null)
+                    for (int i = 0; i < sections.Length; i++) sections[i] /= _scale;
+                _gear.FitOperation(hull.Frame, width / _scale, groups, sections);
+            }
+
+            // A drive owns the section up to the next drive's halfway point.
+            // Short sections borrow enough space for a roller pair and wide
+            // ones are capped at the suspension builder's sixteen-bay limit.
+            private static float[] DriveSections(OperationHull hull, float width)
+            {
+                var slots = hull.Rooms.Where(r => r.Role == OpRole.Engine)
+                    .OrderBy(r => r.X).Select(r => (float)r.Center.X).ToArray();
+                var limits = new float[slots.Length + 1];
+                limits[slots.Length] = width;
+                float shortest = Mathf.Min(width / slots.Length, hull.Frame == OpFrame.Tracked ? 5.17f : 3.2f);
+                float longest = hull.Frame == OpFrame.Tracked ? Mathf.Max(width / slots.Length, 37.46f) : width;
+                for (int i = 1; i < slots.Length; i++)
+                {
+                    int after = slots.Length - i;
+                    float a = Mathf.Max(limits[i - 1] + shortest, width - after * longest);
+                    float b = Mathf.Min(limits[i - 1] + longest, width - after * shortest);
+                    limits[i] = Mathf.Clamp((slots[i - 1] + slots[i]) * .5f, a, b);
+                }
+                return limits;
             }
 
             // Invert the hull's rigid transform on the local suspension
             // axis. Each train has its own origin and nonuniform mesh scale.
             private float LocalHeight(float u)
             {
-                float dx = _origin + u * _scale - _half;
+                float dx = _origin + u * _localScale - _half;
                 float y = (-_height - dx * _sin) / _cos;
                 if (_road != null)
                 {
@@ -97,15 +130,16 @@ namespace BastionMarch.Presentation.Bastions
                 _road = road;
                 _x = road?.X ?? 0;
                 _origin = 0;
+                _localScale = _scale;
                 Visible(_dust, effects);
-                distance /= _scale;
-                _gear.Sample(distance, travel / _scale, _ground, powered, speed / _scale, dt,
+                _gear.Sample(distance / _scale, travel / _scale, _ground, powered, speed / _scale, dt,
                     road?.Boost == true ? 1 : 0);
                 if (_trains == null) return;
                 for (int i = 0; i < _trains.Length; i++)
                 {
-                    _origin = i * _span + .285f;
-                    _trains[i].Sample(distance, _ground);
+                    _origin = _trainStarts[i];
+                    _localScale = _trainScales[i];
+                    _trains[i].Sample(distance / _localScale, _ground);
                 }
             }
 
@@ -151,17 +185,19 @@ namespace BastionMarch.Presentation.Bastions
 
         internal sealed partial class ConvoyGear
         {
-            internal void FitOperation(OpFrame drive, float width, int groups)
+            internal void FitOperation(OpFrame drive, float width, int groups, float[] sections = null)
             {
                 _centre = width * .5f;
                 var beam = new Press();
                 float span = width / groups;
                 for (int i = 0; i < groups; i++)
                 {
-                    float left = span * i + .441f, right = span * (i + 1) - .441f;
+                    float left = (sections == null ? span * i : sections[i]) + .441f;
+                    float right = (sections == null ? span * (i + 1) : sections[i + 1]) - .441f;
                     if (drive == OpFrame.Tracked)
                     {
-                        _dust.Trail(left + 1.9f, right - 1.9f, 1);
+                        float inset = Mathf.Min(1.9f, .43f * (right - left));
+                        _dust.Trail(left + inset, right - inset, 1);
                         continue;
                     }
                     float spacing = drive switch

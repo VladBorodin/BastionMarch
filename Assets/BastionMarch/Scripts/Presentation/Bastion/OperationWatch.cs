@@ -55,7 +55,7 @@ namespace BastionMarch.Presentation.Bastions
                 // Sealed machinery, ordnance, fuel, weapon wells, lifts and
                 // launch bays occupy the full depth. The chart, medical and
                 // service decks have an insulated mess and hygiene row.
-                HabitationKind? kind = room.Role switch
+                HabitationKind? kind = hull.Design != null ? room.Habitat : room.Role switch
                 {
                     OpRole.Quarters => HabitationKind.Bunks,
                     OpRole.Command => HabitationKind.Galley,
@@ -209,16 +209,21 @@ namespace BastionMarch.Presentation.Bastions
         internal static void OperationLiving(Transform parent, OperationHull hull, HabitationKind?[] plan, Material steel)
         {
             var b = new ShowcaseBatch();
+            if (hull.Design != null) ShowcaseExterior.SectionFrames(parent, hull, steel);
             foreach (var room in hull.Rooms)
             {
                 float x = room.X * 3, y = room.Y * 2, width = room.Width * 3;
+                if (hull.Design != null && room.Role == OpRole.Shaft) continue;
                 if (plan[room.Id].HasValue) Wall(b, x, y, width, true, false);
                 else if (room.Role == OpRole.Shaft) Winders(b, x, y, width);
                 else for (int i = 0; i < room.Width; i++) Grille(b, x + 3 * i, y, true);
-                Rail(b, x, y, width);
-                Rail(b, x, y + 2, width);
-                EndCap(b, x, y);
-                EndCap(b, x + width, y);
+                if (hull.Design == null)
+                {
+                    Rail(b, x, y, width);
+                    Rail(b, x, y + 2, width);
+                    EndCap(b, x, y);
+                    EndCap(b, x + width, y);
+                }
                 if (plan[room.Id] == HabitationKind.Bunks) continue;
                 if (plan[room.Id].HasValue)
                     for (int i = 1; i < room.Width; i++)

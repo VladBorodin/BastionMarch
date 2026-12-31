@@ -39,14 +39,14 @@ namespace BastionMarch.Simulation.Combat
         {
             foreach (var person in _people)
             {
-                if (!person.Alive) continue;
+                if (!person.Alive || person.Room<0) continue;
                 var room=_hull.Rooms[person.Room];
                 int exposure=room.Smoke+Math.Max(0,room.Fire-2);
                 person.Exposure=exposure>0 ? person.Exposure+exposure : Math.Max(0,person.Exposure-4);
             }
             // One environmental casualty per room per watch. All occupants
             // accumulate exposure, including passing teams and carried patients.
-            foreach (var group in _people.Where(p=>p.Alive && p.Exposure>=16).GroupBy(p=>p.Room))
+            foreach (var group in _people.Where(p=>p.Alive && p.Room>=0 && p.Exposure>=16).GroupBy(p=>p.Room))
             {
                 var exposed=group.OrderByDescending(p=>p.Exposure).ThenBy(p=>p.Id).First();
                 Injure(exposed,_hull.Rooms[group.Key].Fire>=5);
@@ -105,11 +105,12 @@ namespace BastionMarch.Simulation.Combat
         private static bool NeedsHelp(OpPerson person) =>
             person.Health is OpHealth.Severe or OpHealth.Stable;
 
-        private bool Rescue(OpTeam team,int priority)
+        private bool Rescue(OpTeam team,int priority,bool stabilizedOnly=false)
         {
             OpPerson chosen=null;
             int next=-1;
             foreach (var candidate in _people.Where(p=>NeedsHelp(p) && !_claimed.Contains(p.Id) &&
+                         (!stabilizedOnly || p.Health==OpHealth.Stable) &&
                          (priority<0 || priority==p.Room))
                      .OrderBy(p=>p.Health==OpHealth.Severe ? p.Deadline : int.MaxValue)
                      .ThenBy(p=>p.Id))
@@ -151,7 +152,7 @@ namespace BastionMarch.Simulation.Combat
                 return;
             }
             _claimed.Add(patient.Id);
-            var ward=_hull.Find(OpRole.Hospital);
+            var ward=Ward(team.Room);
             int next=Route(team.Room,ward.Id);
             if (next<0 || !ward.Active)
             {

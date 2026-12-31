@@ -35,7 +35,7 @@ namespace BastionMarch.Simulation.Combat
         private readonly List<string> _history=new();
         private int _contacts;
         private OpPlace _departure;
-        public OperationHull Player { get; }
+        public OperationHull Player { get; private set; }
         public OpStage Stage { get; private set; }
         public OpPlace Place { get; private set; }
         public int Elapsed { get; private set; }
@@ -55,13 +55,14 @@ namespace BastionMarch.Simulation.Combat
         public bool IsFront=>Player.IsFront;
         public static OperationRun Front(OpFrame frame,int seed=71)=>new(frame,seed,true);
         public OperationRun(OpFrame frame,int seed=71):this(frame,seed,false) {}
-        private OperationRun(OpFrame frame,int seed,bool front,bool detailedMounts=true)
+        private OperationRun(OpFrame frame,int seed,bool front,bool detailedMounts=true,OpBlueprint design=null)
         {
             if(frame<OpFrame.Tracked || frame>OpFrame.Gravity || seed<1)
                 throw new ArgumentOutOfRangeException(nameof(frame));
             _patrol=new OperationHull(OpFrame.Walker,front,detailedMounts);
             _redoubt=new OperationHull(OpFrame.Base,front,detailedMounts);
-            Player=new OperationHull(frame,front,detailedMounts);
+            _original=design;
+            Player=design?.Build() ?? new OperationHull(frame,front,detailedMounts);
             Seed=seed;
         }
 
@@ -281,10 +282,16 @@ namespace BastionMarch.Simulation.Combat
             var header=FormattableString.Invariant($"BM{(IsFront ? 2 : 1)},{(int)Player.Frame},{Seed},{_history.Count}");
             // A save is a replay. Retain the collision model of the original
             // campaign, including any orders issued after loading an old file.
-            if(Player.DetailedMounts) header+=",1";
+            if(Player.Design!=null)
+            {
+                string start=_original==null ? "-" : OperationDrawing.Write(_original);
+                header=FormattableString.Invariant($"BM3,{(int)Player.Frame},{Seed},{_history.Count},1,{start}");
+            }
+            else if(Player.DetailedMounts) header+=",1";
             var result=new StringBuilder(header);
             foreach(string record in _history) result.Append('\n').Append(record);
-            return result.Append('\n').Append(Footer()).ToString();
+            string body=result.Append('\n').Append(Footer()).ToString();
+            return Player.Design==null ? body : body+","+OperationDrawing.Checksum(body.AsSpan());
         }
 
         private string Footer() => FormattableString.Invariant(
@@ -294,24 +301,53 @@ namespace BastionMarch.Simulation.Combat
         {
             restored=null;
             if(string.IsNullOrEmpty(data) || data.Length>MaxSaveLength) return false;
-            string[] lines=data.Split('\n');
-            bool front=lines[0].StartsWith("BM2,",StringComparison.Ordinal);
+            bool custom=data.StartsWith("BM3,",StringComparison.Ordinal);
+            string body=data;
+            if(custom)
+            {
+                // Validate header, accepted orders and footer before replay.
+                // The D1 check alone covers only the drawing itself.
+                int check=data.Length-9;
+                if(check<4 || data[check]!=',' ||
+                    OperationDrawing.Checksum(data.AsSpan(0,check))!=data.Substring(check+1)) return false;
+                body=data.Substring(0,check);
+            }
+            string[] lines=body.Split('\n');
+            bool front=custom || lines[0].StartsWith("BM2,",StringComparison.Ordinal);
             if(lines.Length<2 || lines.Length>MaxRecords+2 ||
                 !front && !lines[0].StartsWith("BM1,",StringComparison.Ordinal)) return false;
             static int[] Decode(string s) => s.Split(',').Select(x=>int.Parse(x,NumberStyles.AllowLeadingSign,
                 CultureInfo.InvariantCulture)).ToArray();
             try
             {
-                var header=Decode(lines[0].Substring(4));
+                if(lines[0].Length>280) return false;
+                string prefix=lines[0].Substring(4);
+                OpBlueprint design=null;
+                if(custom)
+                {
+                    int split=prefix.LastIndexOf(',');
+                    if(split<0) return false;
+                    string encoded=prefix.Substring(split+1);
+                    if(encoded!="-" && (!OperationDrawing.Read(encoded,out design) || !design.Review().Valid)) return false;
+                    prefix=prefix.Substring(0,split);
+                }
+                var header=Decode(prefix);
                 bool detailedMounts=front && header.Length==4 && header[3]==1;
                 if((header.Length!=3 && !detailedMounts) || header[2]!=lines.Length-2) return false;
-                var run=new OperationRun((OpFrame)header[0],header[1],front,detailedMounts);
+                if(custom && (!detailedMounts || design!=null && design.Frame!=(OpFrame)header[0])) return false;
+                var run=new OperationRun((OpFrame)header[0],header[1],front,detailedMounts,design);
                 for(int i=1;i<lines.Length-1;i++)
                 {
-                    if(lines[i].Length>(front ? 256 : 160) || !run.PlayBack(Decode(lines[i])) ||
-                        run._history[i-1]!=lines[i]) return false;
+                    string line=lines[i];
+                    if(line.Length>(front ? 256 : 160)) return false;
+                    if(custom && line.StartsWith("10,",StringComparison.Ordinal))
+                    {
+                        if(!OperationDrawing.Read(line.Substring(3),out var plan) || !run.Refit(plan)) return false;
+                    }
+                    else if(!run.PlayBack(Decode(line))) return false;
+                    if(run._history[i-1]!=line) return false;
                 }
-                if(!run.ReadyToSave || run.Footer()!=lines[^1]) return false;
+                if(!run.ReadyToSave || run.Footer()!=lines[^1] || custom && (run.Player.Design==null || run.Save()!=data)) return false;
                 restored=run;
                 return true;
             }

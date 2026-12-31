@@ -332,6 +332,12 @@ namespace BastionMarch.Presentation.Bastions
             ShowTeamOrders(team);
         }
 
+        private string LastStation(OpPerson person)
+        {
+            var role=person.History.Count>0 ? person.History[^1].PreviousRoom : null;
+            return role.HasValue ? T("yardFormer",T("room"+role.Value)) : StaffRoom(person.Room);
+        }
+
         private void ShowService(OpPerson person)
         {
             _detailTitle.text=CrewName(person);
@@ -339,7 +345,7 @@ namespace BastionMarch.Presentation.Bastions
             _detailState.color=ShowcaseBatch.Paint(HealthInk(person.Health));
             _personTag.text=T("peopleTag",person.Id,person.Team,person.Joined);
             _personPlace.text=person.Alive ? T("peoplePlace",StaffRoom(person.Room)) :
-                T("peopleDeath",StaffRoom(person.Room),person.DeathSortie,person.DeathTick);
+                T("peopleDeath",LastStation(person),person.DeathSortie,person.DeathTick);
             _personStats.text=T("peopleStats",person.Sorties,person.Merits,person.Wounds,person.Saved);
             _urgent.text=person.Deadline>=0 ? T("peopleCritical",person.Deadline) : "";
             _historyTitle.text=T("peopleRecord");
@@ -358,7 +364,8 @@ namespace BastionMarch.Presentation.Bastions
                 _entries[i].color=ShowcaseBatch.Paint(e.Service is OpService.Severe or OpService.Bled or
                     OpService.Killed ? Fault : e.Merits>0 ? Mint : Letter);
                 var other=_staffHull.Crew.Person(e.OtherPerson);
-                _details[i].text=StaffRoom(e.Room)+(other==null ? "" : "   /   "+CrewName(other));
+                _details[i].text=(e.PreviousRoom.HasValue ? T("yardFormer",T("room"+e.PreviousRoom.Value)) :
+                    StaffRoom(e.Room))+(other==null ? "" : "   /   "+CrewName(other));
             }
             ShowStaffPager("Service",_servicePage,history.Count,ServiceRows);
         }
@@ -429,7 +436,7 @@ namespace BastionMarch.Presentation.Bastions
                 if (index<0) continue;
                 var person=fallen[index];
                 string description=CrewName(person)+"   /   "+T("peopleTeam",person.Team)+"   /   "+
-                    T("peopleDate",person.DeathSortie,person.DeathTick)+"   /   "+StaffRoom(person.Room);
+                    T("peopleDate",person.DeathSortie,person.DeathTick)+"   /   "+LastStation(person);
                 Key(key,description,person.Id==_staffMember ? Brass : Face);
             }
             ShowStaffPager("Memorial",_lossPage,fallen.Count,MemorialRows);
@@ -472,7 +479,9 @@ namespace BastionMarch.Presentation.Bastions
                 int color=e.Code is "crewKilled" or "crewSevere" or "crewBled" or "blast" ? Fault :
                     e.Team>0 ? Mint : Brass;
                 _logBar[i].color=ShowcaseBatch.Paint(color);
-                Key(key,Event(_staffHull,e),Face,!FromPost(e) && e.Team>0 && _staffHull.Crew.Team(e.Team)!=null);
+                string entry=Event(_staffHull,e);
+                Key(key,e.Archived ? T("yardFormer",entry) : entry,Face,
+                    !e.Archived && !FromPost(e) && e.Team>0 && _staffHull.Crew.Team(e.Team)!=null);
             }
             ShowStaffPager("Journal",_journalPage,_records.Count,JournalRows);
         }

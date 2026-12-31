@@ -14,6 +14,7 @@ namespace BastionMarch.Presentation.Bastions
                 internal int Occupants;
                 internal bool Live { get; private set; }
                 internal int Condition { get; private set; }
+                internal bool Stocked { get; private set; }
                 private int _fire, _smoke;
                 private float _heat;
                 private Transform _body;
@@ -22,8 +23,10 @@ namespace BastionMarch.Presentation.Bastions
 
                 internal Bay(OpRoom room) => Room = room;
 
-                internal void Observe()
+                internal void Observe(OperationHull hull)
                 {
+                    if (Room.Role == OpRole.Magazine)
+                        Stocked = hull.Design == null ? hull.Shells > 0 : hull.ShellsAt(Room.Id) > 0;
                     Live = Room.Active;
                     Condition = 100 * Room.Hp / Room.MaxHp;
                     _fire = Room.Fire;

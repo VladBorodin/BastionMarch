@@ -146,6 +146,29 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [UnityTest]
+        public IEnumerator RefitKeepsTheOriginalDeathStationInTheMemorialAndTheDossier()
+        {
+            Press("front");
+            var hull=View.Hull;
+            hull.Damage(hull.Find(OpRole.Workshop),70);
+            var dead=hull.Crew.Memorial.Single();
+            Assert.That(View.Launch(OpBlueprint.Template(hull.Frame)),Is.True);
+            Press("files");
+            Press("opPersonnelMemorial");
+            Press("opFallen0");
+            for(int i=0;i<2;i++)
+            {
+                if(i==1) Press("language");
+                yield return null;
+                var location=BastionTexts.Ui("op.yardFormer",BastionTexts.Ui("op.roomWorkshop"));
+                Assert.That(Line("Name"),Is.EqualTo(Caption(dead)));
+                Assert.That(Line("Station"),Does.Contain(location));
+                Assert.That(Command("opFallen0").GetComponentInChildren<Text>().text,Does.Contain(location));
+                CheckTranslations();
+            }
+        }
+
+        [UnityTest]
         public IEnumerator CrewJournalPaginatesInReverseOrderAndKeepsTheFilterWhenLocalizing()
         {
             var hull=Arrive();

@@ -1,0 +1,351 @@
+using System;
+using System.Collections.Generic;
+using BastionMarch.Simulation.Combat;
+using BastionMarch.Simulation.Bastions;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace BastionMarch.Presentation.Bastions
+{
+    // One procedural drawing for the whole board. Coordinates are in the
+    // drawing's cells, independent of resolution, camera position and zoom.
+    [RequireComponent(typeof(CanvasRenderer))]
+    public sealed class ShipyardGrid : MaskableGraphic, IPointerDownHandler, IPointerUpHandler,
+        IDragHandler, IInitializePotentialDragHandler, IScrollHandler, IPointerExitHandler
+    {
+        internal ShipyardDesk Desk;
+        internal OpBlueprint Plan;
+        internal OperationHull Model;
+        internal int Layer;
+        internal Vector2Int Hover=new(-1,-1), Pin=new(-1,-1);
+        internal readonly List<int> Route=new();
+        internal float Cell { get; private set; }
+        private Vector2 _center, _offset;
+        private VertexHelper _v;
+        private const int Steel=0x5c777b, Wheat=0xe6b05e, Cyan=0x87d9c4, Red=0xf77153;
+        private float W=>rectTransform.sizeDelta.x;
+        private float H=>rectTransform.sizeDelta.y;
+        private Vector2 Origin=>new Vector2(W*.5f,H*.55f)-_center*Cell+_offset;
+        private Vector2 At(float x,float y)=>Origin+new Vector2(x,-y)*Cell;
+        private bool _panning;
+        private Vector2 _last;
+        private static bool Valid(Vector2Int p)=>OperationDraft.Inside(p.x,p.y);
+
+        internal void Fit()
+        {
+            _offset=Vector2.zero;
+            int x0=32,x1=0;
+            for(int y=0;y<OpBlueprint.Height;y++)
+                for(int x=0;x<OpBlueprint.Width;x++)
+                    if(Plan.Rows[y][x]!='.') { x0=Math.Min(x0,x); x1=Math.Max(x1,x+1); }
+            if(x0>=x1) { x0=0; x1=32; }
+            _center=new Vector2((x0+x1)*.5f,-3);
+            Cell=Mathf.Min(48,(W-64)/Math.Min(x1-x0+4,32));
+            Clamp();
+        }
+
+        internal void Zoom(float factor,Vector2? anchor=null)
+        {
+            float before=Cell;
+            var old=Origin;
+            var point=anchor ?? new Vector2(W/2,H/2);
+            Cell=Mathf.Clamp(Cell*factor,(W-64)/32,88);
+            _offset+=point-(point-old)*(Cell/before)-Origin;
+            Clamp();
+        }
+
+        internal void Reveal(int x,int y)
+        {
+            if(!OperationDraft.Inside(x,y)) return;
+            var p=At(x+.5f,y+.5f);
+            if(p.x<42 || p.x>W-42 || p.y<35 || p.y>H-35)
+                _offset+=new Vector2(W*.5f,H*.5f)-p;
+            Clamp();
+        }
+
+        private void Clamp()
+        {
+            var end=At(32,6);
+            _offset+=new Vector2(Mathf.Clamp(Origin.x,Mathf.Min(32,W-32-Cell*32),Mathf.Max(32,W-32-Cell*32))-Origin.x,
+                Mathf.Clamp(end.y,Mathf.Min(46,H-62-6*Cell),Mathf.Max(46,H-62-6*Cell))-end.y);
+            SetVerticesDirty();
+        }
+
+        public Vector2 CellPosition(int x,int y)
+        {
+            var point=At(x+.5f,y+.5f);
+            return RectTransformUtility.WorldToScreenPoint(canvas.worldCamera,
+                rectTransform.TransformPoint(point.x,-point.y,0));
+        }
+
+        private Vector2 Local(Vector2 point)
+        {
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(rectTransform,point,canvas.worldCamera,out var v);
+            return new Vector2(v.x,-v.y);
+        }
+
+        private Vector2Int Under(Vector2 xy)
+        {
+            var n=(xy-Origin)/Cell;
+            return new Vector2Int(Mathf.FloorToInt(n.x),Mathf.FloorToInt(-n.y));
+        }
+
+        internal void Point(Vector2 screen)
+        {
+            var xy=Local(screen);
+            var p=xy.x>=0 && xy.x<W && xy.y>=0 && xy.y<H ? Under(xy) : new Vector2Int(-1,-1);
+            if(!Valid(p)) p=new Vector2Int(-1,-1);
+            if(Hover==p) return;
+            Hover=p;
+            Desk.Aim(p);
+            SetVerticesDirty();
+        }
+
+        public void OnInitializePotentialDrag(PointerEventData e) => e.useDragThreshold=false;
+        public void OnPointerDown(PointerEventData e)
+        {
+            _last=Local(e.position);
+            _panning=e.button!=PointerEventData.InputButton.Left;
+            if(_panning) return;
+            Point(e.position);
+            if(Valid(Hover)) Desk.Begin(Hover);
+        }
+        public void OnDrag(PointerEventData e)
+        {
+            var now=Local(e.position);
+            if(_panning) { _offset+=now-_last; Clamp(); }
+            _last=now;
+            Point(e.position);
+        }
+        public void OnPointerUp(PointerEventData e)
+        {
+            _panning=false;
+            Point(e.position);
+            if(e.button==PointerEventData.InputButton.Left) Desk.End(Hover);
+        }
+        public void OnPointerExit(PointerEventData e) => Point(e.position);
+        public void OnScroll(PointerEventData e)
+        {
+            Zoom(e.scrollDelta.y>0 ? 1.16f : 1/1.16f,Local(e.position));
+            Point(e.position);
+        }
+
+        internal static int Tint(char k)=>k switch
+        {
+            'X' or 'S'=>0x668188,'D' or 'B' or 'F' or 'G'=>0xc69a56,
+            'M' or 'T' or 'Y' or 'N' or 'U' or 'L'=>0xc97355,
+            'C' or 'O' or 'R' or 'A'=>0x608fbd,'I' or 'E' or 'Z' or 'K'=>0x9693c3,
+            _=>0x58ab99
+        };
+
+        private void Quad(Vector2 a,Vector2 b,Vector2 c,Vector2 d,Color32 color)
+        {
+            int n=_v.currentVertCount;
+            _v.AddVert(new Vector3(a.x,-a.y,0),color,Vector2.zero);
+            _v.AddVert(new Vector3(b.x,-b.y,0),color,Vector2.zero);
+            _v.AddVert(new Vector3(c.x,-c.y,0),color,Vector2.zero);
+            _v.AddVert(new Vector3(d.x,-d.y,0),color,Vector2.zero);
+            _v.AddTriangle(n,n+1,n+2);
+            _v.AddTriangle(n,n+2,n+3);
+        }
+
+        private void Rect(float x,float y,float w,float h,int color,byte alpha=255)
+        {
+            var tint=ShowcaseBatch.Paint(color);
+            tint.a=alpha;
+            Quad(new(x,y),new(x+w,y),new(x+w,y+h),new(x,y+h),tint);
+        }
+
+        private void Edge(Vector2 a,Vector2 b,float w,int color,byte alpha=255)
+        {
+            var side=new Vector2(a.y-b.y,b.x-a.x).normalized*(w*.5f);
+            var tint=ShowcaseBatch.Paint(color);
+            tint.a=alpha;
+            Quad(a+side,b+side,b-side,a-side,tint);
+        }
+
+        private void Rim(Vector2 a,float s,int c,float n=2)
+        {
+            Rect(a.x,a.y,s,n,c);Rect(a.x,a.y+s-n,s,n,c);
+            Rect(a.x,a.y,n,s,c);Rect(a.x+s-n,a.y,n,s,c);
+        }
+
+        private void Wheel(Vector2 xy,float radius,float width,int c)
+        {
+            var old=new Vector2(radius,0);
+            for(int i=1;i<=12;i++)
+            {
+                float t=i*Mathf.PI/6;
+                var next=new Vector2(Mathf.Cos(t),Mathf.Sin(t))*radius;
+                Edge(xy+old,xy+next,width,c);
+                old=next;
+            }
+        }
+
+        private void Icon(char k,Vector2 p,int color)
+        {
+            float u=Cell*.052f;
+            void L(float x,float y,float a,float b,float w=1.35f)=>
+                Edge(p+new Vector2(x,y)*u,p+new Vector2(a,b)*u,Mathf.Max(1,u*w),color);
+            void Ring(float n)=>Wheel(p,u*n,Mathf.Max(1,u*1.25f),color);
+            switch(k)
+            {
+                case 'X': L(-5,-5,5,5); L(5,-5,-5,5); break;
+                case 'S': L(-4,-6,-4,6); L(4,-6,4,6); L(-4,-4,4,-4); L(-4,0,4,0); L(-4,4,4,4); break;
+                case 'C': L(-6,-3,0,0,2); L(0,0,6,-3,2); L(-6,1,0,4,2); L(0,4,6,1,2); break;
+                case 'D': Ring(5); Ring(2); L(-6,0,-3,0); L(3,0,6,0); break;
+                case 'G': L(2,-6,-3,0,2); L(-4,0,4,0,2); L(3,0,-2,6,2); break;
+                case 'M': for(int j=-4;j<=4;j+=4){L(j,5,j,-3,2.4f); L(j,-3,j,-5);}break;
+                case 'B': L(-5,-4,5,-4);L(-5,5,5,5);L(-5,-5,-5,5);L(5,-5,5,5);L(-2,-6,2,-6);L(-2,0,2,0);L(0,-2,0,2);break;
+                case 'F': L(-4,-5,4,-5);L(-4,-6,-4,5);L(4,-6,4,5);L(-4,5,4,5);L(-4,1,4,1,3);break;
+                case 'H': L(0,-5,0,5,3);L(-5,0,5,0,3);break;
+                case 'Q': L(-6,2,6,2,2);L(-5,-4,-5,5);L(5,1,5,5);L(-3,-1,5,-1,2);break;
+                case 'O': Ring(5); L(0,-6,0,6);L(-6,0,6,0);break;
+                case 'A': Ring(5);L(0,0,5,-5);L(-1,0,1,0,2);break;
+                case 'R': L(0,-4,0,6);L(-4,6,4,6); L(-5,-4,-3,0);L(-3,0,3,0);L(3,0,5,-4);break;
+                case 'K': L(-5,-5,5,-5);L(-5,-6,-5,5);L(5,-6,5,5);L(-3,-2,3,-2);L(-3,1,3,1);break;
+                case 'L': L(-6,0,6,0,2);L(2,-4,6,0);L(2,4,6,0);break;
+                case 'W': case 'E': L(-5,5,3,-3,2); L(0,-5,0,-2);L(0,-2,3,0);L(3,0,6,-2);if(k=='E')L(-4,-5,5,5);break;
+                case 'T': case 'Y': case 'N': case 'U':
+                    L(-6,4,5,4,2);L(-3,1,0,-2,k=='T'?4:2);L(0,-2,6,k=='N'?-2:-5,k=='U'?1:2); break;
+                case 'I': L(0,-6,-5,5); L(0,-6,5,5); L(-3,1,3,1); break;
+                case 'Z': L(-6,0,0,-4);L(0,-4,6,0);L(-6,0,0,4);L(0,4,6,0);Ring(1.7f);break;
+                case 'P': Ring(4);L(-7,0,-4,0);L(4,0,7,0);L(-1,-2,2,0);L(-1,2,2,0);break;
+                default: Ring(5);L(0,-5,0,0,2);L(0,0,-4,3,2);L(0,0,4,3,2);break;
+            }
+        }
+
+        private Vector2 Place(OpPoint p) => At(PlanLeft+(float)p.X/3,(float)p.Y/2);
+        private int PlanLeft => Model.DesignLeft;
+
+        protected override void OnPopulateMesh(VertexHelper v)
+        {
+            v.Clear();
+            if(Plan==null || Cell<1) return;
+            _v=v;
+            int decks=OpBlueprint.MaxDecks(Plan.Frame);
+            float top=At(0,decks).y;
+            Rect(Origin.x,top,Cell*32,Cell*decks,0x203b42,125);
+            for(int i=0;i<=32;i++)
+            {
+                var a=At(i,0);
+                Edge(At(i,6),a,i%4==0 ? 1.4f : 1,Steel,(byte)(i%4==0?130:60));
+                Rect(a.x-.6f,a.y,1.2f,i%4==0 ? 11 : 6,Steel);
+                if(i%4==0) Rect(a.x-2,top-2,4,4,0x6daaa5);
+            }
+            for(int y=0;y<=6;y++)
+            {
+                Edge(At(0,y),At(32,y),1,Steel,110);
+                if(y<decks) Rect(Origin.x-9,At(0,y+.5f).y-1,7,2,Steel);
+            }
+            Edge(At(0,decks),At(32,decks),1,Wheat,155);
+            Edge(At(0,0),At(32,0),1.4f,0x90b0a9);
+            for(int y=0;y<6;y++)
+            for(int x=0;x<32;x++)
+            {
+                char k=Plan.Rows[y][x];
+                var a=At(x,y+1);
+                var center=At(x+.5f,y+.5f);
+                if(k=='.')
+                {
+                    if(y<decks) Rect(center.x-1,center.y-1,2,2,Steel,105);
+                    continue;
+                }
+                int color=Tint(k);
+                if(Layer==3 && Model!=null)
+                {
+                    var r=Model.RoomAt(new OpPoint((x-PlanLeft+.5)*3,(y+.5)*2));
+                    k=r?.Habitat switch
+                    {
+                        HabitationKind.Bunks=>'Q',HabitationKind.Galley=>'F',HabitationKind.Utility=>'W',
+                        HabitationKind.Washroom=>'P',HabitationKind.Lounge=>'O',_=>'X'
+                    };
+                    color=k switch { 'Q'=>Cyan,'F'=>Wheat,'X'=>0x263e43,_=>0x77acc0 };
+                }
+                else if(Layer!=0 && Model!=null && k!='S') color=0x45646b;
+                if(y>=decks) color=Red;
+                Rect(a.x+1,a.y+1,Cell-2,Cell-2,color);
+                Rect(a.x+2,a.y+2,Cell-4,Cell-4,0x0d1b20,162);
+                Rect(a.x+2,a.y+2,Cell-4,2,color,150);
+                Icon(k,center,Layer==0 || k=='S' ? 0xf0f0d8 : color);
+                if(Plan.Rows[y][x]=='D' && y==0)
+                {
+                    var hub=At(x+.5f,-.41f);
+                    if(Plan.Frame==OpFrame.Gravity)
+                    {
+                        Rect(hub.x-Cell*.4f,hub.y-6,Cell*.8f,4,Cyan);
+                        Rect(hub.x-Cell*.3f,hub.y+1,Cell*.6f,2,Cyan);
+                    }
+                    else if(Plan.Frame==OpFrame.Walker)
+                    {
+                        Edge(At(x+.5f,0),hub,3,Wheat);
+                        Edge(hub,At(x+.25f,-.72f),3,Wheat);
+                        Edge(At(x,-.75f),At(x+.6f,-.75f),3,Wheat);
+                    }
+                    else
+                    {
+                        Wheel(hub,Cell*.32f,2,Wheat);
+                        Wheel(hub,Cell*.11f,2,Wheat);
+                        if(Plan.Frame==OpFrame.Tracked)
+                            Edge(At(x-.18f,-.8f),At(x+1.18f,-.8f),3,Wheat);
+                    }
+                }
+            }
+
+            if(Model!=null)
+            {
+                foreach(var panel in Model.Panels)
+                    Edge(Place(panel.Start),Place(panel.End),Mathf.Clamp(panel.Thickness/18f,1.75f,5),0xb9c9b8);
+                foreach(var gun in Model.Posts)
+                {
+                    var point=Place(gun.Pivot);
+                    var tip=Place(gun.Pivot+new OpPoint(gun.Length,0).Rotated(gun.Angle));
+                    Edge(point,tip,gun.Light ? 3 : 6,Wheat);
+                    Wheel(point,gun.Light ? 4 : 7,3,Wheat);
+                    Edge(point,Place(Model.Rooms[gun.RoomId].Center),1,Wheat);
+                }
+                if(Layer==1)
+                {
+                    foreach(var gate in Model.Walls)
+                    {
+                        if(!gate.Passage) continue;
+                        var mid=Place((gate.Start+gate.End)*.5);
+                        Edge(Place(Model.Rooms[gate.A].Center),mid,1.6f,Cyan);
+                        Edge(Place(Model.Rooms[gate.B].Center),mid,1.6f,Cyan);
+                        Rect(mid.x-2.5f,mid.y-2.5f,5,5,0xf5ebbd);
+                    }
+                }
+                if(Layer==2)
+                {
+                    for(int i=0;i<Route.Count;i++)
+                    {
+                        var room=Model.Rooms[Route[i]];
+                        var pt=Place(room.Center);
+                        if(i>0) Edge(Place(Model.Rooms[Route[i-1]].Center),pt,3,Wheat);
+                        if(i==0 || i==Route.Count-1)
+                            Rect(pt.x-6,pt.y-6,12,12,Wheat);
+                        Wheel(pt,4,2,Cyan);
+                    }
+                }
+            }
+
+            foreach(var issue in Plan.Review().Issues)
+                if(issue.Severity>0 && OperationDraft.Inside(issue.X,issue.Y))
+                {
+                    var a=At(issue.X,issue.Y+1);
+                    int c=issue.Severity==2 ? Red : Wheat;
+                    Rim(a,Cell,c);
+                    Rect(a.x+Cell-8,a.y,8,8,c);
+                }
+            if(Valid(Pin)) Rim(At(Pin.x,Pin.y+1),Cell,0xffdb82,3);
+            if(Valid(Hover))
+            {
+                var a=At(Hover.x,Hover.y+1);
+                Rect(a.x,a.y,Cell,Cell,0xc0ebe1,42);
+                Rim(a,Cell,0xf4fff3);
+            }
+            _v=null;
+        }
+    }
+}
