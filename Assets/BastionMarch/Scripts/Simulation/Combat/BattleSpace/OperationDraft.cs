@@ -42,9 +42,9 @@ namespace BastionMarch.Simulation.Combat
         }
 
         public OpBlueprint Blank() => new(Current.Frame,Enumerable.Repeat(new string('.',OpBlueprint.Width),
-            OpBlueprint.Height),Current.Armor,Current.BowWeapon);
+            OpBlueprint.Height),Current.Armor,Current.BowWeapon,Current.Paint,Current.Marking);
 
-        public OpBlueprint Configure(int armor,RangeWeapon weapon) => new(Current.Frame,Current.Rows,armor,weapon);
+        public OpBlueprint Configure(int armor,RangeWeapon weapon) => new(Current.Frame,Current.Rows,armor,weapon,Current.Paint,Current.Marking);
 
         public static bool Inside(int x,int y) => x>=0 && x<OpBlueprint.Width && y>=0 && y<OpBlueprint.Height;
 
@@ -56,6 +56,20 @@ namespace BastionMarch.Simulation.Combat
         {
             var p=Current;
             if(!Inside(x0,y0) || !Inside(x1,y1) || key!='.' && !OpBlueprint.Keys.Contains(key)) return p;
+            if(key=='S')
+            {
+                if(x0!=x1) return p;
+                int top=OpBlueprint.Height-1;
+                while(top>0 && p.Rows[top].All(k=>k=='.')) top--;
+                top=Math.Max(1,Math.Max(top,Math.Max(y0,y1)));
+                // A click installs one complete shaft. Require an explicit
+                // stroke over any equipment the player intends to replace.
+                for(int d=0;d<=top;d++)
+                    if((d<Math.Min(y0,y1) || d>Math.Max(y0,y1)) && p.Rows[d][x0] is not ('.' or 'X' or 'S'))
+                        return p;
+                y0=0;
+                y1=top;
+            }
             int width=key=='.' ? 1 : OpBlueprint.Part(key,p.Frame).Width;
             int left=Math.Min(x0,x1), right=Math.Max(x0,x1);
             if(left+width>OpBlueprint.Width) return p;
@@ -67,7 +81,7 @@ namespace BastionMarch.Simulation.Combat
                     for(int i=0;i<width;i++) cells[x+i]=key;
                 rows[y]=new string(cells);
             }
-            return new OpBlueprint(p.Frame,rows,p.Armor,p.BowWeapon);
+            return new OpBlueprint(p.Frame,rows,p.Armor,p.BowWeapon,p.Paint,p.Marking);
         }
 
         // Move/copy a complete bay, including multi-cell drives. An occupied
@@ -78,6 +92,21 @@ namespace BastionMarch.Simulation.Combat
             if(!Inside(x,y) || !Inside(toX,toY)) return p;
             char key=p.Rows[y][x];
             if(key=='.') return p;
+            if(key=='S')
+            {
+                if(toX==x) return p;
+                var column=p.Rows.ToArray();
+                for(int d=0;d<column.Length;d++)
+                {
+                    if(column[d][x]!='S') continue;
+                    if(column[d][toX]!='X') return p;
+                    var cells=column[d].ToCharArray();
+                    if(!copy) cells[x]='X';
+                    cells[toX]='S';
+                    column[d]=new string(cells);
+                }
+                return new OpBlueprint(p.Frame,column,p.Armor,p.BowWeapon,p.Paint,p.Marking);
+            }
             int a=x,b=x+1;
             while(a>0 && p.Rows[y][a-1]==key) a--;
             while(b<OpBlueprint.Width && p.Rows[y][b]==key) b++;
@@ -88,10 +117,11 @@ namespace BastionMarch.Simulation.Combat
                 y==toY && dest<left+span && dest+span>left) return p;
             var rows=p.Rows.ToArray();
             string other=rows[toY].Substring(dest,span);
+            if(other.Contains('S')) return p;
             if(copy && other.Any(k=>k!='.' && k!='X')) return p;
             if(!copy) rows[y]=rows[y].Remove(left,span).Insert(left,other);
             rows[toY]=rows[toY].Remove(dest,span).Insert(dest,new string(key,span));
-            return new OpBlueprint(p.Frame,rows,p.Armor,p.BowWeapon);
+            return new OpBlueprint(p.Frame,rows,p.Armor,p.BowWeapon,p.Paint,p.Marking);
         }
     }
 
@@ -101,12 +131,14 @@ namespace BastionMarch.Simulation.Combat
     {
         public static bool Same(OpBlueprint a,OpBlueprint b) =>
             ReferenceEquals(a,b) || a!=null && b!=null && a.Frame==b.Frame && a.Armor==b.Armor &&
-            a.BowWeapon==b.BowWeapon && a.Rows.SequenceEqual(b.Rows);
+            a.BowWeapon==b.BowWeapon && a.Paint==b.Paint && a.Marking==b.Marking && a.Rows.SequenceEqual(b.Rows);
 
         public static string Write(OpBlueprint p)
         {
             if(p==null) throw new ArgumentNullException(nameof(p));
             string body=FormattableString.Invariant($"D1:{(int)p.Frame}:{p.Armor}:{(int)p.BowWeapon}:{string.Concat(p.Rows)}");
+            if(p.Paint!=0 || p.Marking.Length>0)
+                body=FormattableString.Invariant($"D2:{body.Substring(3)}:{p.Paint}:{p.Marking}");
             return body+":"+Checksum(body.AsSpan());
         }
 
@@ -123,14 +155,22 @@ namespace BastionMarch.Simulation.Combat
             if(string.IsNullOrEmpty(data) || data.Length>240) return false;
             var v=data.Split(':');
             static bool Number(string s,out int result)=>int.TryParse(s,NumberStyles.None,CultureInfo.InvariantCulture,out result);
-            if(v.Length!=6 || v[0]!="D1" || !Number(v[1],out int type) || type>(int)OpFrame.Gravity ||
+            bool decorated=v[0]=="D2";
+            int paint=0;
+            if(decorated)
+            {
+                if(v.Length!=8 || !Number(v[5],out paint) || paint>=OpBlueprint.Finishes ||
+                    v[6].Length>OpBlueprint.MarkingLimit || !v[6].All(OpBlueprint.Letter)) return false;
+            }
+            else if(v.Length!=6 || v[0]!="D1") return false;
+            if(!Number(v[1],out int type) || type>(int)OpFrame.Gravity ||
                 !Number(v[2],out int armor) || armor<OpBlueprint.MinArmor || armor>OpBlueprint.MaxArmor ||
                 !Number(v[3],out int bow) || (RangeWeapon)bow is not (RangeWeapon.MachineGun or RangeWeapon.Laser or RangeWeapon.Plasma) ||
                 v[4].Length!=OpBlueprint.Width*OpBlueprint.Height ||
                 v[4].Any(c=>c!='.' && !OpBlueprint.Keys.Contains(c))) return false;
             var rows=new string[OpBlueprint.Height];
             for(int y=0;y<rows.Length;y++) rows[y]=v[4].Substring(y*OpBlueprint.Width,OpBlueprint.Width);
-            var candidate=new OpBlueprint((OpFrame)type,rows,armor,(RangeWeapon)bow);
+            var candidate=new OpBlueprint((OpFrame)type,rows,armor,(RangeWeapon)bow,paint,decorated ? v[6] : "");
             if(Write(candidate)!=data) return false;
             design=candidate;
             return true;

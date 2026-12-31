@@ -45,17 +45,20 @@ namespace BastionMarch.Simulation.Combat
         public readonly OpTrajectory Path;
         public readonly int Age;
         public readonly double Until;
-        public readonly bool Friendly,Hit;
-        public readonly OpPoint End,Reflection;
+        public readonly bool Friendly,Hit,ShieldHit;
+        public readonly OpPoint End,Reflection,ShieldNormal;
         internal OpFlight(OpTrajectory path,bool friendly)
         {
             Path=path; Friendly=friendly; Age=0; Until=path.AimTime;
             End=path.Target; Hit=false; Reflection=default;
+            ShieldHit=false; ShieldNormal=default;
         }
         internal OpFlight(OpTrajectory path,int age,OpContact contact,bool friendly,
             bool visible,OpPoint reflection)
         {
             Path=path; Age=age; Friendly=friendly; Hit=visible && contact.Hit;
+            ShieldHit=Hit && contact.Part==OpRole.Shield;
+            ShieldNormal=ShieldHit ? contact.Normal : default;
             Until=visible ? contact.PathTime : Math.Min(age+1,path.Duration);
             End=path.At(Until);
             Reflection=visible ? reflection : default;
@@ -87,6 +90,7 @@ namespace BastionMarch.Simulation.Combat
             public int Started;
             public OpContact Contact;
             public OpMount Post;
+            public int Absorbed;
             public bool Bounce;
         }
 
@@ -417,7 +421,8 @@ namespace BastionMarch.Simulation.Combat
             _predictions.RemoveAll(r=>Tick+2-r.Started>=r.Path.Duration);
             Reveal=EnemyReveal=0;
             foreach(var r in _rounds)
-                r.Contact=OperationBallistics.Trace(r.Path,Tick+1-r.Started,r.West ? _eastPose : WestPose,Own.IsFront);
+                r.Contact=OperationBallistics.TracePhysical(r.Path,Tick+1-r.Started,r.West ? _eastPose : WestPose,Own.IsFront);
+            if(Own.Shields.Count!=0 || _enemy.Shields.Count!=0) ResolveFieldCrossings();
             foreach(var r in _rounds.OrderBy(r=>r.Contact.Time))
             {
                 int age=Tick+1-r.Started;

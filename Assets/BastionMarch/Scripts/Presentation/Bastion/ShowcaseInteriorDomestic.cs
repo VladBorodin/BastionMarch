@@ -160,7 +160,7 @@ namespace BastionMarch.Presentation.Bastions
                 Cable(hit + 8, 64, hit + 25, 100, 8, Iron);
             }
 
-            private void Galley(bool damaged)
+            private void Galley(bool damaged, bool counter = false)
             {
                 // Stove, service hatch and suspended enamel pans.
                 Pool(68, 109, 72, 65, Ink, 176);
@@ -210,7 +210,7 @@ namespace BastionMarch.Presentation.Bastions
                 Stockpot(81, 71, 24, Canvas);
                 for (int i = 0; i < 6; i++)
                     Tube(111, 85 - i * 3, 21, 4, Cream);
-                MessTable();
+                if (!counter) MessTable();
                 if (damaged)
                 {
                     Fracture(59, 97);

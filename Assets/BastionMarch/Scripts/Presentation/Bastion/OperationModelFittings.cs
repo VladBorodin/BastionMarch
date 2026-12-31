@@ -8,7 +8,7 @@ namespace BastionMarch.Presentation.Bastions
     {
         internal sealed partial class OperationSkin
         {
-            private Transform Features(Press m, Press symbols, float gun, bool owner)
+            private Transform Foundry(Press m, Press symbols, float gun, bool owner)
             {
                 float centre = Mathf.Min(_width * .635f, gun + 1.37f);
                 // One large diagonal load path interrupts the belts. Its
@@ -37,19 +37,14 @@ namespace BastionMarch.Presentation.Bastions
                 m.Pipe(2.88f, Bare, .065f, P(r - .627f, 1.479f), P(r - .416f, 1.736f),
                     P(r + .342f, high - .821f), P(r + .111f, high - .461f));
 
-                int id = _frame switch
-                {
-                    OpFrame.Tracked => 71, OpFrame.Walker => owner ? 36 : 63,
-                    OpFrame.Wheeled => 12, OpFrame.Gravity => 8, _ => 4
-                };
+                const int id = 4;
                 var marking = Node(_cover, "Operation hull number " + id);
-                marking.localPosition = P(centre + .51f, (row + .78f) * .5f);
+                marking.localPosition = new Vector3(centre + .51f, (row + .78f) * .5f, -.313f);
                 if (!owner) marking.localScale = new Vector3(-1, 1, 1);
-                Digit(symbols, -1.932f, id / 10);
-                Digit(symbols, .149f, id % 10);
+                Stencil(symbols, "04", 0, 0, 3.931f, 2.203f, _trim);
                 for (int i = 0; i < 3; i++)
                     symbols.Bar(P(2.398f + .29f * i, -.988f), P(2.609f + .29f * i, -.458f),
-                        .143f, 2.849f, i == 1 ? _trim : _stripe);
+                        .143f, 2.536f, i == 1 ? _trim : _stripe);
 
                 // Two counter-rotating intake fans under bars. Their axes
                 // are independent of module positions in the opaque view.
@@ -85,107 +80,26 @@ namespace BastionMarch.Presentation.Bastions
                         m.Lamp(u, 1.114f, u + .215f, 1.297f, 2.701f, i == 0 ? 0xe66342 : Glow);
                     }
                 }
-                // Independent structures make the five silhouettes readable
-                // even in a small monochrome view of the observer's screen.
-                switch (_frame)
+                for (int i = 0; i < 5; i++)
                 {
-                    case OpFrame.Base:
-                        for (int i = 0; i < 5; i++)
-                        {
-                            float x = 14.51f + i * 9.81f;
-                            if (x + 1.5f > l && x < r) continue;
-                            float top = i is 1 or 2 or 3 ? 8.19f : 5.84f;
-                            m.Plate(2.589f, 0x918b77, .716f, .092f, P(x, .176f), P(x + .42f, top),
-                                P(x + 1.239f, top), P(x + 1.668f, .176f));
-                            m.Bar(P(x + .803f, .633f), P(x + .803f, top - .381f), .29f, 2.621f, _stripe);
-                            m.Panel(x + .067f, 2.1f, x + 1.591f, 2.63f, 2.733f, Steel, .076f);
-                            m.Studs(P(x + .212f, 2.39f), P(x + 1.436f, 2.39f), 4, 2.778f);
-                        }
-                        break;
-                    case OpFrame.Walker:
-                        for (int i = 0; i < 5; i++)
-                        {
-                            float x = 4.279f + i * (_width - 8.58f) / 4;
-                            m.Plate(2.441f, _shadow, .388f, .076f, P(x - 1.662f, .24f),
-                                P(x - .751f, 1.81f), P(x + .963f, 1.81f), P(x + 1.65f, .24f));
-                            m.Disk(x, .937f, .609f, 2.482f, Steel, 20, .06f, .21f);
-                            m.Disk(x, .937f, .474f, 2.52f, Coal, 16);
-                            m.Disk(x, .937f, .293f, 2.54f, _stripe, 12);
-                            m.Stud(x, .937f, 2.557f, .164f);
-                        }
-                        break;
-                    case OpFrame.Wheeled:
-                        m.Plate(2.487f, _shadow, .381f, .046f, P(38.86f, .281f), P(39.401f, 1.83f),
-                            P(44.22f, 1.83f), P(43.883f, .281f));
-                        for (int i = 0; i < 4; i++)
-                        {
-                            float x = _width - 8.48f + i * 1.036f;
-                            m.Bar(P(x, .419f), P(x + .937f, 1.76f), .46f, 2.613f, _stripe);
-                        }
-                        break;
-                    case OpFrame.Gravity:
-                        for (int i = 0; i < 3; i++)
-                        {
-                            float x = .741f + i * _width / 3;
-                            m.Panel(x, .303f, x + 12.22f, .823f, 2.647f, Coal, .151f);
-                            for (int j = 0; j < 11; j++)
-                            {
-                                float p = x + .194f + 1.076f * j;
-                                m.Lamp(p, .508f, p + 1.007f, .621f, 2.71f, 0x87d3c7);
-                            }
-                        }
-                        break;
-                    default:
-                        Boarding(m, 21.182f, 25.871f);
-                        Boarding(m, 49.819f, 55.286f);
-                        break;
+                    float x = 14.51f + i * 9.81f;
+                    if (x + 1.5f > l && x < r) continue;
+                    float top = i is 1 or 2 or 3 ? 8.19f : 5.84f;
+                    m.Plate(2.589f, 0x918b77, .716f, .092f, P(x, .176f), P(x + .42f, top),
+                        P(x + 1.239f, top), P(x + 1.668f, .176f));
+                    m.Bar(P(x + .803f, .633f), P(x + .803f, top - .381f), .29f, 2.621f, _stripe);
+                    m.Panel(x + .067f, 2.1f, x + 1.591f, 2.63f, 2.733f, Steel, .076f);
+                    m.Studs(P(x + .212f, 2.39f), P(x + 1.436f, 2.39f), 4, 2.778f);
                 }
                 Outfitting(m);
                 return marking;
-            }
-
-            private void Digit(Press m, float x, int digit)
-            {
-                // A spray-stencil alphabet with bridges across the bends.
-                int mask = digit switch
-                {
-                    0 => 119, 1 => 36, 2 => 93, 3 => 109, 4 => 46,
-                    5 => 107, 6 => 123, 7 => 1, 8 => 127, _ => 111
-                };
-                for (int j = 0; j < 3; j++)
-                {
-                    float y = 1.013f * (1 - j);
-                    if ((mask & (1 << (3 * j))) != 0)
-                    {
-                        m.Bar(P(x + .187f, y), P(x + .72f, y), .307f, 2.851f, _trim);
-                        m.Bar(P(x + .794f, y), P(x + 1.552f, y), .307f, 2.851f, _trim);
-                    }
-                    if (j == 2) continue;
-                    for (int k = 0; k < 2; k++)
-                        if ((mask & (2 << (3 * j + k))) != 0)
-                        {
-                            float at = x + .169f + 1.405f * k;
-                            m.Bar(P(at, y - .127f), P(at, y - .887f), .318f, 2.851f, _trim);
-                        }
-                }
-                if (digit == 7)
-                {
-                    m.Bar(P(x + 1.43f, .923f), P(x + 1.014f, .148f), .312f, 2.851f, _trim);
-                    m.Bar(P(x + .959f, .046f), P(x + .344f, -1.087f), .312f, 2.851f, _trim);
-                }
-                if (digit == 1)
-                {
-                    m.Bar(P(x + .937f, .701f), P(x + 1.598f, 1.036f), .314f, 2.851f, _trim);
-                    m.Box(x + 1.416f, -.998f, x + 1.735f, 1.024f, 2.851f, _trim);
-                }
-                Wear(m, x + .213f, x + 1.594f, 1.087f, 2.87f, 7);
             }
 
             private Vector2 Topside(Press m, float gun)
             {
                 float y = _height;
                 float x = _crown + 3.354f;
-                float h = _frame == OpFrame.Base ? 2.522f : _frame == OpFrame.Tracked ? 1.492f : .959f;
+                const float h = 2.522f;
                 m.Panel(_crown + .269f, y, gun - 1.697f, y + .217f, .551f, Shade, .09f);
                 m.Panel(x - .58f, y + .132f, x + .547f, y + h, .778f, Steel, .172f);
                 for (int i = 0; i < 3; i++)
@@ -210,10 +124,10 @@ namespace BastionMarch.Presentation.Bastions
                 for (int i = 0; i <= n; i++)
                 {
                     float x = Mathf.Lerp(a, b, (float)i / n);
-                    m.Bar(P(x, y), P(x, y + .711f), .043f, 1.039f, Bare);
+                    m.Bar(P(x, y), P(x, y + .711f), .061f, 1.039f, Steel);
                 }
-                m.Bar(P(a, y + .322f), P(b, y + .322f), .037f, 1.041f, Steel);
-                m.Bar(P(a, y + .703f), P(b, y + .703f), .051f, 1.043f, Bare);
+                m.Bar(P(a, y + .322f), P(b, y + .322f), .062f, 1.041f, Steel);
+                m.Bar(P(a, y + .703f), P(b, y + .703f), .072f, 1.043f, Bare, .012f);
             }
 
             private static Transform Aerial(Transform root, Material metal, Material flat)

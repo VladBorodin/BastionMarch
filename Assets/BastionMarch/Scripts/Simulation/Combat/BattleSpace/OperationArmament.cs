@@ -132,6 +132,7 @@ namespace BastionMarch.Simulation.Combat
             var result=Initial;
             if(!hull.IsFront) return result;
             result.Course=2;
+            if(hull.Find(OpRole.Hangar)==null) result.Scout=ScoutOrder.Keep;
             result.Fire=OpFire.Hold;
             result.X=OpField.Length/2;
             result.Direct=hull.Bow.Weapon;

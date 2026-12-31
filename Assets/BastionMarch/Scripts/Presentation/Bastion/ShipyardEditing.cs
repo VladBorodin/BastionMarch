@@ -40,7 +40,7 @@ namespace BastionMarch.Presentation.Bastions
             _source=_grid.Hover=_grid.Pin=new Vector2Int(-1,-1);
             _occupied=_game.HasDrawing(_shelf);
             _confirm=_feedback=null;
-            _showModel=false;
+            _showModel=_painting=false;
             Apply(true);
         }
 
@@ -231,6 +231,7 @@ namespace BastionMarch.Presentation.Bastions
         {
             if(_built==null) return;
             Cancel();
+            if(layer!=0) _painting=false;
             _showModel=true;
             _previewLayer=layer;
             _game.FitView(_built,layer);
@@ -240,7 +241,7 @@ namespace BastionMarch.Presentation.Bastions
         private void LeavePreview()
         {
             Cancel();
-            _showModel=false;
+            _showModel=_painting=false;
             _game.FitView(null,0);
             Refresh();
         }
@@ -289,20 +290,25 @@ namespace BastionMarch.Presentation.Bastions
             Aim(p);
             var next=_candidate;
             bool failed=Moving && Inside(p) && _source!=p && OperationDrawing.Same(Current,next);
+            bool clipped=_tool==0 && _selected=='S' && Inside(p) && Current.Rows[p.y][p.x]!='S' &&
+                OperationDrawing.Same(Current,next);
             if(next!=null) Change(next);
             else { Cancel(); Refresh(); }
             if(failed) { _feedback="noSpace"; Refresh(); }
+            if(clipped) { _feedback="shaftSpace"; Refresh(); }
         }
 
         internal void UpdateInput()
         {
             RefreshTextScale();
             var kb=Keyboard.current;
+            if(EditingMark(kb)) return;
             if(kb!=null)
             {
                 if(kb.escapeKey.wasPressedThisFrame)
                 {
-                    if(Inside(_source) || _confirm!=null) { Cancel(); Refresh(); }
+                    if(_painting) PaintPage(false);
+                    else if(Inside(_source) || _confirm!=null) { Cancel(); Refresh(); }
                     else Back();
                     return;
                 }

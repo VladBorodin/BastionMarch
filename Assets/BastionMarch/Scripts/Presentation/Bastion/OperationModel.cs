@@ -41,6 +41,7 @@ namespace BastionMarch.Presentation.Bastions
             _bogie = new ShowcaseExterior.OperationBogie(Root, hull, _steel, flat, sprites);
             _arms = new ShowcaseExterior.OperationWeapons(Root, hull, _steel, flat, _effects);
             _marks = new HullMarks(Root, hull, owner, flat, _effects, _arms, _skin.Mast, _bogie.Chassis);
+            if (owner && hull.Shields.Count != 0) _fieldArt = new FieldArt(_effects, hull);
             _steel.SetVector("_Battery", new Vector4((float)hull.TurretPivot.X, (float)hull.Height, 0, 0));
             SetLayers(Root, Root.gameObject.layer);
         }
@@ -50,7 +51,7 @@ namespace BastionMarch.Presentation.Bastions
         internal void Sample(float time, float distance, float turretDegrees, float gunDegrees, float turretAge,
             float gunAge, RangeWeapon direct, bool cutaway, bool effects, float progress = 1,
             bool observe = true, bool animateNew = true, float clearance = 2, float pitch = 0,
-            OperationRoad road = null, bool domestic = false, int rotation = -1)
+            OperationRoad road = null, bool domestic = false, int rotation = -1, bool testLift = false)
         {
             if (_effects.Disposed || Root == null) return;
             cutaway &= _owner && (observe || _rooms != null);
@@ -87,11 +88,12 @@ namespace BastionMarch.Presentation.Bastions
                 ObserveHeat();
             }
             _marks.Sample(time, cutaway, effects);
+            _fieldArt?.Sample(time, observe, _canEmit, effects);
             Atmosphere(time, !cutaway, effects, turretAge, gunAge, direct);
             if (_owner && _rooms == null && observe)
                 _rooms = new Interior(Root, _hull, _steel, _flat, _sprites, _effects);
             _rooms?.Sample(time, dt, progress, cutaway, observe, effects, _powered && road?.Boost != true,
-                cutaway && domestic, rotation);
+                cutaway && domestic, rotation, testLift, clearance);
         }
 
         internal int Resting => _rooms?.Resting ?? 0;
@@ -118,6 +120,7 @@ namespace BastionMarch.Presentation.Bastions
         {
             if (_effects.Disposed) return;
             _rooms?.Dispose();
+            _fieldArt?.Dispose();
             _marks.Dispose();
             _bogie.Dispose();
             _effects.Dispose();

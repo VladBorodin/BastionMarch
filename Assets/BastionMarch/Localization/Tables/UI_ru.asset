@@ -5720,7 +5720,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491354
-    m_Localized: "1–3 слои · колесо — масштаб · ПКМ — сдвиг · Home — по центру"
+    m_Localized: "Колесо — масштаб\nПКМ — сдвиг\nHome — центр"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491355
@@ -5940,7 +5940,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491409
-    m_Localized: "Проведите вертикально от днища до крыши. Нужна непрерывная колонна."
+    m_Localized: "Щелчок ставит шахту от днища до крыши. Для замены постов протяните через них."
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491410
@@ -6012,7 +6012,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491427
-    m_Localized: "Для наземной техники и группы разведки. Нужен выход на первой палубе."
+    m_Localized: "Без гаража нужен штурмовой пост. Мотодозор выходит только через гараж первой палубы."
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491428
@@ -6108,7 +6108,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491451
-    m_Localized: "Шесть человек. При тревоге помогают доставлять стабилизированных раненых в госпиталь."
+    m_Localized: "Шесть бойцов. Выход через нижний люк лифта. На борту помогают с переноской раненых."
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491452
@@ -6225,6 +6225,258 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 8028773371491480
     m_Localized: "Гарнизон завершил перестройку корпуса"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491481
+    m_Localized: "Жилая каюта"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491482
+    m_Localized: "Щит"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491483
+    m_Localized: "Одна клетка за бронёй прикрывает три грани. Ряд из двух или четырёх клеток защищает весь корпус."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491484
+    m_Localized: "Соберите излучатель из одной, двух или четырёх клеток в ряд."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491485
+    m_Localized: "Превышен бюджет щитов в 12 единиц. Малый стоит 3, средний 4, большой 6."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491486
+    m_Localized: "Для местного поля нужны три ровные грани через одну клетку от излучателя."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491487
+    m_Localized: "Для зарядки щита нужен резерв мощности. Добавьте генератор."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491488
+    m_Localized: "Без гаража возможна высадка штурмовиков через днище. Моторизованный дозор недоступен."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491489
+    m_Localized: "Освободите колонну под шахту или проведите по заменяемым модулям."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491490
+    m_Localized: "Бюджет щитов"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491491
+    m_Localized: "Излучатель щита"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491492
+    m_Localized: "Щит поглотил {1} ед."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491493
+    m_Localized: "Поле отключено"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491494
+    m_Localized: "Щит разряжен"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491495
+    m_Localized: "Поле активно"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491496
+    m_Localized: "Остановлен полем"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491497
+    m_Localized: "Щит {0}/{1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491498
+    m_Localized: "Прежняя сборка / 5 км"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491499
+    m_Localized: "Старые образцы без грузовой кабины"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491500
+    m_Localized: "Окраска"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491501
+    m_Localized: "Заводская"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491502
+    m_Localized: "Песок"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491503
+    m_Localized: "Сталь"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491504
+    m_Localized: "Охра"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491505
+    m_Localized: "Лесной"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491506
+    m_Localized: "Бархан"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491507
+    m_Localized: "Надпись на борту   /   {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491508
+    m_Localized: "Бортовая надпись"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491509
+    m_Localized: "Введите до {0} знаков. Подойдут русские и латинские буквы, цифры, дефис и пробел. Enter сохраняет, Esc отменяет."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491510
+    m_Localized: "Очистить"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491511
+    m_Localized: "Нанести"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491512
+    m_Localized: "Отмена"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491513
+    m_Localized: "Проба лифта"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491514
+    m_Localized: "Стоп"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491515
+    m_Localized: "Лифт остановлен"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491516
+    m_Localized: "Штурмовики вернулись на борт"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491517
+    m_Localized: "Доставка прервана"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491518
+    m_Localized: "У нижнего люка высажено бойцов — {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491519
+    m_Localized: "На крыше развёрнут пулемёт, патронов {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491520
+    m_Localized: "Тренога бьёт по дозору, осталось {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491521
+    m_Localized: "Грузовой лифт"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491522
+    m_Localized: "Шахта №{0}   /   палуба {1} из {2}   /   {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491523
+    m_Localized: "Свободна"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491524
+    m_Localized: "Погрузка"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491525
+    m_Localized: "Перевозка"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491526
+    m_Localized: "Открывается люк"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491527
+    m_Localized: "Охрана у люка"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491528
+    m_Localized: "Возврат кабины"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491529
+    m_Localized: "Тренога · {0} патр."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491530
+    m_Localized: "№ {0}  ›"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491531
+    m_Localized: "Пулемёт на крышу"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491532
+    m_Localized: "Высадить штурмовиков"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491533
+    m_Localized: "Отозвать"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491534
+    m_Localized: "Проверьте питание, вахту и целостность шахты. Аварийные лестницы доступны отдельно."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491535
+    m_Localized: "Отзовите бригаду или отдайте приказ на движение. Перед выездом бойцы вернутся на борт."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491536
+    m_Localized: "Завершите ход для перевозки. Кабина проходит одну палубу за фазу. Клавиша 2 открывает разрез."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491537
+    m_Localized: "На крыше нужен свободный каркас у люка и запас в погребе. Высадка останавливает машину."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491538
+    m_Localized: "Для высадки нужен штурмовой пост. Треноге требуется доступный погреб с патронами."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491539
+    m_Localized: "Для треноги оставьте на крыше секцию каркаса рядом с шахтой. Для выхода нужен штурмовой пост."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491540
+    m_Localized: "Тренога автоматически прикрывает от замеченного дозора в пределах сектора. При общем стопе огонь запрещён."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491541
+    m_Localized: "Мотодозор недоступен. Для выхода машины нужен гараж на нижней палубе."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491542
+    m_Localized: "Нет зрительного контакта. Сближайтесь для наблюдения или дождитесь сигнала противника. Выход дозора без гаража невозможен."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491543
+    m_Localized: "Нет гаража"
     m_Metadata:
       m_Items: []
   references:

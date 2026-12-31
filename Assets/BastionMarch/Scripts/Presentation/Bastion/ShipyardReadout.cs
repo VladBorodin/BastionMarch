@@ -14,6 +14,10 @@ namespace BastionMarch.Presentation.Bastions
             Key(key,yes ? T("yes") : label,yes ? Fault : fill,enabled);
         }
 
+        private bool Mandatory(char key)=>key=='I' ? !Current.Rows.Any(row=>row.Contains('K')) :
+            OpBlueprint.Part(key,Current.Frame).Required &&
+            (key!='K' || !Current.Rows.Any(row=>row.Contains('I')));
+
         internal void Refresh()
         {
             bool valid=_built!=null;
@@ -38,7 +42,7 @@ namespace BastionMarch.Presentation.Bastions
                 Set("grp"+i,T("grp"+i));
                 foreach(var k in _groups[i])
                 {
-                    bool required=OpBlueprint.Part(k,Current.Frame).Required;
+                    bool required=Mandatory(k);
                     bool chosen=_selected==k && _tool==0 && _layer==0;
                     Key("part"+k,X(k)+(required ? " *" : ""),chosen ? Mint : Face);
                 }
@@ -52,6 +56,7 @@ namespace BastionMarch.Presentation.Bastions
             Key("fitGrid",T("center"));
             Key("larger","+"); Key("smaller","−");
             Key("inspectHull",T("view"),Mint,valid);
+            UpdatePainter(valid);
             Set("balance",T("balance"));
             Set("plating",T("armor"));
             Set("thickness",T("mm",Current.Armor));
@@ -67,6 +72,7 @@ namespace BastionMarch.Presentation.Bastions
                 Key("sample"+j,O("layer"+j),_previewLayer==j ? Mint : Face);
             Key("backToPlan",T("toPlan"),Brass);
             Set("viewHelp",T("viewHelp"));
+            Key("liftTest",T(_game.DemonstrateLift ? "liftStop" : "liftTest"),_game.DemonstrateLift ? Brass : Face,valid);
             Issues();
             Tips();
         }
@@ -93,7 +99,8 @@ namespace BastionMarch.Presentation.Bastions
                 T("range",review.RangeUnits),
                 review.ShellLimit+"  /  "+review.BeltLimit,
                 review.KitLimit+"  /  "+review.SealLimit,
-                T("margin",(review.CapacityKg-review.MassKg)/1000f)
+                T("margin",(review.CapacityKg-review.MassKg)/1000f),
+                (_grid.Model!=null ? _grid.Model.ShieldSlots+" / 12" : "—")
             };
             for(int i=0;i<figures.Length;i++)
             {
@@ -154,13 +161,13 @@ namespace BastionMarch.Presentation.Bastions
                 Set("item",T(_layer==1 ? "passages" : "living"));
                 Set("partData",room==null ? "—" : _layer==1 ?
                     T("links",room.Id,_built.Neighbors(room.Id).Count()) : room.Habitat.HasValue ?
-                    BastionTexts.Ui("showcase.room"+room.Habitat.Value) : T("noBeds"));
+                    BastionTexts.Ui("showcase.room"+(room.IsCabin ? "Cabin" : room.Habitat.Value.ToString())) : T("noBeds"));
                 Set("use",T(_layer==1 ? "pathsHint" : "livingHint"));
                 Set("hint",T("inspectHint"));
             }
             else
             {
-                Set("item",_tool==0 ? X(_selected)+"    /    "+T(part.Required ? "must" : "optional") : T("tool"+_tool));
+                Set("item",_tool==0 ? X(_selected)+"    /    "+T(Mandatory(_selected) ? "must" : "optional") : T("tool"+_tool));
                 Set("partData",_tool==0 ? T("stats",part.Width,part.MassKg,part.Generation-part.Demand,part.Crew) : "—");
                 Set("use",T(_tool==0 ? "use"+_selected : "toolHelp"+_tool));
                 Set("hint",Inside(_source) && _candidate!=null && !_candidate.Review().Valid ?

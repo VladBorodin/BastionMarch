@@ -208,6 +208,7 @@ namespace BastionMarch.Simulation.Combat
         public bool AcceptReport()
         {
             if(Stage!=OpStage.Report) return false;
+            Player.PackLifts();
             Stage=OpStage.Map;
             if(Result==OpOutcome.Overrun) Stage=OpStage.Defeat;
             else if(Result==OpOutcome.Retreat)
@@ -391,6 +392,7 @@ namespace BastionMarch.Simulation.Combat
                 case 7 when x.Length==1: return AcceptReport();
                 case 8 when x.Length==1: return Recover();
                 case 9 when x.Length==1: return Concede();
+                case 11 when x.Length==3: return LiftOrder(x[1],(OpFreight)x[2]);
                 default: return false;
             }
         }

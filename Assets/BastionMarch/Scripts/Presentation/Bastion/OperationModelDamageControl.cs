@@ -28,6 +28,14 @@ namespace BastionMarch.Presentation.Bastions
                     if (Room.Role == OpRole.Magazine)
                         Stocked = hull.Design == null ? hull.Shells > 0 : hull.ShellsAt(Room.Id) > 0;
                     Live = Room.Active;
+                    if (Room.Role == OpRole.Shield)
+                        foreach (var field in hull.Shields)
+                            if (field.RoomId == Room.Id)
+                            {
+                                Live = field.Powered;
+                                Stocked = field.Active;
+                                break;
+                            }
                     Condition = 100 * Room.Hp / Room.MaxHp;
                     _fire = Room.Fire;
                     _smoke = Room.Smoke;

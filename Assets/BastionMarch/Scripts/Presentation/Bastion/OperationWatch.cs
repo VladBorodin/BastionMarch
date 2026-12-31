@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Combat;
-using BastionMarch.Simulation.Modules;
 using UnityEngine;
 using static BastionMarch.Presentation.Bastions.LongGunEffects;
 
@@ -30,17 +29,14 @@ namespace BastionMarch.Presentation.Bastions
 
         private sealed class Furniture
         {
-            internal readonly int Id, Column, Deck, Width;
-            internal readonly HabitationKind Kind;
+            internal readonly OpRoom Room;
+            internal readonly LivingFittings Layout;
             internal SpriteRenderer Image;
 
-            internal Furniture(OpRoom room, int column, int width, HabitationKind kind)
+            internal Furniture(OpRoom room)
             {
-                Id = room.Id;
-                Column = column;
-                Deck = room.Y;
-                Width = width;
-                Kind = kind;
+                Room = room;
+                Layout = new LivingFittings(room);
             }
         }
 
@@ -52,28 +48,14 @@ namespace BastionMarch.Presentation.Bastions
             _plan = new HabitationKind?[hull.Rooms.Count];
             foreach (var room in hull.Rooms)
             {
-                // Sealed machinery, ordnance, fuel, weapon wells, lifts and
-                // launch bays occupy the full depth. The chart, medical and
-                // service decks have an insulated mess and hygiene row.
-                HabitationKind? kind = hull.Design != null ? room.Habitat : room.Role switch
-                {
-                    OpRole.Quarters => HabitationKind.Bunks,
-                    OpRole.Command => HabitationKind.Galley,
-                    OpRole.Vent => HabitationKind.Washroom,
-                    OpRole.Hospital => HabitationKind.Utility,
-                    OpRole.Radio or OpRole.Helm => HabitationKind.Lounge,
-                    OpRole.Hull when room.Y > 0 && room.Width > 1 => HabitationKind.Utility,
-                    _ => null
-                };
-                if (!kind.HasValue) continue;
-                _plan[room.Id] = kind;
-                int width = kind == HabitationKind.Bunks ? 2 : 1;
-                for (int i = 0; i < room.Width; i += width)
-                    _spaces.Add(new Furniture(room, room.X + i, Math.Min(width, room.Width - i), kind.Value));
+                if (!room.Habitat.HasValue) continue;
+                _plan[room.Id] = room.Habitat;
+                _spaces.Add(new Furniture(room));
             }
         }
 
-        internal string Habitat(int id) => id >= 0 && id < _plan.Length ? _plan[id]?.ToString() : null;
+        internal string Habitat(int id) => id < 0 || id >= _plan.Length ? null :
+            _hull.Rooms[id].IsCabin ? "Cabin" : _plan[id]?.ToString();
 
         internal bool Schedule(int rotation)
         {
@@ -117,16 +99,17 @@ namespace BastionMarch.Presentation.Bastions
                 ShowcaseRooms.OperationLiving(_body, _hull, _plan, steel);
                 foreach (var item in _spaces)
                 {
-                    var r = Figure("Living " + item.Kind, sprites, 1);
-                    r.transform.localPosition = new Vector3((item.Column + item.Width * .5f) * 3, 2 * item.Deck + 1, .02f);
+                    var room = item.Room;
+                    var r = Figure(room.IsCabin ? "Watch cabin" : "Living " + room.Habitat, sprites, 1);
+                    r.transform.localPosition = new Vector3((float)room.Center.X, (float)room.Center.Y, .02f);
                     item.Image = r;
                 }
             }
             Visible(_body, true);
             foreach (var item in _spaces)
             {
-                bool broken = _damaged[item.Id];
-                item.Image.sprite = kit.Domestic(item.Kind, item.Width, power && !broken, broken);
+                bool broken = _damaged[item.Room.Id];
+                item.Image.sprite = kit.Living(item.Layout, power && !broken, broken);
             }
             if (_refresh)
             {
@@ -174,16 +157,31 @@ namespace BastionMarch.Presentation.Bastions
                         _orderly = Next();
                         break;
                     }
-            for (int slot = -1; slot < 8 && placed < Resting; slot++)
+            // Staff the mess and hygiene stations before filling the visible
+            // berths. Each anchor belongs to the actual room-wide sprite.
+            foreach (var item in _spaces)
+            {
+                if (item.Layout.Kind == HabitationKind.Bunks || _damaged[item.Room.Id]) continue;
+                for (int i = 0; i < item.Layout.Seats && placed < Resting; i++)
+                    SeatAt(item, i);
+            }
+            for (int slot = 0; slot < LivingFittings.MaxBeds && placed < Resting; slot++)
                 foreach (var item in _spaces)
                 {
                     if (placed == Resting) break;
-                    if (_damaged[item.Id]) continue;
-                    bool bed = item.Kind == HabitationKind.Bunks;
-                    if (bed ? slot < 0 || slot >= (item.Width == 2 ? 8 : 2) : slot != -1) continue;
-                    _watch.Seat(Next(), item.Kind, item.Column, item.Deck, item.Width, _rotation & 1,
-                        Mathf.Max(0, slot));
+                    if (item.Layout.Kind != HabitationKind.Bunks || _damaged[item.Room.Id] || slot >= item.Layout.Seats)
+                        continue;
+                    SeatAt(item, slot);
                 }
+
+            void SeatAt(Furniture item, int slot)
+            {
+                var room = item.Room;
+                int shift = _rotation & 1;
+                int seat = (slot + room.X + room.Y + shift) % item.Layout.Seats;
+                _watch.Seat(Next(), item.Layout.Kind, room.X, room.Y, room.Width, shift, seat,
+                    item.Layout.Anchor(seat));
+            }
         }
 
         private void Walk()
@@ -216,7 +214,13 @@ namespace BastionMarch.Presentation.Bastions
                 if (hull.Design != null && room.Role == OpRole.Shaft) continue;
                 if (plan[room.Id].HasValue) Wall(b, x, y, width, true, false);
                 else if (room.Role == OpRole.Shaft) Winders(b, x, y, width);
-                else for (int i = 0; i < room.Width; i++) Grille(b, x + 3 * i, y, true);
+                else
+                {
+                    // Conceal the service pipes of the structural rear wall
+                    // behind one continuous liner, just aft of the shutter ribs.
+                    if (hull.Design != null) b.Rect(x, y, width, 2, .40f, 0x151c1e);
+                    for (int i = 0; i < room.Width; i++) Grille(b, x + 3 * i, y, true);
+                }
                 if (hull.Design == null)
                 {
                     Rail(b, x, y, width);
@@ -224,11 +228,6 @@ namespace BastionMarch.Presentation.Bastions
                     EndCap(b, x, y);
                     EndCap(b, x + width, y);
                 }
-                if (plan[room.Id] == HabitationKind.Bunks) continue;
-                if (plan[room.Id].HasValue)
-                    for (int i = 1; i < room.Width; i++)
-                        Partition(b, x + 3 * i, y, room.Role == OpRole.Vent
-                            ? ModulePassageState.Closed : ModulePassageState.Open, true);
             }
             b.Finish(parent, "Living bulkheads", steel);
         }

@@ -133,7 +133,7 @@ namespace BastionMarch.Presentation.Bastions
 
         internal static int Tint(char k)=>k switch
         {
-            'X' or 'S'=>0x668188,'D' or 'B' or 'F' or 'G'=>0xc69a56,
+            'J'=>0x54cdf3,'X' or 'S'=>0x668188,'D' or 'B' or 'F' or 'G'=>0xc69a56,
             'M' or 'T' or 'Y' or 'N' or 'U' or 'L'=>0xc97355,
             'C' or 'O' or 'R' or 'A'=>0x608fbd,'I' or 'E' or 'Z' or 'K'=>0x9693c3,
             _=>0x58ab99
@@ -192,6 +192,7 @@ namespace BastionMarch.Presentation.Bastions
             switch(k)
             {
                 case 'X': L(-5,-5,5,5); L(5,-5,-5,5); break;
+                case 'J': L(-5,-4,0,-6);L(0,-6,5,-4);L(5,-4,4,2);L(4,2,0,6);L(0,6,-4,2);L(-4,2,-5,-4);L(0,-3,0,2);break;
                 case 'S': L(-4,-6,-4,6); L(4,-6,4,6); L(-4,-4,4,-4); L(-4,0,4,0); L(-4,4,4,4); break;
                 case 'C': L(-6,-3,0,0,2); L(0,0,6,-3,2); L(-6,1,0,4,2); L(0,4,6,1,2); break;
                 case 'D': Ring(5); Ring(2); L(-6,0,-3,0); L(3,0,6,0); break;
@@ -250,6 +251,23 @@ namespace BastionMarch.Presentation.Bastions
                 if(k=='.')
                 {
                     if(y<decks) Rect(center.x-1,center.y-1,2,2,Steel,105);
+                    continue;
+                }
+                if(k=='S')
+                {
+                    bool end=y==5 || Plan.Rows[y+1][x]!='S';
+                    int tint=Layer==2 ? 0x7d938d : 0xe7b25c;
+                    Rect(a.x+2,a.y,Cell-4,Cell,0x243b43);
+                    for(int sign=-1;sign<=1;sign+=2)
+                        Rect(center.x+Cell*.35f*sign-1,a.y,2,Cell,tint);
+                    if(end || y==0) Rect(a.x+3,a.y+(end ? 1 : Cell-4),Cell-6,3,tint);
+                    if(y==0)
+                    {
+                        Rect(center.x-.26f*Cell,a.y+Cell*.14f,Cell*.52f,Cell*.68f,tint);
+                        Rect(center.x-.20f*Cell,a.y+Cell*.22f,Cell*.4f,Cell*.53f,0x203337);
+                        Rect(center.x-1,a.y+Cell*.22f,2,Cell*.53f,tint);
+                    }
+                    else Icon('S',center,0xbbcec3);
                     continue;
                 }
                 int color=Tint(k);

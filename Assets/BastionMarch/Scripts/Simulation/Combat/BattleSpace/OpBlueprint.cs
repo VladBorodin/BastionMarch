@@ -40,18 +40,32 @@ namespace BastionMarch.Simulation.Combat
         public const int Width=32, Height=6;
         public const int MinArmor=16, MaxArmor=96;
         public const int Shells=12, Belts=96, Fuel=12000, SpareKits=3, Power=40;
-        public const string Keys="XDGSFMCORAVBPWHQKTNYULEIZ";
+        public const string Keys="XDGSFMCORAVBPWHQKTNYULEIZJ";
         internal const string Required="DGSFMCORAVBPWHKTN";
 
         public OpFrame Frame { get; }
         public int Armor { get; }
         public RangeWeapon BowWeapon { get; }
+        public const int Finishes=6, MarkingLimit=12;
+        public int Paint { get; }
+        public string Marking { get; }
+        public static bool Letter(char value)=>value is >= 'А' and <= 'Я' or 'Ё'
+            or >= 'A' and <= 'Z' or >= '0' and <= '9' or '-' or ' ';
+
+        public OpBlueprint WithLivery(int paint,string marking)=>
+            new(Frame,Rows,Armor,BowWeapon,paint,marking);
         public IReadOnlyList<string> Rows { get; }
         internal bool Malformed { get; }
         private OpReview _review;
 
-        public OpBlueprint(OpFrame frame,IEnumerable<string> rows,int armor,RangeWeapon bowWeapon)
+        public OpBlueprint(OpFrame frame,IEnumerable<string> rows,int armor,RangeWeapon bowWeapon,
+            int paint=0,string marking="")
         {
+            if(paint<0 || paint>=Finishes) throw new ArgumentOutOfRangeException(nameof(paint));
+            Paint=paint;
+            Marking=(marking ?? "").Trim().ToUpperInvariant();
+            if(Marking.Length>MarkingLimit || !Marking.All(Letter))
+                throw new ArgumentException("Unsupported hull marking.",nameof(marking));
             Frame=frame;
             Armor=armor;
             BowWeapon=bowWeapon;
@@ -154,6 +168,7 @@ namespace BastionMarch.Simulation.Combat
             'P'=>OpRole.Pump,'W'=>OpRole.Workshop,'H'=>OpRole.Hospital,'Q'=>OpRole.Quarters,
             'K'=>OpRole.Hangar,'T' or 'Y'=>OpRole.Turret,'N' or 'U'=>OpRole.Gun,
             'L'=>OpRole.Feed,'I'=>OpRole.Assault,'E'=>OpRole.Engineers,'Z'=>OpRole.Scouts,
+            'J'=>OpRole.Shield,
             _=>throw new ArgumentOutOfRangeException(nameof(key))
         };
 
@@ -187,6 +202,7 @@ namespace BastionMarch.Simulation.Combat
                 'W'=>(3000,2),'H'=>(4500,2),'Q'=>(1600,1),'K'=>(2000,2),
                 'T'=>(5000,3),'Y'=>(4000,3),'N'=>(3500,3),'U'=>(1800,1),
                 'L'=>(5000,4),'I'=>(3000,1),'E'=>(3500,1),'Z'=>(2000,1),
+                'J'=>(5000,6),
                 _=>throw new ArgumentOutOfRangeException(nameof(key))
             };
             return new OpPart(key,1,kg,load);

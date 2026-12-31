@@ -23,6 +23,7 @@ namespace BastionMarch.Presentation.Bastions
             private readonly List<Fitting> _machines = new();
             private readonly Bay[] _bays;
             private readonly Door[] _doors;
+            private readonly ShowcaseExterior.FreightHoist[] _hoists;
             private readonly Party[] _parties;
             private readonly Person[] _crew;
             private Transform _inside;
@@ -43,6 +44,9 @@ namespace BastionMarch.Presentation.Bastions
                 _doors = new Door[hull.Walls.Count];
                 for (int i = 0; i < _doors.Length; i++) _doors[i] = new Door(hull.Walls[i]);
                 _living = new OperationWatch(hull);
+                _hoists = new ShowcaseExterior.FreightHoist[hull.Lifts.Count];
+                for (int i = 0; i < _hoists.Length; i++)
+                    _hoists[i] = new ShowcaseExterior.FreightHoist(parent, hull, hull.Lifts[i], steel, sprites, _kit);
                 _parties = new Party[hull.Crew.Teams.Count];
                 _crew = new Person[hull.Crew.People.Count];
                 for (int i = 0; i < _parties.Length; i++)
@@ -62,7 +66,7 @@ namespace BastionMarch.Presentation.Bastions
             }
 
             internal void Sample(float time, float dt, float progress, bool cut,
-                bool observe, bool effects, bool powered, bool domestic, int rotation)
+                bool observe, bool effects, bool powered, bool domestic, int rotation, bool testLift, float clearance)
             {
                 if (observe)
                 {
@@ -82,6 +86,8 @@ namespace BastionMarch.Presentation.Bastions
                 }
 
                 _living.Display(_parent, _kit, _steel, _sprites, dt, domestic, powered);
+                foreach (var hoist in _hoists)
+                    hoist.Sample(time, cut, observe, _advance, testLift, clearance);
                 if (cut && !domestic && _inside == null) Open();
                 foreach (var bay in _bays) bay.Fumes(this, time, cut, effects);
                 if (_inside == null) return;
@@ -165,6 +171,7 @@ namespace BastionMarch.Presentation.Bastions
                     case OpRole.Workshop: return (ModuleDefinitionIds.StandardRepairBay, 2);
                     case OpRole.Battery: return (ConvoyEquipment.BankId, 1);
                     case OpRole.Feed: return (ShowcaseInterior.HoistId, 1);
+                    case OpRole.Shield: return (ShowcaseInterior.ShieldId, 1);
                     case OpRole.Assault: return (ShowcaseInterior.ArmouryId, 1);
                     case OpRole.Engineers: return (ShowcaseInterior.ForgeId, 1);
                     case OpRole.Scouts: return (ShowcaseInterior.ScoutId, 1);
@@ -218,7 +225,8 @@ namespace BastionMarch.Presentation.Bastions
                     {
                         null => view._kit.IsolationPanel(live),
                         ModuleDefinitionIds.StandardAmmoStorage => view._kit.Get(_id, _native, live, stores),
-                        ShowcaseInterior.LockerId => view._kit.SpecialBay(_id, live, stores),
+                        ShowcaseInterior.LockerId or ShowcaseInterior.ShieldId =>
+                            view._kit.SpecialBay(_id, live, stores),
                         ShowcaseInterior.HoistId or ShowcaseInterior.ArmouryId or
                             ShowcaseInterior.ForgeId or ShowcaseInterior.ScoutId => view._kit.SpecialBay(_id, live),
                         _ => view._kit.MarchEquipment(_id, _native, live)

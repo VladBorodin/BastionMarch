@@ -23,7 +23,7 @@ namespace BastionMarch.Simulation.Combat
                     team.LastWork=-1;
                 }
             if (amount<12 && room.Hp>0) return;
-            var present=_people.Where(p=>p.Alive && p.Room==room.Id)
+            var present=_people.Where(p=>p.Alive && !p.Outside && p.Room==room.Id)
                 .OrderByDescending(p=>p.Ready).ThenBy(p=>p.Id).Take(2).ToArray();
             if (present.Length==0) return;
 
@@ -39,14 +39,14 @@ namespace BastionMarch.Simulation.Combat
         {
             foreach (var person in _people)
             {
-                if (!person.Alive || person.Room<0) continue;
+                if (!person.Alive || person.Outside || person.Room<0) continue;
                 var room=_hull.Rooms[person.Room];
                 int exposure=room.Smoke+Math.Max(0,room.Fire-2);
                 person.Exposure=exposure>0 ? person.Exposure+exposure : Math.Max(0,person.Exposure-4);
             }
             // One environmental casualty per room per watch. All occupants
             // accumulate exposure, including passing teams and carried patients.
-            foreach (var group in _people.Where(p=>p.Alive && p.Room>=0 && p.Exposure>=16).GroupBy(p=>p.Room))
+            foreach (var group in _people.Where(p=>p.Alive && !p.Outside && p.Room>=0 && p.Exposure>=16).GroupBy(p=>p.Room))
             {
                 var exposed=group.OrderByDescending(p=>p.Exposure).ThenBy(p=>p.Id).First();
                 Injure(exposed,_hull.Rooms[group.Key].Fire>=5);

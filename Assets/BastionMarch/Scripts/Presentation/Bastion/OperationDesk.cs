@@ -120,9 +120,11 @@ namespace BastionMarch.Presentation.Bastions
             Show(_front,!files && combat && _game.Front);
             Show(_report,!files && !combat && stage is OpStage.Report or OpStage.Victory or OpStage.Defeat);
             Write("section",T("operation")+"    /    "+T(files ? "peopleFile" : combat ? "Battle" : stage?.ToString() ?? "Yard"));
-            Write("title",h.Design==null ? T("id"+h.Frame) : T(_game.Trial ? "yardTrialTitle" : "yardModel",T("id"+h.Frame)));
+            string name=string.IsNullOrEmpty(h.Design?.Marking) ? T("id"+h.Frame) : h.Design.Marking;
+            Write("title",h.Design==null || stage==null ? name : T(_game.Trial ? "yardTrialTitle" : "yardModel",name));
             Write("brief",_menuPending ? T("lose") : _game.Notice!=null ? T(_game.Notice) :
-                combat ? T("phase",Run.Battle.Turn,Run.Battle.Phase,Run.Battle.Tick) :
+                combat ? T("phase",Run.Battle.Turn,Run.Battle.Phase,Run.Battle.Tick)+
+                    (h.ShieldCapacity>0 ? "   "+T("fieldPower",h.ShieldCharge,h.ShieldCapacity) : "") :
                 T("condition",h.Integrity,h.Protection,h.Openings),_menuPending || _game.Notice!=null ? Brass : Letter);
             if(!pending || stage==null || string.IsNullOrEmpty(_fields["supply"].text))
                 Write("supply",T("supply",h.Fuel,h.Shells+h.Posts.Where(p=>p.Artillery).Sum(p=>p.Loaded),h.Crew.Alive,h.Crew.Wounded));
@@ -172,9 +174,10 @@ namespace BastionMarch.Presentation.Bastions
                 int id=i;
                 Add(bar,"frame"+i,25+259*i,62,248,81,()=>_game.Hangar((OpFrame)id));
             }
-            Add(bar,"front",1084,22,492,74,_game.StartFront);
+            Add(bar,"commissionStock",1084,22,492,74,()=>_game.Launch(_game.Hull.Design));
             Add(bar,"start",26,151,275,32,_game.StartRun);
-            Field(bar,"legacyHint",315,149,736,36,16,Muted);
+            Add(bar,"front",313,151,296,32,_game.StartFront);
+            Field(bar,"legacyHint",621,149,430,36,16,Muted);
             Add(bar,"load",1084,107,492,52,_game.LoadGame);
         }
 
@@ -196,10 +199,11 @@ namespace BastionMarch.Presentation.Bastions
                 Key("frame"+i,T("id"+(OpFrame)i),i==(int)h.Frame ? Mint : Face);
             Key("cut",T(_game.Cutaway ? "outside" : "inside"));
             Key("zoom",T(_game.Zoom>1 ? "wide" : "close"));
-            Key("front",T("frontStart"),Brass);
+            Key("front",T("yardClassic"));
+            Key("commissionStock",T("frontStart"),Brass);
             Key("start",T("training"));
             Key("living",T("quarters"),_game.Domestic ? Mint : Face);
-            Write("legacyHint",T("legacyHint"));
+            Write("legacyHint",T("yardLegacy"));
             Write("battery",T("battery"+h.Frame));
             Write("inspect",Inspection(h));
             Key("load",T("load"),Face,_game.Saved);

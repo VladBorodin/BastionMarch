@@ -8,7 +8,7 @@ namespace BastionMarch.Simulation.Combat
     public enum OpFrame { Tracked, Walker, Wheeled, Gravity, Base }
     public enum OpRole { Hull, Command, Helm, Radio, Engine, Generator, Fuel, Magazine, Hospital,
         Pump, Vent, Workshop, Battery, Turret, Gun, Quarters, Shaft, Radar, Hangar,
-        Feed, Assault, Engineers, Scouts }
+        Feed, Assault, Engineers, Scouts, Shield }
     public enum OpOrder { Auto, Cool, Seal, Rescue, Repair }
     public enum OpPlate { Steel, Hardened, Composite }
     public enum OpMark { Dent, Scratch, Ricochet, Hole, Scorch, Melt, Spall, Blast, Patch }
@@ -39,6 +39,9 @@ namespace BastionMarch.Simulation.Combat
         public int Id { get; internal set; }
         public char Key { get; internal set; }
         public HabitationKind? Habitat { get; internal set; }
+        public bool IsCabin => Habitat==HabitationKind.Bunks && Role!=OpRole.Quarters;
+        internal const int CabinBeds=8,QuartersBeds=32;
+        public int Beds => Habitat==HabitationKind.Bunks ? Width*(IsCabin ? CabinBeds : QuartersBeds) : 0;
         public int X { get; internal set; }
         public int Y { get; internal set; }
         public int Width { get; internal set; }
@@ -204,6 +207,7 @@ namespace BastionMarch.Simulation.Combat
             if(design!=null)
             {
                 InitializeLogistics();
+                FitLifts();
                 var route=FeedRoute(Roof);
                 if(route.Available && !route.Automatic && route.Path.Count>6)
                     report.At("feed",0,Rooms[Roof.RoomId],DesignLeft);

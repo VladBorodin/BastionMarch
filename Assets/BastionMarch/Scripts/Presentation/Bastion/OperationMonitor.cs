@@ -14,7 +14,7 @@ namespace BastionMarch.Presentation.Bastions
         private const int Lines=3;
         private static bool FromPost(OpEvent e)=>e.Team>0 && e.Code is
             "fired" or "hit" or "miss" or "impactShort" or "impactLong" or "impactBounce" or
-            "impactUnknown" or "patrolFire" or "patrolDown" or "op.resupply" or "op.resupplyBelt";
+            "impactUnknown" or "impactShield" or "patrolFire" or "patrolDown" or "op.resupply" or "op.resupplyBelt";
 
         private void BuildMonitor(RenderTexture screen)
         {
@@ -91,6 +91,7 @@ namespace BastionMarch.Presentation.Bastions
                 i.MinX.HasValue && !i.Visual ? T("sectorX",i.MinX.Value,i.MaxX.Value,i.Age) : T("searching");
             Write("feed",(observed ? T("scope") : source)+"   /   "+distance);
             if(!observed) Write("searchInfo",i.MinX.HasValue && !i.Visual ? T("zoneHint") :
+                Run.Player.Find(OpRole.Hangar)==null ? T("noScoutHint") :
                 i.Patrol==ScoutStatus.Lost ? T(b.Searching ? "replacement" : "replaceScout") : T("lookout"));
             var world=pending ? null : b.AimPoint(_game.Plan,Gun ? _station : 0);
             OpPoint? impact=null;
@@ -148,7 +149,7 @@ namespace BastionMarch.Presentation.Bastions
             "fix" or "lost" or "heard" or "bridge" or "patrolSeen" or "scoutLost" or "patrolFaded" or "lightSignal" or "movementSignal" or "thermalSignal" => 2,
             "crewLight" or "crewSevere" or "crewKilled" or "crewBled" or "crewEvac" or "crewAid" or "crewSaved" => 5,
             "fired" or "hit" or "miss" or "patrolFire" or "patrolDown" or "blind" or "empty" or "op.range"
-                or "impactShort" or "impactLong" or "impactBounce" or "impactUnknown" or
+                or "impactShort" or "impactLong" or "impactBounce" or "impactUnknown" or "impactShield" or
                 "pending" or "charge" or "feed" or "loading" or "op.mount" or "op.arc" or "op.blocked"
                 or "unmanned" or "hot" or "power" or "op.resupply" or "op.resupplyBelt" => 3,
             "screen" or "retreat" or "depart" or "silenced" or "service" or "crewLegend" => 1,

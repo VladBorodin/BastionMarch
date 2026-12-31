@@ -32,6 +32,8 @@ namespace BastionMarch.Simulation.Combat
             internal readonly RangeWeapon Weapon;
             internal readonly int Tick;
             internal OpStrike? Applied;
+            internal OpShieldPath Fields;
+            internal int Absorbed;
             internal Receipt(OperationHull hull,RangeWeapon weapon)
             {
                 Hull=hull;
@@ -81,6 +83,17 @@ namespace BastionMarch.Simulation.Combat
         // acceleration in local space as well: on a slope gravity has both
         // components. No assumption about roof height or descending flight.
         public static OpContact Trace(OpTrajectory shot,int age,OpPose target,bool field=false)
+        {
+            var body=TracePhysical(shot,age,target,field);
+            if(target.Hull.Shields.Count==0) return body;
+            var path=FieldsAlong(shot,age,target,body);
+            if(path==null) return body;
+            var hit=path.Preview(shot.Weapon);
+            hit.Record.Fields=path;
+            return hit;
+        }
+
+        internal static OpContact TracePhysical(OpTrajectory shot,int age,OpPose target,bool field)
         {
             if (!shot.Valid || target.Hull==null || age<0 || age>=shot.Duration)
                 throw new ArgumentOutOfRangeException(nameof(age),"Expected an active flight and a target pose.");

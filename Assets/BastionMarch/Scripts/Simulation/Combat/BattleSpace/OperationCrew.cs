@@ -246,6 +246,7 @@ namespace BastionMarch.Simulation.Combat
                 if (team.Carrying>=0) Transport(team);
             foreach (var team in _teams)
                 if (team.Ordered && Free(team)) Dispatch(team,team.Order,team.Priority);
+            foreach(var lift in _hull.Lifts) lift.Step();
             CoolMagazine();
             LeaveMagazine();
             ProtectRooms();

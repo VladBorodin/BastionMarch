@@ -55,6 +55,7 @@ namespace BastionMarch.Presentation.Bastions
 
                 if (hull.Frame == OpFrame.Tracked)
                 {
+                    var mounts = new Press();
                     _trains = new MarchTrack[groups];
                     _trainStarts = new float[groups];
                     _trainScales = new float[groups];
@@ -72,7 +73,9 @@ namespace BastionMarch.Presentation.Bastions
                         carrier.localPosition = P(_trainStarts[i], 0);
                         carrier.localScale = new Vector3(stretch, scale, 1);
                         _trains[i] = new MarchTrack(carrier, i, template, steel);
+                        Saddle(mounts, hull, _trainStarts[i], run);
                     }
+                    mounts.Mount(chassis, "Operation suspension rail", steel);
                 }
 
                 var gear = Node(chassis, "Operation carriers");
@@ -82,6 +85,49 @@ namespace BastionMarch.Presentation.Bastions
                 if (sections != null)
                     for (int i = 0; i < sections.Length; i++) sections[i] /= _scale;
                 _gear.FitOperation(hull.Frame, width / _scale, groups, sections);
+            }
+
+            // The rigid beam sits behind the moving top run. The two angled
+            // ends of each clamp wrap across the keel. Preserve the hatch by
+            // splitting the beam at any intervening freight shaft.
+            private static void Saddle(Press m, OperationHull hull, float left, float span)
+            {
+                float l = left + .513f, r = left + span - .513f;
+                void Mount(float a, float b)
+                {
+                    if (b - a < .87f) return;
+                    m.Panel(a, -.334f, b, .067f, 1.494f, Ink, .088f);
+                    m.Panel(a + .063f, -.155f, b - .063f, .046f, 2.013f, Coal, .072f, .031f);
+                    int count = Mathf.Clamp(Mathf.CeilToInt((b - a) / 5.35f), 1, 6);
+                    for (int j = 0; j < count; j++)
+                    {
+                        float x = Mathf.Lerp(a, b, (j + .5f) / count);
+                        float half = Mathf.Min(.871f, .42f * (b - a) / count);
+                        m.Plate(2.917f, Coal, .317f, .052f, P(x - half, -.173f),
+                            P(x - half * .562f, .317f), P(x + half * .562f, .317f), P(x + half, -.173f));
+                        for (int side = -1; side <= 1; side += 2)
+                        {
+                            float seat = x + side * half * .588f;
+                            m.Bar(P(seat, -.142f), P(x + side * half * .311f, .234f),
+                                .139f, 2.938f, Steel, .028f);
+                            m.Stud(seat, -.081f, 2.953f, .052f);
+                        }
+                        m.Disk(x, .099f, .139f, 2.964f, Steel, 12, .023f, .129f);
+                        m.Stud(x, .099f, 2.979f, .081f);
+                    }
+                }
+                // Lift order is not part of the visual contract.
+                while (l < r)
+                {
+                    float stop = r;
+                    foreach (var lift in hull.Lifts)
+                    {
+                        float edge = lift.X * Pitch;
+                        if (edge + Pitch > l) stop = Mathf.Min(stop, edge);
+                    }
+                    Mount(l, stop);
+                    l = stop + Pitch;
+                }
             }
 
             // A drive owns the section up to the next drive's halfway point.

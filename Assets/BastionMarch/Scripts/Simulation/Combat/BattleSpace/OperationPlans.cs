@@ -35,7 +35,7 @@ namespace BastionMarch.Simulation.Combat
         public int SealLimit { get; private set; }
         public int Generation { get; private set; }
         public int Demand { get; private set; }
-        public int Beds => Design!=null ? _designBeds : _rooms.Where(r=>r.Role==OpRole.Quarters).Sum(r=>r.Width)*32;
+        public int Beds { get; private set; }
         public double Cruise => Stationary ? 0 : (double)ConvoyMobility.Cruise(Chassis);
 
         private void Assemble()
@@ -132,6 +132,7 @@ namespace BastionMarch.Simulation.Combat
             }
 
             ConnectRooms();
+            PlanHabitation();
             PositionWeapons();
             CapacityKg=motor.HorsePower*drives*FirstMarchBattery.KilogramsPerHorsePower;
             MassKg=ArmorKg+drives*18000*engine.Size.Width+_rooms.Sum(r=>r.Role==OpRole.Engine ? 0 :

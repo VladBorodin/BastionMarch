@@ -99,7 +99,7 @@ namespace BastionMarch.Presentation.Bastions
         {
             if(Trial) { ReturnFromTrial(); return; }
             Run=null;
-            _preview=OperationHull.Front(frame);
+            _preview=OpBlueprint.Template(frame).Build();
             ResetView();
         }
 
@@ -327,7 +327,16 @@ namespace BastionMarch.Presentation.Bastions
         // multiple phases, but each phase must finish its visible flight first.
         public void AdvancePlayback(double seconds)
         {
-            if(!Ready || Designing || Paused || Personnel || seconds<=0 || !double.IsFinite(seconds)) return;
+            if(!Ready || Paused || Personnel || seconds<=0 || !double.IsFinite(seconds)) return;
+            if(Designing)
+            {
+                if(_fitting!=null)
+                {
+                    _time+=(float)seconds;
+                    _field.Display(this,_time);
+                }
+                return;
+            }
             seconds*=Speed;
             if(!Playing)
             {
@@ -418,11 +427,7 @@ namespace BastionMarch.Presentation.Bastions
             if(Designing)
             {
                 _dock.UpdateInput();
-                if(_fitting!=null)
-                {
-                    _time+=Time.deltaTime;
-                    _field.Display(this,_time);
-                }
+                AdvancePlayback(Time.deltaTime);
                 return;
             }
             _desk.RefreshTextScale();
@@ -466,6 +471,7 @@ namespace BastionMarch.Presentation.Bastions
 
         private void OnDisable()
         {
+            _dock?.CancelMark();
             if(_runtime && gameObject.activeInHierarchy) _runtime.gameObject.SetActive(false);
         }
 

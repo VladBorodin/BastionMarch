@@ -15,6 +15,7 @@ namespace BastionMarch.Presentation.Bastions
         private bool _parkedAi;
         private OpPlace _parkedDestination;
         private ConvoyRoute _parkedRoad;
+        internal bool DemonstrateLift { get; set; }
         public bool Designing { get; private set; }
         public bool Trial { get; private set; }
         public OpBlueprint Drawing => Designing ? _dock.Draft.Current : null;
@@ -31,6 +32,7 @@ namespace BastionMarch.Presentation.Bastions
 
         internal void FitView(OperationHull model,int layer)
         {
+            if(layer==0 || model==null) DemonstrateLift=false;
             if(_fitting!=model)
             {
                 _fitting=model;
@@ -45,6 +47,7 @@ namespace BastionMarch.Presentation.Bastions
 
         private void LeaveWorkshop()
         {
+            DemonstrateLift=false;
             Designing=false;
             _fitting=null;
             if(_dock!=null) _dock.Visible=false;

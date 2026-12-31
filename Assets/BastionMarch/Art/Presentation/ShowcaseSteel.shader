@@ -5,6 +5,7 @@ Shader "BastionMarch/Showcase/Plate"
         _LightLevel ("Light level", Range(0, 1)) = 1
         [HideInInspector] _Relief ("Projected side depth", 2D) = "black" {}
         [HideInInspector] _Hull ("Hull size, relief and exterior", Vector) = (0,0,0,0)
+        [HideInInspector] _Livery ("Yard finish", Float) = 0
         _Wear ("Surface wear", Range(0, 1)) = 1
     }
     SubShader
@@ -26,6 +27,7 @@ Shader "BastionMarch/Showcase/Plate"
             CBUFFER_START(UnityPerMaterial)
                 float _LightLevel;
                 float _Wear;
+                float _Livery;
                 float4 _Hull, _Across, _Up, _Battery;
                 float4 _Discharge, _Embers, _TintFlash;
             CBUFFER_END
@@ -43,7 +45,7 @@ Shader "BastionMarch/Showcase/Plate"
             {
                 float4 p : SV_POSITION;
                 float2 surface : TEXCOORD0;
-                half3 paint : COLOR;
+                half4 paint : COLOR;
                 half3 n : TEXCOORD1;
                 float3 local : TEXCOORD2;
             };
@@ -55,7 +57,7 @@ Shader "BastionMarch/Showcase/Plate"
                 // A moving belt provides undeformed coordinates per shoe.
                 o.surface = v.rest.z > .5 ? v.rest.xy : v.p.xy;
                 o.n = TransformObjectToWorldNormal(v.n);
-                o.paint = v.paint.rgb;
+                o.paint = v.paint;
                 float4 world = float4(TransformObjectToWorld(v.p.xyz), 1);
                 o.local = float3(dot(world,_Across), dot(world,_Up), -v.p.z);
                 return o;
@@ -77,6 +79,40 @@ Shader "BastionMarch/Showcase/Plate"
             float Relief(float2 at)
             {
                 return SAMPLE_TEXTURE2D_LOD(_Relief, sampler_Relief, at / max(1.,_Hull.xy), 0).r * (255./64.);
+            }
+            // Project once in the undisturbed coordinates of the side mesh.
+            // Patterns run over plate joints without following camera motion.
+            float3 Disruptive(float2 p, float pixel, float3 paint)
+            {
+                float feather = .007 + .064 * pixel;
+                float2 uv = float2(.089 * p.x - .055 * p.y, .157 * p.y + .018 * p.x);
+                float3 swatch;
+                UNITY_BRANCH if (_Livery < 4.5)
+                {
+                    // Irregular, overlapping fields of bark, lichen and shadow.
+                    float a = stains(uv + 19.7) + .21 * (stains(uv * 3.79) - .5);
+                    float b = stains(uv * 1.57 + 45.) + .18 * (stains(uv * 5.11) - .5);
+                    swatch = lerp(float3(1.,1.,1.),float3(.50,.58,.64),smoothstep(.59-feather,.59+feather,a));
+                    swatch = lerp(swatch,float3(1.37,1.235,1.17),smoothstep(.718-feather,.718+feather,b));
+                    swatch = lerp(swatch,float3(.96,.75,.73),smoothstep(.85-feather,.85+feather,a+.18*b));
+                }
+                else
+                {
+                    // Broken, sharply cut sand-coloured splinters. Evaluate a
+                    // linear gradient per triangle instead of tiling an image.
+                    float2 cell = floor(uv);
+                    float2 f = frac(uv);
+                    bool upper = f.x + f.y > 1.;
+                    float corner = upper ? grain(cell+1) : grain(cell);
+                    float2 weights = upper ? 1.-f.yx : f;
+                    float splinter = corner + dot(weights, float2(grain(cell+float2(1,0)),
+                        grain(cell+float2(0,1))) - corner);
+                    swatch = lerp(float3(.55,.48,.46),float3(1.,1.,1.),
+                        smoothstep(.34-feather,.34+feather,splinter));
+                    swatch = lerp(swatch,float3(.842,.71,.64),smoothstep(.58-feather,.58+feather,splinter));
+                    swatch = lerp(swatch,float3(1.19,1.22,1.29),smoothstep(.73-feather,.73+feather,splinter));
+                }
+                return paint * swatch;
             }
             float flare(float2 p, float4 source)
             {
@@ -104,10 +140,11 @@ Shader "BastionMarch/Showcase/Plate"
                 float3 n = normalize(i.n);
                 Light sun = GetMainLight();
                 float d = dot(n,sun.direction);
-                float3 patina = i.paint;
+                float3 patina = i.paint.rgb;
                 // Fade the finest grain below a pixel instead of sparkling at a distance.
                 float g = lerp(grain(floor(p * 98.0)), .5, saturate(length(fwidth(p))*43.));
-                float a = stains(p * float2(2.6,1.35));
+                float coat = 1. - i.paint.a;
+                float a = stains(p * lerp(float2(2.6,1.35),float2(.59,.93),coat));
                 float streak = stains(p*float2(32.,2.1));
                 float dirt = stains(p*float2(6.,4.) + .3);
                 float exposure = saturate(.48 + p.y*.085);
@@ -138,13 +175,22 @@ Shader "BastionMarch/Showcase/Plate"
                     float3 undercoat = float3(.75,.417,.212);
                     float edge = saturate(joint.y+max(n.y,0.)*.63);
                     float broken = smoothstep(.603,.756,fleck+.13*(coarse-.52));
+                    // Long vertical runoff belongs under seams and fittings.
+                    // On broad sheet metal a quiet rolled finish keeps the
+                    // overall shape legible even with no camouflage.
+                    float wash = 1. - coat * saturate(.82 - 1.7 * joint.x - .62 * edge);
+                    dry *= wash;
                     float stain = saturate(joint.x*1.6+dry*.22+edge*.21);
                     // Cool reflected light below, warm glancing light above.
                     float3 sky = lerp(float3(.749,.847,.913),float3(1.058,1.048,.993),high);
                     float openAir = max(_Hull.w, smoothstep(_Hull.y-.1, _Hull.y+.02,pos.y));
                     float relief = saturate(.35 + .38*(q.z-1.6));
-                    float3 surface = i.paint*(.962+.26*(a-.5)+.17*(oil-.5)+.135*(dirt-.5)
-                        +.233*(fleck-.5)+.082*(streak-.5));
+                    float3 pigment = i.paint.rgb;
+                    UNITY_BRANCH if (_Livery > 3.5 && i.paint.a < .5)
+                        pigment = Disruptive(p,pixel,pigment);
+                    float3 surface = pigment*(.962+(.26-.124*coat)*(a-.5)
+                        +wash*(.17*(oil-.5)+.082*(streak-.5))
+                        +(.135-.066*coat)*(dirt-.5)+.233*(fleck-.5));
                     surface *= (1.-.19*dry)*(.942+.12*relief);
                     surface = lerp(surface,undercoat,stain*broken*.57);
                     surface = lerp(surface,float3(.86,.814,.701),edge*broken*.58);
@@ -159,7 +205,7 @@ Shader "BastionMarch/Showcase/Plate"
                     float ledge = .21*exp2(-abs(_Hull.y-pos.y)*6.)*step(pos.y,_Hull.y);
                     float2 foot = (pos-_Battery.xy) * float2(.43,1.98);
                     float cast = .32*exp2(-dot(foot,foot));
-                    float shade = min(.67, joint.x*.9+ledge+cast);
+                    float shade = min(.67, joint.x*(.9+.43*coat)+ledge+cast);
                     finish = lerp(finish,finish*float3(.26,.32,.38),min(1.,shade*1.44));
                     finish += float3(.098,.088,.071)*edge*(.32+.68*fleck);
                     // The thin belts and tyres still need a diffuse bounce

@@ -16,7 +16,7 @@ namespace BastionMarch.Presentation.Bastions
         private readonly ShipyardGrid _grid;
         private readonly Dictionary<string,Text> _text=new();
         private readonly Image[] _gauges=new Image[3];
-        private readonly string[] _groups={"XSDGFB","CORAK","TNYUML","WHPVQ","IEZ"};
+        private readonly string[] _groups={"XSDGFB","CORAKJ","TNYUML","WHPVQ","IEZ"};
         private static readonly RangeWeapon[] Bow={RangeWeapon.Laser,RangeWeapon.Plasma,RangeWeapon.MachineGun};
         private static string T(string key,params object[] args)=>BastionTexts.Ui("yard."+key,args);
         private static string O(string key,params object[] args)=>BastionTexts.Ui("op."+key,args);
@@ -97,6 +97,7 @@ namespace BastionMarch.Presentation.Bastions
                 Add(bench,"tool"+i,leftEdge,10,sizes[i],40,()=>Tool(n));
                 leftEdge+=sizes[i]+6;
             }
+            Add(bench,"paint",550,10,96,40,()=>PaintPage(true));
             Add(bench,"smaller",653,10,46,40,()=>_grid.Zoom(.8f));
             Add(bench,"fitGrid",705,10,114,40,()=>_grid.Fit());
             Add(bench,"larger",825,10,46,40,()=>_grid.Zoom(1.25f));
@@ -142,12 +143,12 @@ namespace BastionMarch.Presentation.Bastions
                 Block(side,"Empty",16,y+34,282,6,Faint);
                 _gauges[i]=Block(side,"Level",16,y+34,0,6,Mint);
             }
-            for(int i=0;i<8;i++)
+            for(int i=0;i<9;i++)
             {
-                int y=226+35*i;
+                int y=227+31*i;
                 Block(side,"Line",16,y,282,1,Face);
-                Field(side,"metric"+i,16,y+1,145,34,16,Muted);
-                Field(side,"amount"+i,154,y+1,144,34,17,Letter,true,TextAnchor.MiddleRight);
+                Field(side,"metric"+i,16,y+1,145,30,16,Muted);
+                Field(side,"amount"+i,154,y+1,144,30,17,Letter,true,TextAnchor.MiddleRight);
             }
             Field(side,"plating",16,513,128,31,16,Muted,true);
             Add(side,"steelMinus",145,513,40,35,()=>Plate(-1));
@@ -165,7 +166,13 @@ namespace BastionMarch.Presentation.Bastions
                 int n=i;
                 Add(_preview,"sample"+i,14+i*160,17,152,50,()=>Preview(n));
             }
-            Field(_preview,"viewHelp",508,6,471,72,16,Letter);
+            Field(_preview,"viewHelp",496,6,160,72,15,Letter);
+            Add(_preview,"liftTest",661,17,141,50,()=>{
+                _game.DemonstrateLift=!_game.DemonstrateLift;
+                Preview(1);
+            });
+            Add(_preview,"paintView",811,17,165,50,()=>PaintPage(!_painting));
+            BuildPainter();
             Add(_preview,"backToPlan",988,17,244,50,LeavePreview);
             Visible=false;
         }

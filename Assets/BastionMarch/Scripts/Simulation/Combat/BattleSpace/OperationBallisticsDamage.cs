@@ -17,12 +17,14 @@ namespace BastionMarch.Simulation.Combat
         public int GearDamage { get; }
         public int SealDamage { get; }
         public int Energy { get; }
-        public int Unspent => Energy-Damage-ArmorDamage-WallDamage-GearDamage-SealDamage;
+        public int Absorbed { get; }
+        public bool StoppedByShield => Absorbed>0 && Absorbed==Energy;
+        public int Unspent => Energy-Absorbed-Damage-ArmorDamage-WallDamage-GearDamage-SealDamage;
         public OpPoint InternalEnd { get; }
         public OpPoint Reflection { get; }
 
         internal OpStrike(OpMark mark,bool penetrated,bool through,int id,int damage,int armor,
-            int wall,int gear,int seal,int energy,OpPoint end,OpPoint reflection)
+            int wall,int gear,int seal,int energy,OpPoint end,OpPoint reflection,int absorbed=0)
         {
             Mark=mark;
             Penetrated=penetrated;
@@ -34,6 +36,7 @@ namespace BastionMarch.Simulation.Combat
             GearDamage=gear;
             SealDamage=seal;
             Energy=energy;
+            Absorbed=absorbed;
             InternalEnd=end;
             Reflection=reflection;
         }
@@ -51,7 +54,11 @@ namespace BastionMarch.Simulation.Combat
             if (receipt.Applied.HasValue) return receipt.Applied.Value;
             if (receipt.Tick!=target.Tick)
                 throw new InvalidOperationException("The phase of contact has ended.");
-            var result=new Impact(target,weapon).Resolve(hit);
+            int absorbed=receipt.Absorbed;
+            if(receipt.Fields!=null) hit=receipt.Fields.Commit(weapon,out absorbed);
+            var result=!hit.Hit || hit.Part==OpRole.Shield
+                ? new OpStrike(OpMark.Dent,false,false,-1,0,0,0,0,0,Payload(weapon),hit.Local,default,absorbed)
+                : new Impact(target,weapon).Resolve(hit,absorbed);
             receipt.Applied=result;
             return result;
         }
@@ -81,11 +88,10 @@ namespace BastionMarch.Simulation.Combat
                     RangeWeapon.Laser or RangeWeapon.ContinuousLaser;
             }
 
-            internal OpStrike Resolve(OpContact hit)
+            internal OpStrike Resolve(OpContact hit,int absorbed)
             {
-                var profile=RangeImpactResolver.Profile(_weapon);
-                int budget=(int)(profile.KineticUnits+profile.ExplosiveUnits+profile.ThermalUnits);
-                int units=budget;
+                int budget=Payload(_weapon);
+                int units=budget-absorbed;
                 _end=hit.Local;
                 var point=hit.Local;
                 int panel=hit.PanelId;
@@ -94,6 +100,9 @@ namespace BastionMarch.Simulation.Combat
                     units=Equipment(hit,units);
                     if (units>0 && NextPanel(point,hit.Direction,true,out var entry,out int plate))
                     {
+                        int intercepted=AfterFixture(hit,entry,units);
+                        absorbed+=intercepted;
+                        units-=intercepted;
                         point=entry;
                         panel=plate;
                     }
@@ -128,7 +137,7 @@ namespace BastionMarch.Simulation.Combat
                     total+=dose.Damage;
                 }
                 return new OpStrike(_mark,_penetrated,_through,_room,total,_armor,_wall,_gear,_seal,
-                    budget,_end,_reflection);
+                    budget,_end,_reflection,absorbed);
             }
 
             private int Equipment(OpContact hit,int units)

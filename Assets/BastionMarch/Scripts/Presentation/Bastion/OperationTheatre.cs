@@ -205,7 +205,7 @@ namespace BastionMarch.Presentation.Bastions
             model.Sample(time,distance,roof,gun,h.Roof.Status=="fired" ? age : 10,
                 h.Bow.Status=="fired" ? age : 10,h.Bow.Weapon,game.Cutaway,game.Effects,
                 t,observe,!fresh && live && time>_start,(float)pose.Y,(float)pose.Pitch,
-                pose.East ? null : _route,game.Domestic,Rotation(game));
+                pose.East ? null : _route,game.Domestic,Rotation(game),game.Designing && game.DemonstrateLift);
             if(!live || !observe || (pose.East ? _otherHit : _hit)) return;
             if(pose.East) _otherHit=true; else _hit=true;
             if(!game.Effects || fresh) return;
@@ -213,6 +213,11 @@ namespace BastionMarch.Presentation.Bastions
             {
                 if(!f.Hit || pose.East!=f.Friendly) continue;
                 var point=pose.Local(f.End,f.Path.Instant ? 0 : f.Until-f.Age);
+                if(f.ShieldHit)
+                {
+                    if(pose.East) model.RemoteFieldHit(point,f.ShieldNormal,time);
+                    continue;
+                }
                 model.Contact(point,pose.LocalVector(f.Path.Tangent(f.Until)).Unit,f.Path.Weapon,time);
             }
         }

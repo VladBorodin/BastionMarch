@@ -27,7 +27,7 @@ namespace BastionMarch.Simulation.Combat
             }
         }
 
-        internal bool AllCircuits => Design==null ? Powered : AvailablePower>=Demand;
+        internal bool AllCircuits => Design==null ? Powered : AvailablePower>=Demand-ShieldDemand;
         internal bool Destroyed(OpRole role) => Design==null ? Find(role).Hp==0 :
             !_rooms.Exists(r=>r.Role==role && r.Hp>0);
 

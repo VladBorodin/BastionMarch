@@ -82,7 +82,8 @@ namespace BastionMarch.Presentation.Bastions
             Command(_service,"assignRoom",361,53,224,()=>_game.Plan.Priority=_game.Inspected);
             Command(_service,"clearRoom",592,53,223,()=>_game.Plan.Priority=-1);
             Add(_service,"crew",822,53,231,45,_game.Files);
-            Field(_service,"repairs",18,103,1037,52,17,Mint);
+            Field(_service,"repairs",18,103,811,52,17,Mint);
+            BuildLiftControls(deck);
 
             Field(_clockPanel,"tempo",18,5,1000,40,18,Brass,true);
             Command(_clockPanel,"shorter",18,53,65,()=>_game.Plan.Phases=Math.Max(1,_game.Plan.Phases-1));
@@ -127,7 +128,9 @@ namespace BastionMarch.Presentation.Bastions
             Show(_helm,_station==Pilot);
             Show(_post,Gun);
             Show(_recce,_station==Scout);
-            Show(_service,_station==Safety);
+            if(_station!=Safety || h.Lifts.Count==0) _liftPanel=false;
+            Show(_service,_station==Safety && !_liftPanel);
+            Show(_freight,_station==Safety && _liftPanel);
             Show(_clockPanel,_station==TimePanel);
             ViewKeys("frontView");
             UpdateScope(pending);
@@ -175,13 +178,14 @@ namespace BastionMarch.Presentation.Bastions
                 for(int j=0;j<4;j++) Key("v"+j,T("course"+j),cmd.Course==j-1 ? Mint : Face,plan);
                 Key("deploy",i.SmokeLeft>0 ? T("curtain",i.SmokeLeft) : T("smokes",h.SmokeCharges),
                     cmd.Smoke ? Brass : Face,plan && h.SmokeCharges>0 && i.SmokeLeft==0);
-                Write("intel",T("scoutSummary",T("patrol"+i.Patrol),
+                Write("intel",T("scoutSummary",h.Find(OpRole.Hangar)==null ? T("noGarageShort") : T("patrol"+i.Patrol),
                     cmd.Scout==ScoutOrder.Send ? T("kit"+cmd.Kit) : i.PatrolX is decimal x ? T("height",x) : "—",
                     T("course"+(cmd.Course+1)),b.X));
             }
             if(_station==Scout) UpdatePatrol();
             if(_station==Safety)
             {
+                UpdateLifts(plan && !b.Stopped);
                 Write("focusRoom",_game.Inspected<0 ? T("chooseRoom") : Condition(h.Rooms[_game.Inspected]));
                 Key("defaultTeam",T("emergency",T(cmd.Emergency==OpOrder.Auto ? "peopleAutomatic" : "people"+cmd.Emergency))+"  ›",Face,plan);
                 Key("assignRoom",T("assign"),cmd.Priority>=0 && cmd.Priority==_game.Inspected ? Mint : Face,plan && _game.Inspected>=0);
@@ -214,11 +218,19 @@ namespace BastionMarch.Presentation.Bastions
             var cmd=_game.Plan;
             var i=_game.Bulletin;
             bool plan=_game.Planning, can=plan && Run.Player.RadioOnline && Run.Player.Working(OpRole.Hangar) && i.CanSend;
-            Key("unit",T("kit"+(i.Patrol==ScoutStatus.Ready ? cmd.Kit : i.Mission))+"  ›",Face,plan && i.Patrol==ScoutStatus.Ready);
+            bool garage=Run.Player.Find(OpRole.Hangar)!=null;
+            Key("unit",garage ? T("kit"+(i.Patrol==ScoutStatus.Ready ? cmd.Kit : i.Mission))+"  ›" : T("noGarageShort"),
+                Face,plan && garage && i.Patrol==ScoutStatus.Ready);
             Key("searchArea",T("sweep"),cmd.Scout==ScoutOrder.Send ? Mint : Face,can);
             Key("bringBack",T("recall"),cmd.Scout==ScoutOrder.Recall ? Brass : Face,plan && (i.CanRecall && Run.Player.RadioOnline || Run.Battle.Searching));
-            Key("noTask",T("keep"),cmd.Scout==ScoutOrder.Keep ? Mint : Face,plan);
+            Key("noTask",T("keep"),cmd.Scout==ScoutOrder.Keep ? Mint : Face,plan && garage);
             Key("intercept",T("protect"),Run.Player.Posts.Where(p=>p.Light).All(p=>cmd.GetPost(p.Id).Mode==OpMode.Patrol) ? Mint : Face,plan);
+            if(!garage)
+            {
+                Write("scoutLine",T("noGarage"));
+                Write("scoutTask",i.EnemyPatrolX is decimal spotted ? T("enemyScout",spotted) : T("noScoutHint"));
+                return;
+            }
             string place=i.PatrolX is decimal x ? T("height",x) : "—";
             string crossing=i.BridgeKnown ? T("crossed") : i.WaitingAtGap && i.Engineers ?
                 T("work",i.BuildWork,i.BuildPhases) : T("gap");

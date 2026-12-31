@@ -9,6 +9,7 @@ namespace BastionMarch.Presentation.Bastions
         internal const string ForgeId = "yard.engineers";
         internal const string ScoutId = "yard.scouts";
         internal const string LockerId = "yard.magazine";
+        internal const string ShieldId = "yard.shield";
 
         internal Sprite SpecialBay(string id, bool live, bool stocked = false)
         {
@@ -21,6 +22,7 @@ namespace BastionMarch.Presentation.Bastions
                 case ForgeId: art.BridgeKit(); break;
                 case ScoutId: art.ObserverPost(); break;
                 case LockerId: art.CartridgeRoom(stocked); break;
+                case ShieldId: art.PulseCoils(stocked); break;
                 default: art.ChainLift(); break;
             }
             return CacheSprite(key, art, new Vector2(.5f, .5f));
@@ -31,6 +33,53 @@ namespace BastionMarch.Presentation.Bastions
         // when neighbouring rooms of a different width form one station.
         private sealed partial class Art
         {
+            internal void PulseCoils(bool stable)
+            {
+                const int ceramic = 0xcac9b9, blue = 0x7ae2fa;
+                Pool(129, 128, 132, 60, Ink, 242);
+                Cable(35, 18, 187, 14, 14, Copper, 6);
+                Tube(45, 114, 178, 15, Nickel);
+                MotorCase(15, 44, 49, 88, Enamel);
+                Meter(39, 63, 13);
+                SwitchBank(22, 87, 3);
+                Lamp(25, 110, 27, stable ? blue : WorkLight);
+                // Porcelain standoffs isolate two copper windings. The arc
+                // crosses the gap only while this emitter actually projects.
+                for (int i = 0; i < 2; i++)
+                {
+                    int x = 95 + 100 * i;
+                    Tube(x - 9, 20, 18, 105, Nickel, true);
+                    for (int j = 0; j < 5; j++) Tube(x - 16, 22 + 6 * j, 32, 5, ceramic);
+                    Tube(x - 15, 50, 30, 66, Iron, true);
+                    for (int j = 0; j < 8; j++) Tube(x - 19, 58 + 6 * j, 38, 6, Copper);
+                    Plate(x - 22, 49, 44, 9, Nickel);
+                    Plate(x - 22, 106, 44, 9, Nickel);
+                    Tube(x + (i == 0 ? 17 : -29), 52, 12, 12, Brass);
+                }
+                if (_powered && stable)
+                {
+                    int[] points = {58, 55, 59, 52, 57, 55, 58};
+                    for (int i = 0; i < points.Length - 1; i++)
+                    {
+                        int x = 124 + 7 * i;
+                        Line(x, points[i], x + 7, points[i + 1], blue, 4);
+                        Line(x, points[i], x + 7, points[i + 1], 0xffffef, 2);
+                    }
+                    Light(145, 57, 74, 49, blue, 142);
+                }
+                // Guarded viewport above the instrument desk.
+                Plate(116, 37, 58, 7, Nickel);
+                Plate(116, 68, 58, 8, Nickel);
+                Rect(120, 44, 50, 24, 0x4ab7d4, 21);
+                Line(142, 45, 136, 66, 0x72a6aa);
+                MotorCase(120, 78, 50, 35, Enamel);
+                SwitchBank(127, 97, 4);
+                Lamp(130, 86, 21, stable ? blue : WorkLight);
+                Plate(12, 129, 214, 11, Iron);
+                Chevrons(116, 131, 7);
+                Light(40, 35, 76, 68, WorkLight, 74);
+            }
+
             internal void CartridgeRoom(bool stocked)
             {
                 Pool(132, 112, 128, 77, Ink, 222);

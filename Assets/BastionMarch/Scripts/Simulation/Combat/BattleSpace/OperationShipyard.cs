@@ -5,8 +5,6 @@ namespace BastionMarch.Simulation.Combat
 {
     public sealed partial class OperationHull
     {
-        private int _designBeds;
-
         // A printable room is a run on one deck. Drives, individual service
         // stations and shaft addresses have their own fixed footprints.
         private void AssembleDesign(OpReview report)
@@ -78,8 +76,8 @@ namespace BastionMarch.Simulation.Combat
             ConnectRooms();
             CheckOutfit(report);
             CheckAccess(report);
-            PlanHabitation(report);
             Weigh(report);
+            FitShields(report);
             if(report.Valid) PositionWeapons();
         }
 
@@ -140,7 +138,7 @@ namespace BastionMarch.Simulation.Combat
                 int mass=part.MassKg*room.Width/part.Width;
                 MassKg+=mass;
                 moment+=mass*room.Center.X;
-                Demand+=part.Demand;
+                Demand+=part.Demand*(room.Role==OpRole.Shield ? room.Width : 1);
                 Generation+=part.Generation*room.Width;
                 if(unit && (room.Role!=OpRole.Shaft || room.Y==0)) people+=part.Crew;
                 switch(room.Role)
@@ -176,6 +174,7 @@ namespace BastionMarch.Simulation.Combat
             SealLimit=KitLimit==0 ? 0 : Frame==OpFrame.Tracked ? 4 : 2;
             if(drives>0 && MassKg>CapacityKg) report.Mark("mass",key:'D');
             if(Generation>0 && Demand>Generation) report.Mark("power",key:'G');
+            PlanHabitation(report,people);
             if(2*Beds<people) report.Mark("berths",0,key:'Q');
             report.Record(this,people,drives,motor.HorsePower*drives);
             if(!report.Valid) return;

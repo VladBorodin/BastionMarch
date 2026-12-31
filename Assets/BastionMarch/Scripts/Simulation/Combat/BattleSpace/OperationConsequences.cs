@@ -59,7 +59,8 @@ namespace BastionMarch.Simulation.Combat
             foreach(var panel in _panels) panel.Heat=Math.Max(0,panel.Heat-loss);
             foreach(var room in _rooms) room.Heat=Math.Max(0,room.Heat-loss);
             foreach(var post in Posts) post.Cycle(vent);
-            if(AllCircuits && Working(OpRole.Battery))
+            if(Shields.Count>0) OpenShieldBudget();
+            else if(AllCircuits && Working(OpRole.Battery))
                 Charge=Math.Min(RangeArmament.Capacity,Charge+RangeArmament.Recharge);
         }
 
@@ -108,6 +109,7 @@ namespace BastionMarch.Simulation.Combat
             if(Design!=null)
             {
                 AdvanceStores();
+                if(Shields.Count>0) RecoverShields();
                 return;
             }
             var depot=Find(OpRole.Magazine);
@@ -163,6 +165,8 @@ namespace BastionMarch.Simulation.Combat
 
         internal void Travel(int fuel,int duration)
         {
+            _shieldHits?.Clear();
+            foreach(var field in Shields) field.Stow();
             SpendFuel(fuel);
             if(duration>0) Crew.RestOnMarch();
             int loss=Math.Min(100,5*duration);
@@ -178,6 +182,7 @@ namespace BastionMarch.Simulation.Combat
 
         internal void Service()
         {
+            RenewLifts();
             foreach(var r in _rooms) { r.Hp=r.MaxHp; r.Smoke=r.Fire=0; r.Heat=0; }
             foreach(var w in _walls) { w.Hp=w.MaxHp; w.Closed=false; }
             foreach(var p in _panels) { p.Hp=p.MaxHp; p.Heat=0; }

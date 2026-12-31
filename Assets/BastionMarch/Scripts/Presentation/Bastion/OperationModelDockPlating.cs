@@ -8,111 +8,152 @@ namespace BastionMarch.Presentation.Bastions
     {
         internal sealed partial class OperationSkin
         {
-            // The metalwork of the fixed fleet has authored absolute coordinates.
-            // A yard-built hull instead gets one run of panels per actual deck.
-            // Keep the decorative boxes inside the straight part of that deck.
-            private void WorkshopDeck(Press m, OperationHull hull, bool owner, int deck, float left, float right)
+            private Transform FitSide(Press m, Press symbols, SideLayout layout, OperationHull hull, bool owner)
             {
-                float y = deck * Deck;
-                m.Panel(left, y, right, y + Deck, 1.751f, _shadow, .073f);
-                MarchStringer(m, left + .069f, right - .069f, y + .112f);
-                if (!owner)
+                // The observer's telescope knows the silhouette, frame and
+                // external weapons. Only our own body can sample the room plan.
+                if (owner)
                 {
-                    Gallery(m, left, right, y, deck);
-                    return;
+                    foreach (var lift in hull.Lifts) layout.Column(lift.X);
+                    foreach (var room in hull.Rooms)
+                    {
+                        if (room.Role == OpRole.Engine && layout.Fix(room))
+                            GearAccess(m, (float)room.Center.X, (float)room.Center.Y);
+                        if (room.Role == OpRole.Hangar && layout.Fix(room))
+                            Shutter(m, (float)room.Min.X, (float)room.Max.X, room.Y * Deck);
+                        if (room.Role == OpRole.Turret && room.Width >= 2 && layout.Fix(room))
+                            BatteryWell(m, (float)room.Min.X, (float)room.Max.X, room.Y * Deck, room.Key == 'T');
+                    }
+                    var pilot = hull.Find(OpRole.Helm);
+                    if (layout.Fix(pilot))
+                        Wheelhouse(m, (float)pilot.Min.X, (float)pilot.Max.X, pilot.Y * Deck);
+                }
+                else
+                {
+                    var pilot = layout.Fit(_width * .734f, _height - 3, 3, 1, 1);
+                    if (pilot.width > 0) Wheelhouse(m, pilot.x * Pitch, pilot.xMax * Pitch, pilot.y * Deck);
                 }
 
-                foreach (var room in hull.Rooms)
+                layout.ReserveSignals();
+                string text = hull.Design?.Marking ?? "";
+                var sign = layout.Fit(_width * .69f, _height * .422f,
+                    hull.Columns >= 18 ? 6 : 5, 2, 2);
+                // Even when every straight panel is occupied, the centre
+                // of the service trunk is reserved for an identity stencil.
+                if (sign.width == 0)
+                    sign = new RectInt(owner && hull.Lifts.Count > 0 ? hull.Lifts[0].X : hull.Columns / 2, 0, 1, 2);
+                if (owner)
+                    foreach (var lift in hull.Lifts)
+                        if (sign.width > 1 || sign.x != lift.X) CableRun(m, (lift.X + .5f) * Pitch);
+                var number = Register(m, symbols, sign, text, owner);
+
+                var kit = layout.Fit(_width * .307f, _height * .716f, 4, 2, 2, 2);
+                if (kit.width > 0) Rig(m, kit);
+
+                var generator = owner ? hull.Find(OpRole.Generator) : null;
+                var intake = layout.Fit(generator != null ? (float)generator.Center.X : _width * .218f,
+                    3, 4, 2, 1);
+                if (intake.width > 0) Radiator(m, intake);
+
+                // Recessed power lines, with coupling boxes at both ends.
+                // Long hulls receive one extra run on the opposite flank.
+                for (int i = 0; i < (_width >= 60 ? 2 : 1); i++)
                 {
-                    if (room.Y != deck) continue;
-                    float l = (float)room.Min.X, r = (float)room.Max.X;
-                    float x = (l + r) * .5f;
-                    int finish = (room.X + deck) % 3 == 2 ? Steel : _paint;
-                    m.Panel(l + .042f, y + .093f, r - .039f, y + 1.963f, 1.881f, finish, .108f);
-                    m.Box(l + .209f, y + 1.834f, r - .222f, y + 1.886f, 1.897f, Bare);
-                    m.Studs(P(l + .184f, y + .25f), P(r - .184f, y + .25f), room.Width * 4, 1.92f, .039f);
-                    Wear(m, l + .27f, r - .33f, y + 1.792f, 1.963f, room.Width * 8);
-                    for (int j = 0; j < 2; j++)
-                    {
-                        float seam = j == 0 ? l + .16f : r - .16f;
-                        m.Stud(seam, y + 1.769f, 1.93f);
-                        m.Panel(seam - .053f, y + .635f, seam + .053f, y + 1.326f, 1.989f, Shade, .039f);
-                        m.Box(seam - .017f, y + .67f, seam + .012f, y + 1.267f, 2.013f, Bare);
-                    }
-                    if (room.Role == OpRole.Turret && room.Width >= 2)
-                    {
-                        OilStation(m, l, y, r - l);
-                        Slats(m, l + .369f, y + .568f, l + 1.85f, y + 1.398f, 2.053f, 5);
-                        continue;
-                    }
-                    if (room.Role is OpRole.Helm or OpRole.Command or OpRole.Radio or OpRole.Scouts)
-                    {
-                        MarchPort(m, l + .294f, y + 1.026f, room.Width * 2, (r - l - .502f) / (room.Width * 2));
-                        m.Panel(l + .423f, y + .493f, r - .404f, y + .824f, 2.196f, Shade, .044f);
-                        m.Box(l + .53f, y + .596f, r - .507f, y + .685f, 2.219f, _stripe);
-                        continue;
-                    }
-                    if (room.Role == OpRole.Hangar)
-                    {
-                        m.Panel(l + .26f, y + .082f, r - .264f, y + 1.77f, 2.12f, Coal, .158f);
-                        for (int i = 0; i < 7; i++)
-                        {
-                            float floor = y + .159f + i * .201f;
-                            m.Panel(l + .421f, floor, r - .422f, floor + .182f,
-                                2.16f, i == 5 ? _stripe : Steel, .043f, .023f);
-                        }
-                        Chevrons(m, x - .856f, y + 1.551f, 14, .213f, 2.261f);
-                        m.Lamp(l + .37f, y + 1.62f, l + .539f, y + 1.704f, 2.299f, Amber);
-                        m.Lamp(r - .537f, y + 1.62f, r - .361f, y + 1.704f, 2.299f, Amber);
-                        continue;
-                    }
-                    for (int cell = 0; cell < room.Width; cell++)
-                    {
-                        float c = l + Pitch * (cell + .5f);
-                        float mid = y + 1.036f;
-                        switch (room.Role)
-                        {
-                            case OpRole.Vent when !_fans[1]:
-                                WorkshopFan(m, c, mid);
-                                break;
-                            case OpRole.Engine:
-                                GearAccess(m, c, mid);
-                                break;
-                            case OpRole.Battery:
-                            case OpRole.Generator:
-                            case OpRole.Vent:
-                            case OpRole.Pump:
-                                m.Panel(c - 1.124f, mid - .53f, c + 1.09f, mid + .558f, 1.999f, Shade, .12f);
-                                Slats(m, c - .963f, mid - .408f, c + .947f, mid + .432f, 2.067f, 5);
-                                m.Pipe(2.287f, Bare, .051f, P(c - 1.048f, mid - .269f), P(c - .866f, mid - .581f),
-                                    P(c + .538f, mid - .581f), P(c + .753f, mid - .408f));
-                                break;
-                            case OpRole.Feed:
-                            case OpRole.Fuel:
-                                ServicePipe(m, c - 1.128f, c + .751f, mid + .077f);
-                                break;
-                            default:
-                                ServiceDoor(m, c, mid, room.Role is OpRole.Magazine or OpRole.Gun);
-                                break;
-                        }
-                    }
+                    var run = layout.Fit(_width * (i == 0 ? .363f : .802f),
+                        i == 0 ? _height - 1 : 2, i == 0 ? 4 : 3, 1, 2);
+                    if (run.width > 0) Manifold(m, run);
+                }
+                var cheek = layout.Fit(_width - 7, 3, 3, 2, 2);
+                if (cheek.width > 0) Cheek(m, cheek);
+                Signals(m);
+                return number;
+            }
+
+            private void Signals(Press m)
+            {
+                for (int i = 0; i < 2; i++)
+                {
+                    float x = i == 0 ? .317f : _width - 2.778f;
+                    m.Panel(x, .416f, x + .495f, 1.574f, 2.716f, Coal, .098f);
+                    for (int k = 0; k < 3; k++)
+                        m.Lamp(x + .094f, .584f + .298f * k, x + .39f, .823f + .298f * k,
+                            2.746f, i == 0 ? 0xcd672a : Amber);
                 }
             }
 
-            private void WorkshopFan(Press m, float x, float y)
+            private void CableRun(Press m, float x)
             {
-                int i = _fans[0] ? 1 : 0;
-                m.Panel(x - 1.165f, y - .773f, x + 1.165f, y + .773f, 2.26f, _shadow, .161f);
-                m.Panel(x - 1.013f, y - .709f, x + 1.013f, y + .709f, 2.302f, Ink, .141f);
-                var fan = new Press();
-                Fan(fan, 0, 0, i == 0 ? 1 : -1);
-                fan.Mount(_cover, "Operation ventilator " + i, _metal);
-                var tr = _fans[i] = _cover.GetChild(_cover.childCount - 1);
-                tr.localPosition = new Vector3(x, y, -.163f);
-                tr.localScale = new Vector3(.71f, .71f, 1);
-                for (int j = -2; j <= 2; j++)
-                    m.Bar(P(x + j * .417f - .122f, y - .708f), P(x + j * .417f + .122f, y + .708f),
-                        .049f, 2.821f, Bare, .011f);
+                float high = _height - .497f;
+                m.Panel(x - .865f, .497f, x + .867f, high, 1.997f, _shadow, .153f);
+                m.Panel(x - .682f, .629f, x + .681f, high - .117f, 2.013f, Ink, .136f);
+                for (int j = -1; j <= 1; j++)
+                {
+                    float a = x + j * .417f;
+                    m.Bar(P(a, .764f), P(a, high - .264f), j == 0 ? .372f : .255f, 2.15f,
+                        j < 0 ? 0x965437 : Steel, .087f);
+                    m.Bar(P(a - .073f, .765f), P(a - .073f, high - .264f), .045f, 2.17f, Bare);
+                }
+                for (float y = 1.08f; y < high; y += 2.393f)
+                {
+                    m.Panel(x - .922f, y - .127f, x + .922f, y + .127f, 2.237f, Steel, .059f);
+                    m.Stud(x - .785f, y, 2.254f, .056f);
+                    m.Stud(x + .785f, y, 2.254f, .056f);
+                }
+                m.Panel(x - .954f, high - 1.536f, x + .954f, high - .094f, 2.368f, _shadow, .154f);
+                Slats(m, x - .778f, high - 1.371f, x + .778f, high - .25f, 2.429f, 6);
+            }
+
+            private void BatteryWell(Press m, float l, float r, float y, bool main)
+            {
+                m.Panel(l + .107f, y + .128f, r - .103f, y + 1.824f, 1.944f, Coal, .24f);
+                m.Panel(l + .219f, y + .239f, r - .22f, y + 1.731f, 2.028f, Press.Coated(_shadow), .17f);
+                m.Bar(P(l + .41f, y + .39f), P(r - .633f, y + .39f), .058f, 2.087f, Bare);
+                if (!main)
+                {
+                    Slats(m, l + .516f, y + .617f, r - 2.179f, y + 1.497f, 2.11f, 5);
+                    m.Disk(r - 1.311f, y + 1.037f, .582f, 2.206f, Steel, 22, .051f, .204f);
+                    m.Disk(r - 1.311f, y + 1.037f, .397f, 2.24f, Coal, 16);
+                    m.Stud(r - 1.311f, y + 1.037f, 2.267f, .146f);
+                    return;
+                }
+                OilStation(m, l, y, r - l);
+                if (r - l > 7.4f)
+                    Slats(m, l + 3.275f, y + .653f, r - 3.388f, y + 1.324f, 2.12f, 4);
+                Chevrons(m, l + .516f, y + .708f, 4, .447f, 2.15f);
+            }
+
+            private void Shutter(Press m, float l, float r, float y)
+            {
+                m.Panel(l + .094f, y + .093f, r - .093f, y + 1.86f, 2.12f, Coal, .158f);
+                float mid = (l + r) * .5f;
+                for (int i = 0; i < 7; i++)
+                {
+                    float b = y + .208f + i * .203f;
+                    m.Panel(l + .32f, b, r - .328f, b + .179f,
+                        2.19f, i == 3 ? _stripe : i == 4 ? _shadow : Steel, .043f, .023f);
+                }
+                if (r - l > 4)
+                {
+                    m.Panel(mid - .157f, y + .117f, mid + .157f, y + 1.684f, 2.25f, Shade, .047f);
+                    for (int j = -1; j <= 1; j += 2)
+                        m.Stud(mid, y + .953f + .548f * j, 2.279f, .076f);
+                }
+                Chevrons(m, mid - .856f, y + 1.551f, 14, .213f, 2.261f);
+                m.Lamp(l + .37f, y + 1.62f, l + .539f, y + 1.704f, 2.299f, Amber);
+                m.Lamp(r - .537f, y + 1.62f, r - .361f, y + 1.704f, 2.299f, Amber);
+            }
+
+            private void Wheelhouse(Press m, float l, float r, float y)
+            {
+                // A raked armoured hood shields the single band of glass.
+                m.Plate(2.033f, Coal, .21f, .058f, P(l + .143f, y + .303f),
+                    P(l + .61f, y + 1.851f), P(r - .195f, y + 1.851f), P(r - .623f, y + .303f));
+                m.Plate(2.151f, Press.Coated(_shadow), .18f, .06f, P(l + .304f, y + .392f),
+                    P(l + .698f, y + 1.748f), P(r - .313f, y + 1.748f), P(r - .689f, y + .392f));
+                int count = Mathf.Max(1, Mathf.RoundToInt((r - l - 1.3f) / 1.543f));
+                MarchPort(m, l + .75f, y + .851f, count, (r - l - 1.277f) / count);
+                m.Bar(P(l + .493f, y + 1.642f), P(r - .189f, y + 1.642f), .234f, 2.488f, _paint, .059f);
+                m.Bar(P(l + .634f, y + .591f), P(r - .891f, y + .591f), .123f, 2.365f, _stripe);
             }
 
             private void GearAccess(Press m, float x, float y)
@@ -151,17 +192,6 @@ namespace BastionMarch.Presentation.Bastions
                 m.Stud(x, y, 2.52f, .119f);
                 foreach (int side in new[] { -1, 1 })
                     m.Studs(P(x + .914f * side, y - .433f), P(x + .768f * side, y + .416f), 4, 2.39f);
-            }
-
-            private void ServiceDoor(Press m, float x, float y, bool caution)
-            {
-                m.Panel(x - 1.167f, y - .621f, x + 1.167f, y + .604f, 2.001f, _shadow, .132f);
-                m.Panel(x - 1.047f, y - .469f, x + 1.037f, y + .497f, 2.075f, _paint, .109f);
-                m.Studs(P(x - .936f, y + .346f), P(x + .934f, y + .346f), 6, 2.113f);
-                m.Pipe(2.153f, Bare, .048f, P(x - .362f, y - .079f), P(x - .247f, y + .076f),
-                    P(x + .249f, y + .076f), P(x + .363f, y - .079f));
-                if (caution) Chevrons(m, x - .703f, y - .436f, 8, .286f, 2.183f);
-                else m.Box(x + .653f, y - .367f, x + .953f, y - .233f, 2.195f, 0xb18a5c);
             }
         }
     }

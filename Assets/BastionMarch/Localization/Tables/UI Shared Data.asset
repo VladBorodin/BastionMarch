@@ -6107,6 +6107,258 @@ MonoBehaviour:
     m_Key: op.yardRebuilt
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371491481
+    m_Key: showcase.roomCabin
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491482
+    m_Key: yard.partJ
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491483
+    m_Key: yard.useJ
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491484
+    m_Key: yard.warnshieldSize
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491485
+    m_Key: yard.warnshieldLimit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491486
+    m_Key: yard.warnshieldEdge
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491487
+    m_Key: yard.warnshieldReserve
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491488
+    m_Key: yard.warnfootOnly
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491489
+    m_Key: yard.shaftSpace
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491490
+    m_Key: yard.metric8
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491491
+    m_Key: op.roomShield
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491492
+    m_Key: op.shieldHit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491493
+    m_Key: op.shieldOff
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491494
+    m_Key: op.shieldBreak
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491495
+    m_Key: op.shieldReady
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491496
+    m_Key: op.impactShield
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491497
+    m_Key: op.fieldPower
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491498
+    m_Key: op.yardClassic
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491499
+    m_Key: op.yardLegacy
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491500
+    m_Key: yard.paint
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491501
+    m_Key: yard.coat0
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491502
+    m_Key: yard.coat1
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491503
+    m_Key: yard.coat2
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491504
+    m_Key: yard.coat3
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491505
+    m_Key: yard.coat4
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491506
+    m_Key: yard.coat5
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491507
+    m_Key: yard.nameplate
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491508
+    m_Key: yard.markTitle
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491509
+    m_Key: yard.markHelp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491510
+    m_Key: yard.clearName
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491511
+    m_Key: yard.applyName
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491512
+    m_Key: yard.cancelName
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491513
+    m_Key: yard.liftTest
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491514
+    m_Key: yard.liftStop
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491515
+    m_Key: op.liftStopped
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491516
+    m_Key: op.liftBack
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491517
+    m_Key: op.liftAbort
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491518
+    m_Key: op.liftOut
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491519
+    m_Key: op.liftRoof
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491520
+    m_Key: op.liftBurst
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491521
+    m_Key: op.cargo
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491522
+    m_Key: op.freight
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491523
+    m_Key: op.liftIdle
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491524
+    m_Key: op.liftCollect
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491525
+    m_Key: op.liftTransit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491526
+    m_Key: op.liftOpening
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491527
+    m_Key: op.liftOutside
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491528
+    m_Key: op.liftReturning
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491529
+    m_Key: op.stand
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491530
+    m_Key: op.liftNo
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491531
+    m_Key: op.toRoof
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491532
+    m_Key: op.toKeel
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491533
+    m_Key: op.liftRecall
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491534
+    m_Key: op.liftHelp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491535
+    m_Key: op.outsideHelp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491536
+    m_Key: op.cargoHelp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491537
+    m_Key: op.readyHelp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491538
+    m_Key: op.footHelp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491539
+    m_Key: op.roofHelp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491540
+    m_Key: op.standHelp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491541
+    m_Key: op.noGarage
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491542
+    m_Key: op.noScoutHint
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491543
+    m_Key: op.noGarageShort
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

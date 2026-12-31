@@ -58,12 +58,15 @@ namespace BastionMarch.Simulation.Combat
         {
             var ai=OpposingOrder(foe);
             _enemy.Emergency=Ai ? _enemy.Fuse>0 ? OpOrder.Cool : OpOrder.Seal : OpOrder.Auto;
-            WestPose=Maneuver(Own,_west,false,_orders.Withdraw ? -1 : _orders.Course);
+            Own.BoardBeforeMoving=_orders.Withdraw || _orders.Course!=0 || Stopped;
+            bool recall=Own.BoardBeforeMoving && System.Linq.Enumerable.Any(Own.Lifts,l=>l.KeelOpen);
+            WestPose=Maneuver(Own,_west,false,recall ? 0 : _orders.Withdraw ? -1 : _orders.Course);
             _eastPose=Maneuver(_enemy,_east,true,ai.Course);
             _interceptor=null;
             if(old.IdentifiedX is decimal first) { _westLast=(double)first; _westSeenAt=Tick; }
             if(foe.IdentifiedX is decimal other) { _eastLast=(double)other; _eastSeenAt=Tick; }
             int eastDamage=ExecuteBattery(WestPose,_orders,old,_observedSpeed);
+            if(eastDamage<100) eastDamage=Math.Min(100,eastDamage+CoverPatrol(old));
             int westDamage=ExecuteBattery(_eastPose,ai,foe,_enemyObservation);
             Own.SpendFuel(BattleFuel(Own,WestPose.Velocity));
             _enemy.SpendFuel(BattleFuel(_enemy,_eastPose.Velocity));
@@ -110,8 +113,9 @@ namespace BastionMarch.Simulation.Combat
         {
             var h=pose.Hull;
             var signal=OpSignal.None;
+            if(h.TripodTick==h.Tick) signal|=OpSignal.Light;
             if(pose.Velocity!=0 && !(pose.Facing*pose.Velocity<0 && (screen || view.SmokeLeft>0)))
-                signal=OpSignal.Motion;
+                signal|=OpSignal.Motion;
             foreach(var p in h.Posts)
                 if(p.Status=="fired")
                     signal|=p.Artillery ? OpSignal.Artillery : p.Light ? OpSignal.Light : OpSignal.Energy;
@@ -142,6 +146,7 @@ namespace BastionMarch.Simulation.Combat
 
         private string ImpactResult(Round r)
         {
+            if(r.Contact.Part==OpRole.Shield) return "impactShield";
             if(r.Contact.Hit) return r.Bounce ? "impactBounce" : "hit";
             // A miss classification uses the observed silhouette only.
             if(r.Contact.Point.X<(double)Intel.MinX.Value) return "impactShort";

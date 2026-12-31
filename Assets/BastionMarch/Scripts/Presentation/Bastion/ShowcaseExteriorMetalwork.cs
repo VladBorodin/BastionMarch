@@ -71,10 +71,16 @@ namespace BastionMarch.Presentation.Bastions
                 });
             }
 
+            // Opaque steel only uses RGB. Reserve the low alpha flag for
+            // faces sprayed at the yard. Lamps, glass and running gear keep
+            // their authored colour even when mounted over a painted panel.
+            private const int Spray = 1 << 24;
+            internal static int Coated(int rgb) => rgb | Spray;
+
             private static Color32 Tint(int rgb, float scale)
             {
                 byte Channel(int shift) => (byte)Mathf.Min(255, ((rgb >> shift) & 255) * scale);
-                return new Color32(Channel(16), Channel(8), Channel(0), 255);
+                return new Color32(Channel(16), Channel(8), Channel(0), (byte)((rgb & Spray) == 0 ? 255 : 0));
             }
 
             private void Add(Vector2 p, float depth, Vector3 normal, Color32 tint)

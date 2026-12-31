@@ -179,7 +179,8 @@ namespace BastionMarch.Presentation.Bastions
                     else if(intel.EnemyPatrolX is decimal enemy && Mathf.Abs(ProjectX((double)enemy)-mark.x)<14 && -mark.y>30)
                         Choose(_game.Hull.Posts.FirstOrDefault(p=>p.Light)?.Id ?? 0);
                     else if(_station==Scout)
-                        Edit(()=>{if(intel.CanSend){ _game.Plan.ScoutX=Math.Max(1,x); _game.Plan.Scout=ScoutOrder.Send; }});
+                        Edit(()=>{if(intel.CanSend && _game.Hull.Working(OpRole.Hangar) && _game.Hull.RadioOnline)
+                            { _game.Plan.ScoutX=Math.Max(1,x); _game.Plan.Scout=ScoutOrder.Send; }});
                     else if(Gun) OrderTarget(x,_game.Plan.GetPost(_station).Height,false);
                     else Choose(0);
                     return;

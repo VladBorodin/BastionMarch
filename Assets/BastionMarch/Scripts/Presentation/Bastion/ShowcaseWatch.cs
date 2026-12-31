@@ -18,19 +18,27 @@ namespace BastionMarch.Presentation.Bastions
             internal readonly SpriteRenderer Figure;
             internal readonly HabitationKind Kind;
             internal readonly Vector3 Origin;
+            internal readonly bool Opposite;
             internal readonly float Offset, Pace;
 
-            internal Actor(SpriteRenderer figure, HabitationKind kind, int x, int deck, int width, int watch, int slot)
+            internal Actor(SpriteRenderer figure, HabitationKind kind, int x, int deck, int width, int watch, int slot,
+                Vector2Int? anchor)
             {
                 Figure = figure;
                 Kind = kind;
+                Opposite = anchor.HasValue && kind == HabitationKind.Galley && (slot & 1) != 0;
                 int seed = x * 4 + deck * 23 + watch * 13 + slot * 5;
                 Offset = 2f + seed;
                 Pace = .94f + (seed % 11) * .013f;
                 // Top left artwork coordinates. Feet stand on y=147. A sleeping
                 // silhouette instead sits on a mattress at y=64 or y=108.
                 int column = 0, surface = 147;
-                if (Kind == HabitationKind.Bunks)
+                if (anchor.HasValue)
+                {
+                    column = anchor.Value.x;
+                    surface = anchor.Value.y;
+                }
+                else if (Kind == HabitationKind.Bunks)
                 {
                     int bed = (slot + x + deck + watch) % (width == 2 ? 8 : 2);
                     column = 82 + 96 * (bed / 2);
@@ -78,10 +86,11 @@ namespace BastionMarch.Presentation.Bastions
         internal void Seat(SpriteRenderer figure, HabitationRoom room, int watchIndex, int slot)
             => Seat(figure, room.Kind, room.Position.X, room.Position.Deck, room.Width, watchIndex, slot);
 
-        internal void Seat(SpriteRenderer figure, HabitationKind kind, int x, int deck, int width, int watchIndex, int slot)
+        internal void Seat(SpriteRenderer figure, HabitationKind kind, int x, int deck, int width, int watchIndex, int slot,
+            Vector2Int? anchor = null)
         {
             if (_sheet == null) CreateSheet();
-            _actors.Add(new Actor(figure, kind, x, deck, width, watchIndex, slot));
+            _actors.Add(new Actor(figure, kind, x, deck, width, watchIndex, slot, anchor));
         }
 
         internal Sprite AisleFrame(bool moving, bool linen, float distance, float time)
@@ -100,7 +109,7 @@ namespace BastionMarch.Presentation.Bastions
                 if (actor.Figure == null) continue;
                 float t = (float)(_elapsed * actor.Pace + actor.Offset);
                 var (pose, frame, x, left) = Sample(actor.Kind, t);
-                actor.Figure.flipX = left;
+                actor.Figure.flipX = actor.Opposite ^ left;
                 actor.Figure.transform.localPosition = actor.Origin + Vector3.right * (x / Ppu);
                 actor.Figure.sprite = _frames[(int)pose * Frames + frame];
             }

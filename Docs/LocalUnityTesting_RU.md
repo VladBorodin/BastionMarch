@@ -94,6 +94,27 @@ try {
 }
 ```
 
+Для проверки [люков и кабины](OperationLift_RU.md), [планировки](OperationLiving_RU.md),
+[энергетических щитов](OperationShield_RU.md) и [борта](OperationLivery_RU.md)
+выполните следующие команды. В обычном прогоне переменную можно пропустить.
+Она включает 24-секундную запись окраски, смены разрезов и пробного цикла
+кабины. Тест использует отдельный слот в Library и временную клавиатуру
+Input System, удаляет её после проверки ввода и восстанавливает прежнее
+устройство. Пути ищите в PlayMode.log по именам `OperationFitting`,
+`OperationTripod`, `OperationLanding`, `LivingDeck`, `OperationShield`,
+`YardLivery`, `YardFinishes`, `YardShort` и `YardStock`.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform EditMode -TestFilter 'OperationCustomizationTests;OperationLivingTests;OperationLiftTests;OperationShieldTests' -ExpectedCount 40
+$previous = $env:BASTIONMARCH_CAPTURE_FITTING
+try {
+    $env:BASTIONMARCH_CAPTURE_FITTING = '1'
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter 'OperationFittingTests;OperationLivingVisualTests;OperationShieldArtTests;OperationLiveryTests' -ExpectedCount 10
+} finally {
+    $env:BASTIONMARCH_CAPTURE_FITTING = $previous
+}
+```
+
 Для короткой проверки основного выезда в [операции «Рубеж»](Operation_RU.md)
 запустите два фильтра ниже. Имена классов OperationFrontTests совпадают
 в двух разных сборках. PlayMode сохраняет 13 кадров `Front` и два

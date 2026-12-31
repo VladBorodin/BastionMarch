@@ -35,10 +35,12 @@ namespace BastionMarch.Presentation.Bastions
                         from = axis + .32f;
                     }
                 }
-                if (!shaft || room.Y == 0) Girder(load, from, r, y);
+                if (!shaft) Girder(load, from, r, y);
+                else if (room.Y == 0) HatchSeat(load, l, r, y);
                 if (room.Y == hull.Decks - 1)
                 {
-                    if (hull.Design != null && room.Role == OpRole.Turret)
+                    if (shaft) HatchSeat(load, l, r, y + 2);
+                    else if (hull.Design != null && room.Role == OpRole.Turret)
                     {
                         float hatch = (l + r) * .5f;
                         Girder(load, l, hatch - .32f, y + 2);
@@ -68,6 +70,12 @@ namespace BastionMarch.Presentation.Bastions
                     Pier(load, (float)wall.Start.X, (float)wall.Start.Y, wall.Passage);
             back.Mount(parent, "Operation structure", finish);
             load.Mount(parent, "Deck girders and portals", finish);
+        }
+
+        private static void HatchSeat(Press load, float l, float r, float y)
+        {
+            Girder(load, l, l + .79f, y);
+            Girder(load, r - .79f, r, y);
         }
 
         private static void Trunk(Press back, Press load, float x, float top)
