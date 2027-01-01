@@ -112,9 +112,13 @@ namespace BastionMarch.Presentation.Bastions
                 light.Mount(_light, "Signal", _steel);
             }
 
-            internal void Ramp(OperationRoad road, Material flat, bool powered)
+            internal void Ramp(OperationRoad road, Material flat, bool powered, float clearance, float progress)
             {
-                bool fitted = road?.Hatch == _lift;
+                float extension = _hull.Landing.Room == _lift.Stops[0] ?
+                    OperationModel.Opening(_hull.Landing, progress) : 0;
+                if (_hull.FieldOps && _lift.KeelOpen)
+                    extension = _lift.OnGround ? 1 : Mathf.SmoothStep(0, 1, progress);
+                bool fitted = road?.Hatch == _lift || road == null && extension > 0;
                 if (!fitted && _ramp == null) return;
                 if (_ramp == null)
                 {
@@ -126,7 +130,10 @@ namespace BastionMarch.Presentation.Bastions
                 Visible(_shutters[0], !fitted);
                 Visible(_shutters[1], !fitted);
                 if (Visible(_ramp.Root, fitted))
-                    _ramp.Sample(road.HatchExtension, road.Ground, powered);
+                {
+                    if (road != null) _ramp.Sample(road.HatchExtension, road.Ground, powered);
+                    else _ramp.Sample(extension, _ => -clearance, powered);
+                }
             }
 
             internal void Sample(float time, bool cut, bool observe, float progress, bool test, float ground,
@@ -215,8 +222,9 @@ namespace BastionMarch.Presentation.Bastions
                     actor.enabled = true;
                     float target = (.65f + i / 2 * .78f) * (actor.flipX ? -1 : 1);
                     float arrival = Mathf.SmoothStep(0, 1, progress * 1.33f - i * .045f);
+                    float drop = _hull.FieldOps ? ground - ConvoyHatch.FlatDeckHeight * (1-arrival) : ground * arrival;
                     actor.transform.localPosition = new Vector3(target * arrival,
-                        .73f - ground * arrival + Mathf.Sin(time * 2.4f + i) * .012f, -4.58f);
+                        .73f - drop + Mathf.Sin(time * 2.4f + i) * .012f, -4.58f);
                 }
                 for (int i = count; i < _landing.Count; i++) _landing[i].enabled = false;
             }

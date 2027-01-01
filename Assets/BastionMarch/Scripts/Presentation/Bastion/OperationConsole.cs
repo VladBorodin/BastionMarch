@@ -344,7 +344,7 @@ namespace BastionMarch.Presentation.Bastions
             if(!_game.Combat || _game.Personnel) return;
             var b=Run.Battle;
             var i=b.Intel;
-            float t=_game.Playing ? Mathf.Clamp01((_game.Progress-.15f)/.85f) : 1;
+            float t=_game.ShotProgress;
             bool selected=_game.Plan.Priority>=0 && !_enlarge;
             if(selected)
             {
@@ -365,7 +365,7 @@ namespace BastionMarch.Presentation.Bastions
             }
             Show(_selection,selected);
             Mark(_cursor,TargetX(),0,3);
-            Mark(_position,b.WestPose.X+b.WestPose.Velocity*t,29,Scale(b.Own.Width));
+            Mark(_position,b.WestPose.X+b.WestPose.Velocity*_game.Progress,29,Scale(b.Own.Width));
             Mark(_fix,_game.Contact ? b.SeenX : null,29,_game.Contact ? Scale(b.Observed.Width) : 15);
             Mark(_patrol,(double?)i.PatrolX,43,9);
             Mark(_enemyPatrol,(double?)i.EnemyPatrolX,43,9);

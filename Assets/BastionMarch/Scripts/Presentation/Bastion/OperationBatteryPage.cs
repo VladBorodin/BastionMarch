@@ -79,7 +79,7 @@ namespace BastionMarch.Presentation.Bastions
             foreach(var gun in h.Posts.Where(p=>p.InGroup(_batteryGroup)))
             {
                 total++;
-                if(gun.Intercepts) guards++;
+                if(h.FieldOps || gun.Intercepts) guards++;
                 var order=cmd.GetPost(gun.Id);
                 if(order.Mode==OpMode.Hold) held++;
                 if(order.Mode==OpMode.Player) personal++;
@@ -88,7 +88,7 @@ namespace BastionMarch.Presentation.Bastions
             Write("batteryInfo",T("batteryInfo",ready,total,held,personal,T("fire"+cmd.Fire)));
             Key("batteryCrew",T("batteryCrew"),Face,planning && total>0);
             Key("batteryHold",T("batteryHold"),Face,planning && total>0);
-            Key("batteryPatrol",T("protect"),Face,planning && guards>0);
+            Key("batteryPatrol",T(h.FieldOps ? "smallMode" : "protect"),Face,planning && guards>0);
         }
     }
 }

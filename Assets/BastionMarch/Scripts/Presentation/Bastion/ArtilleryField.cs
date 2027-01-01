@@ -16,6 +16,7 @@ namespace BastionMarch.Presentation.Bastions
             {
                 var chunk = ArtilleryField.Node(root, "Quarry "+i);
                 chunk.localPosition = new Vector3(i*576,0);
+                if (i == 1) _secondSurvey = chunk;
                 BuildRoad(chunk,road,roads[i]);
                 Roadside(chunk,road,flat);
             }

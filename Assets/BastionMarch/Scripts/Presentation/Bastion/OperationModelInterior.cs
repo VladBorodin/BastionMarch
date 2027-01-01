@@ -91,7 +91,7 @@ namespace BastionMarch.Presentation.Bastions
                 _shaftCutaway = shaftCutaway;
                 foreach (var hoist in _hoists)
                 {
-                    hoist.Ramp(road, _flat, powered);
+                    hoist.Ramp(road, _flat, powered, clearance, progress);
                     hoist.Sample(time, cut, observe, _advance, testLift, clearance, shaftCutaway, powered);
                 }
                 if (cut && !domestic && _inside == null) Open();

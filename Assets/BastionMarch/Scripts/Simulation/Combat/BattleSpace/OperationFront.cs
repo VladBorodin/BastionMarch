@@ -57,7 +57,7 @@ namespace BastionMarch.Simulation.Combat
                 shell.Height=Tick%14<7 ? 4 : 7;
                 // Alternate between the centre and sectors of the visible outline.
                 // Do not read enemy room coordinates for fire control.
-                if(view.Visual)
+                if(view.Visual && (!_enemy.FieldOps || !view.EnemyPatrolFired))
                 {
                     shell.Mode=OpMode.Player;
                     int half=(int)((view.MaxX.Value-view.MinX.Value)/2);
@@ -74,19 +74,32 @@ namespace BastionMarch.Simulation.Combat
         {
             var ai=OpposingOrder(foe);
             _enemy.Emergency=Ai ? _enemy.Fuse>0 ? OpOrder.Cool : OpOrder.Seal : OpOrder.Auto;
-            Own.BoardBeforeMoving=_orders.Withdraw || _orders.Course!=0 || Stopped;
-            bool recall=Own.BoardBeforeMoving && System.Linq.Enumerable.Any(Own.Lifts,l=>l.KeelOpen);
-            WestPose=Maneuver(Own,_west,false,recall ? 0 : _orders.Withdraw ? -1 : _orders.Course);
-            _eastPose=Maneuver(_enemy,_east,true,ai.Course);
+            if(Own.FieldOps)
+            {
+                int course=Approach(Own,old,WestPose,_west,_orders.Withdraw ? -1 : _orders.Course,
+                    Phase==1 ? _orders.Scout : ScoutOrder.Keep,_orders.Withdraw);
+                int opposing=Approach(_enemy,foe,_eastPose,_east,ai.Course,ScoutOrder.Keep,_escape>0);
+                WestPose=Maneuver(Own,_west,false,course);
+                _eastPose=Maneuver(_enemy,_east,true,opposing);
+            }
+            else
+            {
+                Own.BoardBeforeMoving=_orders.Withdraw || _orders.Course!=0 || Stopped;
+                bool recall=Own.BoardBeforeMoving && System.Linq.Enumerable.Any(Own.Lifts,l=>l.KeelOpen);
+                WestPose=Maneuver(Own,_west,false,recall ? 0 : _orders.Withdraw ? -1 : _orders.Course);
+                _eastPose=Maneuver(_enemy,_east,true,ai.Course);
+            }
             _interceptor=null;
             if(old.IdentifiedX is decimal first) { _westLast=(double)first; _westSeenAt=Tick; }
             if(foe.IdentifiedX is decimal other) { _eastLast=(double)other; _eastSeenAt=Tick; }
             int eastDamage=ExecuteBattery(WestPose,_orders,old,_observedSpeed);
             if(eastDamage<100) eastDamage=Math.Min(100,eastDamage+CoverPatrol(old));
             int westDamage=ExecuteBattery(_eastPose,ai,foe,_enemyObservation);
+            if(Own.FieldOps) westDamage=Math.Min(100,westDamage+CoverFromPosts(foe));
             Own.SpendFuel(BattleFuel(Own,WestPose.Velocity));
             _enemy.SpendFuel(BattleFuel(_enemy,_eastPose.Velocity));
             ResolveFlights();
+            if(Own.FieldOps) ResolvePostHits();
             Own.EndStep();
             _enemy.EndStep();
 

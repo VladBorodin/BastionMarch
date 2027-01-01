@@ -25,15 +25,19 @@ namespace BastionMarch.Presentation.Bastions
             private float _height, _origin, _sin, _cos;
             private OperationRoad _road;
             internal Transform Chassis { get; }
+            internal GroundContact Contact { get; }
 
             internal OperationBogie(Transform parent, OperationHull hull, Material steel, Material flat,
                 Material sprites)
             {
                 var chassis = Chassis = Node(parent, "Operation running gear");
                 float width = (float)hull.Width;
+                Contact = new GroundContact(width);
                 if (hull.Stationary)
                 {
                     Foundation(width).Mount(chassis, "Operation caissons", steel);
+                    Contact.Add(.45f, width - .45f, .52f);
+                    Contact.Upload();
                     return;
                 }
                 float clearance = hull.Frame switch
@@ -75,6 +79,8 @@ namespace BastionMarch.Presentation.Bastions
                         carrier.localPosition = P(_trainStarts[i], 0);
                         carrier.localScale = new Vector3(stretch, scale, 1);
                         _trains[i] = new MarchTrack(carrier, i, template, steel);
+                        Contact.Add(_trainStarts[i] + stretch * _trains[i].FirstRoller,
+                            _trainStarts[i] + stretch * _trains[i].LastRoller, 1.36f);
                         Saddle(mounts, hull, _trainStarts[i], run);
                     }
                     mounts.Mount(chassis, "Operation suspension rail", steel);
@@ -86,7 +92,8 @@ namespace BastionMarch.Presentation.Bastions
                 _dust = gear.GetChild(0);
                 if (sections != null)
                     for (int i = 0; i < sections.Length; i++) sections[i] /= _scale;
-                _gear.FitOperation(hull.Frame, width / _scale, groups, sections);
+                _gear.FitOperation(hull.Frame, width / _scale, groups, sections, Contact, _scale);
+                Contact.Upload();
             }
 
             // The rigid beam sits behind the moving top run. The two angled
@@ -174,6 +181,7 @@ namespace BastionMarch.Presentation.Bastions
                 Visible(_dust, effects);
                 _gear.Sample(distance / _scale, travel / _scale, _ground, powered, speed / _scale, dt,
                     road?.Boost == true ? 1 : 0);
+                _gear.FootContacts(Contact, _scale);
                 if (_trains == null) return;
                 for (int i = 0; i < _trains.Length; i++)
                 {
@@ -225,7 +233,8 @@ namespace BastionMarch.Presentation.Bastions
 
         internal sealed partial class ConvoyGear
         {
-            internal void FitOperation(OpFrame drive, float width, int groups, float[] sections = null)
+            internal void FitOperation(OpFrame drive, float width, int groups, float[] sections,
+                GroundContact shadow, float scale)
             {
                 _centre = width * .5f;
                 var beam = new Press();
@@ -256,6 +265,7 @@ namespace BastionMarch.Presentation.Bastions
                         {
                             case OpFrame.Wheeled:
                                 _axles.Add(new Axle(this, beam, AxleCount, x));
+                                shadow.Add(x * scale - .18f, x * scale + .18f, .83f);
                                 break;
                             case OpFrame.Walker:
                                 _legs.Add(new Leg(this, beam, FootCount, x, true));
@@ -264,6 +274,7 @@ namespace BastionMarch.Presentation.Bastions
                             case OpFrame.Gravity:
                                 if (_field == null) _field = SoftSprite(true);
                                 _emitters.Add(new FieldUnit(this, beam, EmitterCount, x, pitch));
+                                shadow.Add(x * scale, x * scale, pitch * scale * .68f, .29f);
                                 break;
                         }
                     }
@@ -271,6 +282,18 @@ namespace BastionMarch.Presentation.Bastions
                         _dust.Trail(left + pitch * .5f, right - pitch * .5f, drive == OpFrame.Wheeled ? .81f : .45f);
                 }
                 beam.Mount(_body, "Operation drive rail", _steel);
+            }
+
+            internal void FootContacts(GroundContact shadow, float scale)
+            {
+                if (_legs.Count == 0) return;
+                shadow.Clear();
+                foreach (var leg in _legs)
+                {
+                    float x = leg.SoleX * scale;
+                    shadow.Add(x - .29f, x + .29f, .48f, leg.Weight);
+                }
+                shadow.Upload();
             }
         }
     }

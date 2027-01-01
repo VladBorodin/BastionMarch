@@ -7,7 +7,7 @@ namespace BastionMarch.Presentation.Bastions
 {
     // Geometry is positioned in strip metres, then rebased as a single unit
     // when the landscape wraps. A smoke screen stays at its launch point.
-    internal sealed class OperationApproach : IDisposable
+    internal sealed partial class OperationApproach : IDisposable
     {
         private readonly Transform _lane, _bank, _cloud;
         private readonly LongGunScout _own, _other;
@@ -16,10 +16,39 @@ namespace BastionMarch.Presentation.Bastions
         private readonly SpriteRenderer[] _smoke;
         private RangeIntelView _before;
         private bool _fromEast;
+        private Transform _tray;
+        private void Tray(OpPose hull,float lift)
+        {
+            var ramp=hull.Hull.Landing;
+            bool needed=lift>0 && ramp.Room>=0 && hull.Hull.Rooms[ramp.Room].Role==OpRole.Hangar;
+            if(!needed)
+            {
+                if(_tray!=null) Visible(_tray,false);
+                return;
+            }
+            if(_tray==null)
+            {
+                var bed=new ShowcaseBatch();
+                bed.Plate(-3.06f,-.176f,6.12f,.171f,-3.48f,0x353934);
+                bed.Rect(-3.04f,-.041f,6.08f,.041f,-3.53f,0xa5a692);
+                for(int j=0;j<20;j++)
+                {
+                    float x=-2.98f+.303f*j;
+                    bed.Line(x,-.151f,x+.071f,-.064f,.079f,-3.54f,0xcc933e);
+                }
+                _tray=bed.Finish(_lane,"Garage transfer deck",_flat).transform;
+            }
+            Visible(_tray,true);
+            _tray.localPosition=new Vector3((float)hull.World(hull.Hull.Rooms[ramp.Room].Center).X,lift,0);
+        }
+
 
         internal OperationApproach(Transform root, Material steel, Material flat, Material sprites)
         {
             _lane = Node(root, "Operation field");
+            _steel=steel;
+            _flat=flat;
+            _sprites=sprites;
             _own = new LongGunScout(_lane, steel, flat, sprites, false, printed: true);
             _other = new LongGunScout(_lane, steel, flat, sprites, true, printed: true);
             _bank = Node(_lane, "Crossing approaches");
@@ -45,32 +74,21 @@ namespace BastionMarch.Presentation.Bastions
 
         internal void Before(RangeIntelView previous) => _before = previous;
 
-        // Only interpolate between two observations. A lost contact never
-        // leaks the next step or an extrapolated path through the smoke.
-        internal float? Friendly(OperationEngagement battle, float phase)
-        {
-            if (battle.Intel.PatrolX is not decimal at) return null;
-            float prior = _before?.PatrolX is decimal x ? (float)x :
-                _before?.Patrol == ScoutStatus.Ready ? (float)battle.WestPose.X : (float)at;
-            return Mathf.Lerp(prior, (float)at, phase);
-        }
-
         internal void Sample(OperationEngagement battle, float phase, float time, float origin,
-            float focus, bool effects, RangeIntelView bulletin)
+            float focus, bool effects, RangeIntelView bulletin, float? own, float? other, BastionOperation game)
         {
             Visible(_lane, true);
             _lane.localPosition = new Vector3(origin, 0);
             var view = battle.Intel;
-            var own = Friendly(battle, phase);
-            float? other = bulletin.EnemyPatrolX.HasValue ? (float?)view.EnemyPatrolX : null;
-            if (other.HasValue && _before?.EnemyPatrolX is decimal prior)
-                other = Mathf.Lerp((float)prior, other.Value, phase);
+            FieldDetail(game,focus,time,own,other);
             const float viewport = 180;
             _own.Mission(view.Mission, view.Dismounted, view.BuildWork > 0 && !view.BridgeKnown);
             _other.Mission(bulletin.EnemyMission ?? EngineerMission.Scout, bulletin.EnemyDismounted,
                 bulletin.BridgeWork > 0 && !bulletin.BridgeKnown && bulletin.EnemyPatrolX == OpField.GapEast + 3);
+            float lift=own.HasValue ? game.PatrolLift(out _) : 0;
+            Tray(battle.WestPose,lift);
             _own.Sample(own.HasValue && Mathf.Abs(own.Value - focus) < viewport ? own : null,
-                time, view.Patrol == ScoutStatus.Returning);
+                time, view.Patrol == ScoutStatus.Returning, lift);
             _other.Sample(other.HasValue && Mathf.Abs(other.Value - focus) < viewport ? other : null,
                 time, false);
             if (!view.BridgeKnown)
@@ -139,6 +157,7 @@ namespace BastionMarch.Presentation.Bastions
             _other.Dispose();
             _crossing.Dispose();
             _effects.Dispose();
+            _bursts?.Dispose();
         }
     }
 }

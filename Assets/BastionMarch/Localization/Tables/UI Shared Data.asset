@@ -7951,6 +7951,66 @@ MonoBehaviour:
     m_Key: op.toBastionKey
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371491942
+    m_Key: op.smallRisk
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491943
+    m_Key: op.smallMode
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491944
+    m_Key: op.smallContact
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491945
+    m_Key: op.postDown
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491946
+    m_Key: op.watchOwn
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491947
+    m_Key: op.watchOther
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491948
+    m_Key: op.coverHint
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491949
+    m_Key: op.landingTravel
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491950
+    m_Key: op.landingBraking
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491951
+    m_Key: op.landingLowering
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491952
+    m_Key: op.landingParked
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491953
+    m_Key: op.landingOpening
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491954
+    m_Key: op.landingClosing
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491955
+    m_Key: op.landingOpen
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491956
+    m_Key: op.landingRaising
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

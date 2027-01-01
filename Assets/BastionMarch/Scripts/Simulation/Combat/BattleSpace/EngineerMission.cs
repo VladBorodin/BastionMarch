@@ -11,6 +11,16 @@ namespace BastionMarch.Simulation.Combat
 
     internal static class EngineerMissionRules
     {
+        // Loaded ground speeds in metres per action phase. Earlier sorties
+        // use the recorded fixed steps below, including their first phase.
+        internal static decimal Cruise(this EngineerMission mission) => mission switch
+        {
+            EngineerMission.Foot => mission.Speed(true),
+            EngineerMission.BridgeLayer => 18m,
+            EngineerMission.Carrier => 20m,
+            _ => 27m
+        };
+
         internal static decimal Speed(this EngineerMission mission, bool tactical = false) => tactical ? mission switch
         {
             EngineerMission.Foot => 2.4m,

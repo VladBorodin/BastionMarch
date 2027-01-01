@@ -72,7 +72,7 @@ namespace BastionMarch.Presentation.Bastions
         {
             var h=Run.Player;
             var cmd=_game.Plan;
-            bool garage=h.PatrolFleet.Count>0;
+            bool garage=PatrolAccess(h);
             string crossing=i.BridgeKnown ? T("crossed") : i.WaitingAtGap && i.Engineers ?
                 T("work",i.BuildWork,i.BuildPhases) : T("gap");
             string status=!garage ? T("noGarageShort") : i.Patrol==ScoutStatus.Lost ? T("patrolLost") :
@@ -82,6 +82,8 @@ namespace BastionMarch.Presentation.Bastions
                 T("motorTeam",h.PatrolTeam,T("patrol"+i.Patrol),i.PatrolX.GetValueOrDefault(),i.PatrolDamage,
                     i.PatrolSightRadius,crossing);
             bool pending=i!=Run.Battle.Intel;
+            if(h.Landing.Pending)
+                status=T("landing"+h.Landing.Stage,T("kit"+h.Landing.Kit));
             Write("scoutLine",pending ? T("motorWaiting") : status);
             string radar=!h.RadarOnline ? T("scanPassiveOff") : T("scanLimit",
                 Run.Weather==RangeWeather.Rain ? OperationHull.RadarRange*4/5 : OperationHull.RadarRange,
@@ -93,6 +95,7 @@ namespace BastionMarch.Presentation.Bastions
                     T(cmd.Kit is EngineerMission.Carrier or EngineerMission.Foot &&
                         h.AvailableSpecialists(OpRole.Engineers)==0 ? "motorNeedTeam" : "motorUnavailable") :
                 i.BridgeKnown ? T("mapHint") : T("motorBridge");
+            if(h.FieldOps && (i.EnemyPatrolX.HasValue || Run.Battle.VisiblePosts.Count>0)) help=T("coverHint");
             Write("scoutTask",radar+"     /     "+(i.EnemyPatrolX is decimal enemy ?
                 T("enemyScout",enemy) : task)+"\n"+help);
         }

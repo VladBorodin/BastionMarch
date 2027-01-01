@@ -85,7 +85,7 @@ namespace BastionMarch.Simulation.Combat
         private readonly List<Round> _reports=new();
         private sealed class Round
         {
-            public bool West,Seen;
+            public bool West,Seen,Small,Spent;
             public OpTrajectory Path;
             public int Started;
             public OpContact Contact;
@@ -143,9 +143,15 @@ namespace BastionMarch.Simulation.Combat
                 _orders=InitialOrder;
             }
             _intel=new RangeIntel(0,Length,(decimal)_west,(decimal)_east,crossing:true);
+            if(player.FieldOps)
+            {
+                player.Landing=new OpLanding();
+                foe.Landing=new OpLanding();
+            }
             WestPose=Pose(player,_west,false,0);
             _eastPose=Pose(foe,_east,true,0);
             Flights=_visible.AsReadOnly();
+            if(player.FieldOps && foe.Stationary) foe.MusterPosts(garrison,_east);
             Own.Crew.Deploy(); foe.Crew.Deploy();
             if(player.Tactical) Muster(garrison,seed);
         }
@@ -153,7 +159,7 @@ namespace BastionMarch.Simulation.Combat
         public static OpPose Pose(OperationHull hull,double center,bool east,double velocity)
         {
             double pitch=hull.Stationary || hull.IsFront ? 0 : (east ? -1 : 1)*(.85*Math.Sin(center/40)+.45*Math.Cos(center/17));
-            double y=hull.Stationary ? 2 : 1.75+Math.Min(.25,Math.Abs(velocity)*.12);
+            double y=hull.FieldOps ? hull.Landing.Height : hull.Stationary ? 2 : 1.75+Math.Min(.25,Math.Abs(velocity)*.12);
             return new OpPose(hull,center,east,y,pitch,velocity);
         }
 
@@ -175,7 +181,7 @@ namespace BastionMarch.Simulation.Combat
             if(Own.IsFront && !Stopped && cmd.Smoke && (Own.SmokeCharges<=0 || Intel.SmokeLeft>0)) return false;
             if(cmd.Scan && (Stopped || cmd.Withdraw || !Own.CanScan)) return false;
             if(!Stopped && cmd.Withdraw && !Own.CanLeave) return false;
-            if(!Stopped && cmd.Scout!=ScoutOrder.Keep && !(Searching && cmd.Scout==ScoutOrder.Recall) && (!Own.RadioOnline ||
+            if(!Stopped && cmd.Scout!=ScoutOrder.Keep && !((Searching || Own.Landing.Pending) && cmd.Scout==ScoutOrder.Recall) && (!Own.RadioOnline ||
                 cmd.Scout==ScoutOrder.Recall && !Intel.CanRecall ||
                 cmd.Scout==ScoutOrder.Send && !CanDispatch(cmd.Kit))) return false;
             if(_clock==null) _clock=new TurnCycle(1,cmd.Phases);
@@ -355,9 +361,10 @@ namespace BastionMarch.Simulation.Combat
             else LegacyCombat(old,foe,detected,enemyFix,out westInput,out eastInput);
             _west+=WestPose.Velocity;
             _east+=_eastPose.Velocity;
-            if(!_intel.Advance(Tick+1,westInput,eastInput,_blasts,Turn,Phase))
+            if(!_intel.Advance(Tick+1,westInput,eastInput,_blasts,Turn,Phase,Own.FieldOps ? ResolvePatrolShot : null))
                 throw new InvalidOperationException("Observation outside the phase");
             if(Own.Tactical) CompleteRecon();
+            if(Own.FieldOps) ObservePosts();
             _observedSpeed=detected && Intel.Visual ? _eastPose.Velocity : 0;
             _enemyObservation=enemyFix && _intel.East.Visual ? WestPose.Velocity : 0;
             if(!detected && Intel.Visual) Own.Note("fix",-1,(int)_east);
@@ -385,7 +392,7 @@ namespace BastionMarch.Simulation.Combat
                 {
                     if(Tick+1-report.Started<report.Path.Duration)
                         _predictions.Add(report);
-                    else if(Own.IsFront) ReportImpact(report,"impactUnknown");
+                    else if(Own.IsFront && !report.Small) ReportImpact(report,"impactUnknown");
                     continue;
                 }
                 if(Own.IsFront)
@@ -422,13 +429,13 @@ namespace BastionMarch.Simulation.Combat
 
         private void ResolveFlights()
         {
-            _blasts.Clear(); _visible.Clear(); _reports.Clear();
+            _blasts.Clear(); _visible.Clear(); _reports.Clear(); _groundHits.Clear();
             _visible.AddRange(_bursts);
             _bursts.Clear();
             foreach(var r in _predictions)
             {
                 _visible.Add(new OpFlight(r.Path,Tick+1-r.Started,default,true,false,default));
-                if(Own.IsFront && Tick+2-r.Started>=r.Path.Duration) ReportImpact(r,"impactUnknown");
+                if(Own.IsFront && !r.Small && Tick+2-r.Started>=r.Path.Duration) ReportImpact(r,"impactUnknown");
             }
             _predictions.RemoveAll(r=>Tick+2-r.Started>=r.Path.Duration);
             Reveal=EnemyReveal=0;
@@ -442,8 +449,9 @@ namespace BastionMarch.Simulation.Combat
                 OpPoint bounce=default;
                 if(hit.Ended)
                 {
-                    if(!r.Path.Instant)
+                    if(!r.Path.Instant && (!Own.FieldOps || r.Post.Artillery))
                         _blasts.Add((decimal)hit.Point.X);
+                    if(r.Small && !hit.Hit && !hit.HitCover) _groundHits.Add(r);
                     if(hit.Hit)
                     {
                         var target=r.West ? _enemy : Own;
@@ -458,13 +466,13 @@ namespace BastionMarch.Simulation.Combat
                         {
                             if(Intel.Visual) _reports.Add(r);
                             else if(age+1<r.Path.Duration) _predictions.Add(r);
-                            else if(Own.IsFront) ReportImpact(r,"impactUnknown");
+                            else if(Own.IsFront && !r.Small) ReportImpact(r,"impactUnknown");
                             if(Intel.Visual) EnemyReveal=Math.Max(EnemyReveal,hit.Time);
                         }
                         else Reveal=Math.Max(Reveal,hit.Time);
                     }
-                    else if(r.West && Intel.Visual) _reports.Add(r);
-                    else if(r.West && Own.IsFront) ReportImpact(r,"impactUnknown");
+                    else if(!r.Small && r.West && Intel.Visual) _reports.Add(r);
+                    else if(!r.Small && r.West && Own.IsFront) ReportImpact(r,"impactUnknown");
                 }
                 if(r.West || r.Seen && Intel.Visual)
                     _visible.Add(new OpFlight(r.Path,age,hit,r.West,Intel.Visual || !r.West,bounce));

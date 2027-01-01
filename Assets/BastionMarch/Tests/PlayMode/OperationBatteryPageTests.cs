@@ -3,6 +3,7 @@ using System.Collections;
 using System.Linq;
 using BastionMarch.Presentation.Bastions;
 using BastionMarch.Presentation.Localization;
+using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Combat;
 using NUnit.Framework;
 using UnityEngine;
@@ -66,7 +67,11 @@ namespace BastionMarch.Presentation.PlayModeTests
             yield return null;
             Readable();
             Press("batteryDirect");
-            Assert.IsFalse(Command("batteryPatrol").IsInteractable());
+            Assert.IsTrue(Command("batteryPatrol").IsInteractable());
+            Press("batteryPatrol");
+            Assert.IsTrue(h.Posts.Any(p=>p.InGroup(OpBatteryGroup.Direct)));
+            foreach(var gun in h.Posts.Where(p=>p.InGroup(OpBatteryGroup.Direct)))
+                Assert.AreEqual(OpMode.Patrol,View.Order.GetPost(gun.Id).Mode);
             Press("vehicle");
             Assert.IsFalse(View.Order.ChargeShieldsFirst);
             Press("energyPriority");
@@ -77,6 +82,19 @@ namespace BastionMarch.Presentation.PlayModeTests
             Readable();
             Press("execute");
             Assert.IsTrue(View.Run.Battle.LastOrder.ChargeShieldsFirst);
+        }
+
+        [UnityTest]
+        public IEnumerator RecordedBM4DirectGroupRetainsItsOriginalModes()
+        {
+            var run=OperationRun.Sortie(OpBlueprint.Exhibition(OpFrame.Tracked));
+            Assert.IsTrue(run.Depart(OpPlace.Patrol,ConvoyRoute.Road,false));
+            Assert.IsTrue(run.Arrive());
+            Assert.IsTrue(View.RestoreOperation(run.Save()));
+            yield return null;
+            Press("groups");
+            Press("batteryDirect");
+            Assert.IsFalse(Command("batteryPatrol").IsInteractable());
         }
 
         [UnityTest]
@@ -152,6 +170,10 @@ namespace BastionMarch.Presentation.PlayModeTests
             double from=View.Run.Battle.X;
             Press("execute");
             View.AdvancePlayback(2*View.PhaseDuration/View.Speed);
+            Assert.AreEqual(from,View.Run.Battle.X);
+            Assert.AreEqual(OpLandingStage.Open,View.Hull.Landing.Stage);
+            View.AdvancePlayback(5*View.PhaseDuration/View.Speed);
+            Assert.IsNotNull(View.Run.Battle.Intel.PatrolX);
             Assert.Greater(View.Run.Battle.X,from);
         }
     }

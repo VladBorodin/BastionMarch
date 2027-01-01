@@ -68,7 +68,7 @@ namespace BastionMarch.Simulation.Combat
             if(!Tactical || _patrolTeam!=null || !RadioOnline) return default;
             bool foot=mission==EngineerMission.Foot;
             var vehicle=foot ? null : PatrolFleet.FirstOrDefault(v=>v.Ready && Crew.CanWork(v.Garage));
-            if(foot ? !Working(OpRole.Hangar) : vehicle==null) return default;
+            if(foot ? FieldOps ? DoorFor(mission,false)<0 : !Working(OpRole.Hangar) : vehicle==null) return default;
             var specialist=mission switch
             {
                 EngineerMission.Carrier or EngineerMission.Foot => OpRole.Engineers,

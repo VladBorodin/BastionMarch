@@ -290,7 +290,7 @@ namespace BastionMarch.Simulation.Combat
             if(Player.Design!=null)
             {
                 string start=_original==null ? "-" : OperationDrawing.Write(_original);
-                header=FormattableString.Invariant($"BM{(Player.Tactical ? 4 : 3)},{(int)Player.Frame},{Seed},{_history.Count},{(_mobilized ? 2 : 1)},{start}");
+                header=FormattableString.Invariant($"BM{(Player.FieldOps ? 5 : Player.Tactical ? 4 : 3)},{(int)Player.Frame},{Seed},{_history.Count},{(_mobilized ? 2 : 1)},{start}");
             }
             else if(Player.DetailedMounts) header+=",1";
             var result=new StringBuilder(header);
@@ -306,7 +306,8 @@ namespace BastionMarch.Simulation.Combat
         {
             restored=null;
             if(string.IsNullOrEmpty(data) || data.Length>MaxSaveLength) return false;
-            bool tactical=data.StartsWith("BM4,",StringComparison.Ordinal);
+            bool fieldOps=data.StartsWith("BM5,",StringComparison.Ordinal);
+            bool tactical=fieldOps || data.StartsWith("BM4,",StringComparison.Ordinal);
             bool custom=tactical || data.StartsWith("BM3,",StringComparison.Ordinal);
             string body=data;
             if(custom)
@@ -343,7 +344,9 @@ namespace BastionMarch.Simulation.Combat
                 if(tactical && !mobilized && design==null) return false;
                 if((header.Length!=3 && !detailedMounts) || header[2]!=lines.Length-2) return false;
                 if(custom && (!detailedMounts || design!=null && design.Frame!=(OpFrame)header[0])) return false;
+                if(fieldOps && mobilized) return false;
                 var run=new OperationRun((OpFrame)header[0],header[1],front,detailedMounts,design,tactical && !mobilized);
+                if(fieldOps) run.StartFieldOps();
                 for(int i=1;i<lines.Length-1;i++)
                 {
                     string line=lines[i];

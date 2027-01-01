@@ -8,7 +8,7 @@ namespace BastionMarch.Simulation.Combat
         {
             if(Stopped || !Own.RadioOnline || !Intel.CanSend) return false;
             if(!Own.Tactical) return Own.Working(OpRole.Hangar);
-            return Intel.Patrol==ScoutStatus.Ready ? Own.CanLaunch(mission) : Intel.PatrolDamage==0;
+            return Intel.Patrol==ScoutStatus.Ready ? Own.CanLaunch(mission) : Intel.PatrolDamage<(Own.FieldOps ? 25 : 1);
         }
 
         // The next target is calculated strictly from the observer's last
@@ -56,7 +56,14 @@ namespace BastionMarch.Simulation.Combat
             var h=pose.Hull;
             bool east=pose.East;
             bool away=view.Squad.X.HasValue;
+            var ramp=h.Landing;
             if(away) kit=view.Mission;
+            else if(ramp.Pending && order==ScoutOrder.Keep)
+            {
+                kit=ramp.Kit;
+                goal=ramp.Destination;
+                order=ScoutOrder.Send;
+            }
             if(Stopped || withdraw || !h.RadioOnline)
             {
                 if(!east) _search=false;
@@ -73,9 +80,18 @@ namespace BastionMarch.Simulation.Combat
                 if(!east && close) _search=false;
             }
             if(order==ScoutOrder.Recall && !away) order=ScoutOrder.Keep;
+            bool waiting=false;
             if(order==ScoutOrder.Send)
             {
-                if(!view.CanSend || view.PatrolDamage>0) order=ScoutOrder.Keep;
+                if(!view.CanSend || view.PatrolDamage>=(h.FieldOps ? 25 : 1)) order=ScoutOrder.Keep;
+                else if(h.FieldOps && !away && h.CanLaunch(kit) &&
+                    (!ramp.Open || ramp.Room!=h.DoorFor(kit,false)))
+                {
+                    waiting=true;
+                    ramp.Kit=kit;
+                    ramp.Destination=goal;
+                    order=ScoutOrder.Keep;
+                }
                 else if(!away && !h.LaunchPatrol(kit))
                 {
                     order=ScoutOrder.Keep;
@@ -92,7 +108,13 @@ namespace BastionMarch.Simulation.Combat
             // Neither the AI order nor the player preview has access to it.
             decimal distance=(decimal)(_eastPose.X+_eastPose.Velocity-WestPose.X-WestPose.Velocity);
             var sensors=h.ResolveScan(scan,Stopped || withdraw,east ? Own : _enemy,distance,view,Turn,Phase,Weather);
-            return new RangeIntelInput(movement,sensors);
+            if(!h.FieldOps) return new RangeIntelInput(movement,sensors);
+            ramp.Pending=waiting;
+            bool defend=(east ? Ai && _escape==0 : _orders.Fire!=OpFire.Stop) && !Stopped && !withdraw;
+            int room=away ? h.DoorFor(kit,true) : ramp.Room;
+            decimal? gate=room>=0 ? ExitX(h,pose.X+pose.Velocity,east,room) : null;
+            return new RangeIntelInput(movement,sensors,true,defend,gate,ramp.Open && room==ramp.Room,
+                east && defend ? h.FieldObservers() : null);
         }
 
         private bool AutoScan(RangeIntelView view)
@@ -109,7 +131,7 @@ namespace BastionMarch.Simulation.Combat
             Own.ReceivePatrol(Intel);
             _enemy.ReceivePatrol(_intel.East);
             if(Intel.Patrol is ScoutStatus.Lost or ScoutStatus.Returning ||
-                Intel.Patrol==ScoutStatus.Ready && _search) _search=false;
+                Intel.Patrol==ScoutStatus.Ready && _search && !Own.Landing.Pending) _search=false;
             if(Intel.Signal==OpSignal.Emission && Intel.Age==0) Own.Note("op.pulseIntercept");
         }
 

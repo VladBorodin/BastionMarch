@@ -85,6 +85,7 @@ namespace BastionMarch.Presentation.Bastions
             Command(_recce,"noTask",667,54,163,()=>_game.Plan.Scout=ScoutOrder.Keep);
             Command(_recce,"intercept",837,54,216,()=>SetGuard());
             Field(_recce,"scoutTask",18,102,1037,55,17,Brass);
+            Add(_recce,"observePatrol",838,108,215,44,()=>ObservePatrol(!_game.WatchingEnemyPatrol));
             Field(_service,"focusRoom",18,4,1037,42,18,Letter,true);
             Add(_service,"testDamage",822,3,231,43,()=>
             {
@@ -118,7 +119,7 @@ namespace BastionMarch.Presentation.Bastions
             BuildOutline();
         }
 
-        private void SetGuard()=>_game.Plan.SetGroup(Run.Player,OpBatteryGroup.All,OpMode.Patrol);
+        private void SetGuard()=>_game.Plan.SetGroup(Run.Player,OpBatteryGroup.Defense,OpMode.Patrol);
 
         private static string PostName(OpMount gun) => gun.Spec==null ?
             T(gun.Id==0 ? "roof" : gun.Id==1 ? "bow" : gun.Light ? "mg" : "aux") :
@@ -198,11 +199,15 @@ namespace BastionMarch.Presentation.Bastions
                 Key("deploy",i.SmokeLeft>0 ? T("curtain",i.SmokeLeft) : T("smokes",h.SmokeCharges),
                     cmd.Smoke ? Brass : Face,plan && h.SmokeCharges>0 && i.SmokeLeft==0);
                 int reserve=h.Design?.Modern==true ? Run.RetreatFuel : 0;
+                double speed=h.FieldOps ? Math.Abs(b.WestPose.Velocity)*3.6/OperationEngagement.TacticalSeconds : h.SpeedLimit;
+                string motion=h.FieldOps && h.Landing.Stage is not (OpLandingStage.Travel or OpLandingStage.Parked)
+                    ? T("landing"+h.Landing.Stage,h.Landing.Room>=0 ? T("kit"+h.Landing.Kit) : "").Trim(' ','·')
+                    : T("course"+(cmd.Course+1));
                 Write("intel",(reserve>h.Fuel ? T("noReturn")+"    /    " : "")+
-                    T("scoutSummary",h.Find(OpRole.Hangar)==null ? T("noGarageShort") : T("patrol"+i.Patrol),
+                    T("scoutSummary",!PatrolAccess(h) ? T("noGarageShort") : T("patrol"+i.Patrol),
                     cmd.Scout==ScoutOrder.Send ? T("kit"+cmd.Kit) : i.PatrolX is decimal x ? T("height",x) : "—",
-                    T("course"+(cmd.Course+1)),b.X)+
-                    (h.Tactical ? "    /    "+T("tractionStatus",h.AvailableHorsePower,h.SpeedLimit) : ""),
+                    motion,b.X)+
+                    (h.Tactical ? "    /    "+T("tractionStatus",h.AvailableHorsePower,speed) : ""),
                     reserve>h.Fuel ? Fault : Letter);
             }
             if(_station==Scout) UpdatePatrol();
@@ -250,6 +255,9 @@ namespace BastionMarch.Presentation.Bastions
             Key("break",T("interrupt"),Face,!plan && !b.Stopped && (b.CanInterrupt || _game.Loop));
             Key("execute",T(plan ? "go" : _game.Paused ? "resume" : "pause"),Brass);
         }
+        private static bool PatrolAccess(OperationHull h)=>h.Find(OpRole.Hangar)!=null ||
+            h.FieldOps && h.Lifts.Count>0 && h.Find(OpRole.Engineers)!=null;
+
 
         private void UpdatePatrol()
         {
@@ -257,11 +265,16 @@ namespace BastionMarch.Presentation.Bastions
             var i=_game.Bulletin;
             bool plan=_game.Planning, can=plan && Run.Battle.CanDispatch(cmd.Kit);
             UpdatePulse();
-            bool garage=Run.Player.Find(OpRole.Hangar)!=null;
+            bool sight=_game.PatrolPosition(true).HasValue;
+            _buttons["observePatrol"].button.gameObject.SetActive(sight);
+            _fields["scoutTask"].rectTransform.sizeDelta=new Vector2(sight ? 810 : 1037,55);
+            if(sight) Key("observePatrol",T(_game.WatchingEnemyPatrol ?
+                i.PatrolX.HasValue ? "watchOwn" : "toBastion" : "watchOther"),_game.WatchingEnemyPatrol ? Mint : Brass);
+            bool garage=PatrolAccess(Run.Player);
             Key("unit",garage ? T("kit"+(i.Patrol==ScoutStatus.Ready ? cmd.Kit : i.Mission))+"  ›" : T("noGarageShort"),
                 Face,plan && garage && i.Patrol==ScoutStatus.Ready);
             Key("searchArea",T("sweep"),cmd.Scout==ScoutOrder.Send ? Mint : Face,can);
-            Key("bringBack",T("recall"),cmd.Scout==ScoutOrder.Recall ? Brass : Face,plan && (i.CanRecall && Run.Player.RadioOnline || Run.Battle.Searching));
+            Key("bringBack",T("recall"),cmd.Scout==ScoutOrder.Recall ? Brass : Face,plan && (i.CanRecall && Run.Player.RadioOnline || Run.Battle.Searching || Run.Player.Landing.Pending));
             Key("noTask",T("keep"),cmd.Scout==ScoutOrder.Keep ? Mint : Face,plan && garage);
             bool guards=Run.Player.Posts.Any(p=>p.Intercepts);
             Key("intercept",T("protect"),guards && Run.Player.Posts.Where(p=>p.Intercepts)
@@ -304,7 +317,8 @@ namespace BastionMarch.Presentation.Bastions
                     route.Depot,route.Progress,route.Phases) : T("yardCut"));
             }
             Write("gunDetail",T("weaponInfo",Identify(gun),gun.Hp,gun.Reach,gun.Heat,supply));
-            Key("control",T("mode"+q.Mode)+"  ›",q.Mode==OpMode.Player ? Brass : Face,plan);
+            Key("control",T(h.FieldOps && q.Mode==OpMode.Patrol ? "smallMode" : "mode"+q.Mode)+"  ›",
+                q.Mode==OpMode.Player ? Brass : Face,plan);
             Key("payload",Payload(gun,q.Weapon)+(gun.Options.Count>1 ? "   ›" : ""),Face,plan && gun.Options.Count>1);
             Key("elevation",!gun.Artillery ? T("direct") : q.Angle==0 ? T("angle") : q.Angle+"°",Face,plan && gun.Artillery);
             Key("ahead",T("leadFull"),q.Lead ? Mint : Face,plan);
@@ -313,7 +327,8 @@ namespace BastionMarch.Presentation.Bastions
             Write("aimY",T("altitude",q.Height));
             string point=q.Mode==OpMode.Player && !q.Track ? T("position",q.X) : q.Mode==OpMode.Player ? T("follow") : T("targetHint");
             string sector=h.Tactical ? T("bearing"+gun.Sector)+"    /    " : "";
-            bool masked=h.Tactical && path.Error is "op.blindArc" or "op.blocked" or "op.arc";
+            if(plan && b.Supporting(_game.Plan,_station)) point=T("smallContact");
+            bool masked=h.Tactical && path.Error is "op.blindArc" or "op.blocked" or "op.arc" or "op.smallRisk";
             Write("correction",sector+point+"    /    "+(path.Valid ? T("solution",path.Elevation,path.AimTime) :
                 T(masked ? path.Error : plan ? b.Readiness(_game.Plan,_station) : gun.Status)),masked ? Fault : Brass);
             Write("observation",pending ? T("running") : gun.Report==null ? T("personalHint") :

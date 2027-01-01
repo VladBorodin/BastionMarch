@@ -88,7 +88,8 @@ namespace BastionMarch.Simulation.Combat
                 contacts, areas, Array.Empty<BattleIntelThreatObservation>(), events, structures);
             return new RangeIntelView(snapshot, tick, age, own, enemyScout, bridgeWork, home.Sight * OpField.HullSight / Sight,
                 ownReport ? own.Work : 0, signal, smoke, online, ownReport, destroyed, survey,
-                own.Recovering ? 0 : home.Sight * radius / Sight);
+                own.Recovering ? 0 : home.Sight * radius / Sight,
+                home.FieldOps && previous.EnemyPatrolX.HasValue && previous.EnemyMission == enemyScout?.Mission);
         }
 
         // Simultaneous discharges generate one observation per side and phase.

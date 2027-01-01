@@ -3,6 +3,7 @@ using System.Collections;
 using System.Linq;
 using System.Reflection;
 using BastionMarch.Presentation.Bastions;
+using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Combat;
 using NUnit.Framework;
 using UnityEngine;
@@ -49,6 +50,124 @@ namespace BastionMarch.Presentation.PlayModeTests
             View.PointAt(RectTransformUtility.WorldToScreenPoint(View.ViewCamera,position));
         }
 
+        private static OperationRun Encounter(bool baseTarget)
+        {
+            var run=OperationRun.FieldSortie(OpBlueprint.Flagship(baseTarget ? OpFrame.Walker : OpFrame.Tracked));
+            Assert.IsTrue(run.Depart(baseTarget ? OpPlace.Redoubt : OpPlace.Patrol,ConvoyRoute.Road));
+            Assert.IsTrue(run.Arrive());
+            var b=run.Battle;
+            var cmd=b.InitialOrder;
+            cmd.Fire=baseTarget ? OpFire.Stop : OpFire.Hold;
+            cmd.Course=baseTarget ? 2 : 1;
+            cmd.Phases=1;
+            cmd.Kit=EngineerMission.BridgeLayer;
+            cmd.Scout=ScoutOrder.Send;
+            cmd.ScoutX=baseTarget ? 4800 : 0;
+            while(b.Tick<320 && !b.Stopped)
+            {
+                Assert.IsTrue(run.Issue(b.Time,cmd));
+                Assert.IsTrue(run.Step(b.Time));
+                cmd.Scout=ScoutOrder.Keep;
+                if(baseTarget ? b.VisiblePosts.Count>0 : b.Intel.EnemyPatrolX.HasValue) return run;
+            }
+            Assert.Fail("No contact in the field");
+            return null;
+        }
+
+        [UnityTest]
+        public IEnumerator LiveContactCanBeWatchedButTheCameraCannotPursueItThroughCover()
+        {
+            var stored=Encounter(false).Save();
+            Assert.IsTrue(View.RestoreOperation(stored));
+            yield return null;
+            Press("recce");
+            Assert.IsTrue(View.OnPatrol && !View.WatchingEnemyPatrol);
+            Press("observePatrol");
+            Assert.IsTrue(View.WatchingEnemyPatrol);
+            Readable();
+            Assert.AreEqual(stored,View.Run.Save());
+            var path=Evidence("FieldContact");
+            yield return ShowcaseRecording.Frame(View.ViewCamera,path,"01-other",1600,900);
+            Press("observePatrol");
+            Assert.IsTrue(View.OnPatrol && !View.WatchingEnemyPatrol);
+            ClickStrip("Intruder");
+            Assert.IsTrue(View.WatchingEnemyPatrol);
+            Assert.AreEqual(stored,View.Run.Save());
+            for(int j=0;j<20 && View.Run.Battle.Intel.EnemyPatrolX.HasValue;j++) Execute();
+            Assert.IsNull(View.Run.Battle.Intel.EnemyPatrolX);
+            Assert.IsFalse(View.WatchingEnemyPatrol);
+            Assert.IsFalse(Command("observePatrol").isActiveAndEnabled);
+            Assert.IsTrue(View.OnPatrol);
+            Press("vehicle");
+            Assert.IsFalse(View.OnPatrol);
+        }
+
+        [UnityTest]
+        public IEnumerator AVisibleEmplacementCanBeInspectedWithoutSendingOurPatrolThere()
+        {
+            string saved=Encounter(true).Save();
+            Assert.IsTrue(View.RestoreOperation(saved));
+            yield return null;
+            Press("recce");
+            int id=View.Run.Battle.VisiblePosts.First().Id;
+            ClickStrip("Field position "+id);
+            Assert.IsTrue(View.WatchingPosition);
+            Assert.AreEqual(saved,View.Run.Save());
+            Readable();
+            yield return ShowcaseRecording.Frame(View.ViewCamera,Evidence("FieldContact"),"02-post",1600,900);
+            Press("vehicle");
+            Assert.IsFalse(View.WatchingPosition);
+        }
+
+        [UnityTest]
+        public IEnumerator AimingNeverStopsTheCameraOrTheHullAtThePhaseBoundary()
+        {
+            float rate=Time.timeScale;
+            try
+            {
+                Time.timeScale=0;
+                Press("commissionStock");
+                Press("ai");
+                Press("depart");
+                Press("arrive");
+                Press("recce");
+                Press("searchArea");
+                Press("vehicle");
+                Press("execute");
+                void Step(double t)=>View.AdvancePlayback(t*View.PhaseDuration/View.Speed);
+                Step(1.63);
+                var shutter=View.GetComponentsInChildren<Transform>().Single(x=>x.name=="Roller shutter");
+                Assert.That(shutter.localScale.y,Is.InRange(.035f,.8f));
+                Assert.AreEqual(0,View.Hull.PatrolTeam);
+                var path=Evidence("FieldLanding");
+                yield return ShowcaseRecording.Frame(View.ViewCamera,path,"01-open",1600,900);
+                Step(.87);
+                Assert.IsTrue(View.Hull.Landing.Open);
+                Assert.AreNotEqual(0,View.Hull.PatrolTeam);
+                yield return ShowcaseRecording.Frame(View.ViewCamera,path,"02-exit",1600,900);
+                Step(3.47);
+                Assert.Greater(View.Run.Battle.WestPose.Velocity,0);
+                float x=View.ViewCamera.transform.position.x;
+                Step(.05);
+                float y=View.ViewCamera.transform.position.x;
+                Step(.05);
+                float z=View.ViewCamera.transform.position.x;
+                Assert.Greater(y,x);
+                Assert.Greater(z,y,"First 15% belongs to the driving animation too");
+                Press("recce");
+                Assert.IsTrue(View.OnPatrol);
+                Step(.9);
+                x=View.ViewCamera.transform.position.x;
+                Step(.05);
+                y=View.ViewCamera.transform.position.x;
+                Step(.05);
+                z=View.ViewCamera.transform.position.x;
+                Assert.That(z-y,Is.EqualTo(y-x).Within(.02f));
+                Assert.Greater(z,y);
+            }
+            finally { Time.timeScale=rate; }
+        }
+
         [UnityTest]
         public IEnumerator CarrierAndBastionMarkersSelectDifferentRowsWithoutReissuingOrders()
         {
@@ -65,10 +184,17 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.AreEqual(2100,View.Order.ScoutX);
             Assert.AreEqual(ScoutOrder.Send,View.Order.Scout);
             Execute();
-            Assert.IsTrue(View.OnPatrol);
             var battle=View.Run.Battle;
-            Assert.AreEqual(EngineerMission.Carrier,battle.Intel.Mission);
             Assert.AreEqual(1,battle.Tick);
+            Assert.AreEqual(OpLandingStage.Lowering,View.Hull.Landing.Stage);
+            Assert.IsFalse(View.OnPatrol);
+            Execute();
+            Assert.AreEqual(OpLandingStage.Opening,View.Hull.Landing.Stage);
+            Assert.IsFalse(View.OnPatrol);
+            Execute();
+            Assert.IsTrue(View.OnPatrol);
+            Assert.AreEqual(EngineerMission.Carrier,battle.Intel.Mission);
+            Assert.AreEqual(3,battle.Tick);
             string save=View.Run.Save();
             // The first step is still under the ship's map footprint.
             ClickStrip("Own vehicle");
@@ -147,6 +273,10 @@ namespace BastionMarch.Presentation.PlayModeTests
             Execute();
             Assert.IsFalse(View.Order.Scan);
             Assert.AreEqual(3,View.Hull.ScanLeft);
+            Assert.AreEqual(2,Vehicles());
+            Execute();
+            Assert.AreEqual(2,Vehicles());
+            Execute();
             var team=View.Hull.Crew.Team(View.Hull.PatrolTeam);
             Assert.IsTrue(team.People.All(p=>p.Outside));
             Press("vehicle");
@@ -158,6 +288,8 @@ namespace BastionMarch.Presentation.PlayModeTests
             Press("recce");
             Press("bringBack");
             Execute();
+            for(int j=0;j<8 && View.Hull.PatrolTeam!=0;j++) Execute();
+            Assert.AreEqual(0,View.Hull.PatrolTeam);
             Press("vehicle");
             Assert.AreEqual(2,Vehicles());
             Assert.IsTrue(team.People.All(p=>!p.Outside));

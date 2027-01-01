@@ -8071,6 +8071,66 @@ MonoBehaviour:
     m_Localized: "К бастиону\n[key:Cancel]"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371491942
+    m_Localized: "Риск для дозора"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491943
+    m_Localized: "По малым целям"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491944
+    m_Localized: "Малая цель"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491945
+    m_Localized: "Полевая позиция подавлена"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491946
+    m_Localized: "К своему дозору"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491947
+    m_Localized: "Следить за врагом"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491948
+    m_Localized: "Для прикрытия выберите орудие и режим «По малым целям»"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491949
+    m_Localized: "Подготовка выхода   ·   {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491950
+    m_Localized: "Торможение   ·   {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491951
+    m_Localized: "Опускаем корпус   ·   {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491952
+    m_Localized: "Ждём выхода   ·   {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491953
+    m_Localized: "Открываем выход   ·   {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491954
+    m_Localized: "Закрываем выход   ·   {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491955
+    m_Localized: "Выход открыт   ·   {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491956
+    m_Localized: "Поднимаем корпус   ·   {0}"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

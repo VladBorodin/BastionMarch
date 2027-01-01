@@ -28,14 +28,16 @@ namespace BastionMarch.Simulation.Combat
 
         // Target selection has no access to the actual position of either enemy
         // vehicle. Patrol self-defence is local and never authorizes heavy guns.
-        private Solution SelectTarget(OpCommand cmd,OpMount post,RangeIntelView view,double speed)
+        private Solution SelectTarget(OpCommand cmd,OpMount post,RangeIntelView view,double speed,OpPose pose)
         {
             var q=cmd.GetPost(post.Id);
             if(cmd.Fire==OpFire.Stop || Stopped) return new Solution("cease");
             if(q.Mode==OpMode.Hold) return new Solution("hold");
             bool personal=q.Mode==OpMode.Player;
             bool cover=post.Intercepts && !personal;
-            if(cover && view.EnemyPatrolX is decimal x)
+            if(pose.Hull.FieldOps && !personal && TrySupport(pose,q,post,cmd,view,out var support))
+                return support;
+            if(!pose.Hull.FieldOps && cover && view.EnemyPatrolX is decimal x)
                 return new Solution(new OpPoint((double)x,1.35),patrol:true);
             if(q.Mode==OpMode.Patrol) return new Solution("noPatrol");
             if(cmd.Withdraw) return new Solution("hold");
@@ -65,20 +67,26 @@ namespace BastionMarch.Simulation.Combat
         {
             if(!cmd.Valid(Own) || index<0 || index>=Own.Posts.Count) return null;
             if(!Own.IsFront) return new OpPoint(cmd.Track && SeenX.HasValue ? SeenX.Value+cmd.Offset : cmd.X,cmd.Height);
-            return SelectTarget(cmd,Own.Posts[index],Intel,_observedSpeed).Point;
+            return SelectTarget(cmd,Own.Posts[index],Intel,_observedSpeed,Forecast(cmd)).Point;
         }
 
-        private OpTrajectory Calculate(OpPose pose,OpMount p,OpPostOrder q,Solution s) =>
-            s.Point is OpPoint point ? OperationBallistics.Aim(pose,point,q.Weapon,q.Angle,Weather,s.Lead,true,p)
-                : new OpTrajectory(q.Weapon,s.Hold);
+        private OpPose Forecast(OpCommand cmd)=>
+            Maneuver(Own,_west,false,cmd.Withdraw ? -1 : FieldCourse(cmd));
+
+        private OpTrajectory Calculate(OpPose pose,OpMount p,OpPostOrder q,Solution s)
+        {
+            if(s.Point is not OpPoint point) return new OpTrajectory(q.Weapon,s.Hold);
+            var shot=OperationBallistics.Aim(pose,point,q.Weapon,q.Angle,Weather,s.Lead,true,p);
+            return pose.Hull.FieldOps && s.Patrol ? SupportLane(pose,p,shot) : shot;
+        }
 
         public OpTrajectory Preview(OpCommand cmd,int index)
         {
             if(!cmd.Valid(Own) || index<0 || index>=Own.Posts.Count) return default;
             if(!Own.IsFront) return Preview(cmd,index==1);
             var post=Own.Posts[index];
-            var pose=Maneuver(Own,_west,false,cmd.Withdraw ? -1 : cmd.Course);
-            return Calculate(pose,post,cmd.GetPost(index),SelectTarget(cmd,post,Intel,_observedSpeed));
+            var pose=Forecast(cmd);
+            return Calculate(pose,post,cmd.GetPost(index),SelectTarget(cmd,post,Intel,_observedSpeed,pose));
         }
 
         private static string Equipment(OperationHull h,OpMount p,RangeWeapon type,out OpFeedRoute route)
@@ -131,11 +139,11 @@ namespace BastionMarch.Simulation.Combat
             var p=Own.Posts[index];
             if(!Own.IsFront) return p.Status;
             var q=cmd.GetPost(index);
-            var s=SelectTarget(cmd,p,Intel,_observedSpeed);
+            var pose=Forecast(cmd);
+            var s=SelectTarget(cmd,p,Intel,_observedSpeed,pose);
             if(s.Hold is "cease" or "hold") return s.Hold;
             string state=Equipment(Own,p,q.Weapon,out _);
             if(state!=null) return state;
-            var pose=Maneuver(Own,_west,false,cmd.Withdraw ? -1 : cmd.Course);
             var setup=Setup(pose,p);
             if(setup!=null) return setup;
             if(!s.Point.HasValue) return s.Hold;
@@ -161,7 +169,7 @@ namespace BastionMarch.Simulation.Combat
             foreach(var post in h.Posts)
             {
                 var q=cmd.GetPost(post.Id);
-                var target=SelectTarget(cmd,post,view,speed);
+                var target=SelectTarget(cmd,post,view,speed,pose);
                 if(!pose.East && post==h.Posts[0] && target.Point.HasValue) _westMarker=target.Point.Value.X;
                 string status=Engage(pose,post,q,target,view);
                 // A completed phase counts once, even while the gun holds fire.
@@ -174,7 +182,7 @@ namespace BastionMarch.Simulation.Combat
                 }
                 if(status=="fired")
                 {
-                    if(target.Patrol)
+                    if(target.Patrol && !h.FieldOps)
                     {
                         damage+=Math.Max(1,50*(post.Spec?.PowerPercent ?? 100)/100);
                         if(!pose.East) _interceptor=post;
@@ -227,19 +235,10 @@ namespace BastionMarch.Simulation.Combat
                     : target.Point.Value.X;
                 double drift=_random.SampleUnit(Turn,Phase,_lane,key+1)+
                     _random.SampleUnit(Turn,Phase,_lane,key+2)-1;
-                double spread=(1.1+Math.Abs(pose.Velocity)*.125+Math.Abs(center-pose.X)/420)*
-                    (double)GunneryWeather.Dispersion(Weather);
-                if(h.Tactical)
-                {
-                    int fixes=pose.East ? _eastFix : _westFix;
-                    // Guns walk the first salvos onto a continuously spotted
-                    // target. Breaking sight removes the ranging benefit.
-                    spread*=1.8+Math.Max(0,30-fixes)*.125;
-                    if(pose.East && Ai && Bearing==OpBearing.Panic) spread*=1.65;
-                }
-                if(!h.Working(OpRole.Command)) spread*=2;
-                var point=new OpPoint(center+drift*spread,q.Height);
+                double spread=Dispersion(pose,center,target.Patrol);
+                var point=new OpPoint(center+drift*spread,target.Point.Value.Y);
                 shot=OperationBallistics.Aim(pose,point,q.Weapon,q.Angle,Weather,target.Lead,true,p);
+                if(h.FieldOps && target.Patrol) shot=SupportLane(pose,p,shot);
                 if(!shot.Valid) return shot.Error;
                 if(Math.Abs(shot.LocalAngle-p.Angle)>traverse) return "aim";
             }
@@ -251,11 +250,12 @@ namespace BastionMarch.Simulation.Combat
             p.Delay=p.Spec?.ReloadDelay(q.Weapon) ?? OpWeaponSpec.BaseDelay(q.Weapon,p==h.Roof);
             p.Delay=TacticalDelay(p,pose,p.Delay);
             p.Fired++;
-            if(target.Patrol)
+            if(target.Patrol && !h.FieldOps)
             {
                 if(!pose.East || Intel.Visual) _bursts.Add(new OpFlight(shot,!pose.East));
             }
-            else _rounds.Add(new Round{Path=shot,Started=Tick+1,West=!pose.East,Seen=!pose.East || Intel.Visual,Post=p});
+            else _rounds.Add(new Round{Path=shot,Started=Tick+1,West=!pose.East,
+                Seen=!pose.East || Intel.Visual,Post=p,Small=target.Patrol});
             return "fired";
         }
     }

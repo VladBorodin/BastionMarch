@@ -114,8 +114,8 @@ namespace BastionMarch.Presentation.Bastions
             {
                 private readonly OpShield _field;
                 private readonly SpriteRenderer _band, _runner, _edge, _front;
-                private readonly Vector2 _center, _direction;
-                private readonly float _angle, _length;
+                private readonly Vector2 _center, _direction, _optical;
+                private readonly float _angle, _length, _span;
                 private float _transition = -10, _reserve;
                 private bool _on;
 
@@ -126,6 +126,17 @@ namespace BastionMarch.Presentation.Bastions
                     _direction = (b - a).normalized;
                     _angle = Mathf.Atan2(_direction.y, _direction.x) * Mathf.Rad2Deg;
                     _length = (b - a).magnitude;
+                    // Offset the upper corona only. A thinner filament and
+                    // impact arcs stay on the true intersection surface.
+                    const float lift = .58f;
+                    float corona = field.Side == OpShieldSide.Top ? lift : 0;
+                    if (field.Side == OpShieldSide.Global)
+                    {
+                        if (a.y != b.y) corona = lift * .5f;
+                        else if (a.y == (float)field.End.Y) corona = lift;
+                    }
+                    _optical = _center + Vector2.up * corona;
+                    _span = _length + (a.y != b.y ? 2 * corona : 0);
                     // Hardware depth naturally occludes the bright edge. Only
                     // a faint continuation remains over barrels and wheels.
                     var behind = Node(root, "Shield behind fittings");
@@ -155,18 +166,18 @@ namespace BastionMarch.Presentation.Bastions
                         return;
                     }
                     float wave = 1 - t;
-                    float strength = _on ? .12f + .17f * _reserve + .55f * wave :
+                    float strength = _on ? .18f + .21f * _reserve + .48f * wave :
                         wave * (.4f + .3f * Mathf.Cos(49 * t));
-                    var tint = _on ? new Color(.18f, .78f, 1) : new Color(1, .46f, .15f);
+                    var tint = _on ? new Color(.11f, .74f, 1) : new Color(1, .46f, .15f);
                     tint.a = Mathf.Min(.81f, 1.12f * strength);
-                    Draw(_edge, _center, _angle, _length, .67f + .46f * wave, tint);
-                    tint.a = .13f * strength;
+                    Draw(_edge, _optical, _angle, _span, .89f + .46f * wave, tint);
+                    tint.a = .23f * strength;
                     Draw(_front, _center, _angle, _length, .55f, tint);
-                    tint.a = .42f * strength;
-                    Draw(_band, _center, _angle, _length, 1.44f + .8f * wave, tint);
+                    tint.a = .47f * strength;
+                    Draw(_band, _optical, _angle, _span, 1.65f + .8f * wave, tint);
                     float position = t < 1 ? t : Mathf.PingPong(time * .31f + _field.RoomId * .37f, 1);
-                    float width = Mathf.Min(12, _length * .65f);
-                    var spot = _center + (_length - width) * (position - .5f) * _direction;
+                    float width = Mathf.Min(12, _span * .65f);
+                    var spot = _optical + (_span - width) * (position - .5f) * _direction;
                     tint.a = strength;
                     Draw(_runner, spot, _angle, width, .46f + .64f * wave, tint);
                 }

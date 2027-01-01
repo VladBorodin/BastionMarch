@@ -9,6 +9,7 @@ namespace BastionMarch.Presentation.Bastions
     internal sealed class ConvoyHatch
     {
         internal const float StandAxis = 22.5f; // cell 7 on the original stand
+        internal const float FlatDeckHeight = .418f;
         private readonly float Axis;
         internal Transform Root { get; }
         private const float Hinge = -.816f, Run = 1.114f, Shoe = .092f;
@@ -85,7 +86,7 @@ namespace BastionMarch.Presentation.Bastions
                 float crest = heel;
                 for (int i = 0; i <= 12; i++)
                     crest = Mathf.Max(crest, groundLocalY(Axis - 1.98f + .24f * i));
-                float park = Mathf.Max(crest + .247f, groundLocalY(Axis + Hinge - Run) + .418f);
+                float park = Mathf.Max(crest + .247f, groundLocalY(Axis + Hinge - Run) + FlatDeckHeight);
                 floor = Mathf.Lerp(floor, park, lower);
                 if (swing > 0)
                 {

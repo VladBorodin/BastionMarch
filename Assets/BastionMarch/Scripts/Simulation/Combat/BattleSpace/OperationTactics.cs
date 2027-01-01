@@ -66,6 +66,7 @@ namespace BastionMarch.Simulation.Combat
     public sealed partial class OperationHull
     {
         public bool Tactical { get; private set; }
+        public bool FieldOps { get; internal set; }
         public bool Outpost { get; }
         internal static OperationHull BorderPost()=>new(OpFrame.Base,true,true,null,null,true);
 
@@ -136,6 +137,20 @@ namespace BastionMarch.Simulation.Combat
             return run;
         }
 
+        // BM4 archives still replay instant launches. Only new expeditions
+        // opt into the physical gate and field encounter rules.
+        public static OperationRun FieldSortie(OpBlueprint design,int seed=71,bool training=false)
+        {
+            var run=Sortie(design,seed,training);
+            run.StartFieldOps();
+            return run;
+        }
+
+        private void StartFieldOps()
+        {
+            Player.FieldOps=_patrol.FieldOps=_redoubt.FieldOps=true;
+        }
+
         private void StartTactics()
         {
             Player.EnableTactics();
@@ -152,6 +167,7 @@ namespace BastionMarch.Simulation.Combat
             Garrison=choice;
             _redoubt=choice==OpGarrison.Redoubt ? OperationHull.Front(OpFrame.Base) : OperationHull.BorderPost();
             _redoubt.EnableTactics();
+            _redoubt.FieldOps=Player.FieldOps;
             Record(15,(int)choice);
             return true;
         }

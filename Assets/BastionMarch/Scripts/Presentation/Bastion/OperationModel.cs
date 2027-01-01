@@ -66,7 +66,7 @@ namespace BastionMarch.Presentation.Bastions
             float gunAge, RangeWeapon direct, bool cutaway, bool effects, float progress = 1,
             bool observe = true, bool animateNew = true, float clearance = 2, float pitch = 0,
             OperationRoad road = null, bool domestic = false, int rotation = -1, bool testLift = false,
-            bool shaftCutaway = false, float swing = 1)
+            bool shaftCutaway = false, float swing = 1, float? shotProgress = null)
         {
             if (_effects.Disposed || Root == null) return;
             cutaway &= _owner && (observe || _rooms != null);
@@ -94,8 +94,12 @@ namespace BastionMarch.Presentation.Bastions
                 _skin.Relief ? 1 : 0, cutaway ? 0 : 1));
             _bogie.Sample(distance, travel, _speed, dt, _powered, effects, clearance, pitch, road);
             _skin.Sample(time, cutaway, _powered && road?.Boost != true, _radio, effects, observe);
+            Doors(cutaway,clearance,progress);
             _arms.Sample(turretDegrees, gunDegrees, turretAge, gunAge, direct, _turret, _gun, effects);
-            _arms.SampleAuxiliary(progress, swing, observe, animateNew, effects, ref turretAge, ref gunAge, ref direct);
+            // The drive and hoists move throughout the phase. Each carriage
+            // begins recoil only when the battery has finished traversing.
+            _arms.SampleAuxiliary(shotProgress ?? progress, swing, observe, animateNew, effects,
+                ref turretAge, ref gunAge, ref direct);
             if (observe)
             {
                 _marks.Observe(time, animateNew && effects);
@@ -137,6 +141,7 @@ namespace BastionMarch.Presentation.Bastions
             _rooms?.Dispose();
             _fieldArt?.Dispose();
             _marks.Dispose();
+            Release(Footprint);
             _bogie.Dispose();
             _effects.Dispose();
             Release(_steel);

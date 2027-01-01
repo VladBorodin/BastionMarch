@@ -192,7 +192,7 @@ namespace BastionMarch.Presentation.PlayModeTests
                 yield return Detail(path, "02-crossing", 2.32f, 2.43f);
                 View.AdvancePlayback(.37 * phase);
                 if (View.Planning) Press("execute");
-                View.AdvancePlayback(.575 * phase);
+                View.AdvancePlayback(.5 * phase);
                 Assert.That(lift.Stage, Is.EqualTo(OpLiftStage.Opening));
                 float y = Car.localPosition.y;
                 Assert.That(y, Is.EqualTo(1).Within(.01f));
@@ -251,7 +251,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(h.Tick, Is.EqualTo(tick));
             Assert.That(h.Crew.Team(command).QueuePosition, Is.Positive);
             Press("execute");
-            View.AdvancePlayback(.575 * View.PhaseDuration / View.Speed);
+            View.AdvancePlayback(.5 * View.PhaseDuration / View.Speed);
             Assert.That(lift.ShuttleTeam, Is.EqualTo(command));
             Assert.That(Mathf.Abs(Car.localPosition.y - lift.PreviousDeck * 2), Is.EqualTo(1).Within(.01f));
             yield return null;

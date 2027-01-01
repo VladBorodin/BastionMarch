@@ -129,6 +129,13 @@ namespace BastionMarch.Presentation.Bastions
             return _ours.RoomAt(new OpPoint(p.x,p.y))?.Id ?? -1;
         }
 
+        private static OpPose Suspension(OpPose pose,float progress)
+        {
+            if(!pose.Hull.FieldOps) return pose;
+            float y=Mathf.SmoothStep((float)pose.Hull.Landing.PreviousHeight,(float)pose.Y,progress);
+            return new OpPose(pose.Hull,pose.X,pose.East,y,pose.Pitch,pose.Velocity);
+        }
+
         internal void Display(BastionOperation game,float time)
         {
             var clock=new Vector4(1,time,0,0);
@@ -138,9 +145,10 @@ namespace BastionMarch.Presentation.Bastions
             var stage=game.Run?.Stage;
             var b=game.Combat ? game.Run.Battle : null;
             bool march=stage==OpStage.March;
-            float t=game.Playing ? Mathf.Clamp01((game.Progress-.15f)/.85f) : 1;
+            float t=game.Progress;
             if(march && _route==null) BeginTrip(h,game.Run.Route.Terrain);
             var pose=b?.WestPose ?? (march ? _route.Sample(game.Transit) : new OpPose(h,100,false,1.75));
+            if(b!=null) pose=Suspension(pose,t);
             double center=pose.X+t*pose.Velocity;
             if(b!=null) _departure??=pose.X;
             float travel=march ? _route.Distance : b==null ? 0 : (float)(center-_departure.Value);
@@ -148,18 +156,17 @@ namespace BastionMarch.Presentation.Bastions
             // when the vehicle continues to move forward.
             if(game.Front && b!=null)
                 _approach??=new OperationApproach(_root,_steel,_flat,_sprites);
-            float subject=game.OnPatrol ? _approach.Friendly(b,t) ?? (float)center : (float)center;
+            float? own=b!=null ? game.PatrolPosition(false) : null;
+            float? other=b!=null ? game.PatrolPosition(true) : null;
+            float subject=game.WatchingPosition ? game.PostPosition(game.WatchPost).Value :
+                game.OnPatrol ? (game.WatchingEnemyPatrol ? other : own) ?? (float)center : (float)center;
             float along=travel+subject-(float)center;
             float anchor=march ? _route.X : 68+Mathf.Repeat(92+along,576);
             float x=anchor+((float)center-subject);
             AimCamera(game,anchor,pose);
-            if(march) _marchGround.OperationView(anchor,68+travel,_route.Rise,true);
-            else _ground.OperationView(anchor,160+along,0,false);
             if(game.Front && b!=null)
-                _approach.Sample(b,t,time,anchor-subject,subject,game.Effects,game.Bulletin);
+                _approach.Sample(b,t,time,anchor-subject,subject,game.Effects,game.Bulletin,own,other,game);
             else _approach?.Reset();
-            _bed.SetVector("_Vehicle",new Vector4(x-24,1,1,1));
-            _nextBed.SetVector("_Vehicle",new Vector4(x-600,1,1,1));
             _weather.Sample(_camera,b?.Weather ?? (march ? game.Run.Weather : RangeWeather.Calm),time);
             bool newWest=_ours!=h;
             if(newWest)
@@ -170,6 +177,7 @@ namespace BastionMarch.Presentation.Bastions
             }
             Place(_west,pose,x);
             Sample(game,_west,pose,time,t,travel,newWest);
+            ProjectGround(h,pose,x,anchor,march ? 68+travel : 160+along);
             _scope.enabled=game.Contact;
             _remote.gameObject.SetActive(game.Contact);
             if(game.Contact && b?.VisiblePose is OpPose east)
@@ -182,7 +190,9 @@ namespace BastionMarch.Presentation.Bastions
                     _east=new OperationModel(_remote,_theirs,false,_steel,_flat,_sprites);
                 }
                 _scope.orthographicSize=((float)_theirs.Width+15)/4;
+                east=Suspension(east,t);
                 Place(_east,east,100);
+                ProjectScope(_east,east);
                 Sample(game,_east,east,time,t,(float)(-east.X-t*east.Velocity),newEast);
             }
             else if(_east!=null)
@@ -197,9 +207,9 @@ namespace BastionMarch.Presentation.Bastions
                 foreach(var f in b.Flights)
                 {
                     if(!f.Friendly && !game.Contact) continue;
-                    Tracer(f,t,(float)(x-center),0);
+                    Tracer(f,game.ShotProgress,(float)(x-center),0);
                     if(game.Contact && b.VisiblePose is OpPose p)
-                        Tracer(f,t,(float)(100-p.X-p.Velocity*t),Relay);
+                        Tracer(f,game.ShotProgress,(float)(100-p.X-p.Velocity*t),Relay);
                 }
             }
             for(int k=0;k<_lines.Length;k++)
@@ -223,13 +233,13 @@ namespace BastionMarch.Presentation.Bastions
             float roof=Mathf.Lerp(pose.East ? _enemyRoof : _roof,(float)h.Roof.Angle,swing);
             float gun=Mathf.Lerp(pose.East ? _enemyGun : _gun,(float)h.Bow.Angle,swing);
             bool live=game.Playing && game.Progress>=.15f;
-            float age=live ? t*(float)game.PhaseDuration : 10;
-            bool observe=!game.Playing || live && t+1e-6>=(pose.East ? b.EnemyReveal : b.Reveal);
+            float age=live ? game.ShotProgress*(float)game.PhaseDuration : 10;
+            bool observe=!game.Playing || live && game.ShotProgress+1e-6>=(pose.East ? b.EnemyReveal : b.Reveal);
             model.Sample(time,distance,roof,gun,h.Roof.Status=="fired" ? age : 10,
                 h.Bow.Status=="fired" ? age : 10,h.Bow.Weapon,game.Cutaway,game.Effects,
                 t,observe,!fresh && live && time>_start,(float)pose.Y,(float)pose.Pitch,
                 pose.East ? null : _route,game.Domestic,Rotation(game),game.Designing && game.DemonstrateLift,
-                !pose.East && game.ShaftCutaway,swing);
+                !pose.East && game.ShaftCutaway,swing,game.ShotProgress);
             if(!live || !observe || (pose.East ? _otherHit : _hit)) return;
             if(pose.East) _otherHit=true; else _hit=true;
             if(!game.Effects || fresh) return;

@@ -23,6 +23,8 @@ namespace BastionMarch.Presentation.Bastions
                 private readonly Transform _thigh, _shin, _sleeve, _knee, _sole;
                 private readonly Ram _jack, _brace;
                 private bool _aloft;
+                internal float SoleX => _sole.localPosition.x;
+                internal float Weight { get; private set; }
 
                 internal Leg(ConvoyGear owner, Press frame, int index, float x, bool far)
                 {
@@ -58,6 +60,7 @@ namespace BastionMarch.Presentation.Bastions
                     float dx = Stride * (.5f * Stance - t + transfer);
                     float arc = 4 * q * (1 - q);
                     float lift = .59f * arc * arc * Mathf.Clamp01(Mathf.Abs(speed) * 1.55f);
+                    Weight = Mathf.Lerp(1, .14f, lift / .59f);
 
                     // Undo hull pitch about its middle, including the horizontal
                     // offset of a lowered foot. Solve with the same ground query

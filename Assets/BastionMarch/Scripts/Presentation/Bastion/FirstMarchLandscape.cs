@@ -9,6 +9,7 @@ namespace BastionMarch.Presentation.Bastions
     {
         private readonly Material _sky, _road;
         private readonly Transform _far, _middle;
+        private Transform _secondSurvey;
         private Vector4 _shadows;
         private float _clearance;
 
@@ -53,6 +54,18 @@ namespace BastionMarch.Presentation.Bastions
             _middle.position = new Vector3(anchor - works, rise * .72f);
             _far.position = new Vector3(anchor - horizon, 1.24f + rise * .81f);
             _sky.SetVector("_Observer", new Vector4(anchor - sky, rise * .9f + 2.4f, 0, 0));
+        }
+
+        // The operation has two copies of the survey. At low magnification
+        // with the camera panned astern, the near boundary can be visible.
+        // Rebase the unused copy, including its signs and foreground rocks.
+        internal void Cover(Camera camera)
+        {
+            if (!_secondSurvey) return;
+            float radius = camera.orthographicSize * camera.aspect;
+            float centre = camera.transform.position.x;
+            float next = centre - radius < -96 && centre + radius <= 480 ? -576 : 576;
+            if (_secondSurvey.localPosition.x != next) _secondSurvey.localPosition = Vector3.right * next;
         }
 
         private static void BuildRoad(Transform parent, FirstMarchRoad road, Material material)

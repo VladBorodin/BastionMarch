@@ -51,7 +51,8 @@ namespace BastionMarch.Simulation.Combat
 
         private void BeginTransfer()
         {
-            _canShuttle=Stage==OpLiftStage.Idle;
+            _canShuttle=Stage==OpLiftStage.Idle && !_hull.ReservesLift(_stops[0]);
+            if(_hull.ReservesLift(_stops[0]) && Deck>0 && Operable) Deck--;
             if(!_canShuttle) ClearTransfer();
         }
 

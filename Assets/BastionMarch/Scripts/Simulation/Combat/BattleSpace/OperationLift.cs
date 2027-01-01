@@ -53,7 +53,7 @@ namespace BastionMarch.Simulation.Combat
             team=null;
             source=-1;
             if(job==OpFreight.Recall) return !_recall && Stage!=OpLiftStage.Idle && Stage!=OpLiftStage.Returning;
-            if(Stage!=OpLiftStage.Idle || !Operable) return false;
+            if(Stage!=OpLiftStage.Idle || !Operable || _hull.ReservesLift(_stops[0])) return false;
             if(job==OpFreight.Tripod)
             {
                 if(TripodCell<0 || _hull.Tripod!=null || _hull.Lifts.Any(l=>l.Load==OpFreight.Tripod)) return false;
@@ -174,7 +174,8 @@ namespace BastionMarch.Simulation.Combat
                     int goal=Load==OpFreight.Tripod ? _stops.Length-1 : 0;
                     Deck+=Math.Sign(goal-Deck);
                     if(_passengers!=null) crew.Ride(_passengers,_stops[Deck]);
-                    if(Deck==goal) Stage=OpLiftStage.Opening;
+                    if(Deck==goal && (Load!=OpFreight.Assault || !_hull.FieldOps || _hull.Landing.Halted))
+                        Stage=OpLiftStage.Opening;
                     break;
                 case OpLiftStage.Opening:
                     if(_passengers!=null)

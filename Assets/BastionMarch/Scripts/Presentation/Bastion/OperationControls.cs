@@ -23,6 +23,8 @@ namespace BastionMarch.Presentation.Bastions
 
         internal void ResetStation()
         {
+            _game.WatchHostile=false;
+            _game.WatchPost=-1;
             _station=Pilot;
             _pageStart=0;
             _batteryGroup=OpBatteryGroup.All;
@@ -97,7 +99,7 @@ namespace BastionMarch.Presentation.Bastions
         internal bool Back()
         {
             if(_expanded) _expanded=false;
-            else if(_station!=Pilot) _station=Pilot;
+            else if(_station!=Pilot) { _game.WatchHostile=false; _game.WatchPost=-1; _station=Pilot; }
             else if(_game.Inspected<0) return false;
             _game.Inspect(-1);
             return true;
@@ -145,8 +147,16 @@ namespace BastionMarch.Presentation.Bastions
             return true;
         }
 
-        private void Choose(int station)
+        private void ObservePatrol(bool enemy)
         {
+            if(!enemy && !_game.PatrolPosition(false).HasValue) Choose(Pilot);
+            else Choose(Scout,enemy && _game.PatrolPosition(true).HasValue);
+        }
+
+        private void Choose(int station,bool enemy=false,int post=-1)
+        {
+            _game.WatchHostile=enemy;
+            _game.WatchPost=post;
             _station=station>=_game.Hull.Posts.Count ? Pilot : station;
             if(_station==Pilot) _expanded=false;
             _game.Confirm=false;
@@ -183,7 +193,19 @@ namespace BastionMarch.Presentation.Bastions
                 if(Local(_scale,screen,out var mark))
                 {
                     int x=Mathf.RoundToInt(mark.x/Span*OpField.Length);
-                    var intel=_game.Bulletin;
+                    float DistanceTo(Image dot)=>dot.enabled && -mark.y>30 ?
+                        Mathf.Abs(dot.rectTransform.anchoredPosition.x+5-mark.x) : float.PositiveInfinity;
+                    float ally=DistanceTo(_friend),enemy=DistanceTo(_intruder);
+                    bool hostile=enemy<14 && enemy<=ally;
+                    if(-mark.y>=10 && -mark.y<=25)
+                        for(int j=0;j<_positions.Length;j++)
+                            if(_positions[j].enabled && Mathf.Abs(_positions[j].rectTransform.anchoredPosition.x+4.5f-mark.x)<6 &&
+                                _game.PostPosition(j) is float at)
+                            {
+                                if(Gun) OrderTarget(Mathf.RoundToInt(at),1,false);
+                                else Choose(Scout,false,j);
+                                return;
+                            }
                     // Use the rendered hull, including its motion between phases.
                     // Keep the lower row available for a patrol under the hull.
                     var hull=_ours.rectTransform;
@@ -193,9 +215,13 @@ namespace BastionMarch.Presentation.Bastions
                     hit.yMax+=4;
                     if(hit.Contains(mark-hull.anchoredPosition))
                         Choose(Pilot);
-                    else if(intel.PatrolX is decimal own && Mathf.Abs(ProjectX((double)own)-mark.x)<14 && -mark.y>30)
+                    else if(hostile && _game.Hull.FieldOps && Gun)
+                        Assign(order=>{ order.Mode=OpMode.Patrol; return order; });
+                    else if(hostile && _station==Scout)
+                        ObservePatrol(true);
+                    else if(ally<14 && ally<=enemy)
                         Choose(Scout);
-                    else if(intel.EnemyPatrolX is decimal enemy && Mathf.Abs(ProjectX((double)enemy)-mark.x)<14 && -mark.y>30)
+                    else if(hostile)
                         Choose(_game.Hull.Posts.FirstOrDefault(p=>p.Intercepts)?.Id ?? Scout);
                     else if(_station==Scout)
                         Edit(()=>{if(Run.Battle.CanDispatch(_game.Plan.Kit))
@@ -243,7 +269,7 @@ namespace BastionMarch.Presentation.Bastions
         {
             Assign(q=>
             {
-                int modes=_game.Hull.Posts[_station].Intercepts ? 4 : 3;
+                int modes=_game.Hull.FieldOps || _game.Hull.Posts[_station].Intercepts ? 4 : 3;
                 q.Mode=(OpMode)(((int)q.Mode+1)%modes);
                 if(q.Mode==OpMode.Player) q.Track=true;
                 return q;

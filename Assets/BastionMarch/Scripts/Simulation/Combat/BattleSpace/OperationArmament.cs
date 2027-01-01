@@ -158,8 +158,8 @@ namespace BastionMarch.Simulation.Combat
         public int X, Offset, Height, Angle;
         public bool Track, Lead;
 
-        internal bool Valid(OpMount post,int length) =>
-            Mode>=OpMode.Crew && Mode<=OpMode.Patrol && (Mode!=OpMode.Patrol || post.Intercepts) &&
+        internal bool Valid(OpMount post,int length,bool fieldOps) =>
+            Mode>=OpMode.Crew && Mode<=OpMode.Patrol && (Mode!=OpMode.Patrol || fieldOps || post.Intercepts) &&
             post.Options.Contains(Weapon) && X>=0 && X<=length && Height>=0 && Height<=22 &&
             Offset>=-42 && Offset<=42 && (Angle==0 || post.Artillery && Angle is 38 or 50 or 65);
     }
@@ -194,7 +194,7 @@ namespace BastionMarch.Simulation.Combat
             OpPostOrder[] copy=null;
             foreach(var post in hull.Posts)
             {
-                if(!post.InGroup(group) || mode==OpMode.Patrol && !post.Intercepts ||
+                if(!post.InGroup(group) || mode==OpMode.Patrol && !hull.FieldOps && !post.Intercepts ||
                     _posts[post.Id].Mode==mode) continue;
                 copy??=(OpPostOrder[])_posts.Clone();
                 copy[post.Id].Mode=mode;
@@ -233,7 +233,7 @@ namespace BastionMarch.Simulation.Combat
             if(Fire<OpFire.Hold || Fire>OpFire.Stop || ScoutX<0 || ScoutX>OpField.Length ||
                 h.Posts.Count!=PostCount) return false;
             foreach(var post in h.Posts)
-                if(!GetPost(post.Id).Valid(post,OpField.Length)) return false;
+                if(!GetPost(post.Id).Valid(post,OpField.Length,h.FieldOps)) return false;
             return true;
         }
     }

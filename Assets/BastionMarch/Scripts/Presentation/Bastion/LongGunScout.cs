@@ -58,7 +58,7 @@ namespace BastionMarch.Presentation.Bastions
             Visible(_engineers, mission == EngineerMission.BridgeLayer);
         }
 
-        internal void Sample(float? x, float time, bool returning)
+        internal void Sample(float? x, float time, bool returning, float lift = 0)
         {
             if (_effects.Disposed) return;
             if (!x.HasValue)
@@ -103,7 +103,7 @@ namespace BastionMarch.Presentation.Bastions
             _time = time;
             _visible = true;
             int sign = _facing;
-            _truck.localPosition = new Vector3(at, 0, -3.64f);
+            _truck.localPosition = new Vector3(at, lift, -3.64f);
             _truck.localScale = new Vector3(sign, 1, 1);
             bool foot = _mission == EngineerMission.Foot;
             bool team = foot || _mission == EngineerMission.Carrier;

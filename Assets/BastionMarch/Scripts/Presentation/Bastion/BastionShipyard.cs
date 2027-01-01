@@ -74,7 +74,7 @@ namespace BastionMarch.Presentation.Bastions
             {
                 if(!Run.RefitTactical(design)) return false;
             }
-            else Run=OperationRun.Sortie(design);
+            else Run=OperationRun.FieldSortie(design);
             LeaveWorkshop();
             ResetView();
             return true;
@@ -83,7 +83,7 @@ namespace BastionMarch.Presentation.Bastions
         internal void TrialRun()
         {
             if(!Designing || Trial || !Drawing.TacticalReview().Valid) return;
-            var trial=OperationRun.Sortie(Drawing,training:true);
+            var trial=OperationRun.FieldSortie(Drawing,training:true);
             _parkedRun=Run;
             _parkedAi=EnemyAi;
             _parkedWeather=Weather;

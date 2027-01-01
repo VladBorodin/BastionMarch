@@ -30,6 +30,7 @@ namespace BastionMarch.Simulation.Combat
             if(!(mobilize || Player.Tactical ? design.TacticalReview() : design.Review()).Valid) return false;
             var next=mobilize || Player.Tactical ? design.BuildTactical() : design.Build();
             next.Tick=Player.Tick;
+            next.FieldOps=Player.FieldOps;
             next.Crew.TransferFrom(Player.Crew);
             if(Player.Tactical) next.RefitPatrol(Player);
             next.ArchiveLog(Player);

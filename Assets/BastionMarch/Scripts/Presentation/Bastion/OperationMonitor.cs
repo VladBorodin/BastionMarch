@@ -10,6 +10,7 @@ namespace BastionMarch.Presentation.Bastions
         private readonly Image[] _aimMarks=new Image[2], _hitMarks=new Image[2];
         private readonly Image[] _preview=new Image[108], _flight=new Image[48];
         private Image _searchZone, _ours, _target, _friend, _intruder, _bearing, _vapor, _scoutWaypoint;
+        private readonly Image[] _positions=new Image[4];
         private int _radioPage;
         private const int Lines=3;
         private static bool FromPost(OpEvent e)=>e.Team>0 && e.Code is
@@ -229,6 +230,11 @@ namespace BastionMarch.Presentation.Bastions
             _target=Block(_scale,"Enemy fix",0,27,15,12,Fault);
             _friend=Block(_scale,"Recon",0,41,10,9,Mint);
             _intruder=Block(_scale,"Intruder",0,41,10,9,Fault);
+            for(int j=0;j<_positions.Length;j++)
+            {
+                _positions[j]=Block(_scale,"Field position "+j,0,13,9,10,Fault);
+                _positions[j].enabled=false;
+            }
             _bearing=Block(_scale,"Intent",0,0,2,43,Brass);
             _scoutWaypoint=Block(_scale,"Rally",0,24,2,30,Mint);
             for(int j=0;j<_flight.Length;j++) _flight[j]=Block(_scale,"Round",0,0,6,5,Letter);
@@ -307,9 +313,22 @@ namespace BastionMarch.Presentation.Bastions
             Show(_outline,focus);
             if(!_game.Combat) return;
             var b=Run.Battle;
-            var t=_game.Playing ? Mathf.Clamp01((_game.Progress-.15f)/.85f) : 1;
+            var t=_game.ShotProgress;
+            void Move(Image mark,float? x)
+            {
+                mark.enabled=x.HasValue;
+                if(x.HasValue) mark.rectTransform.anchoredPosition=new Vector2(ProjectX(x.Value)-5,-41);
+            }
+            Move(_friend,_game.PatrolPosition(false));
+            Move(_intruder,_game.PatrolPosition(true));
+            for(int j=0;j<_positions.Length;j++)
+            {
+                var x=_game.PostPosition(j);
+                _positions[j].enabled=x.HasValue;
+                if(x.HasValue) _positions[j].rectTransform.anchoredPosition=new Vector2(ProjectX(x.Value)-4.5f,-13);
+            }
             float wShip=ProjectX(b.Own.Width);
-            _ours.rectTransform.anchoredPosition=new Vector2(ProjectX(b.WestPose.X+b.WestPose.Velocity*t)-wShip/2,-27);
+            _ours.rectTransform.anchoredPosition=new Vector2(ProjectX(b.WestPose.X+b.WestPose.Velocity*_game.Progress)-wShip/2,-27);
             _ours.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal,wShip);
             int k=0;
             foreach(var shot in b.Flights)

@@ -7978,6 +7978,66 @@ MonoBehaviour:
     m_Localized: "To bastion\n[key:Cancel]"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371491942
+    m_Localized: "Patrol at risk"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491943
+    m_Localized: "Small targets"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491944
+    m_Localized: "Small target"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491945
+    m_Localized: "Field position neutralised"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491946
+    m_Localized: "Own patrol"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491947
+    m_Localized: "Watch enemy"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491948
+    m_Localized: "For cover, select a gun and switch to Small targets"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491949
+    m_Localized: "Preparing departure   ·   {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491950
+    m_Localized: "Braking   ·   {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491951
+    m_Localized: "Lowering hull   ·   {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491952
+    m_Localized: "Waiting for access   ·   {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491953
+    m_Localized: "Opening exit   ·   {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491954
+    m_Localized: "Closing exit   ·   {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491955
+    m_Localized: "Exit open   ·   {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491956
+    m_Localized: "Raising hull   ·   {0}"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

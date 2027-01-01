@@ -41,7 +41,45 @@ namespace BastionMarch.Presentation.Bastions
         private float _speed=1;
         public float Speed { get=>UntilContact ? 8 : _speed; private set=>_speed=value; }
         public bool FollowingScout => _desk!=null && _desk.ScoutSelected;
-        public bool OnPatrol => FollowingScout && !Personnel && Front && Combat && Run.Battle.Intel.PatrolX.HasValue;
+        internal bool WatchHostile;
+        public bool WatchingEnemyPatrol=>FollowingScout && !Personnel && Front && Combat && WatchHostile &&
+            Bulletin.EnemyPatrolX.HasValue && Run.Battle.Intel.EnemyPatrolX.HasValue;
+        public bool OnPatrol=>FollowingScout && !Personnel && Front && Combat &&
+            (WatchingEnemyPatrol || WatchingPosition || Run.Battle.Intel.PatrolX.HasValue);
+
+        // Gunners traverse before firing. The rest of the world keeps moving.
+        internal float ShotProgress=>Mathf.Clamp01((Progress-.15f)/.85f);
+        // Use the same hand-off for the gate, camera and both map markers.
+        // On return the vehicle must reach the platform before the hoist rises.
+        internal float PatrolLift(out float travel)
+        {
+            travel=Progress;
+            var ramp=Hull.Landing;
+            if(!Hull.FieldOps || !ramp.Open || ramp.Room<0) return 0;
+            var view=Run.Battle.Intel;
+            bool boarding=view.Docking;
+            if(!boarding && _previousIntel?.Patrol!=ScoutStatus.Ready) return 0;
+            float t=boarding ? 1-Progress : Progress;
+            if(Hull.Rooms[ramp.Room].Role==OpRole.Shaft)
+                return ConvoyHatch.FlatDeckHeight*Mathf.SmoothStep(1,0,t*4);
+            const float handoff=.52f;
+            float fraction=Mathf.Clamp01((t-handoff)/(1-handoff));
+            travel=boarding ? 1-fraction : fraction;
+            return (float)ramp.Height*Mathf.SmoothStep(1,0,t/handoff);
+        }
+
+        internal float? PatrolPosition(bool enemy)
+        {
+            var now=Run.Battle.Intel;
+            decimal? current=enemy ? now.EnemyPatrolX : now.PatrolX;
+            if(!current.HasValue || enemy && !Bulletin.EnemyPatrolX.HasValue) return null;
+            decimal? prior=enemy ? _previousIntel?.EnemyPatrolX : _previousIntel?.PatrolX;
+            if(!enemy && _previousIntel?.Patrol==ScoutStatus.Ready)
+                prior=Hull.FieldOps ? current.Value-now.PatrolVelocity : (decimal)Run.Battle.WestPose.X;
+            float travel=Progress;
+            if(!enemy) PatrolLift(out travel);
+            return Mathf.Lerp((float)(prior ?? current.Value),(float)current.Value,travel);
+        }
         public bool Personnel { get; private set; }
         public bool Cutaway { get; private set; }
         public bool ShaftCutaway { get; private set; }
@@ -119,6 +157,8 @@ namespace BastionMarch.Presentation.Bastions
         private void ResetView()
         {
             _approachLimit=0;
+            _previousIntel=null;
+            _lastPosts=null;
             Loop=Paused=Playing=Personnel=Cutaway=Confirm=Domestic=Hidden=_drag=_pauseAtReport=false;
             Inspected=-1;
             _desk.ResetStation();
@@ -352,6 +392,7 @@ namespace BastionMarch.Presentation.Bastions
         {
             var b=Run.Battle;
             _previousIntel=b.Intel;
+            _lastPosts=b.VisiblePosts;
             _known=_previousIntel.Visual;
             var patrol=b.Intel.Patrol;
             var fuse=Hull.Fuse;
@@ -361,6 +402,8 @@ namespace BastionMarch.Presentation.Bastions
             var conduct=b.VisibleBearing;
             _field.Before(b);
             if(!Run.Step(b.Time)) throw new InvalidOperationException("Stale operation phase");
+            if(!b.Intel.EnemyPatrolX.HasValue) WatchHostile=false;
+            if(WatchPost>=0 && !b.VisiblePosts.Any(p=>p.Id==WatchPost)) WatchPost=-1;
             _clock=0;
             Playing=true;
             _revealed=false;
