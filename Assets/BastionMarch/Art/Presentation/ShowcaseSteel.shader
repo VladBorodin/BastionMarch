@@ -76,9 +76,9 @@ Shader "BastionMarch/Showcase/Plate"
                 return lerp(lerp(grain(i),grain(i+float2(1,0)),f.x),
                     lerp(grain(i+float2(0,1)),grain(i+1),f.x),f.y);
             }
-            float Relief(float2 at)
+            float Relief(float2 at, float level)
             {
-                return SAMPLE_TEXTURE2D_LOD(_Relief, sampler_Relief, at / max(1.,_Hull.xy), 0).r * (255./64.);
+                return SAMPLE_TEXTURE2D_LOD(_Relief, sampler_Relief, at / max(1.,_Hull.xy), level).r * (255./64.);
             }
             // Project once in the undisturbed coordinates of the side mesh.
             // Patterns run over plate joints without following camera motion.
@@ -119,20 +119,26 @@ Shader "BastionMarch/Showcase/Plate"
                 float2 delta = (p - source.xy) * source.z;
                 return source.w / (1 + dot(delta, delta));
             }
-            // Four near samples catch occlusion in seams. Two longer samples
-            // face the warm sky. Depth is measured in hull metres and never
-            // sampled across the exposed face of a cutaway.
-            float2 Joints(float3 q, float detail)
+            // Use full detail for the lip and integrate progressively
+            // wider footprints towards the sky. Point samples would print
+            // several hard silhouettes of each bolt against the paint.
+            float4 Joints(float3 q, float detail, float flow)
             {
                 float2 pos = q.xy;
-                float4 nearZ = float4(Relief(pos+float2(.048,0)),Relief(pos-float2(.048,0)),
-                    Relief(pos+float2(0,.048)),Relief(pos-float2(0,.048)));
+                float lod = 1. - detail;
+                float4 nearZ = float4(Relief(pos+float2(.048,0),lod),Relief(pos-float2(.048,0),lod),
+                    Relief(pos+float2(0,.048),lod),Relief(pos-float2(0,.048),lod));
                 float4 block = saturate((nearZ - q.z - .009)*11.);
                 float4 chip = saturate((q.z - nearZ - .015)*19.);
-                float2 upper = float2(Relief(pos+float2(.057,.086)),Relief(pos+float2(.13,.21)));
-                float2 shelter = saturate((upper - q.z - float2(.042,.12))*float2(9.,6.));
-                float shadow = dot(block, float4(.10,.066,.135,.044)) + dot(shelter,float2(.16,.12));
-                return float2(shadow * (.57+.43*detail), saturate(dot(chip,float4(.6,.3,1,.21)))*detail);
+                float3 upper = float3(Relief(pos+float2(.048,.092),1.69),
+                    Relief(pos+float2(.115,.243),2.76), Relief(pos+float2(.207,.457),3.64));
+                float3 shelter = saturate((upper - q.z - float3(.042,.123,.241))*float3(9.,6.,4.7));
+                float shadow = dot(block, float4(.099,.065,.127,.044)) +
+                    dot(shelter,float3(.17,.145,.131));
+                float drip = saturate((Relief(pos+float2(0.,.132+.638*flow),2.89)-q.z-.061)*4.);
+                float rim = saturate(dot(chip,float4(.6,.3,1,.21)))*detail;
+                return float4(shadow * (.67+.33*detail), rim,
+                    saturate(chip.z+.28*block.w), saturate(drip+.41*block.z));
             }
             half4 Shade(Sample i) : SV_Target
             {
@@ -162,12 +168,15 @@ Shader "BastionMarch/Showcase/Plate"
                     float pixel = length(fwidth(p));
                     float sharp = 1 - smoothstep(.012,.065,pixel);
                     float high = smoothstep(-1., _Hull.y + 1., pos.y);
-                    float2 joint = 0;
-                    UNITY_BRANCH if (_Hull.z > .5 && _Hull.w > .5 && pos.y > .05 && pos.y < _Hull.y &&
-                        abs(pos.x - p.x) + abs(pos.y - p.y) < .025)
-                        joint = Joints(q,sharp);
                     float oil = stains(p*float2(1.7,.39)+float2(21.3,4.7));
                     float rust = stains(p*float2(7.7,.86) + float2(14.2,5.1));
+                    float4 joint = 0;
+                    bool plate = _Hull.z > .5 && _Hull.w > .5 && pos.y > .05 && pos.y < _Hull.y &&
+                        abs(pos.x - p.x) + abs(pos.y - p.y) < .025;
+                    // The suspension saddles straddle the lower edge of the
+                    // projection. Let the road lighting take over gradually.
+                    float coverage = smoothstep(.05,.387,pos.y);
+                    UNITY_BRANCH if (plate) joint = coverage * Joints(q,sharp,.62*rust+.38*oil);
                     float pits = stains(p*float2(48.,41.));
                     float coarse = stains(p*float2(14.,21.)+45.7);
                     float fleck = lerp(.5,.53*pits+.28*coarse+.19*g,sharp);
@@ -208,6 +217,36 @@ Shader "BastionMarch/Showcase/Plate"
                     float shade = min(.67, joint.x*(.9+.43*coat)+ledge+cast);
                     finish = lerp(finish,finish*float3(.26,.32,.38),min(1.,shade*1.44));
                     finish += float3(.098,.088,.071)*edge*(.32+.68*fleck);
+                    // Fine chips fade before the cast shadows do. Rust below
+                    // a raised part follows gravity, while the top ledges and
+                    // the lower skirt collect pale dust from the march.
+                    UNITY_BRANCH if (plate)
+                    {
+                        float run = saturate((rust*.52 + streak*.24 + oil*.24 - .436)*3.16);
+                        float wet = saturate(joint.w*.648 + .57*joint.x)*run;
+                        float soot = saturate((1. - high) * .58 + .53*joint.x);
+                        float ochre = smoothstep(.46,.79, .55*coarse+.45*oil);
+                        float grit = saturate(joint.z*.55 + max(n.y,0.)*.63);
+                        float roadDust = 1. - smoothstep(.224,2.673,pos.y + .56*(dirt-.5));
+                        float dust = (.29*grit + .265*roadDust)*(.52+.79*a + .28*ochre);
+                        float3 rubbed = finish * (1.-.39*wet);
+                        rubbed = lerp(rubbed,float3(.439,.237,.128),wet*ochre*.26);
+                        rubbed = lerp(rubbed,float3(.729,.601,.418),dust*(1.-.72*wet));
+                        // Trim, polished edges and oil catch a narrower, cooler
+                        // reflection than the rough oxide primer of the plates.
+                        float polish = saturate(.42*(1.-coat)+.33*edge+.75*wet);
+                        float highlight = pow(saturate(dot(n,glint)),lerp(11.,47.,polish));
+                        rubbed += float3(.26,.32,.38) * polish * highlight * (1.-soot);
+                        rubbed *= 1. - .113*soot + .084*(a-.5);
+                        finish = lerp(finish,rubbed,_Wear*coverage);
+                    }
+                    // Alpha 192 is the in-mesh ink mask. The stencil has its
+                    // own axes, including on an east-facing mirrored body.
+                    UNITY_BRANCH if (_Hull.w > .5 && abs(i.paint.a - 192./255.) < .002)
+                    {
+                        float peel = smoothstep(.625,.773,.6*fleck+.28*coarse+.12*rust);
+                        finish *= 1. - _Wear * (.041+.48*peel*sharp+.087*dry);
+                    }
                     // The thin belts and tyres still need a diffuse bounce
                     // from the road, especially below the shadow of the hull.
                     float road = 1 - smoothstep(-.5,.45,pos.y);

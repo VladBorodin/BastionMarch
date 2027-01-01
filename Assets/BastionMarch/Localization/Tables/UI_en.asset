@@ -6015,7 +6015,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491451
-    m_Localized: "Six troops. Deploy through the keel hatch or help carry casualties aboard."
+    m_Localized: "Six troops per deck. Deploy through the keel hatch or help carry casualties aboard."
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491452
@@ -6023,7 +6023,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491453
-    m_Localized: "Four crew. Repair machinery and seal breaches."
+    m_Localized: "Four crew per deck. Repair machinery and seal breaches."
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491454
@@ -6031,7 +6031,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491455
-    m_Localized: "Three crew. Retain part of the sight range after radar loss."
+    m_Localized: "Three crew per deck. Retain part of the sight range after radar loss."
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491456
@@ -8036,6 +8036,46 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 8028773371491956
     m_Localized: "Raising hull   ·   {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491957
+    m_Localized: "Module size"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491958
+    m_Localized: "Fixed size"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491959
+    m_Localized: "{0}×{1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491960
+    m_Localized: "Fuel capacity {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491961
+    m_Localized: "Output {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491962
+    m_Localized: "Shells {0}  ·  rounds {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491963
+    m_Localized: "Living deck berths {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491964
+    m_Localized: "Workshop stock +{0} kits"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491965
+    m_Localized: "One shared bay. Highlights mark valid left edges."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491966
+    m_Localized: "One bay per deck. Fit and remove as a single unit."
     m_Metadata:
       m_Items: []
   references:

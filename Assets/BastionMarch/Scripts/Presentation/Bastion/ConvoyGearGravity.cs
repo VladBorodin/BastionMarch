@@ -29,11 +29,12 @@ namespace BastionMarch.Presentation.Bastions
 
                     var strip = new Press();
                     float w = _width * .5f - .381f;
-                    strip.Box(-w, -.032f, w, .032f, 1.71f, 0x7be6d6);
+                    strip.Box(-w, -.034f, w, .026f, 1.697f, 0x36726b);
                     for (int i = 0; i < 6; i++)
                     {
                         float a = -w + i * w / 3;
-                        strip.Box(a + .08f, -.017f, a + w / 3 - .08f, .013f, 1.73f, 0xe7fff7);
+                        strip.Box(a + .034f, -.032f, a + w / 3 - .034f, .032f, 1.71f, 0x73d9cf);
+                        strip.Box(a + .076f, -.014f, a + w / 3 - .076f, .022f, 1.73f, 0xe7fff7);
                     }
                     _rail = owner.Mount("Convoy poles " + index, strip, true);
                     _rail.localPosition = P(x, -1.087f);
@@ -53,14 +54,16 @@ namespace BastionMarch.Presentation.Bastions
                     // A retractable bearing and articulated landing pad support
                     // the idle assembly while the main bus is isolated.
                     var support = new Press();
-                    support.Box(-.161f, 0, .161f, 1, .993f, Ink);
+                    support.Panel(-.179f, 0, .179f, 1, .993f, Coal, .045f);
                     support.Box(-.117f, 0, .117f, 1, 1.027f, Bare);
                     support.Box(-.069f, 0, -.024f, 1, 1.046f, Rim);
+                    support.Panel(-.238f, .546f, .238f, 1, 1.08f, Steel, .067f);
+                    support.Box(-.186f, .613f, .186f, .661f, 1.093f, Ink);
                     _stand = owner.Mount("Convoy landing strut " + index, support);
                     var pad = new Press();
                     pad.Panel(-.864f, 0, .864f, .189f, 1.204f, 0x564f45, .083f);
-                    pad.Disk(0, .191f, .146f, 1.244f, Steel, 12, .02f, .118f);
-                    pad.Stud(0, .191f, 1.26f, .086f);
+                    pad.Bar(P(-.698f, .106f), P(.698f, .106f), .036f, 1.23f, Coal);
+                    pad.LoadPin(P(0, .19f), .171f, 1.249f, Steel);
                     _pad = owner.Mount("Convoy landing pad " + index, pad);
                 }
 
@@ -113,25 +116,51 @@ namespace BastionMarch.Presentation.Bastions
                         P(edge, -.816f), P(edge - .304f, -1.159f), P(-edge + .304f, -1.159f), P(-edge, -.816f));
                     m.Panel(-edge + .263f, -1.163f, edge - .262f, -.891f, 1.39f, Shade, .093f);
                     m.Box(-edge + .34f, -1.138f, edge - .34f, -1.034f, 1.411f, Ink);
+                    m.Tube(-edge + .287f, edge - .287f, -.969f, 1.481f, .052f, Steel);
                     for (int sign = -1; sign <= 1; sign += 2)
                     {
-                        float a = sign * .537f, b = sign * (edge - .41f);
-                        m.Tube(Mathf.Min(a, b), Mathf.Max(a, b), -.621f, 1.32f, .223f, 0x794b32);
-                        const int count = 9;
-                        for (int i = 0; i < count; i++)
+                        // A larger winding closes the longer pole shoes.
+                        // Short custom designs retain clearance for both caps.
+                        float a = sign * .536f, b = sign * (edge - .409f);
+                        float length = Mathf.Abs(a - b);
+                        int turns = Mathf.Clamp(Mathf.FloorToInt(length / .159f), 2, 18);
+                        float wire = Mathf.Min(.057f, .352f * length / turns);
+                        m.Tube(Mathf.Min(a, b), Mathf.Max(a, b), -.621f, 1.313f, .169f, 0x4c3025);
+                        m.Coil(P(a, -.621f), P(b, -.621f), 1.313f, .19f, wire, turns, 0xba7845);
+                        for (int i = 3; i <= turns - 2; i += 4)
                         {
-                            float x = Mathf.Lerp(a, b, (i + .5f) / count);
-                            m.Bar(P(x - .027f, -.846f), P(x + .027f, -.374f), .077f, 1.573f,
-                                i % 3 == 2 ? 0xb4784f : 0xbd905b, .019f);
+                            float x = Mathf.Lerp(a, b, (float)i / turns);
+                            m.Tube(x - .061f, x + .061f, -.621f, 1.313f, .256f, Shade);
+                            m.Tube(x - .027f, x + .027f, -.621f, 1.313f, .262f, Bare);
                         }
-                        float cap = sign * (edge - .274f);
-                        m.Panel(cap - .18f, -.866f, cap + .18f, -.259f, 1.67f, Olive, .078f);
-                        m.Stud(cap, -.676f, 1.72f, .072f);
-                        m.Stud(cap, -.386f, 1.72f, .048f);
+                        float cap = sign * (edge - .261f);
+                        m.Panel(cap - .211f, -.876f, cap + .211f, -.244f, 1.639f, Moss, .095f, .061f, .547f);
+                        m.Panel(cap - .143f, -.79f, cap + .143f, -.341f, 1.684f, Shade, .079f);
+                        m.LoadPin(P(cap, -.684f), .106f, 1.706f, Bare);
+                        m.LoadPin(P(cap, -.425f), .071f, 1.706f, Steel);
+                        m.Pipe(1.582f, Steel, .027f, P(.478f * sign, -.782f), P(.567f * sign, -.879f),
+                            P(cap - sign * .257f, -.879f), P(cap, -.741f));
+                        float mount = cap - .178f * sign;
+                        m.Panel(mount - .167f, -1.17f, mount + .167f, -.863f, 1.627f, Shade, .061f);
+                        m.Stud(mount, -.977f, 1.641f, .061f);
                     }
-                    m.Panel(-.576f, -.862f, .576f, -.184f, 1.657f, MarchPine, .134f, .036f);
-                    m.Panel(-.444f, -.812f, .444f, -.538f, 1.69f, Ink, .055f);
-                    m.Studs(P(-.363f, -.364f), P(.363f, -.364f), 3, 1.71f);
+                    // Raised regulator and four individual boost windows.
+                    m.Panel(-.597f, -.883f, .597f, -.193f, 1.661f, MarchPine, .134f, .054f, .457f);
+                    m.Panel(-.467f, -.818f, .467f, -.54f, 1.69f, Ink, .055f);
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float x = (i - 1.5f) * .194f;
+                        m.Panel(x - .019f, -.788f, x + .115f, -.596f, 1.727f, Shade, .029f);
+                        m.Box(x, -.767f, x + .093f, -.605f, 1.738f, Ink);
+                    }
+                    for (int i = 0; i < 3; i++)
+                    {
+                        float y = -.459f + .063f * i;
+                        m.Box(-.221f, y, .23f, y + .048f, 1.696f, Ink);
+                        m.Box(-.221f, y + .033f, .23f, y + .047f, 1.705f, Bare);
+                    }
+                    m.LoadPin(P(-.38f, -.376f), .102f, 1.707f, Steel);
+                    m.LoadPin(P(.38f, -.376f), .102f, 1.707f, Steel);
                     return m;
                 }
             }

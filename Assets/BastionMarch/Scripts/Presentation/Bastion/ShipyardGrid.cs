@@ -22,6 +22,7 @@ namespace BastionMarch.Presentation.Bastions
         internal Text[] ColumnLabels,DeckLabels;
         internal char Brush='.';
         internal int EmitterWidth;
+        internal (int Width,int Height) BlockSize;
         internal bool Cut;
         internal int Layer;
         internal Vector2Int Hover=new(-1,-1), Pin=new(-1,-1);
@@ -344,11 +345,11 @@ namespace BastionMarch.Presentation.Bastions
         private void MountGuides()
         {
             if(Brush is '.' or 'X' or 'J') return;
-            if(Brush is not ('A' or 'a' or 'D' or 'K' or 'S') && OpWeapons.For(Brush)==null) return;
+            if(BlockSize.Width<=1 && Brush is not ('A' or 'a' or 'D' or 'K' or 'S') && OpWeapons.For(Brush)==null) return;
             for(int y=0;y<OpBlueprint.Height;y++)
             for(int x=0;x<OpBlueprint.Width;x++)
             {
-                if(Plan.Rows[y][x]!='X' || !Plan.CanMount(x,y,Brush)) continue;
+                if(Plan.Rows[y][x]!='X' || !Plan.CanMount(x,y,Brush,BlockSize.Width,BlockSize.Height)) continue;
                 var mark=At(x+.5f,y+.5f);
                 Rect(mark.x-Cell*.4f,mark.y-Cell*.4f,Cell*.8f,Cell*.8f,Cyan,82);
                 Rect(mark.x-Cell*.23f,mark.y+Cell*.29f,.46f*Cell,3,Cyan);
@@ -469,7 +470,16 @@ namespace BastionMarch.Presentation.Bastions
                 Rect(a.x+2,a.y+2,Cell*wide-4,2,color,150);
                 for(int i=1;i<wide;i++) Rect(a.x+i*Cell-1,a.y+Cell*high-6,2,4,color,156);
                 for(int i=1;i<high;i++) Rect(a.x+2,a.y+i*Cell-1,4,2,color,156);
-                Icon(k,center,Layer==0 || k=='S' ? 0xf0f0d8 : color);
+                int ink=Layer==0 || k=='S' ? 0xf0f0d8 : color;
+                if(high==2 && OpBlueprint.SupportsBlock(k,wide,high))
+                {
+                    // One outline for the fitting, one working room per deck.
+                    // Keep the solid floor visible under the passage overlay.
+                    Rect(a.x+2,center.y-1,Cell*wide-4,2,color,180);
+                    Icon(k,At(x+wide*.5f,y+.5f),ink);
+                    Icon(k,At(x+wide*.5f,y+1.5f),ink);
+                }
+                else Icon(k,center,ink);
                 if(Plan.Rows[y][x]=='D' && y==0)
                 {
                     float axis=x+wide*.5f;
@@ -566,11 +576,11 @@ namespace BastionMarch.Presentation.Bastions
                 }
                 else if(Brush is not ('.' or 'X'))
                 {
-                    var part=Plan.Part(Brush);
+                    var part=Plan.Part(Brush,BlockSize.Width,BlockSize.Height);
                     wide=Brush=='J' ? EmitterWidth : part.Width;
                     high=part.Height;
                     tint=Brush=='J' ? FieldPreview==null ? Red : Cyan :
-                        Plan.CanMount(x,y,Brush) ? Cyan : Red;
+                        Plan.CanMount(x,y,Brush,BlockSize.Width,BlockSize.Height) ? Cyan : Red;
                 }
                 else if(Cut || Brush=='.')
                     (x,y,wide,high)=Plan.Footprint(x,y);

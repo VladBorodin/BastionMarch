@@ -37,6 +37,7 @@ namespace BastionMarch.Presentation.Bastions
             _section=PageKind.Frame;
             _stamp=OpSector.Auto;
             _shieldWidth=2;
+            _size=default;
             Resume();
         }
 
@@ -137,10 +138,11 @@ namespace BastionMarch.Presentation.Bastions
             Refresh();
         }
 
-        private void Select(char k)
+        private void Select(char k,int width=1,int height=1)
         {
             if(_selected!=k) _stamp=OpSector.Auto;
             _selected=k;
+            _size=OpBlueprint.SupportsBlock(k,width,height) ? (width,height) : default;
             _section=SectionFor(k);
             Tool(0);
         }
@@ -169,6 +171,7 @@ namespace BastionMarch.Presentation.Bastions
         {
             if(!Ask(empty ? "blank" : "stock")) return;
             _selected='X';
+            _size=default;
             _tool=_layer=0;
             var next=empty ? Draft.Blank() : OpBlueprint.Template(Current.Frame);
             _stamp=OpSector.Auto;
@@ -308,7 +311,8 @@ namespace BastionMarch.Presentation.Bastions
                 {
                     _stamp=Current.BearingAt(p.x,p.y);
                     _selected=key;
-                    Select(key);
+                    var box=Current.Footprint(p.x,p.y);
+                    Select(key,box.Width,box.Height);
                 }
                 return;
             }
@@ -340,6 +344,7 @@ namespace BastionMarch.Presentation.Bastions
             if(Cutting) return Draft.FrameRect(_source.x,_source.y,p.x,p.y,_tool==3);
             if(_tool==3) return _source==p ? RemoveAt(p) : null;
             if(_selected=='J') return Draft.Shield(p.x,p.y,_shieldWidth);
+            if(_size.Width>0) return Draft.SystemStroke(_source.x,_source.y,p.x,p.y,_selected,_size.Width,_size.Height);
             return Draft.Stroke(_source.x,_source.y,p.x,p.y,_selected,_stamp);
         }
 
@@ -347,6 +352,7 @@ namespace BastionMarch.Presentation.Bastions
         {
             _grid.Brush=_layer==0 && _tool==0 && !Inside(_source) && !_showModel ? _selected : '.';
             _grid.EmitterWidth=_shieldWidth;
+            _grid.BlockSize=_size;
             _grid.FieldPreview=null;
             _grid.Cut=_quickRemove || _tool==3;
             _brushWarning=null;
@@ -359,9 +365,10 @@ namespace BastionMarch.Presentation.Bastions
                 else _brushWarning=Warning(proposed.TacticalReview().Issues.First(e=>e.Severity==2));
             }
             else if(_grid.Brush is not ('.' or 'X') && Inside(p) && Current.Rows[p.y][p.x]=='X' &&
-                !Current.CanMount(p.x,p.y,_grid.Brush))
+                !Current.CanMount(p.x,p.y,_grid.Brush,_size.Width,_size.Height))
             {
-                var proposal=Draft.Paint(p.x,p.y,_grid.Brush);
+                var proposal=_size.Width>0 ? Draft.SystemBlock(p.x,p.y,_grid.Brush,_size.Width,_size.Height) :
+                    Draft.Paint(p.x,p.y,_grid.Brush);
                 var fault=proposal.TacticalReview().Issues.FirstOrDefault(e=>e.Severity==2 && e.Key==_grid.Brush &&
                     e.X==p.x && e.Y>=p.y);
                 _brushWarning=fault.Severity==2 ? Warning(fault) : T(_grid.Brush=='S' ? "shaftClear" : "needsSpace");

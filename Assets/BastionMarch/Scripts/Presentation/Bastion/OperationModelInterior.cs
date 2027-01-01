@@ -99,6 +99,7 @@ namespace BastionMarch.Presentation.Bastions
                 if (_inside == null) return;
                 if (powered) _kit.Tick(dt);
                 if (!Visible(_inside, cut && !domestic)) return;
+                _kit.Expose(time, effects);
                 foreach (var bay in _bays) bay.Illuminate(this, time, powered, effects);
                 foreach (var door in _doors) door.Sample(this);
                 foreach (var machine in _machines) machine.Sample(this, powered);
@@ -125,7 +126,7 @@ namespace BastionMarch.Presentation.Bastions
                             _ => ShowcaseInterior.SiloTail
                         };
                         for (int cell = 0; cell < room.Width; cell++)
-                            _machines.Add(new Fitting(this, bay, component, 1, cell, 1));
+                            _machines.Add(new Fitting(this, bay, component, cell, 1));
                         continue;
                     }
                     if (mount?.Turret == true || mount == null && _hull.Design != null && room.Role == OpRole.Turret)
@@ -136,24 +137,39 @@ namespace BastionMarch.Presentation.Bastions
                     switch (room.Role)
                     {
                         case OpRole.Hull:
-                            if (room.Width == 1 && plant != null && room.Y == plant.Y && room.Max.X == plant.Min.X)
-                                _machines.Add(new Fitting(this, bay, null, 1, 0, 1));
-                            else if (_hull.Design != null && AdjacentSwitchgear(room))
-                                _machines.Add(new Fitting(this, bay, null, 1, room.Width - 1, 1));
+                            bool cutout = plant != null && room.Y == plant.Y && room.Max.X == plant.Min.X ||
+                                _hull.Design != null && AdjacentSwitchgear(room);
+                            FillPassage(bay, cutout);
                             continue;
-                        case OpRole.Shaft:
-                        case OpRole.Hangar when !_hull.Tactical: continue;
+                        case OpRole.Shaft: continue;
+                        case OpRole.Hangar:
+                            FitBank(bay, ShowcaseInterior.ShutterId, room.Width);
+                            if (!_hull.Tactical) continue;
+                            break;
                     }
                     int at = 0;
                     while (at < room.Width)
                     {
                         var (id, native) = mount == null ? Asset(room, at) : BatteryAsset(mount, at, room.Width);
                         int cells = Math.Min(native, room.Width - at);
-                        _machines.Add(new Fitting(this, bay, id, native, at, cells));
+                        _machines.Add(new Fitting(this, bay, id, at, cells));
                         at += cells;
                     }
                 }
                 SetLayers(_inside, _inside.gameObject.layer);
+            }
+
+            private void FillPassage(Bay bay, bool cutout)
+            {
+                int count = bay.Room.Width - (cutout ? 1 : 0);
+                if (cutout) _machines.Add(new Fitting(this, bay, null, count, 1));
+                FitBank(bay, FirstMarchCatalog.AccessId, count);
+            }
+
+            private void FitBank(Bay bay, string id, int count)
+            {
+                for (int i = 0; i < count; i += 2)
+                    _machines.Add(new Fitting(this, bay, id, i, Math.Min(2, count - i)));
             }
 
             private void Turret(Bay bay, bool siege)
@@ -163,19 +179,19 @@ namespace BastionMarch.Presentation.Bastions
                 float flank = (bay.Room.Width - 1) * .5f;
                 if (siege)
                 {
-                    _machines.Add(new Fitting(this, bay, ConvoyEquipment.RelayId, 1, 0, .5f));
-                    _machines.Add(new Fitting(this, bay, ShowcaseInterior.HoistId, 1, flank - 2, 1));
-                    _machines.Add(new Fitting(this, bay, ShowcaseInterior.HoistId, 1, flank - 1, 1));
-                    _machines.Add(new Fitting(this, bay, ShowcaseInterior.HoistId, 1, flank + 1, 1));
-                    _machines.Add(new Fitting(this, bay, FirstMarchCatalog.AutomationId, 1, flank + 2, 1));
-                    _machines.Add(new Fitting(this, bay, ConvoyEquipment.RelayId, 1, flank + 3, .5f));
+                    _machines.Add(new Fitting(this, bay, ConvoyEquipment.RelayId, 0, .5f));
+                    _machines.Add(new Fitting(this, bay, ShowcaseInterior.HoistId, flank - 2, 1));
+                    _machines.Add(new Fitting(this, bay, ShowcaseInterior.HoistId, flank - 1, 1));
+                    _machines.Add(new Fitting(this, bay, ShowcaseInterior.HoistId, flank + 1, 1));
+                    _machines.Add(new Fitting(this, bay, FirstMarchCatalog.AutomationId, flank + 2, 1));
+                    _machines.Add(new Fitting(this, bay, ConvoyEquipment.RelayId, flank + 3, .5f));
                 }
                 else if (flank > 0)
                 {
-                    _machines.Add(new Fitting(this, bay, ConvoyEquipment.RelayId, 1, 0, flank));
-                    _machines.Add(new Fitting(this, bay, ConvoyEquipment.RelayId, 1, flank + 1, flank));
+                    _machines.Add(new Fitting(this, bay, ConvoyEquipment.RelayId, 0, flank));
+                    _machines.Add(new Fitting(this, bay, ConvoyEquipment.RelayId, flank + 1, flank));
                 }
-                _machines.Add(new Fitting(this, bay, ModuleDefinitionIds.CrewedTurretStation, 1, flank, 1));
+                _machines.Add(new Fitting(this, bay, ModuleDefinitionIds.CrewedTurretStation, flank, 1));
             }
 
             private static (string id, int cells) BatteryAsset(OpWeaponSpec mount, int at, int width)
@@ -203,23 +219,23 @@ namespace BastionMarch.Presentation.Bastions
                 {
                     case OpRole.Command: return (FirstMarchCatalog.HeadquartersId, 2);
                     case OpRole.Helm: return (FirstMarchCatalog.HelmId, 2);
-                    case OpRole.Radio: return (FirstMarchCatalog.RadioId, 1);
-                    case OpRole.Engine: return (FirstMarchCatalog.DriveId(_hull.Chassis), room.Width);
+                    case OpRole.Radio: return (FirstMarchCatalog.RadioId, 2);
+                    case OpRole.Engine: return (FirstMarchCatalog.DriveId(_hull.Chassis), 2);
                     case OpRole.Generator: return (FirstMarchCatalog.GeneratorId, 2);
                     case OpRole.Fuel: return (FirstMarchCatalog.FuelId, 2);
                     case OpRole.Magazine: return _hull.Design == null
-                        ? (ModuleDefinitionIds.StandardAmmoStorage, 2) : (ShowcaseInterior.LockerId, 1);
+                        ? (ModuleDefinitionIds.StandardAmmoStorage, 2) : (ShowcaseInterior.LockerId, 2);
                     case OpRole.Hospital: return (FirstMarchCatalog.HospitalId, 2);
-                    case OpRole.Pump: return (ConvoyEquipment.PumpId, 1);
+                    case OpRole.Pump: return (ConvoyEquipment.PumpId, 2);
                     case OpRole.Suppression: return (ShowcaseInterior.FoamId, 1);
                     case OpRole.Vent: return (FirstMarchCatalog.VentId, 2);
                     case OpRole.Workshop: return (ModuleDefinitionIds.StandardRepairBay, 2);
-                    case OpRole.Battery: return (ConvoyEquipment.BankId, 1);
+                    case OpRole.Battery: return (ConvoyEquipment.BankId, 2);
                     case OpRole.Feed: return (ShowcaseInterior.HoistId, 1);
                     case OpRole.Shield: return (ShowcaseInterior.ShieldId, 1);
-                    case OpRole.Assault: return (ShowcaseInterior.ArmouryId, 1);
-                    case OpRole.Engineers: return (ShowcaseInterior.ForgeId, 1);
-                    case OpRole.Scouts: return (ShowcaseInterior.ScoutId, 1);
+                    case OpRole.Assault: return (ShowcaseInterior.ArmouryId, 2);
+                    case OpRole.Engineers: return (ShowcaseInterior.ForgeId, 2);
+                    case OpRole.Scouts: return (ShowcaseInterior.ScoutId, 2);
                     case OpRole.Hangar: return (ShowcaseInterior.MotorId, 1);
                     case OpRole.Scanner: return (at % 2 == 0 ? ShowcaseInterior.CollectorId : ShowcaseInterior.ResolverId, 1);
                     case OpRole.Radar when _hull.Tactical: return (ShowcaseInterior.RadarId, 1);
@@ -239,29 +255,34 @@ namespace BastionMarch.Presentation.Bastions
             {
                 private readonly Bay _room;
                 private readonly string _id;
-                private readonly int _native;
+                private readonly float _span;
+                private readonly DeckPanel _panel;
                 private readonly int _slot;
                 private readonly SpriteRenderer _art;
                 private readonly Transform _running;
-                private Transform _idle;
                 private int _key = -1;
 
-                internal Fitting(Interior view, Bay bay, string id, int native, float at, float cells)
+                internal Fitting(Interior view, Bay bay, string id, float at, float cells)
                 {
                     _room = bay;
                     _id = id;
-                    _native = native;
+                    _span = cells;
                     _slot = (int)at;
-                    var group = Node(view._inside, "Operation " + bay.Room.Role);
+                    var group = Node(view._inside, id == FirstMarchCatalog.AccessId ? "Operation passage" :
+                        "Operation " + bay.Room.Role);
                     group.localPosition = Local(bay.Room.Min) + Vector2.right * (3 * at);
-                    group.localScale = new Vector3(cells / (float)native, 1, 1);
                     var plate = Node(group, "Station");
-                    plate.localPosition = new Vector3(1.5f * native, 1, .02f);
+                    bool background = id == ShowcaseInterior.ShutterId;
+                    plate.localPosition = new Vector3(1.5f * cells, 1, background ? .064f : .02f);
                     _art = plate.gameObject.AddComponent<SpriteRenderer>();
                     _art.sharedMaterial = view._sprites;
-                    _art.sortingOrder = 1;
+                    _art.sortingOrder = background ? 0 : 1;
                     _running = Node(group, "Live");
-                    if (id != null) view._kit.AddMarchMotion(_running, id, Vector2.zero, view._sprites, true);
+                    bool alternate = bay.Upper || at >= 2 || id == FirstMarchCatalog.AccessId &&
+                        ((bay.Room.X + bay.Room.Y) & 1) != 0;
+                    _panel = ShowcaseInterior.PanelFor(id, cells, alternate);
+                    if (_panel != DeckPanel.None)
+                        view._kit.MovingPanel(_running, view._steel, view._sprites, _panel, cells, id);
                 }
 
                 internal void Sample(Interior view, bool powered)
@@ -274,32 +295,21 @@ namespace BastionMarch.Presentation.Bastions
                         if (!_art.enabled) return;
                         stores = _room.InRepair(_slot);
                     }
-                    int key = _room.Condition + (live ? 1000 : 0) + (stores ? 2000 : 0) + 4000 * _room.Foam;
+                    int key = _room.Condition + (live ? 1000 : 0) + (stores ? 2000 : 0) +
+                        4000 * _room.Foam + 32000 * _room.Incandescence;
                     if (key == _key) return;
                     _key = key;
-                    _art.sprite = _id switch
+                    if (_panel != DeckPanel.None)
                     {
-                        null => view._kit.IsolationPanel(live),
-                        ShowcaseInterior.FoamId => view._kit.FoamStation(_room.Foam, live),
-                        ModuleDefinitionIds.StandardAmmoStorage => view._kit.Get(_id, _native, live, stores),
-                        ShowcaseInterior.LockerId or ShowcaseInterior.ShieldId or ShowcaseInterior.MotorId or
-                            ShowcaseInterior.CollectorId or ShowcaseInterior.ResolverId or ShowcaseInterior.RadarId or
-                            ShowcaseInterior.SiloHead or ShowcaseInterior.SiloBody or ShowcaseInterior.SiloTail =>
-                            view._kit.SpecialBay(_id, live, stores),
-                        ShowcaseInterior.HoistId or ShowcaseInterior.ArmouryId or
-                            ShowcaseInterior.ForgeId or ShowcaseInterior.ScoutId => view._kit.SpecialBay(_id, live),
-                        _ => view._kit.MarchEquipment(_id, _native, live)
-                    };
-                    _art.color = Color.Lerp(new Color(.37f, .29f, .23f), Color.white, _room.Condition * .01f);
-                    if (_running.childCount == 0) return;
-                    Visible(_running, live);
-                    if (!live && !_idle)
-                    {
-                        _idle = Node(_running.parent, "Isolated");
-                        view._kit.AddMarchMotion(_idle, _id, Vector2.zero, view._sprites, false);
-                        SetLayers(_idle, _idle.gameObject.layer);
+                        view._kit.DisplayPanel(_art, _panel, _span, _id ?? "operation.isolator",
+                            live, stores, _room.Condition, _room.Incandescence, _room.Room.Id);
+                        Visible(_running, live);
+                        return;
                     }
-                    if (_idle) Visible(_idle, !live);
+                    _art.sprite = _id == ShowcaseInterior.FoamId
+                        ? view._kit.FoamStation(_room.Foam, live)
+                        : view._kit.SpecialBay(_id, live, stores);
+                    _art.color = Color.Lerp(new Color(.37f, .29f, .23f), Color.white, _room.Condition * .01f);
                 }
             }
 

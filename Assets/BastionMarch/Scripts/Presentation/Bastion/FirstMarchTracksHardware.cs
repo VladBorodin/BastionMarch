@@ -13,7 +13,7 @@ namespace BastionMarch.Presentation.Bastions
 
             // Left pin at x=0, right pin at pitch. +Y always points outwards.
             // End faces stay perpendicular to the camera as the link turns.
-            private static Press Shoe(float pitch)
+            private static Press Shoe(float pitch, out int pinStart)
             {
                 var m = new Press();
                 m.Plate(1.59f, Ink, .72f, 0,
@@ -28,9 +28,9 @@ namespace BastionMarch.Presentation.Bastions
                 m.Box(.112f, .115f, pitch - .067f, ShoeHeight, 1.68f, Bare);
                 m.Box(.09f, -.047f, pitch - .073f, .014f, 1.66f, Coal);
                 m.Box(.104f, -.014f, pitch - .084f, .014f, 1.68f, Bare);
-                m.Disk(0, -.019f, .074f, 1.70f, Ink, 8);
-                m.Disk(0, -.019f, .055f, 1.71f, 0x9E9279, 8);
-                m.Disk(0, -.019f, .027f, 1.72f, Coal, 6);
+                pinStart = m.VertexCount;
+                m.Turned(Vector2.zero, 8, (0, 1.696f, Ink), (.024f, 1.704f, Coal),
+                    (.041f, 1.739f, 0xa19680), (.061f, 1.726f, Cast), (.079f, 1.687f, Ink));
                 return m;
             }
 
@@ -38,31 +38,41 @@ namespace BastionMarch.Presentation.Bastions
             {
                 var m = new Press();
                 int paint = variant == 1 ? 0x77725d : variant == 2 ? 0x696d5a : 0x686459;
-                m.Disk(0, 0, TyreRadius, .96f, Rubber, 40, .029f, .32f);
-                m.Disk(0, 0, .547f, 1.01f, Steel, 36, .019f, .09f);
-                m.Disk(0, 0, .516f, 1.04f, Rim, 36);
-                m.Disk(0, 0, .487f, 1.07f, paint, 36, .03f, .09f);
-                m.Disk(0, 0, .354f, 1.1f, 0x3f433d, 28);
+                // Deep pressed-steel dish under a separate solid rubber tyre.
+                // Keep the witness mark on the rotating dish, clear of the cap.
+                var axis = Vector2.zero;
+                m.Turned(axis, 40, (.492f, .941f, Ink), (.549f, .961f, 0x49463c),
+                    (.572f, .964f, Rubber), (.589f, .948f, 0x48433b),
+                    (TyreRadius, .914f, Rubber), (TyreRadius, .581f, Ink));
+                m.Turned(axis, 36, (0, 1.073f, Ink), (.237f, 1.092f, Shade), (.304f, .995f, Steel),
+                    (.418f, .974f, paint), (.461f, 1.004f, paint), (.479f, 1.061f, paint),
+                    (.508f, 1.065f, Bare), (.529f, 1.043f, Steel), (.54f, .946f, Shade));
                 for (int i = 0; i < 8; i++)
                 {
                     var r = Polar(i * Mathf.PI / 4);
                     var p = r * .38f;
-                    m.Disk(p.x, p.y, .066f, 1.13f, Ink, 10);
-                    m.Disk(p.x, p.y, .039f, 1.15f, Rubber, 8);
+                    m.Turned(p, 8, (0, 1.003f, Ink), (.046f, 1.005f, Ink),
+                        (.061f, 1.027f, Shade), (.078f, 1.02f, paint));
                     var s = Polar((i + .5f) * Mathf.PI / 4);
-                    m.Bar(s * .195f, s * .451f, .071f, 1.16f, paint, .018f);
-                    m.Disk(s.x * .31f, s.y * .31f, .023f, 1.18f, Rim, 6);
+                    var v = Left(s);
+                    m.Plate(1.11f, paint, .141f, .016f, s * .192f + v * .052f, s * .442f + v * .032f,
+                        s * .451f - v * .032f, s * .194f - v * .052f);
+                    m.Stud(s.x * .284f, s.y * .284f, 1.117f, .034f);
                 }
-                // A witness mark makes slow rolling and reversals visible.
-                m.Bar(P(.345f, 0), P(.54f, 0), .082f, 1.185f, variant == 2 ? Chalk : Ochre);
-                m.Disk(0, 0, .254f, 1.20f, Cast, 16, .025f, .12f);
-                m.Disk(0, 0, .217f, 1.22f, Shade, 16);
+                int stripe = variant == 2 ? Chalk : Ochre;
+                var mark = Polar((variant * 3 + .5f) * Mathf.PI / 4);
+                m.Bar(mark * .323f, mark * .438f, .059f, 1.116f, stripe);
+                m.Bar(mark * .465f, mark * .533f, .077f, 1.076f, stripe);
+                m.Bar(mark * .548f, mark * .58f, .068f, .981f, stripe);
+                m.Turned(axis, 20, (0, 1.171f, Coal), (.167f, 1.188f, Ink),
+                    (.213f, 1.201f, Steel), (.239f, 1.19f, Cast), (.269f, 1.087f, Shade));
                 return m;
             }
 
             private static Press DriveWheel(bool toothed)
             {
                 var m = new Press();
+                var axis = Vector2.zero;
                 if (toothed)
                 {
                     for (int i = 0; i < Teeth; i++)
@@ -70,33 +80,46 @@ namespace BastionMarch.Presentation.Bastions
                         var r = Polar((i + .5f) * (2 * Mathf.PI / Teeth));
                         var n = Left(r);
                         m.Plate(.97f, 0xb8915c, .28f, .018f,
-                            r * .53f - n * .107f, r * .676f - n * .052f,
-                            r * .676f + n * .052f, r * .53f + n * .107f);
+                            r * .531f - n * .107f, r * .676f - n * .052f,
+                            r * .676f + n * .052f, r * .531f + n * .107f);
+                        m.Bar(r * .633f - n * .051f, r * .633f + n * .051f, .027f, .979f, Rim);
                     }
                 }
                 else m.Disk(0, 0, TyreRadius, .96f, Rubber, 40, .024f, .33f);
 
-                m.Disk(0, 0, .586f, 1.01f, Bare, 40, .032f, .22f);
-                m.Disk(0, 0, .537f, 1.06f, toothed ? 0x9d673e : Steel, 36, .021f, .1f);
-                m.Disk(0, 0, .497f, 1.09f, Coal, 36);
-                int spokes = toothed ? Teeth : 8;
+                m.Turned(axis, 40, (0, .899f, Ink), (.401f, .904f, Coal), (.433f, .972f, Ink),
+                    (.494f, 1.061f, toothed ? 0x8c512e : Steel), (.522f, 1.081f, toothed ? 0xbb7840 : Bare),
+                    (.547f, 1.088f, Bare), (.563f, 1.071f, Rim), (.583f, 1.053f, Steel),
+                    (.585f, .856f, Coal));
+                int spokes = toothed ? Teeth : 6;
                 for (int i = 0; i < spokes; i++)
                 {
                     var v = Polar(i * 2 * Mathf.PI / spokes);
-                    m.Bar(v * .214f, v * .52f, toothed ? .102f : .127f, 1.11f, toothed ? Cast : Bare, .024f);
-                    m.Disk(.45f * v.x, .45f * v.y, .029f, 1.14f, Ink, 6);
+                    var edge = Left(v);
+                    float root = toothed ? .054f : .087f;
+                    float tip = toothed ? .042f : .126f;
+                    m.Plate(1.125f, toothed ? Cast : Bare, .209f, .023f, v * .24f + edge * root,
+                        v * .515f + edge * tip, v * .515f - edge * tip, v * .24f - edge * root);
+                    if (toothed) m.Disk(.456f * v.x, .456f * v.y, .023f, 1.139f, Ink, 6);
+                    else
+                    {
+                        m.Bar(v * .342f, v * .467f, .093f, 1.147f, Shade, .017f);
+                        m.Stud(v.x * .417f, v.y * .417f, 1.16f, .043f);
+                    }
                 }
-                m.Disk(0, 0, .315f, 1.17f, Steel, 16, .026f, .22f);
-                m.Disk(0, 0, .275f, 1.18f, Coal, 16);
-                m.Disk(0, 0, .205f, 1.21f, toothed ? Rust : Bare, 10, .032f, .11f);
+                m.Turned(axis, 24, (0, 1.306f, Cast), (.137f, 1.293f, toothed ? 0x9b5931 : Steel),
+                    (.188f, 1.246f, toothed ? Rust : Bare), (.206f, 1.181f, Ink),
+                    (.277f, 1.193f, Shade), (.311f, 1.239f, Bare), (.349f, 1.211f, Steel),
+                    (.371f, 1.109f, Coal));
                 for (int i = 0; i < 8; i++)
                 {
-                    var p = Polar(i * Mathf.PI / 4) * .241f;
-                    m.Disk(p.x, p.y, .026f, 1.21f, Rim, 6);
+                    var p = Polar(i * Mathf.PI / 4) * .248f;
+                    m.Stud(p.x, p.y, 1.208f, .032f);
                 }
-                m.Disk(0, 0, .127f, 1.23f, Shade, 8);
-                m.Bar(P(.078f, 0), P(.287f, 0), .06f, 1.28f, Ochre);
-                m.Stud(0, 0, 1.29f, .069f);
+                var mark = Polar(Mathf.PI / 8);
+                m.Bar(mark * .124f, mark * .18f, .052f, 1.301f, Ochre);
+                m.Bar(mark * .227f, mark * .281f, .044f, 1.218f, Ochre);
+                m.LoadPin(axis, .123f, 1.335f, toothed ? Cast : Bare);
                 return m;
             }
 
@@ -118,18 +141,19 @@ namespace BastionMarch.Presentation.Bastions
                 for (int side = -1; side <= 1; side += 2)
                 {
                     var axle = P(span * .5f * side, 0);
-                    m.Bar(joint, axle, .255f, 1.25f, Coal);
-                    m.Bar(joint, axle, .181f, 1.36f, Steel, .04f);
-                    m.Bar(joint, axle, .048f, 1.39f, Cast);
-                    m.Disk(axle.x, 0, .191f, 1.417f, Steel, 12, .028f, .20f);
-                    m.Disk(axle.x, 0, .135f, 1.44f, 0x857867, 10);
-                    m.Disk(axle.x, 0, .103f, 1.455f, Coal, 8);
-                    m.Stud(axle.x, 0, 1.47f, .059f);
+                    var aim = Left((axle - joint).normalized);
+                    m.Plate(1.297f, Coal, .157f, .039f, joint - aim * .181f, joint + aim * .181f,
+                        axle + aim * .135f, axle - aim * .135f);
+                    m.Plate(1.366f, Steel, .163f, .037f, joint - aim * .139f, joint + aim * .139f,
+                        axle + aim * .109f, axle - aim * .109f);
+                    var neck = Vector2.Lerp(joint, axle, .239f);
+                    var baseLine = Vector2.Lerp(joint, axle, .786f);
+                    m.Bar(neck, baseLine, .081f, 1.379f, Shade, .018f);
+                    m.Bar(neck + aim * .044f, baseLine + aim * .044f, .021f, 1.392f, Cast);
+                    m.LoadPin(axle, .193f, 1.419f, 0x938469);
                 }
-                m.Disk(0, joint.y, .196f, 1.43f, Cast, 16, .038f, .24f);
-                m.Disk(0, joint.y, .143f, 1.45f, Ink, 12);
-                m.Disk(0, joint.y, .099f, 1.47f, Rust, 8);
-                m.Stud(0, joint.y, 1.49f, .051f);
+                m.Disk(0, joint.y, .225f, 1.402f, Steel, 16, .038f, .24f);
+                m.LoadPin(joint, .178f, 1.446f, 0x9d6943);
                 return m;
             }
 
@@ -138,17 +162,12 @@ namespace BastionMarch.Presentation.Bastions
             private static Press Spring()
             {
                 var m = new Press();
-                m.Panel(-.122f, .04f, .122f, .93f, 1.24f, Ink, .046f);
-                m.Box(-.082f, .06f, .082f, .94f, 1.26f, Bare);
-                m.Box(-.048f, .06f, -.019f, .94f, 1.27f, Chalk);
-                for (int j = 0; j < 5; j++)
-                {
-                    float y = .24f + .124f * j;
-                    m.Bar(P(-.161f, y), P(.161f, y + .09f), .075f, 1.28f, 0x865637, .017f);
-                    m.Bar(P(-.135f, y + .013f), P(.107f, y + .083f), .023f, 1.29f, 0xd19556);
-                }
-                m.Panel(-.18f, .125f, .18f, .221f, 1.31f, Cast, .032f);
-                m.Panel(-.18f, .825f, .18f, .934f, 1.31f, Cast, .032f);
+                m.Panel(-.122f, .04f, .122f, .93f, 1.17f, Ink, .046f);
+                m.Box(-.082f, .06f, .082f, .94f, 1.19f, Bare);
+                m.Box(-.048f, .06f, -.019f, .94f, 1.197f, Chalk);
+                m.Coil(P(0, .186f), P(0, .855f), 1.187f, .153f, .047f, 5, 0xa76635);
+                m.Panel(-.213f, .126f, .213f, .234f, 1.399f, Cast, .032f);
+                m.Panel(-.214f, .81f, .214f, .926f, 1.399f, Cast, .032f);
                 return m;
             }
 
@@ -156,7 +175,7 @@ namespace BastionMarch.Presentation.Bastions
             {
                 m.Panel(x - .29f, HangerY - .1f, x + .29f, -.15f, 1.45f, Steel, .096f);
                 m.Panel(x - .17f, HangerY - .136f, x + .17f, -.26f, 1.48f, Shade, .08f);
-                m.Stud(x, HangerY, 1.50f, .071f);
+                m.LoadPin(P(x, HangerY), .109f, 1.507f, Bare);
             }
 
             private static void Carriage(Press m, float left, float right)
@@ -164,8 +183,25 @@ namespace BastionMarch.Presentation.Bastions
                 m.Plate(.60f, Ink, 1.29f, .05f, P(left + .46f, -.02f), P(right - .46f, -.02f),
                     P(right - .46f, -1.26f), P(right - 1.8f, -1.53f),
                     P(left + 1.8f, -1.53f), P(left + .46f, -1.26f));
-                m.Panel(left + 1.01f, -1.01f, right - 1.01f, .04f, .74f, 0x373c37);
-                m.Box(left + 1, -.918f, right - 1, -.857f, .75f, Steel);
+                m.Panel(left + 1.01f, -1.019f, right - 1.01f, .04f, .685f, 0x343a36);
+                m.Tube(left + 1.251f, right - 1.191f, -.924f, .769f, .042f, Steel);
+                m.Tube(left + 1.49f, right - 1.829f, -.801f, .718f, .027f, 0x835738);
+                // Dark service pockets between the spring towers. A short
+                // train leaves the space between plugs to the tension jack.
+                float length = right - left - 4.196f;
+                int pockets = Mathf.FloorToInt(length / 1.841f);
+                for (int i = 0; i < pockets; i++)
+                {
+                    float x = left + 2.098f + (i + .5f) * length / pockets;
+                    float half = length / pockets * .398f;
+                    m.Panel(x - half, -.717f, x + half, -.404f, .718f, Ink, .114f);
+                    m.Panel(x - half + .068f, -.684f, x + half - .068f, -.467f, .741f, Coal, .061f);
+                    m.Bar(P(x - half, -.911f), P(x - half + .233f, -.504f), .106f, .845f, Shade, .022f);
+                    m.Stud(x + half - .179f, -.592f, .826f);
+                }
+                m.Tube(right - 2.239f, right - 1.19f, -.914f, .821f, .107f, Bare);
+                m.Tube(right - 2.277f, right - 1.844f, -.914f, .851f, .149f, Moss);
+                m.Tube(right - 1.996f, right - 1.889f, -.914f, .854f, .164f, Coal);
                 // Welded ribs and an inspection plug flank the final drive.
                 for (int i = 0; i < 2; i++)
                 {
@@ -173,8 +209,7 @@ namespace BastionMarch.Presentation.Bastions
                     float sign = i == 0 ? 1 : -1;
                     var plug = P(end + sign * 1.77f, -.665f);
                     m.Bar(P(end + sign * 1.48f, -.92f), P(end + sign * 1.99f, -.424f), .127f, .815f, Steel, .021f);
-                    m.Disk(plug.x, plug.y, .113f, .845f, Ink, 10);
-                    m.Stud(plug.x, plug.y, .866f, .066f);
+                    m.LoadPin(plug, .114f, .881f, 0x827965);
                 }
                 // Short guards protect the mounting brackets, leaving the
                 // moving return run visible beneath their bottom flange.

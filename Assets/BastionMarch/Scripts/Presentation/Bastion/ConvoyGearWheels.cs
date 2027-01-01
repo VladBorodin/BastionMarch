@@ -14,6 +14,9 @@ namespace BastionMarch.Presentation.Bastions
                 private readonly Transform _tyre, _knuckle, _band;
                 private readonly Vector2 _anchor, _damper;
                 private readonly Ram _arm, _strut;
+                private readonly Hose _line;
+                private static readonly Vector2 Inlet = P(.764f, -.278f);
+                private static readonly Vector2 Caliper = P(.445f, -.149f);
 
                 internal Axle(ConvoyGear owner, Press frame, int index, float x)
                 {
@@ -29,9 +32,16 @@ namespace BastionMarch.Presentation.Bastions
                     _damper = P(x + .542f, -.354f);
                     _arm = new Ram(owner, .952f, 1.61f, Moss);
                     _strut = new Ram(owner, .717f, 1.55f, 0x9b683a);
+                    _line = new Hose(owner, 1.443f, 1.786f, 1);
 
                     // Carrier rail, independent spring towers and mud flaps.
-                    frame.Panel(x - 1.31f, -.69f, x + 1.31f, -.14f, .866f, Coal, .129f);
+                    frame.Plate(.841f, Ink, .63f, .046f,
+                        P(x - 1.348f, -.319f), P(x - 1.227f, -.13f), P(x + 1.184f, -.13f),
+                        P(x + 1.333f, -.441f), P(x + 1.171f, -.963f), P(x - 1.178f, -.963f));
+                    frame.Panel(x - 1.31f, -.591f, x + 1.31f, -.14f, .866f, Shade, .129f);
+                    frame.Tube(x - 1.197f, x + 1.153f, -.477f, .943f, .057f, Steel);
+                    frame.Pipe(1.024f, 0x987653, .027f, P(x - 1.18f, -.577f), P(x - .13f, -.577f),
+                        P(x + .055f, -.367f), P(x + 1.168f, -.367f));
                     frame.Panel(x - .981f, -.205f, x + .784f, -.031f, 1.39f, Steel, .054f);
                     frame.Plate(1.41f, Steel, .196f, .047f, P(x - 1.092f, -.031f),
                         P(x - .463f, -.031f), P(x - .701f, -.467f), P(x - 1.092f, -.467f));
@@ -43,6 +53,11 @@ namespace BastionMarch.Presentation.Bastions
                     frame.Plate(1.02f, 0x37362f, .085f, .034f, P(x - 1.39f, -.369f),
                         P(x - 1.04f, -.369f), P(x - 1.241f, -1.381f), P(x - 1.437f, -1.472f));
                     frame.Stud(x - 1.245f, -.486f, 1.08f, .061f);
+                    frame.Bar(P(x - 1.374f, -.57f), P(x - 1.399f, -1.337f), .035f, 1.032f, Steel);
+                    frame.Bar(P(x - 1.409f, -1.343f), P(x - 1.282f, -1.29f), .043f, 1.043f, 0x936237);
+                    frame.Panel(x - .231f, -.417f, x + .113f, -.157f, 1.464f, Steel, .077f);
+                    frame.LoadPin(P(x - .052f, -.301f), .088f, 1.493f, Bare);
+                    frame.LoadPin(P(x, 0) + Inlet, .088f, 1.511f, CastCoupler);
                 }
 
                 // At the narrowest groove the angular pitch is .28 rad.
@@ -69,27 +84,32 @@ namespace BastionMarch.Presentation.Bastions
                     _band.localScale = new Vector3(scale, scale, 1);
                     _arm.Between(_anchor, hub);
                     _strut.Between(_damper, hub + P(.11f, .112f));
+                    _line.Between(P(_x, 0) + Inlet, hub + Caliper);
                 }
 
                 private const int BrassTrim = 0xc79652;
+                private const int CastCoupler = 0x96663f;
 
                 private static Press RunningBand()
                 {
                     // Only the narrow rubber cuts are behind this band.
                     // Large shoulders and inspection marks stay in front.
                     var m = new Press();
-                    m.Disk(0, 0, Radius + .004f, 1.072f, 0x383630, 64);
-                    m.Disk(0, 0, 1.021f, 1.074f, 0x423e36, 64);
-                    m.Disk(0, 0, .977f, 1.076f, 0x302e29, 64);
+                    m.Turned(Vector2.zero, 64, (.706f, 1.074f, Ink), (.879f, 1.077f, 0x322f2c),
+                        (.977f, 1.081f, 0x302e29), (1.021f, 1.082f, 0x443f38), (Radius, 1.071f, 0x383630));
                     return m;
                 }
 
                 private static Press Tyre(int index)
                 {
                     var m = new Press();
-                    m.Disk(0, 0, .97f, 1.024f, 0x272623, 56, .09f, .76f);
-                    // Offset the siping in each group of four. Keep all outer
-                    // corners at the rolling radius, even with broad lugs.
+                    var axis = Vector2.zero;
+                    // Heavy rounded carcass, bead and tyre shoulder. Only the
+                    // fine siping is behind the anti-strobe band.
+                    m.Turned(axis, 56, (.652f, 1.074f, Ink), (.731f, 1.115f, 0x343432),
+                        (.776f, 1.129f, 0x383735), (.826f, 1.116f, 0x252624), (.862f, 1.105f, 0x464239),
+                        (.893f, 1.071f, 0x2b2a25), (.968f, 1.016f, 0x393631),
+                        (1.012f, .941f, 0x242321), (1.014f, .481f, Ink), (.936f, .285f, Ink));
                     const float sector = Mathf.PI * 2 / 5;
                     for (int j = 0; j < 20; j++)
                     {
@@ -102,50 +122,68 @@ namespace BastionMarch.Presentation.Bastions
                         m.Bar(r * 1.018f - n * .081f, r * 1.018f + n * .086f, .032f, 1.052f, 0x72685a);
                         m.Bar(r * .903f - n * .078f, r * 1.028f + n * .024f, .034f, 1.068f, Ink);
                     }
-                    m.Disk(0, 0, .877f, 1.09f, 0x242421, 56);
-                    m.Disk(0, 0, .813f, 1.092f, 0x504d43, 52);
-                    m.Disk(0, 0, .785f, 1.096f, Ink, 52);
-                    m.Disk(0, 0, .713f, 1.119f, Rim, 48, .029f, .17f);
-                    m.Disk(0, 0, .648f, 1.14f, index % 4 == 2 ? 0x98633e : 0x767660, 44);
-                    m.Disk(0, 0, .586f, 1.17f, Ink, 40);
+
+                    // Brake rotor and oily recess behind the five webs. The
+                    // polished ring and its fasteners turn with the split rim.
+                    int paint = index % 4 == 2 ? 0x9d6943 : 0x797861;
+                    m.Turned(axis, 44, (0, .979f, Ink), (.387f, .977f, Ink), (.421f, .988f, 0x4f4b43),
+                        (.481f, .988f, 0x57534c), (.506f, .977f, Ink), (.562f, .98f, Ink),
+                        (.576f, 1.113f, Coal), (.604f, 1.159f, paint), (.656f, 1.16f, paint),
+                        (.667f, 1.183f, Bare), (.684f, 1.189f, Rim), (.706f, 1.18f, Bare),
+                        (.728f, 1.094f, Coal), (.728f, .39f, Ink));
                     for (int j = 0; j < 5; j++)
                     {
                         var v = Polar(j * sector);
                         var n = Left(v);
-                        // Five shoulder reinforcements follow the five cast
-                        // spokes. At full speed these pass at under 9 Hz.
-                        m.Plate(1.104f, 0x60594d, .035f, .014f, v * .838f - n * .116f,
-                            v * .978f - n * .105f, v * .978f + n * .064f, v * .838f + n * .151f);
-                        m.Plate(1.21f, Bare, .068f, .023f, v * .215f - n * .10f,
-                            v * .60f - n * .167f, v * .60f + n * .119f, v * .215f + n * .107f);
-                        m.Bar(v * .335f - n * .013f, v * .563f - n * .026f, .071f, 1.218f, Shade);
-                        var bolt = v * .644f;
-                        m.Disk(bolt.x, bolt.y, .053f, 1.224f, Coal, 8);
-                        m.Disk(bolt.x, bolt.y, .035f, 1.231f, Rim, 6);
+                        // Asymmetric shoulder blocks and raised casting marks.
+                        m.Plate(1.144f, 0x4a4741, .083f, .021f, v * .792f - n * .114f,
+                            v * .957f - n * .11f, v * .967f + n * .017f, v * .817f + n * .127f);
+                        m.Bar(v * .829f - n * .027f, v * .919f - n * .078f, .033f, 1.148f, 0x33312c);
+                        m.Bar(v * .756f + n * .157f, v * .688f + n * .336f, .027f, 1.138f, 0x504b40);
+                        m.Plate(1.193f, paint, .18f, .033f, v * .197f - n * .079f,
+                            v * .427f - n * .172f, v * .586f - n * .21f, v * .611f + n * .121f,
+                            v * .504f + n * .153f, v * .228f + n * .108f);
+                        m.Plate(1.217f, Steel, .048f, .013f, v * .281f - n * .031f,
+                            v * .541f - n * .091f, v * .542f + n * .054f, v * .296f + n * .048f);
+                        m.Bar(v * .411f, v * .515f - n * .031f, .052f, 1.222f, Coal);
+                        for (int sign = -1; sign <= 1; sign += 2)
+                        {
+                            var bolt = v * .609f + n * (.124f * sign);
+                            m.Stud(bolt.x, bolt.y, 1.211f, .042f);
+                        }
                     }
-                    m.Disk(0, 0, .374f, 1.28f, Bare, 24, .034f, .132f);
-                    m.Disk(0, 0, .319f, 1.295f, Coal, 16);
-                    // A single painted index crosses the bead and rim. Its
-                    // short companion is on one side only, giving it a hand.
-                    int paint = index % 3 == 1 ? Chalk : 0xe9a34a;
-                    m.Bar(P(.347f, 0), P(.711f, 0), .174f, 1.32f, paint);
-                    m.Bar(P(.756f, 0), P(.966f, 0), .158f, 1.33f, paint);
-                    m.Bar(P(.768f, -.176f), P(.899f, -.196f), .062f, 1.33f, Chalk);
+                    m.Turned(axis, 32, (0, 1.266f, Ink), (.269f, 1.256f, Coal),
+                        (.328f, 1.306f, Bare), (.354f, 1.298f, Steel), (.394f, 1.212f, Shade));
+                    // Handed witness stripe interrupts the pattern at one spoke.
+                    int mark = index % 3 == 1 ? Chalk : 0xe9a34a;
+                    m.Bar(P(.378f, 0), P(.578f, 0), .137f, 1.247f, mark);
+                    m.Bar(P(.604f, 0), P(.708f, 0), .126f, 1.201f, mark);
+                    m.Bar(P(.755f, 0), P(.945f, 0), .129f, 1.158f, mark);
+                    m.Bar(P(.761f, -.143f), P(.864f, -.164f), .047f, 1.147f, Chalk);
                     return m;
                 }
 
                 private static Press Hub()
                 {
                     var m = new Press();
-                    m.Disk(0, 0, .287f, 1.75f, Steel, 16, .046f, .413f);
-                    m.Disk(0, 0, .207f, 1.769f, Coal, 12);
-                    m.Disk(0, 0, .142f, 1.79f, 0xb18149, 6, .022f, .03f);
-                    m.Disk(0, 0, .087f, 1.805f, Coal, 8);
-                    m.Stud(0, 0, 1.816f, .061f);
+                    var axis = Vector2.zero;
+                    // The fixed hub carries the hydraulic fitting and the brake
+                    // caliper. Both follow suspension travel only.
+                    m.Disk(0, 0, .289f, 1.754f, Coal, 20, .061f, .513f);
+                    m.Bar(P(.136f, -.018f), P(.441f, -.147f), .147f, 1.407f, Shade, .028f);
+                    m.Plate(1.463f, 0x874c32, .196f, .033f, P(.345f, -.152f),
+                        P(.379f, -.042f), P(.569f, -.07f), P(.534f, -.253f), P(.421f, -.334f), P(.321f, -.269f));
+                    m.Pipe(1.487f, Steel, .023f, P(.232f, -.093f), P(.391f, -.169f), P(.449f, -.133f));
+                    m.Stud(.411f, -.241f, 1.491f, .04f);
+                    m.LoadPin(Caliper, .065f, 1.514f, CastCoupler);
+                    m.Turned(axis, 24, (0, 1.757f, Ink), (.136f, 1.768f, Coal),
+                        (.213f, 1.778f, Shade), (.244f, 1.812f, Bare), (.276f, 1.787f, Steel),
+                        (.305f, 1.71f, Coal), (.303f, 1.573f, Ink));
+                    m.LoadPin(axis, .145f, 1.784f, 0xb18149);
                     for (int i = 0; i < 6; i++)
                     {
-                        var point = Polar(i * Mathf.PI / 3) * .183f;
-                        m.Disk(point.x, point.y, .029f, 1.807f, Rim, 6);
+                        var point = Polar(i * Mathf.PI / 3) * .19f;
+                        m.Stud(point.x, point.y, 1.795f, .032f);
                     }
                     return m;
                 }

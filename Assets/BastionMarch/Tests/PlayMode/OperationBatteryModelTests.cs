@@ -90,6 +90,11 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Assert.That(Mathf.DeltaAngle(tube.parent.localEulerAngles.z, (float)post.Angle),
                     Is.EqualTo(0).Within(.001));
                 Matches(socket.Find("Operation ring").GetComponent<MeshFilter>().sharedMesh, post.BaseProfile);
+                if (post.Spec.Turret)
+                {
+                    Assert.IsNotNull(tube.parent.Find("Trunnion index"));
+                    Assert.AreEqual(!post.Spec.Energy, tube.parent.Find("Return link") != null);
+                }
                 var barrel = tube.GetComponentsInChildren<MeshFilter>().Single(f => f.name != "Operation focusing lens");
                 Matches(barrel.sharedMesh, post.BarrelProfile);
                 Assert.That(barrel.sharedMesh.bounds.max.x, Is.EqualTo(post.Length).Within(.001));

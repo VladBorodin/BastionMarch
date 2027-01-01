@@ -89,6 +89,7 @@ namespace BastionMarch.Simulation.Combat
 
         private int RoomSpan(OpReview report,int x,int y,char key,int end)
         {
+            if(Design.TryBlock(x,y,out var block)) return block.Width;
             int limit=Design.SpanLimit(key);
             int width=1;
             while(width<limit && x+width<end && Design.Rows[y][x+width]==key &&
@@ -139,7 +140,8 @@ namespace BastionMarch.Simulation.Combat
                 var part=Design.Part(room.Key);
                 bool extension=room.Instance>=0 && room.Instance!=room.Id;
                 bool unit=room.Width>=part.Width;
-                int mass=part.MassKg*room.Width/part.Width;
+                var fitted=new OpPart(part,room.Width,1);
+                int mass=fitted.MassKg;
                 if(part.Height>1)
                 {
                     int section=mass/part.Height;
@@ -151,8 +153,8 @@ namespace BastionMarch.Simulation.Combat
                 MassKg+=mass;
                 moment+=mass*room.Center.X;
                 if(extension) continue;
-                Demand+=part.Demand*(room.Role==OpRole.Shield ? room.Width : 1);
-                Generation+=part.Generation*room.Width;
+                Demand+=fitted.Demand;
+                Generation+=fitted.Generation;
                 if(unit && (room.Role!=OpRole.Shaft || room.Y==0)) people+=OpTeam.Staff(room);
                 switch(room.Role)
                 {
@@ -163,14 +165,14 @@ namespace BastionMarch.Simulation.Combat
                         maxDrive=Math.Max(maxDrive,room.Center.X);
                         break;
                     case OpRole.Magazine:
-                        ShellLimit+=OpBlueprint.Shells*room.Width;
-                        BeltLimit+=OpBlueprint.Belts*room.Width;
+                        ShellLimit+=fitted.Shells;
+                        BeltLimit+=fitted.Belts;
                         break;
                     case OpRole.Workshop:
-                        KitLimit+=room.Width;
+                        KitLimit+=fitted.RepairKits;
                         break;
                     case OpRole.Fuel:
-                        FuelLimit+=OpBlueprint.Fuel*room.Width;
+                        FuelLimit+=fitted.Fuel;
                         break;
                 }
             }

@@ -131,13 +131,14 @@ namespace BastionMarch.Presentation.Bastions
                 float a = left + .057f, b = a;
                 for (int i = 0; i < count; i++)
                 {
-                    int index = (i * 3 + deck * 7 + (int)_frame) % 7;
+                    int index = (i * 3 + deck * 5 + (int)_frame) % 7;
                     float c = i == count - 1 ? right - .068f :
                         left + width * (i + 1 + .18f * Mathf.Sin(3.193f * index + 2.6f * i + deck)) / count;
                     float d = i == count - 1 ? c : c + (index < 3 ? -.22f : .36f) * (top - bottom);
                     int tone = skirt ? _shadow : _paint;
-                    if (index == 1 || index == 4) tone = Blend(tone, _shadow, .29f);
-                    if (index == 3) tone = Blend(tone, Rim, .23f);
+                    if (index == 1 || index == 4) tone = Blend(tone, _shadow, .32f);
+                    if (index == 3) tone = Blend(tone, Rim, .2f);
+                    if (index == 5) tone = Blend(tone, Bare, .28f);
                     float seat = 1.813f + .022f * (index % 3);
                     m.Plate(seat, Press.Coated(tone), .19f, .059f,
                         P(a, bottom), P(b, top), P(d, top), P(c, bottom));
@@ -148,15 +149,33 @@ namespace BastionMarch.Presentation.Bastions
                         m.Studs(P(l, top - .188f), P(r, top - .188f), bolts, seat + .035f, .044f);
                         m.Studs(P(l, bottom + .174f), P(r, bottom + .174f), bolts, seat + .038f, .037f);
                         Wear(m, l, r, top - .065f, seat + .011f, bolts * 2);
-                        m.Bar(P(a + .087f, bottom + .13f), P(b + .087f, top - .125f),
-                            .036f, seat + .011f, Bare);
-                        if (!skirt && index % 2 == 0)
+                        // A scarfed joint and a narrow welding land, arranged
+                        // independently of the deck grid. Break the long seam
+                        // with short bolted splints at the actual sheet edges.
+                        var lower = P(a + .109f, bottom + .127f);
+                        var upper = P(b + .109f, top - .134f);
+                        m.Bar(lower, upper, .086f, seat + .019f, Steel, .027f);
+                        if (!skirt && i > 0 && top - bottom > 3.2f)
                         {
-                            float e = Mathf.Min(r - .43f, l + .798f);
-                            m.Box(l, bottom + .49f, e, bottom + .704f, seat + .014f, _shadow);
+                            var seam = Vector2.Lerp(lower, upper, .372f + .044f * index);
+                            m.Panel(seam.x - .476f, seam.y - .157f, seam.x + .249f, seam.y + .157f,
+                                1.921f, Press.Coated(_shadow), .071f);
+                            m.Stud(seam.x - .352f, seam.y, 1.958f, .061f);
+                            m.Stud(seam.x + .121f, seam.y, 1.958f, .061f);
+                        }
+                        if (skirt)
+                        {
+                            m.Bar(P(l, top - .348f), P(r, top - .348f),
+                                .136f, seat + .039f, Blend(_shadow, Coal, .33f), .057f);
+                            m.Box(l, bottom + .238f, r, bottom + .291f, seat + .035f, Steel);
+                        }
+                        else if (index % 2 == 0)
+                        {
+                            float e = Mathf.Min(r - .43f, l + .811f);
+                            m.Box(l, bottom + .452f, e, bottom + .774f, seat + .014f, _shadow);
                             for (int k = 0; k < 3; k++)
-                                m.Box(l + .074f, bottom + .514f + k * .062f, e - .046f - .082f * k,
-                                    bottom + .548f + k * .062f, seat + .019f, k == 1 ? _trim : Bare);
+                                m.Box(l + .074f, bottom + .509f + k * .089f, e - .046f - .082f * k,
+                                    bottom + .557f + k * .089f, seat + .019f, k == 1 ? _trim : Bare);
                         }
                     }
                     a = c + .063f;
@@ -164,8 +183,9 @@ namespace BastionMarch.Presentation.Bastions
                 }
                 if (!skirt)
                 {
-                    m.Panel(left + .059f, low - .102f, right - .063f, low + .083f, 1.89f, Steel, .062f);
-                    m.Box(left + .185f, low + .042f, right - .186f, low + .067f, 1.902f, Bare);
+                    m.Panel(left + .059f, low - .143f, right - .063f, low + .117f, 1.891f, Shade, .074f);
+                    m.Panel(left + .127f, low - .071f, right - .14f, low + .093f, 1.936f, Steel, .036f);
+                    m.Box(left + .185f, low + .027f, right - .186f, low + .067f, 1.955f, Bare);
                 }
             }
 

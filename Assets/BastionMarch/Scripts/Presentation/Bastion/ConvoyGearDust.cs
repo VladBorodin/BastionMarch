@@ -24,7 +24,7 @@ namespace BastionMarch.Presentation.Bastions
             // under the vehicle. The soft footprint is a separate dust mask.
             private static Sprite SoftSprite(bool field)
             {
-                const int width = 128, height = 80;
+                int width = field ? 256 : 128, height = field ? 160 : 80;
                 var pixels = new Color32[width * height];
                 for (int j = 0; j < height; j++)
                 for (int i = 0; i < width; i++)
@@ -33,18 +33,32 @@ namespace BastionMarch.Presentation.Bastions
                     float a;
                     if (field)
                     {
-                        float edges = Mathf.SmoothStep(1, 0, Mathf.Abs(x));
-                        float arch = y + .44f * (1 - x * x);
-                        float halo = .59f * Mathf.Exp(-8 * (arch - .98f) * (arch - .98f));
-                        float contour = Mathf.Exp(-232 * arch * arch) +
-                            .83f * Mathf.Exp(-238 * (arch - .322f) * (arch - .322f));
-                        a = (halo + contour + .13f) * Mathf.Sqrt(edges) * Mathf.Clamp01(4 * (1 - y * y));
+                        // Alternating curved filaments concentrate at the pole
+                        // lips. Full alpha falloff keeps the real gap visible.
+                        float radial = 1 - x * x;
+                        float edges = Mathf.SmoothStep(0, 1, radial);
+                        float arch = y + .456f * radial;
+                        float inner = y + .169f * radial;
+                        float halo = .612f * Mathf.Exp(-8 * (arch - .98f) * (arch - .98f));
+                        float contour = .734f * Mathf.Exp(-522 * arch * arch) +
+                            .476f * Mathf.Exp(-649 * inner * inner) + .27f * Mathf.Exp(-34 * arch * arch);
+                        float slope = y + .621f * radial;
+                        float trace = .134f * Mathf.Exp(-393 * slope * slope);
+                        float glow = (halo + contour + trace + .049f) * edges * Mathf.Clamp01(4 * (1 - y * y));
+                        pixels[j * width + i] = new Color(.659f + .341f * contour,
+                            .849f + .151f * halo, 1, Mathf.Clamp01(glow));
+                        continue;
                     }
                     else
                     {
-                        float cloud = Mathf.PerlinNoise(x * 2.24f + 3, y * 1.37f + 3);
+                        // Torn edges and denser grit in the middle keep a
+                        // single impact from looking like a glowing disc.
+                        float cloud = Mathf.PerlinNoise(x * 2.71f + 3, y * 1.94f + 3);
+                        float eddy = Mathf.PerlinNoise(x * 6.32f + 7, y * 4.81f + 5);
+                        float grit = Mathf.PerlinNoise(x * 18.2f + 11, y * 11.6f + 7);
                         float falloff = Mathf.Clamp01(1 - x * x - y * y);
-                        a = Mathf.SmoothStep(0, 1, falloff + .91f * cloud - .354f) * falloff;
+                        float body = .59f * falloff + .84f * cloud + .64f * eddy + .32f * grit;
+                        a = Mathf.SmoothStep(0, 1, (body - .87f) * 1.42f) * falloff;
                     }
                     pixels[j * width + i] = new Color32(255, 255, 255, (byte)(255 * Mathf.Clamp01(a)));
                 }
@@ -170,12 +184,12 @@ namespace BastionMarch.Presentation.Bastions
 
                 private static void Paint(ref Puff p, float ground, int i)
                 {
-                    float t = p.Age, scale = .94f + 2.31f * t;
+                    float t = p.Age, scale = 1.107f + 2.48f * t;
                     float rise = t * (.30f + .061f * (i % 5));
                     p.View.transform.localPosition = new Vector3(p.X, ground + .089f + rise, -2.276f);
                     p.View.transform.localScale = new Vector3(scale, scale * (.61f + .141f * t), 1);
                     p.View.transform.localRotation = Quaternion.AngleAxis((i % 3 - 1) * (7 + 16 * t), Vector3.forward);
-                    p.View.color = new Color(.778f, .654f, .469f, .473f * p.Mass * (1 - t) * (1 - t));
+                    p.View.color = new Color(.741f, .633f, .478f, .497f * p.Mass * (1 - t) * (1 - t));
                 }
 
                 public void Dispose() => ReleaseSprite(_mask);

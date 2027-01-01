@@ -12,6 +12,7 @@ namespace BastionMarch.Presentation.Bastions
             {
                 internal readonly OpRoom Room;
                 internal int Occupants;
+                internal readonly bool Upper;
                 internal bool Live { get; private set; }
                 internal int Condition { get; private set; }
                 internal bool Stocked { get; private set; }
@@ -26,6 +27,10 @@ namespace BastionMarch.Presentation.Bastions
                 private readonly OpMount _launcher;
                 private int _fire, _smoke;
                 private float _heat;
+                // Quantise the already visible thermal state. One property
+                // upload per changed band, never one per rendered frame.
+                internal int Incandescence => Mathf.RoundToInt(15 * Mathf.Clamp01(
+                    Mathf.Max((_heat - .35f) * 1.53f, _fire / 5f)));
                 private Transform _body;
                 private SpriteRenderer _glow;
                 private SpriteRenderer[] _clouds, _tongues, _embers;
@@ -33,6 +38,11 @@ namespace BastionMarch.Presentation.Bastions
                 internal Bay(OpRoom room, OperationHull hull)
                 {
                     Room = room;
+                    if (hull.Design?.Modern == true)
+                    {
+                        var block = hull.Design.Footprint(room.X + hull.DesignLeft, room.Y);
+                        Upper = block.Height == 2 && block.Y < room.Y;
+                    }
                     if (room.Instance < 0 || room.Key is not ('v' or 'w')) return;
                     foreach (var post in hull.Posts)
                         if (post.RoomId == room.Instance)

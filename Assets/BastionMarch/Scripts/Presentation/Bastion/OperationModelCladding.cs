@@ -64,20 +64,20 @@ namespace BastionMarch.Presentation.Bastions
                 for (int i = 0; i < 2; i++)
                 {
                     var q = i == 0 ? a : b;
-                    m.Disk(q.x, q.y, .628f, 2.671f, 0x594537, 18);
-                    m.Disk(q.x, q.y, .471f, 2.732f, _stripe, 18);
-                    m.Disk(q.x, q.y, .348f, 2.787f, Coal, 16);
-                    m.Stud(q.x, q.y, 2.821f, .172f);
+                    m.Turned(q, 28, (0, 2.677f, Ink), (.317f, 2.684f, Shade),
+                        (.368f, 2.746f, _stripe), (.473f, 2.738f, _stripe),
+                        (.51f, 2.639f, Coal), (.591f, 2.635f, Steel), (.628f, 2.526f, Shade));
+                    m.LoadPin(q, .264f, 2.724f, Bare);
                 }
                 m.Studs(a, Vector2.Lerp(a, b, .438f), 5, 2.666f);
             }
 
             private static void Spare(Press m, float x, float y)
             {
-                m.Disk(x, y, 1.487f, 2.452f, Shade, 26);
-                m.Disk(x, y, 1.311f, 2.469f, Ink, 26, .091f);
-                m.Disk(x, y, .812f, 2.51f, Steel, 22);
-                m.Disk(x, y, .679f, 2.526f, Shade, 22);
+                m.Turned(P(x, y), 36, (0, 2.48f, Coal), (.591f, 2.507f, Shade),
+                    (.709f, 2.536f, Bare), (.782f, 2.531f, Steel), (.811f, 2.427f, Ink),
+                    (1.069f, 2.57f, 0x343632), (1.249f, 2.55f, 0x262827),
+                    (1.397f, 2.434f, Ink), (1.461f, 2.188f, Coal));
                 for (int i = 0; i < 19; i++)
                 {
                     float t = i * 2 * Mathf.PI / 19;
@@ -85,7 +85,7 @@ namespace BastionMarch.Presentation.Bastions
                     m.Bar(p + v * 1.188f, p + v * 1.379f, .178f, 2.573f, 0x41433c);
                     if (i % 2 == 0) m.Bar(p + v * .228f, p + v * .686f, .128f, 2.538f, Bare);
                 }
-                m.Stud(x, y, 2.612f, .264f);
+                m.LoadPin(P(x, y), .327f, 2.566f, Steel);
             }
 
             private static void Louvres(Press m, float x, float y, int count, float width)

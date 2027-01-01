@@ -19,7 +19,7 @@ namespace BastionMarch.Presentation.Bastions
                     {
                         if (room.Role == OpRole.Engine && layout.Fix(room))
                             GearAccess(m, (float)room.Center.X, (float)room.Center.Y);
-                        if (room.Role == OpRole.Hangar && layout.Fix(room))
+                        if (room.Role == OpRole.Hangar && layout.Fix(room) && !hull.FieldOps)
                             Shutter(m, (float)room.Min.X, (float)room.Max.X, room.Y * Deck);
                         var spec = hull.Design?.Modern == true ? OpWeapons.For(room.Key) : null;
                         if ((room.Role == OpRole.Turret || spec?.Turret == true || spec?.Heavy == true) &&
@@ -68,6 +68,7 @@ namespace BastionMarch.Presentation.Bastions
                 }
                 var cheek = layout.Fit(_width - 7, 3, 3, 2, 2);
                 if (cheek.width > 0) Cheek(m, cheek);
+                AccessPanels(m, layout);
                 Signals(m);
                 return number;
             }
@@ -86,24 +87,50 @@ namespace BastionMarch.Presentation.Bastions
 
             private void CableRun(Press m, float x)
             {
-                float high = _height - .497f;
-                m.Panel(x - .865f, .497f, x + .867f, high, 1.997f, _shadow, .153f);
-                m.Panel(x - .682f, .629f, x + .681f, high - .117f, 2.013f, Ink, .136f);
-                for (int j = -1; j <= 1; j++)
+                float high = _height - .284f;
+                // The exposed bus and the access ladder share the actual
+                // lift axis. Their shoes run only inside this column.
+                m.Recess(x - 1.261f, .236f, x + 1.259f, high, 2.273f, 1.962f,
+                    .271f, .189f, Press.Coated(_shadow), Ink);
+                for (int j = 0; j < 3; j++)
                 {
-                    float a = x + j * .417f;
-                    m.Bar(P(a, .764f), P(a, high - .264f), j == 0 ? .372f : .255f, 2.15f,
-                        j < 0 ? 0x965437 : Steel, .087f);
-                    m.Bar(P(a - .073f, .765f), P(a - .073f, high - .264f), .045f, 2.17f, Bare);
+                    float axis = x - .823f + j * .331f;
+                    float width = j == 1 ? .317f : .224f;
+                    int tint = j == 0 ? 0x9a6547 : j == 1 ? Bare : Steel;
+                    m.Bar(P(axis, .497f), P(axis, high - .329f), width, 2.114f, tint, width * .381f);
+                    m.Bar(P(axis - width * .217f, .531f), P(axis - width * .217f, high - .393f),
+                        .035f, 2.122f, j == 0 ? 0xc98d5e : Rim);
                 }
-                for (float y = 1.08f; y < high; y += 2.393f)
+                for (int j = 0; j < 2; j++)
                 {
-                    m.Panel(x - .922f, y - .127f, x + .922f, y + .127f, 2.237f, Steel, .059f);
-                    m.Stud(x - .785f, y, 2.254f, .056f);
-                    m.Stud(x + .785f, y, 2.254f, .056f);
+                    float u = x + .158f + .714f * j;
+                    m.Bar(P(u, .513f), P(u, high - .68f), .123f, 2.307f, Steel, .044f);
                 }
-                m.Panel(x - .954f, high - 1.536f, x + .954f, high - .094f, 2.368f, _shadow, .154f);
-                Slats(m, x - .778f, high - 1.371f, x + .778f, high - .25f, 2.429f, 6);
+                for (float y = .603f; y < high - 1.303f; y += .343f)
+                    m.Tube(x + .166f, x + .894f, y, 2.312f, .044f, Bare);
+                for (int deck = 0; deck < _hull.Decks - 1; deck++)
+                {
+                    float y = .682f + deck * Deck;
+                    m.Panel(x - 1.371f, y - .194f, x + .16f, y + .181f, 2.398f,
+                        Press.Coated(_paint), .101f, .054f);
+                    m.Stud(x - 1.182f, y, 2.423f, .073f);
+                    m.Stud(x - .037f, y, 2.423f, .073f);
+                    m.Box(x - 1.006f, y - .083f, x - .257f, y + .094f, 2.411f, Shade);
+                    m.Box(x - .947f, y - .04f, x - .327f, y + .044f, 2.421f, _stripe);
+                    float pin = x + 1.137f;
+                    m.Panel(pin - .164f, y - .221f, pin + .197f, y + .221f, 2.378f, Steel, .074f);
+                    m.Lamp(pin - .043f, y - .112f, pin + .068f, y + .122f, 2.399f, Amber);
+                }
+                m.Panel(x - 1.302f, high - 1.462f, x + 1.309f, high - .024f, 2.46f,
+                    Press.Coated(_paint), .191f, .079f);
+                Slats(m, x - 1.097f, high - 1.234f, x + .579f, high - .211f, 2.502f, 5);
+                m.Panel(x + .638f, high - 1.203f, x + 1.119f, high - .244f, 2.516f, Coal, .073f);
+                for (int j = 0; j < 3; j++)
+                {
+                    float y = high - 1.057f + .259f * j;
+                    m.Bar(P(x + .67f, y), P(x + .871f, y + .151f), .088f, 2.541f, _trim);
+                    m.Bar(P(x + 1.065f, y), P(x + .871f, y + .151f), .088f, 2.541f, _trim);
+                }
             }
 
             private void BatteryWell(Press m, float l, float r, float y, bool main)
@@ -114,9 +141,9 @@ namespace BastionMarch.Presentation.Bastions
                 if (!main)
                 {
                     Slats(m, l + .516f, y + .617f, r - 2.179f, y + 1.497f, 2.11f, 5);
-                    m.Disk(r - 1.311f, y + 1.037f, .582f, 2.206f, Steel, 22, .051f, .204f);
-                    m.Disk(r - 1.311f, y + 1.037f, .397f, 2.24f, Coal, 16);
-                    m.Stud(r - 1.311f, y + 1.037f, 2.267f, .146f);
+                    m.Turned(P(r - 1.311f, y + 1.037f), 24, (0, 2.178f, Ink), (.381f, 2.178f, Coal),
+                        (.428f, 2.263f, Steel), (.518f, 2.266f, Bare), (.582f, 2.066f, Shade));
+                    m.LoadPin(P(r - 1.311f, y + 1.037f), .22f, 2.21f, Steel);
                     return;
                 }
                 OilStation(m, l, y, r - l);
@@ -148,15 +175,34 @@ namespace BastionMarch.Presentation.Bastions
 
             private void Wheelhouse(Press m, float l, float r, float y)
             {
-                // A raked armoured hood shields the single band of glass.
-                m.Plate(2.033f, Coal, .21f, .058f, P(l + .143f, y + .303f),
-                    P(l + .61f, y + 1.851f), P(r - .195f, y + 1.851f), P(r - .623f, y + .303f));
-                m.Plate(2.151f, Press.Coated(_shadow), .18f, .06f, P(l + .304f, y + .392f),
-                    P(l + .698f, y + 1.748f), P(r - .313f, y + 1.748f), P(r - .689f, y + .392f));
-                int count = Mathf.Max(1, Mathf.RoundToInt((r - l - 1.3f) / 1.543f));
-                MarchPort(m, l + .75f, y + .851f, count, (r - l - 1.277f) / count);
-                m.Bar(P(l + .493f, y + 1.642f), P(r - .189f, y + 1.642f), .234f, 2.488f, _paint, .059f);
-                m.Bar(P(l + .634f, y + .591f), P(r - .891f, y + .591f), .123f, 2.365f, _stripe);
+                // The glass sits under a cantilevered visor. Small reflected
+                // strips stay visible when the working lights go dark.
+                m.Plate(2.031f, Coal, .217f, .068f, P(l + .099f, y + .184f),
+                    P(l + .623f, y + 1.852f), P(r - .13f, y + 1.852f), P(r - .593f, y + .184f));
+                m.Plate(2.177f, Press.Coated(_shadow), .22f, .078f, P(l + .213f, y + .269f),
+                    P(l + .731f, y + 1.726f), P(r - .24f, y + 1.726f), P(r - .669f, y + .269f));
+                int count = Mathf.Max(1, Mathf.RoundToInt((r - l - 1.3f) / 1.873f));
+                float step = (r - l - 1.281f) / count;
+                for (int i = 0; i < count; i++)
+                {
+                    float a = l + .811f + step * i, e = a + step - .067f;
+                    m.Recess(a, y + .767f, e, y + 1.574f, 2.444f, 2.213f, .137f, .109f, Steel, Ink);
+                    m.Box(a + .173f, y + .921f, e - .173f, y + 1.404f, 2.241f, 0x2d4445);
+                    m.Lamp(a + .194f, y + .964f, e - .194f, y + 1.287f, 2.246f,
+                        i % 3 == 1 ? 0x95673d : 0x785133);
+                    m.Lamp(a + .192f, y + .956f, e - .181f, y + 1.083f, 2.266f, 0xf0b766);
+                    m.Box(a + .165f, y + 1.284f, e - .184f, y + 1.352f, 2.281f, 0x73918c);
+                    m.Plate(2.293f, 0x8c9985, 0, 0, P(a + .371f, y + 1.217f),
+                        P(a + .543f, y + 1.355f), P(a + .732f, y + 1.355f), P(a + .569f, y + 1.217f));
+                    m.Bar(P(a + .101f, y + 1.477f), P(e - .103f, y + 1.477f), .061f, 2.451f, Bare);
+                    m.Stud(a + .066f, y + 1.132f, 2.457f, .04f);
+                }
+                m.Bar(P(l + .57f, y + 1.703f), P(r - .201f, y + 1.703f), .243f,
+                    2.531f, Press.Coated(_paint), .072f);
+                m.Bar(P(l + .591f, y + .493f), P(r - .811f, y + .493f), .193f, 2.355f, Shade, .039f);
+                m.Box(l + .679f, y + .47f, r - .98f, y + .549f, 2.376f, _stripe);
+                m.Studs(P(l + .697f, y + .313f), P(r - .913f, y + .313f),
+                    Mathf.Max(2, Mathf.FloorToInt((r - l) * .81f)), 2.396f);
             }
 
             private void GearAccess(Press m, float x, float y)
@@ -183,18 +229,28 @@ namespace BastionMarch.Presentation.Bastions
                         var b = P(x + i * .156f, y + .412f);
                         m.Bar(a, b, .214f, 2.377f, Bare);
                         m.Bar(Vector2.Lerp(a, b, .427f), b, .33f, 2.429f, _stripe);
-                        m.Stud(b.x, b.y, 2.572f, .087f);
-                        m.Stud(a.x, a.y, 2.434f, .12f);
+                        m.LoadPin(b, .14f, 2.482f, Steel);
+                        m.LoadPin(a, .162f, 2.436f, Bare);
                     }
                     return;
                 }
-                m.Disk(x, y, .592f, 2.309f, Steel, 24);
-                m.Disk(x, y, .461f, 2.369f, Ink, 24);
-                m.Disk(x, y, .384f, 2.414f, _stripe, 12);
-                m.Disk(x, y, .29f, 2.489f, Shade, 10);
-                m.Stud(x, y, 2.52f, .119f);
-                foreach (int side in new[] { -1, 1 })
-                    m.Studs(P(x + .914f * side, y - .433f), P(x + .768f * side, y + .416f), 4, 2.39f);
+                // Recessed output flange, retaining ring, drive cover.
+                m.Turned(P(x, y), 24, (0, 2.289f, Coal), (.231f, 2.291f, Shade),
+                    (.278f, 2.361f, _stripe), (.339f, 2.361f, _stripe), (.379f, 2.308f, Ink),
+                    (.422f, 2.328f, Shade), (.451f, 2.367f, Bare), (.549f, 2.357f, Steel),
+                    (.609f, 2.294f, Shade), (.647f, 2.241f, Coal));
+                m.LoadPin(P(x, y), .19f, 2.331f, Steel);
+                for (int i = 0; i < 6; i++)
+                {
+                    var point = P(x, y) + Polar(i * Mathf.PI / 3) * .467f;
+                    m.Stud(point.x, point.y, 2.39f, .047f);
+                }
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    m.Bar(P(x + .888f * s, y - .543f), P(x + .766f * s, y + .471f),
+                        .235f, 2.283f, Press.Coated(_paint), .054f);
+                    m.Studs(P(x + .882f * s, y - .433f), P(x + .783f * s, y + .398f), 3, 2.316f);
+                }
             }
         }
     }

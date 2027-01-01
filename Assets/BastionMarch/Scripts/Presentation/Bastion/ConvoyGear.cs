@@ -98,6 +98,7 @@ namespace BastionMarch.Presentation.Bastions
                     }
                     foreach (var leg in _legs)
                         leg.Step(distance, axis, ground, speed, dt > 0 ? _dust : null, _centre);
+                    Flex();
                 }
                 if (EmitterCount == 0) return;
                 if (powered) _fieldTime = Mathf.Repeat(_fieldTime + dt, 60);
@@ -138,17 +139,23 @@ namespace BastionMarch.Presentation.Bastions
                 internal Ram(ConvoyGear owner, float length, float d, int tint)
                 {
                     _length = length;
+                    float bore = d - .126f;
                     var sleeve = new Press();
-                    sleeve.Panel(0, -.098f, length, .098f, d, tint, .063f, .028f);
-                    sleeve.Box(.048f, .027f, length - .05f, .053f, d + .01f, Bare);
-                    sleeve.Panel(length - .123f, -.126f, length + .01f, .126f, d + .035f, Steel, .037f);
-                    sleeve.Disk(0, 0, .13f, d + .045f, Shade, 10, .018f, .08f);
-                    sleeve.Stud(0, 0, d + .067f, .059f);
+                    sleeve.Tube(.023f, length, 0, bore, .126f, tint);
+                    // Black end seals and an external hydraulic supply pipe.
+                    sleeve.Tube(.103f, .163f, 0, bore, .141f, Coal);
+                    sleeve.Tube(length - .173f, length - .148f, 0, bore, .135f, Ink);
+                    sleeve.Tube(length - .132f, length, 0, bore, .15f, Steel);
+                    sleeve.Tube(length - .066f, length - .047f, 0, bore, .156f, Bare);
+                    sleeve.Tube(length, length + .018f, 0, bore, .105f, Coal);
+                    sleeve.Pipe(d + .018f, Shade, .021f, P(.119f, .028f), P(.19f, .112f),
+                        P(length - .226f, .112f), P(length - .16f, .048f));
+                    sleeve.LoadPin(Vector2.zero, .149f, d + .044f, Bare);
                     _sleeve = owner.Mount("Convoy ram", sleeve);
                     var rod = new Press();
-                    rod.Box(0, -.07f, 1, .07f, d - .056f, Ink);
-                    rod.Box(0, -.048f, 1, .048f, d - .043f, 0xb7af97);
-                    rod.Box(0, .003f, 1, .031f, d - .037f, Chalk);
+                    rod.Tube(0, 1, 0, bore, .075f, 0xaaa590);
+                    rod.Box(0, -.048f, 1, -.022f, bore + .074f, Steel);
+                    rod.Box(0, .011f, 1, .031f, bore + .076f, Chalk);
                     _rod = owner.Mount("Convoy piston", rod);
                 }
 

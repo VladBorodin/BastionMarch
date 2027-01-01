@@ -16,9 +16,10 @@ namespace BastionMarch.Presentation.Bastions
         private readonly List<(Transform part, Instrument type, Vector3 origin, int index)> _instruments = new();
         private double _instrumentTime;
 
-        private void AddConvoyMotion(Transform parent, string id, Vector2 room, Material material, bool powered)
+        private void AddConvoyMotion(Transform parent, string id, Vector2 room, Material material, bool powered,
+            DeckPanel panel = DeckPanel.None)
         {
-            void MountPart(Instrument type, (int x, int y) pivot, int index = 0)
+            void MountPart(Instrument type, (int x, int y) pivot, int index = 0, float scale = 1)
             {
                 string name = "Machinery " + type;
                 var key = (name, 0, false, false);
@@ -39,8 +40,34 @@ namespace BastionMarch.Presentation.Bastions
                 Vector3 origin = new Vector3(room.x + (pivot.x + .5f) / Art.PixelsPerUnit,
                     room.y + (Art.DeckHeight - pivot.y - .5f) / Art.PixelsPerUnit, -.035f);
                 figure.transform.localPosition = origin;
+                figure.transform.localScale = Vector3.one * scale;
                 SetInstrument(figure.transform, type, origin, index);
                 if (powered) _instruments.Add((figure.transform, type, origin, index));
+            }
+
+            if (panel != DeckPanel.None)
+            {
+                // Pixel centres on the 240/480 x 160 equipment layout.
+                // Keep the existing instrument clock, including during a
+                // camera change. The new faces have much smaller bezels.
+                switch (panel)
+                {
+                    case DeckPanel.Axle: MountPart(Instrument.Differential, (128, 99), scale: .58f); break;
+                    case DeckPanel.Induction: MountPart(Instrument.Armature, (63, 85), scale: .57f); break;
+                    case DeckPanel.Access: MountPart(Instrument.BearingDial, (201, 66), scale: .33f); break;
+                    case DeckPanel.Relay: MountPart(Instrument.PressureDial, (205, 43), scale: .39f); break;
+                    case DeckPanel.Bank: MountPart(Instrument.PressureDial, (215, 39), scale: .62f); break;
+                    case DeckPanel.Cells: MountPart(Instrument.PressureDial, (195, 40), scale: .54f); break;
+                    case DeckPanel.Pumps: MountPart(Instrument.PressureDial, (109, 46), scale: .53f); break;
+                    case DeckPanel.Manifold: MountPart(Instrument.PressureDial, (357, 24), scale: .41f); break;
+                    case DeckPanel.Tank: MountPart(Instrument.PressureDial, (82, 41), scale: .43f); break;
+                    case DeckPanel.Cistern: MountPart(Instrument.PressureDial, (60, 37), scale: .65f); break;
+                    case DeckPanel.Filters: MountPart(Instrument.PressureDial, (69, 67), scale: .42f); break;
+                    case DeckPanel.Forge: MountPart(Instrument.Cam, (70, 111), scale: .33f); break;
+                    case DeckPanel.Shop: MountPart(Instrument.Cam, (209, 109), scale: .42f); break;
+                    case DeckPanel.Lathe: MountPart(Instrument.Cam, (104, 100), scale: .31f); break;
+                }
+                return;
             }
 
             switch (id)

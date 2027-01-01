@@ -212,6 +212,7 @@ namespace BastionMarch.Presentation.Bastions
                 private readonly SpriteRenderer _spark, _glow;
                 private readonly LongCarriage _mount;
                 private readonly Discharge _salvo;
+                private readonly Cradle _cradle;
                 private readonly float _scale;
                 private bool _damage;
                 private float _from;
@@ -234,6 +235,7 @@ namespace BastionMarch.Presentation.Bastions
                         _bearing = Node(root, "Operation gun axis");
                         _tube = Node(_bearing, "Operation gun recoil");
                         Ordnance(_tube, post, steel, flat);
+                        if (post.Spec.Turret) _cradle = new Cradle(_bearing, post, steel);
                     }
                     else if (post.Artillery)
                     {
@@ -340,6 +342,7 @@ namespace BastionMarch.Presentation.Bastions
                     float slide = Pulse < beat ? recoil * Mathf.Sin(Mathf.PI * Pulse / beat) : 0;
                     _bearing.localRotation = Quaternion.AngleAxis(angle, Vector3.forward);
                     _tube.localPosition = P(-slide, 0);
+                    _cradle?.Recoil(slide, Pulse);
                     Tip = _pivot + Axis * ((float)_post.Length - slide);
                     if (_salvo != null)
                     {

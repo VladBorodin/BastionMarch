@@ -9,6 +9,8 @@ namespace BastionMarch.Presentation.Bastions
         private enum PageKind { Frame, Systems, Weapons, Shields }
         private PageKind _section;
         private int _shieldWidth=2;
+        private (int Width,int Height) _size;
+        private static readonly (int Width,int Height)[] Sizes={(1,1),(2,1),(3,1),(4,1),(2,2)};
         private OperationHull _forecastHull;
         private (int First,int All) _forecast;
         private readonly RectTransform[] _sections=new RectTransform[4];
@@ -30,6 +32,7 @@ namespace BastionMarch.Presentation.Bastions
             Add(parent,name,x,y,width,height,()=>Select(key));
             var (button,caption)=_buttons[name];
             Block(button.transform,"Material",0,0,4,height,ShipyardGrid.Tint(key));
+            caption.resizeTextMinSize=12;
             caption.resizeTextMaxSize=16;
         }
 
@@ -44,16 +47,22 @@ namespace BastionMarch.Presentation.Bastions
                 _sections[i]=Slot(office,section.ToString(),11,149,240,640);
             }
             BuildFrame(_sections[(int)PageKind.Frame]);
-            BuildGroups(_sections[(int)PageKind.Systems],Systems,33);
+            var systems=_sections[(int)PageKind.Systems];
+            Field(systems,"blockTitle",2,0,237,24,15,Brass,true);
+            for(int i=0;i<Sizes.Length;i++)
+            {
+                var (w,h)=Sizes[i];
+                Add(systems,"size"+w+h,i*49,25,44,32,()=>Select(_selected,w,h));
+            }
+            BuildGroups(systems,Systems,30,61);
             var weapons=_sections[(int)PageKind.Weapons];
             BuildGroups(weapons,Weapons,33);
             Add(weapons,"stampSector",0,599,240,39,NextSector);
             BuildProtection(_sections[(int)PageKind.Shields]);
         }
 
-        private void BuildGroups(RectTransform page,(string title,string keys)[] groups,int height)
+        private void BuildGroups(RectTransform page,(string title,string keys)[] groups,int height,int y=0)
         {
-            int y=0;
             foreach(var group in groups)
             {
                 Field(page,"group"+group.title,2,y,237,25,15,Brass,true);
@@ -61,13 +70,14 @@ namespace BastionMarch.Presentation.Bastions
                 int j=0;
                 foreach(char k in group.keys)
                 {
-                    AddPart(page,"fit"+k,k,j%2*124,y+j/2*height,116,height-4);
+                    int width=j%2==0 && j==group.keys.Length-1 ? 240 : 116;
+                    AddPart(page,"fit"+k,k,j%2*124,y+j/2*height,width,height-4);
                     j++;
                 }
                 y+=height*((j+1)/2)+1;
             }
             if(page==_sections[(int)PageKind.Systems])
-                Field(page,"needs",2,y+5,236,64,16,Muted);
+                Field(page,"needs",2,y+2,236,638-y,16,Muted);
         }
 
         private void BuildFrame(RectTransform page)
@@ -108,6 +118,7 @@ namespace BastionMarch.Presentation.Bastions
             if(!Ask("exhibition")) return;
             _section=PageKind.Weapons;
             _selected='b';
+            _size=default;
             _tool=_layer=0;
             _stamp=OpSector.Auto;
             Change(OpBlueprint.Flagship(Current.Frame),true);
@@ -157,7 +168,18 @@ namespace BastionMarch.Presentation.Bastions
                         Set("group"+group.title,T(group.title));
                         foreach(char k in group.keys) PartButton(k);
                     }
-                    if(_section==PageKind.Systems) Set("needs",T("needs"));
+                    if(_section==PageKind.Systems)
+                    {
+                        Set("needs",T("needs"));
+                        Set("blockTitle",T(_size.Width==0 ? "blockFixed" : "blockTitle"));
+                        foreach(var (w,h) in Sizes)
+                        {
+                            bool enabled=OpBlueprint.SupportsBlock(_selected,w,h);
+                            string name="size"+w+h;
+                            Key(name,T("blockSize",w,h),_size==(w,h) ? Mint : Face,enabled);
+                            if(!enabled) _buttons[name].label.color=ShowcaseBatch.Paint(0x788987);
+                        }
+                    }
                     else
                     {
                         bool swivel=OpWeapons.For(_selected)?.Turret==true;

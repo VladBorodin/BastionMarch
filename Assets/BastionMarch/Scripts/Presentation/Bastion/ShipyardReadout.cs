@@ -145,10 +145,15 @@ namespace BastionMarch.Presentation.Bastions
             var point=_grid.Hover;
             bool inside=Inside(point);
             char here=inside ? Current.Rows[point.y][point.x] : '.';
-            var part=Current.Part(_selected);
+            var part=Current.Part(_selected,_size.Width,_size.Height);
             _text["hint"].enabled=GamePreferences.Hints || Inside(_source);
-            Set("pointer",inside ? Pos(point)+"   /   "+(here=='.' ? T("void") : X(here)) :
-                T("grid",OpBlueprint.Width,OpBlueprint.MaxDecks(Current.Frame)));
+            if(inside)
+            {
+                var box=Current.Footprint(point.x,point.y);
+                string size=box.Width>1 || box.Height>1 ? "  "+T("blockSize",box.Width,box.Height) : "";
+                Set("pointer",Pos(point)+"   /   "+(here=='.' ? T("void") : X(here))+size);
+            }
+            else Set("pointer",T("grid",OpBlueprint.Width,OpBlueprint.MaxDecks(Current.Frame)));
             if(_layer==Sectors) return;
             if(_layer==2 && _built!=null)
             {
@@ -201,8 +206,24 @@ namespace BastionMarch.Presentation.Bastions
             string hint=warning;
             if(hint==null && install && OpWeapons.For(_selected,Current.BowWeapon) is { } gun)
                 hint=WeaponData(gun);
+            if(hint==null && install && _size.Width>1) hint=BlockData(part);
             _text["hint"].enabled|=hint!=null;
             Set("hint",hint ?? T(PointerSelection ? "pointerHelp" : "keyHelp"),warning!=null ? Fault : Muted);
+        }
+
+        private static string BlockData(OpPart part)
+        {
+            string capacity=part.Role switch
+            {
+                OpRole.Fuel=>T("blockFuel",part.Fuel),
+                OpRole.Generator=>T("blockPower",part.Generation),
+                OpRole.Magazine=>T("blockAmmo",part.Shells,part.Belts),
+                OpRole.Quarters=>T("blockBerths",part.Berths),
+                OpRole.Workshop=>T("blockKits",part.RepairKits),
+                _=>null
+            };
+            string detail=part.Height>1 ? T("blockLevels") : T("blockSingle");
+            return capacity==null ? detail : capacity+"    /    "+detail;
         }
 
         private string Usage(bool remove,bool trim)

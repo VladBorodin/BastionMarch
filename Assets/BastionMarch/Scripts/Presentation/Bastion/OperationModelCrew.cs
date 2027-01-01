@@ -66,9 +66,15 @@ namespace BastionMarch.Presentation.Bastions
                 {
                     if (!_visible) return;
                     var bay = view._bays[_room];
-                    float w = bay.Room.Width * 3;
-                    float gap = Mathf.Min(1.63f, (w - .98f) / Mathf.Max(1, bay.Occupants - 1));
-                    _end = Local(bay.Room.Center) + Vector2.right * ((_index - .5f * (bay.Occupants - 1)) * gap);
+                    _end = Local(bay.Room.Center);
+                    if (_team.Duty == OpDuty.Watch && bay.Room.Role is not (OpRole.Shaft or OpRole.Hull))
+                        _end.x = (float)bay.Room.Min.X + bay.Station(_index);
+                    else
+                    {
+                        float width = bay.Room.Width * 3;
+                        float gap = Mathf.Min(1.63f, (width - .98f) / Mathf.Max(1, bay.Occupants - 1));
+                        _end.x += (_index - .5f * (bay.Occupants - 1)) * gap;
+                    }
                     _left = bay.Occupants > 1 ? _index % 2 == 1 : (_member.Id & 1) != 0;
                     _offset = 0;
                 }
@@ -206,6 +212,9 @@ namespace BastionMarch.Presentation.Bastions
                     // The new standing drawing is 96 px tall. Align the
                     // 72 px travel and 80 px service sets on the same sill.
                     bool standing = !shortPose && !work && !prone;
+                    if (standing && _team.Duty == OpDuty.Watch && (_index & 1) != 0 &&
+                        ShowcaseRooms.RaisedRack(view._bays[_room].Room))
+                        At += Vector2.up * ShowcaseRooms.RackRise;
                     float scale = shortPose ? 1.43f : 1.151f;
                     float y = At.y - (standing ? .23f : shortPose ? .285f : .357f);
                     float pulse = Mathf.Sin((1.41f + _member.Id % 5 * .177f) * time + _member.Id * 2.313f);

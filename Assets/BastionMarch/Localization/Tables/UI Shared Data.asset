@@ -8011,6 +8011,46 @@ MonoBehaviour:
     m_Key: op.landingRaising
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371491957
+    m_Key: yard.blockTitle
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491958
+    m_Key: yard.blockFixed
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491959
+    m_Key: yard.blockSize
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491960
+    m_Key: yard.blockFuel
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491961
+    m_Key: yard.blockPower
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491962
+    m_Key: yard.blockAmmo
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491963
+    m_Key: yard.blockBerths
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491964
+    m_Key: yard.blockKits
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491965
+    m_Key: yard.blockSingle
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491966
+    m_Key: yard.blockLevels
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

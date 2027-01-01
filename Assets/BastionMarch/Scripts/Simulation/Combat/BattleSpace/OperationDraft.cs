@@ -45,7 +45,8 @@ namespace BastionMarch.Simulation.Combat
             OpBlueprint.Height),Current.Armor,Current.BowWeapon,Current.Paint,Current.Marking,Current.Modern);
 
         public OpBlueprint Configure(int armor,RangeWeapon weapon) =>
-            new(Current.Frame,Current.Rows,armor,weapon,Current.Paint,Current.Marking,Current.Modern,Current.Dividers,Current.Bearings);
+            new(Current.Frame,Current.Rows,armor,weapon,Current.Paint,Current.Marking,
+                Current.Modern,Current.Dividers,Current.Bearings,Current.Blocks);
 
         public static bool Inside(int x,int y) => x>=0 && x<OpBlueprint.Width && y>=0 && y<OpBlueprint.Height;
 
@@ -139,7 +140,7 @@ namespace BastionMarch.Simulation.Combat
             ReferenceEquals(a,b) || a!=null && b!=null && a.Frame==b.Frame && a.Armor==b.Armor &&
             a.BowWeapon==b.BowWeapon && a.Paint==b.Paint && a.Marking==b.Marking &&
             a.Modern==b.Modern && a.Bearings==b.Bearings && a.Dividers.SequenceEqual(b.Dividers) &&
-            a.Rows.SequenceEqual(b.Rows);
+            a.Blocks==b.Blocks && a.Rows.SequenceEqual(b.Rows);
 
         public static string Write(OpBlueprint p)
         {
@@ -149,7 +150,8 @@ namespace BastionMarch.Simulation.Combat
             {
                 string seams=string.Concat(p.Dividers.Select(i=>i.ToString("X8",CultureInfo.InvariantCulture)));
                 body=FormattableString.Invariant($"D3:{body.Substring(3)}:{p.Paint}:{p.Marking}:{seams}");
-                if(p.Bearings.Length!=0) body="D4:"+body.Substring(3)+":"+p.Bearings;
+                if(p.Blocks.Length!=0) body="D5:"+body.Substring(3)+":"+p.Bearings+":"+p.Blocks;
+                else if(p.Bearings.Length!=0) body="D4:"+body.Substring(3)+":"+p.Bearings;
             }
             else if(p.Paint!=0 || p.Marking.Length>0)
                 body=FormattableString.Invariant($"D2:{body.Substring(3)}:{p.Paint}:{p.Marking}");
@@ -169,11 +171,12 @@ namespace BastionMarch.Simulation.Combat
             if(string.IsNullOrEmpty(data) || data.Length>MaxBytes) return false;
             var v=data.Split(':');
             static bool Number(string s,out int result)=>int.TryParse(s,NumberStyles.None,CultureInfo.InvariantCulture,out result);
-            bool oriented=v[0]=="D4",modern=oriented || v[0]=="D3",decorated=modern || v[0]=="D2";
+            bool sized=v[0]=="D5",oriented=sized || v[0]=="D4",modern=oriented || v[0]=="D3";
+            bool decorated=modern || v[0]=="D2";
             var dividers=new uint[OpBlueprint.Height];
             if(modern)
             {
-                if(v.Length!=(oriented ? 10 : 9) || v[7].Length!=8*dividers.Length) return false;
+                if(v.Length!=(sized ? 11 : oriented ? 10 : 9) || v[7].Length!=8*dividers.Length) return false;
                 for(int y=0;y<dividers.Length;y++)
                     if(!uint.TryParse(v[7].Substring(8*y,8),NumberStyles.AllowHexSpecifier,
                         CultureInfo.InvariantCulture,out dividers[y])) return false;
@@ -193,7 +196,7 @@ namespace BastionMarch.Simulation.Combat
             var rows=new string[OpBlueprint.Height];
             for(int y=0;y<rows.Length;y++) rows[y]=v[4].Substring(y*OpBlueprint.Width,OpBlueprint.Width);
             var candidate=new OpBlueprint((OpFrame)type,rows,armor,(RangeWeapon)bow,paint,decorated ? v[6] : "",
-                modern,dividers,oriented ? v[8] : null);
+                modern,dividers,oriented ? v[8] : null,sized ? v[9] : null);
             if(Write(candidate)!=data) return false;
             design=candidate;
             return true;

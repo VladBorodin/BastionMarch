@@ -22,6 +22,7 @@ namespace BastionMarch.Presentation.Bastions
                 private readonly Vector2 _hip;
                 private readonly Transform _thigh, _shin, _sleeve, _knee, _sole;
                 private readonly Ram _jack, _brace;
+                private readonly Hose _line;
                 private bool _aloft;
                 internal float SoleX => _sole.localPosition.x;
                 internal float Weight { get; private set; }
@@ -38,13 +39,14 @@ namespace BastionMarch.Presentation.Bastions
                     float d = far ? .39f : 1.41f;
                     int tint = far ? 0x3e4641 : pair % 3 == 2 ? 0x856645 : 0x777960;
 
-                    _thigh = owner.Mount("Convoy thigh " + index, Thigh(d, tint));
+                    _thigh = owner.Mount("Convoy thigh " + index, Thigh(d, tint, far));
                     _shin = owner.Mount("Convoy shank " + index, Shank(d, far));
-                    _sleeve = owner.Mount("Convoy sleeve " + index, Sleeve(d, far));
+                    _sleeve = owner.Mount("Convoy sleeve " + index, Sleeve(d, far, tint));
                     _knee = owner.Mount("Convoy knee " + index, Bearing(d, far));
                     _sole = owner.Mount("Convoy foot " + index, Sole(d, far));
                     _jack = new Ram(owner, .682f, d - .101f, far ? Shade : 0x97633b);
-                    _brace = new Ram(owner, .81f, d + .127f, far ? Shade : Steel);
+                    _brace = new Ram(owner, .684f, d + .213f, far ? Shade : 0x7d603e);
+                    _line = new Hose(owner, d + .124f, 1.534f, -_side);
                     _thigh.localPosition = _hip;
                     if (!far) HipMount(frame, x);
                 }
@@ -108,80 +110,156 @@ namespace BastionMarch.Presentation.Bastions
                     float across = Mathf.Sqrt(Mathf.Max(0, Upper * Upper - along * along));
                     Vector2 knee = _hip + (leg * along + Left(leg) * (_side * across)) / reach;
                     _knee.localPosition = _sleeve.localPosition = _shin.localPosition = knee;
-                    _thigh.localRotation = Angle(knee - _hip);
+                    _thigh.localRotation = _knee.localRotation = Angle(knee - _hip);
                     _sleeve.localRotation = _shin.localRotation = Angle(ankle - knee);
                     _shin.localScale = new Vector3(lower / Lower, 1, 1);
-                    _sleeve.localScale = new Vector3(Mathf.Min(1, lower / 1.29f), 1, 1);
+                    float extension = Mathf.Min(1, lower / 1.29f);
+                    _sleeve.localScale = new Vector3(extension, 1, 1);
                     _jack.Between(P(_hip.x + _side * .833f, -.27f), Vector2.Lerp(_hip, knee, .84f));
-                    _brace.Between(Vector2.Lerp(_hip, knee, .42f), Vector2.Lerp(knee, ankle, .63f));
+                    // Keep the eye on the sleeve even when the guide retracts.
+                    var eye = BraceEye(_side);
+                    var axis = (ankle - knee).normalized;
+                    _brace.Between(Vector2.Lerp(_hip, knee, .42f),
+                        knee + axis * (eye.x * extension) + Left(axis) * eye.y);
+                    var upper = (knee - _hip) / Upper;
+                    var inlet = UpperPort(_side);
+                    var outlet = LowerPort(_side);
+                    _line.Between(_hip + upper * inlet.x + Left(upper) * inlet.y,
+                        knee + axis * (outlet.x * extension) + Left(axis) * outlet.y);
                 }
+
+                private static Vector2 BraceEye(float side) => P(1.035f, -.221f * side);
+                private static Vector2 UpperPort(float side) => P(.561f, -.291f * side);
+                private static Vector2 LowerPort(float side) => P(.693f, -.207f * side);
 
                 private static void HipMount(Press m, float x)
                 {
-                    m.Plate(1.22f, Steel, .462f, .061f,
-                        P(x - 1.221f, -.1f), P(x + 1.221f, -.1f), P(x + .817f, -.602f), P(x - .821f, -.602f));
-                    m.Panel(x - .596f, -.751f, x + .596f, .021f, 1.36f, Moss, .167f);
-                    m.Panel(x - .559f, -.774f, x + .559f, -.277f, 1.77f, Steel, .163f);
+                    // A fixed two-eye saddle spans both shoulders. Its lateral
+                    // lugs are the actual upper anchors of the lifting jacks.
+                    m.Plate(1.11f, Coal, .96f, .076f,
+                        P(x - 1.429f, -.06f), P(x + 1.429f, -.06f),
+                        P(x + .892f, -.51f), P(x - .892f, -.51f));
+                    m.Plate(1.75f, Moss, .31f, .056f,
+                        P(x - 1.165f, -.038f), P(x + 1.165f, -.038f), P(x + .855f, -.391f),
+                        P(x + .389f, -.723f), P(x - .389f, -.723f), P(x - .855f, -.391f));
+                    m.Panel(x - .627f, -.834f, x + .627f, -.164f, 1.817f, Steel, .182f, .073f, .284f);
+                    m.Panel(x - .543f, -.746f, x + .543f, -.274f, 1.848f, Ink, .17f);
+                    m.Tube(x - .622f, x + .622f, -.164f, 1.836f, .047f, Bare);
                     for (int side = -1; side <= 1; side += 2)
                     {
                         float pivot = x + HipOffset * side;
-                        m.Disk(pivot, -.514f, .228f, 1.81f, Bare, 20, .026f, .18f);
-                        m.Disk(pivot, -.514f, .181f, 1.83f, Coal, 16);
-                        m.Disk(pivot, -.514f, .122f, 1.85f, side > 0 ? 0x8e613f : Steel, 10);
-                        m.Stud(pivot, -.514f, 1.883f, .077f);
+                        float lift = x + (HipOffset + .833f) * side;
+                        m.LoadPin(P(pivot, -.514f), .231f, 1.882f, side > 0 ? 0xb57948 : Steel);
+                        m.Plate(1.809f, Shade, .29f, .024f, P(lift - side * .208f, -.067f),
+                            P(lift + side * .134f, -.067f), P(lift + side * .094f, -.388f),
+                            P(lift - side * .091f, -.388f));
+                        m.LoadPin(P(lift, -.27f), .118f, 1.834f, Steel);
+                        m.Stud(x + side * .668f, -.175f, 1.79f, .058f);
                     }
                 }
 
-                private static Press Thigh(float d, int tint)
+                private static Press Thigh(float d, int tint, bool far)
                 {
                     var m = new Press();
-                    m.Plate(d, tint, .357f, .061f, P(0, -.254f), P(.338f, -.347f),
-                        P(Upper - .191f, -.241f), P(Upper, -.129f), P(Upper, .151f),
-                        P(Upper - .197f, .24f), P(.322f, .362f), P(0, .256f));
-                    m.Panel(.23f, -.17f, Upper - .092f, .183f, d + .046f, Shade, .087f);
-                    m.Box(.377f, -.047f, Upper - .227f, .058f, d + .066f, Ink);
-                    m.Box(.402f, .027f, Upper - .302f, .058f, d + .082f, Bare);
-                    m.Studs(P(.398f, -.246f), P(1.074f, -.198f), 4, d + .054f, .042f);
-                    m.Stud(Upper * .84f, .013f, d + .092f, .076f);
+                    float side = far ? -1 : 1;
+                    Vector2 At(float x, float y) => P(x, side * y);
+                    // Boxed forging, cast ribs, paired pressure lines and bleed
+                    // valve. The lines leave the waist on the side of the knee.
+                    m.Plate(d, tint, .552f, .082f, At(-.083f, -.287f), At(.46f, -.493f),
+                        At(Upper - .271f, -.362f), At(Upper + .035f, -.146f), At(Upper, .184f),
+                        At(Upper - .149f, .315f), At(.432f, .427f), At(.04f, .309f));
+                    m.Plate(d + .028f, Ink, .1f, .042f, At(.221f, -.171f), At(.48f, -.323f),
+                        At(1.313f, -.258f), At(1.331f, .198f), At(.434f, .238f), At(.221f, .131f));
+                    m.Plate(d + .079f, far ? Shade : 0x726d57, .091f, .043f, At(.16f, .154f),
+                        At(.271f, .284f), At(1.222f, .223f), At(1.415f, .068f), At(.31f, .058f));
+                    m.Studs(At(.422f, .168f), At(1.087f, .148f), 3, d + .086f, .037f);
+                    for (int i = 0; i < 2; i++)
+                    {
+                        float y = -.157f + .1f * i;
+                        m.Pipe(d + .062f, far ? Steel : i == 0 ? 0x97633b : Steel, .033f,
+                            At(.264f, y + .064f), At(.429f, y), At(1.028f, y), At(1.246f, y + .09f));
+                    }
+                    m.Bar(At(.898f, -.201f), At(.899f, .049f), .087f, d + .087f, Steel, .017f);
+                    m.Stud(.898f, -.094f * side, d + .099f, .036f);
+                    m.Bar(At(.501f, -.391f), At(1.131f, -.296f), .029f, d + .013f, far ? Steel : Bare);
+                    m.LoadPin(UpperPort(side), .084f, d + .163f, far ? Steel : 0x9a6f42);
+                    m.Bar(At(.562f, .342f), At(.724f, .319f), .023f, d + .012f, far ? Steel : Bare);
                     return m;
                 }
 
                 private static Press Shank(float d, bool far)
                 {
                     var m = new Press();
-                    m.Panel(.04f, -.186f, Lower, .186f, d + .021f, far ? Shade : Bare, .09f);
-                    m.Box(.23f, -.139f, Lower - .096f, -.087f, d + .034f, far ? Steel : Rim);
-                    m.Box(.23f, .068f, Lower - .1f, .121f, d + .041f, Coal);
+                    // Telescoping fork. Both exposed guides end at the forged
+                    // ankle and run inside the cheek guard, including at rest.
+                    m.Panel(.05f, -.197f, Lower, .197f, d - .133f, Ink, .076f);
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        float y = .126f * side;
+                        m.Tube(.173f, Lower, y, d - .075f, .094f, far ? Steel : 0x989686);
+                        m.Box(.249f, y + .012f, Lower - .065f, y + .034f, d + .022f, far ? Bare : Rim);
+                        m.Tube(Lower - .389f, Lower - .305f, y, d - .075f, .115f, Coal);
+                        m.Tube(Lower - .304f, Lower - .18f, y, d - .075f, .121f, far ? Shade : Moss);
+                    }
+                    m.Plate(d + .079f, far ? Coal : Steel, .461f, .051f,
+                        P(Lower, -.205f), P(Lower - .437f, -.293f), P(Lower - .437f, .298f),
+                        P(Lower, .205f));
+                    m.Bar(P(Lower - .347f, -.177f), P(Lower - .347f, .177f), .036f, d + .088f, Bare);
                     return m;
                 }
 
-                private static Press Sleeve(float d, bool far)
+                private static Press Sleeve(float d, bool far, int tint)
                 {
                     var m = new Press();
-                    m.Panel(.148f, -.258f, 1.09f, .259f, d + .064f, far ? Coal : MarchPine, .109f);
-                    m.Panel(.92f, -.278f, 1.111f, .278f, d + .1f, far ? Shade : Steel, .053f);
-                    m.Stud(1.012f, .169f, d + .124f);
-                    m.Stud(1.012f, -.169f, d + .124f);
+                    float s = far ? -1 : 1;
+                    Vector2 At(float x, float y) => P(x, s * y);
+                    // The outer skirt hangs below the knee. Its lower edge
+                    // casts a lip over the oil seals on the twin guide rods.
+                    m.Panel(.113f, -.323f, 1.109f, .323f, d + .073f, far ? Ink : Coal, .092f, .054f, .527f);
+                    m.Plate(d + .117f, far ? Shade : tint, .389f, .067f,
+                        At(.167f, -.292f), At(.403f, -.383f), At(.919f, -.308f),
+                        At(1.006f, -.167f), At(.957f, .304f), At(.717f, .419f),
+                        At(.229f, .443f), At(.119f, .289f));
+                    m.Panel(.962f, -.367f, 1.105f, .367f, d + .137f, far ? Shade : Steel, .053f);
+                    m.Stud(1.037f, .239f * s, d + .155f);
+                    m.LoadPin(BraceEye(s), .094f, d + .221f, far ? Steel : 0x987956);
+                    m.LoadPin(LowerPort(s), .076f, d + .16f, far ? Steel : 0x9a6f42);
+                    m.Bar(At(.408f, .348f), At(.723f, .321f), .059f, d + .137f, Coal);
+                    m.Bar(At(.411f, .306f), At(.728f, .279f), .019f, d + .139f, Bare);
                     if (far)
                     {
-                        m.Bar(P(.414f, .127f), P(.536f, -.127f), .061f, d + .101f, Bare);
-                        m.Bar(P(.593f, .127f), P(.715f, -.127f), .061f, d + .101f, Bare);
+                        m.Bar(P(.419f, .108f), P(.557f, -.194f), .061f, d + .127f, Bare);
+                        m.Bar(P(.59f, .108f), P(.728f, -.194f), .061f, d + .127f, Bare);
                     }
-                    else Chevrons(m, .349f, -.137f, 3, .258f, d + .111f);
+                    else
+                    {
+                        Chevrons(m, .377f, -.107f, 3, .278f, d + .137f);
+                        Wear(m, .411f, .879f, .149f, d + .152f, 3);
+                    }
                     return m;
                 }
 
                 private static Press Bearing(float d, bool far)
                 {
                     var m = new Press();
-                    m.Disk(0, 0, .336f, d + .164f, far ? Shade : Bare, 20, .04f, .247f);
-                    m.Disk(0, 0, .278f, d + .18f, Coal, 20);
-                    m.Disk(0, 0, .209f, d + .199f, far ? Steel : Rust, 12, .028f, .126f);
-                    m.Stud(0, 0, d + .229f, .091f);
+                    var axis = Vector2.zero;
+                    // Bolted oil bath behind a replaceable shallow dome.
+                    m.Disk(0, 0, .391f, d + .168f, Ink, 24, .038f, .434f);
+                    m.Turned(axis, 32, (0, d + .216f, Coal), (.231f, d + .216f, Ink),
+                        (.249f, d + .248f, far ? Shade : Steel), (.311f, d + .248f, far ? Coal : Shade),
+                        (.33f, d + .302f, far ? Steel : Bare), (.346f, d + .302f, far ? Steel : Rim),
+                        (.379f, d + .271f, far ? Coal : Steel), (.389f, d + .139f, Ink));
+                    m.Turned(axis, 24, (0, d + .386f, far ? Shade : 0x845032),
+                        (.154f, d + .362f, far ? Shade : 0xa2643c),
+                        (.197f, d + .325f, far ? Steel : 0xa26b42), (.233f, d + .214f, Coal));
+                    m.LoadPin(axis, .109f, d + .398f, far ? Shade : 0xb38a5e);
+                    // Alignment tick on the moving cover. Leave the grease
+                    // plug and the ring of fasteners unobstructed.
+                    m.Bar(P(.116f, .05f), P(.179f, .077f), .028f, d + .382f, far ? Steel : Ochre);
                     for (int i = 0; i < 8; i++)
                     {
-                        var p = Polar(i * Mathf.PI / 4) * .245f;
-                        m.Disk(p.x, p.y, .026f, d + .205f, Bare, 6);
+                        var p = Polar(i * Mathf.PI / 4) * .283f;
+                        m.Stud(p.x, p.y, d + .257f, .034f);
                     }
                     return m;
                 }
@@ -189,28 +267,38 @@ namespace BastionMarch.Presentation.Bastions
                 private static Press Sole(float d, bool far)
                 {
                     var m = new Press();
-                    // Opposed ground shoes have a short square heel, a long
-                    // rolled toe and separate, replaceable wear blocks.
                     float side = far ? -1 : 1;
                     Vector2 Pad(float x, float y) => P(side * x, y);
-                    m.Plate(d + .152f, far ? Shade : Steel, .62f, .037f,
-                        Pad(-.48f, .058f), Pad(-.48f, .21f), Pad(-.308f, .368f), Pad(.216f, .368f),
-                        Pad(.683f, .18f), Pad(.566f, .058f));
-                    m.Bar(Pad(-.482f, .086f), Pad(.57f, .086f), .077f, d + .181f, Ink);
-                    m.Plate(d + .197f, far ? Bare : Ochre, .066f, .017f,
-                        Pad(.235f, .171f), Pad(.256f, .325f), Pad(.697f, .20f), Pad(.579f, .111f));
-                    m.Bar(Pad(.344f, .235f), Pad(.554f, .184f), .039f, d + .21f, Coal);
-                    m.Bar(Pad(-.417f, .164f), Pad(-.417f, .252f), .122f, d + .196f, Ink, .015f);
-                    for (int i = 0; i < 5; i++)
+                    // The wear blocks remain inside the contact chord. A raised
+                    // toe deflects scree and a short heel clears the opposite shoe.
+                    m.Plate(d + .157f, far ? Ink : Shade, .804f, .049f,
+                        Pad(-.548f, .085f), Pad(-.517f, .291f), Pad(-.252f, .472f), Pad(.198f, .472f),
+                        Pad(.661f, .295f), Pad(.696f, .164f), Pad(.511f, .086f));
+                    m.Plate(d + .216f, far ? Shade : Moss, .216f, .045f,
+                        Pad(.127f, .159f), Pad(.159f, .514f), Pad(.521f, .438f),
+                        Pad(.743f, .279f), Pad(.696f, .161f));
+                    m.Bar(Pad(.342f, .378f), Pad(.521f, .317f), .084f, d + .224f, Ink);
+                    m.Plate(d + .237f, far ? Steel : 0xbb7840, .043f, .016f,
+                        Pad(.418f, .146f), Pad(.477f, .226f), Pad(.738f, .249f), Pad(.696f, .146f));
+                    m.Bar(Pad(-.457f, .178f), Pad(-.457f, .286f), .152f, d + .226f, Ink, .024f);
+                    m.Bar(Pad(-.478f, .134f), Pad(.566f, .134f), .089f, d + .242f, Coal);
+                    for (int i = 0; i < 4; i++)
                     {
-                        float x = (-.368f + i * .211f) * side;
-                        m.Panel(x - .089f, 0, x + .089f, .098f, d + .213f,
-                            far ? Coal : 0x706451, .023f, .011f);
+                        float x = (-.36f + i * .26f) * side;
+                        m.Panel(x - .122f, 0, x + .122f, .143f, d + .279f, far ? Coal : 0x746550,
+                            .035f, .021f, .62f);
+                        m.Box(x - .078f, .021f, x + .078f, .038f, d + .284f, far ? Shade : Bare);
                     }
-                    m.Disk(0, AnkleHeight, .243f, d + .23f, far ? Steel : 0x8d7959, 14, .03f, .23f);
-                    m.Disk(0, AnkleHeight, .173f, d + .255f, Coal, 14);
-                    m.Stud(0, AnkleHeight, d + .277f, .087f);
-                    m.Stud(-.417f * side, .205f, d + .226f, .041f);
+                    m.Turned(P(0, AnkleHeight), 24, (0, d + .29f, Ink),
+                        (.163f, d + .309f, far ? Coal : Shade), (.209f, d + .361f, far ? Steel : 0x9e865d),
+                        (.239f, d + .367f, far ? Steel : 0x928162), (.268f, d + .21f, Coal));
+                    m.LoadPin(P(0, AnkleHeight), .146f, d + .318f, far ? Shade : Steel);
+                    for (int j = 0; j < 4; j++)
+                    {
+                        var r = Polar((j + .5f) * Mathf.PI * .5f) * .221f;
+                        m.Disk(r.x, AnkleHeight + r.y, .026f, d + .374f, Ink, 6);
+                    }
+                    m.Stud(-.448f * side, .226f, d + .268f, .046f);
                     return m;
                 }
             }

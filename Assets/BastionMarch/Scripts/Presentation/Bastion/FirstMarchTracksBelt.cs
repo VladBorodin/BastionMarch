@@ -124,11 +124,13 @@ namespace BastionMarch.Presentation.Bastions
             {
                 private readonly Mesh _mesh;
                 private readonly Vector3[] _template, _points;
+                private readonly int _pinStart;
                 internal int Count { get; }
 
-                internal Belt(Transform shape, int count, float left, float right)
+                internal Belt(Transform shape, int count, float left, float right, int pinStart)
                 {
                     Count = count;
+                    _pinStart = pinStart;
                     _mesh = shape.GetComponent<MeshFilter>().sharedMesh;
                     _template = _mesh.vertices;
                     var paint = _mesh.colors32;
@@ -178,11 +180,19 @@ namespace BastionMarch.Presentation.Bastions
                         var b = i == Count ? start : path.Pin(phase + pitch * i, restLength);
                         Vector2 along = (b - a) / pitch;
                         Vector2 outwards = Left(along.normalized);
-                        for (int j = 0; j < _template.Length; j++)
+                        for (int j = 0; j < _pinStart; j++)
                         {
                             var v = _template[j];
                             _points[index++] = new Vector3(a.x + along.x * v.x + outwards.x * v.y,
                                 a.y + along.y * v.x + outwards.y * v.y, v.z);
+                        }
+                        // The pin is a free circular bushing. Translate its
+                        // cap without stretching the race or turning its normal
+                        // field as the outer shoe bends around the sprocket.
+                        for (int j = _pinStart; j < _template.Length; j++)
+                        {
+                            var v = _template[j];
+                            _points[index++] = new Vector3(a.x + v.x, a.y + v.y, v.z);
                         }
                         a = b;
                     }

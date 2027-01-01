@@ -91,6 +91,7 @@ namespace BastionMarch.Simulation.Combat
             if(!OperationDraft.Inside(x,y)) return (-1,-1,0,0);
             char key=Rows[y][x];
             if(key=='.' || key=='X') return (x,y,1,1);
+            if(TryBlock(x,y,out var block)) return block;
             int start=x;
             while(start>0 && Rows[y][start-1]==key && !Seam(start,y)) start--;
             int limit=SpanLimit(key);
@@ -136,9 +137,10 @@ namespace BastionMarch.Simulation.Combat
             }
         }
 
-        public bool CanMount(int x,int y,char key)
+        public bool CanMount(int x,int y,char key,int width=0,int height=0)
         {
             if(!OperationDraft.Inside(x,y) || !Accepts(key)) return false;
+            if((width!=0 || height!=0) && (!Modern || !SupportsBlock(key,width,height))) return false;
             if(Modern && key=='S')
             {
                 int decks=DeckCount;
@@ -146,7 +148,7 @@ namespace BastionMarch.Simulation.Combat
                 for(int d=0;d<decks;d++) if(Rows[d][x]!='X') return false;
                 return true;
             }
-            var part=Part(key);
+            var part=Part(key,width,height);
             if(!OpenFace(x,y,part.Width,part.Height,key)) return false;
             if(key is 'D' or 'K' && y!=0) return false;
             for(int d=y;d<y+part.Height;d++)

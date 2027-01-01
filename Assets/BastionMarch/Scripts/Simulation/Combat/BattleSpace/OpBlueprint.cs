@@ -19,6 +19,26 @@ namespace BastionMarch.Simulation.Combat
         public int Crew { get; }
         public bool Required { get; }
 
+        public int Fuel => Role==OpRole.Fuel ? Width*Height*OpBlueprint.Fuel : 0;
+        public int Shells => Role==OpRole.Magazine ? Width*Height*OpBlueprint.Shells : 0;
+        public int Belts => Role==OpRole.Magazine ? Width*Height*OpBlueprint.Belts : 0;
+        public int Berths => Role==OpRole.Quarters ? Width*Height*OpRoom.QuartersBeds : 0;
+        public int RepairKits => Role==OpRole.Workshop ? Width*Height : 0;
+
+        // The invoice and the assembled hull use the same section costs.
+        // Fixed-height weapons divide their mass between addresses later.
+        internal OpPart(OpPart unit,int width,int height)
+        {
+            Role=unit.Role;
+            Width=width;
+            Height=height;
+            MassKg=unit.MassKg*width*height/unit.Width;
+            Generation=unit.Generation*width*height;
+            Demand=unit.Demand*(Role==OpRole.Shield ? width : 1)*height;
+            Crew=unit.Crew*height;
+            Required=unit.Required;
+        }
+
         internal OpPart(char key,int width,int mass,int draw,int height=1)
         {
             Role=OpBlueprint.Role(key);
@@ -55,13 +75,14 @@ namespace BastionMarch.Simulation.Combat
             or >= 'A' and <= 'Z' or >= '0' and <= '9' or '-' or ' ';
 
         public OpBlueprint WithLivery(int paint,string marking)=>
-            new(Frame,Rows,Armor,BowWeapon,paint,marking,Modern,Dividers,Bearings);
+            new(Frame,Rows,Armor,BowWeapon,paint,marking,Modern,Dividers,Bearings,Blocks);
         public IReadOnlyList<string> Rows { get; }
         internal bool Malformed { get; }
         private OpReview _review;
 
         public OpBlueprint(OpFrame frame,IEnumerable<string> rows,int armor,RangeWeapon bowWeapon,
-            int paint=0,string marking="",bool modern=false,IReadOnlyList<uint> dividers=null,string bearings=null)
+            int paint=0,string marking="",bool modern=false,IReadOnlyList<uint> dividers=null,string bearings=null,
+            string blocks=null)
         {
             if(paint<0 || paint>=Finishes) throw new ArgumentOutOfRangeException(nameof(paint));
             Paint=paint;
@@ -85,6 +106,7 @@ namespace BastionMarch.Simulation.Combat
             Rows=Array.AsReadOnly(grid);
             Modern=modern;
             Dividers=Array.AsReadOnly(NormalizeDividers(grid,modern ? dividers : null));
+            Blocks=NormalizeBlocks(blocks);
             Bearings=NormalizeBearings(bearings);
         }
 

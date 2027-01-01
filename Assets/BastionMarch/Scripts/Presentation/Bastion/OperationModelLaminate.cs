@@ -96,12 +96,20 @@ namespace BastionMarch.Presentation.Bastions
                 {
                     OpPlate.Hardened => 0x91856e, OpPlate.Composite => 0x8e9b91, _ => 0x696e67
                 };
+                float incidence = Mathf.Clamp01(.49f - inward.y * .38f - inward.x * .118f);
+                // The key light catches the sloping bonnet, while the
+                // underside receives only a muted reflection from the road.
+                float key = .598f + incidence * .442f;
                 int first = _first[p.Id], last = _first[p.Id + 1] - 1;
                 for (int i = first; i <= last; i++)
                 {
                     var point = Vector2.Lerp(a, b, (float)(i - first) / (last - first));
                     float sink = _indent[i];
                     float d = Mathf.Clamp01(sink * 3.142f);
+                    float polish = key * (.968f + .032f * Mathf.Cos(i * .331f + p.Id));
+                    // Butt joint between adjacent ballistic panels. The
+                    // fastening strip and the dent still use the same ends.
+                    if (i == first || i == last) polish *= .64f;
                     // The rear plate resists deformation more than the rim.
                     // Dark backing appears between the split, bright edges.
                     void Edge(int row, float gap, float depth, int normal, int cut)
@@ -111,15 +119,16 @@ namespace BastionMarch.Presentation.Bastions
                         _points[index] = new Vector3(position.x, position.y, -2.81f - .04f * depth);
                         var source = ShowcaseBatch.Paint(normal);
                         var burned = ShowcaseBatch.Paint(cut);
-                        _colors[index] = new Color32((byte)Mathf.Lerp(source.r, burned.r, d),
-                            (byte)Mathf.Lerp(source.g, burned.g, d), (byte)Mathf.Lerp(source.b, burned.b, d), 255);
+                        _colors[index] = new Color32((byte)Mathf.Lerp(source.r * polish, burned.r, d),
+                            (byte)Mathf.Lerp(source.g * polish, burned.g, d),
+                            (byte)Mathf.Lerp(source.b * polish, burned.b, d), 255);
                     }
-                    Edge(0, 0, 0, 0xbbb69d, 0x483225);
-                    Edge(1, .158f, 1, 0xe7dcb6, 0xeaac63);
-                    Edge(2, .22f, 1, metal, 0x895432);
-                    Edge(3, .71f, 1, metal, 0x403028);
+                    Edge(0, 0, 0, 0x726f61, 0x483225);
+                    Edge(1, .132f, 1, 0xf3dbab, 0xeaac63);
+                    Edge(2, .247f, 1, metal, 0x895432);
+                    Edge(3, .683f, 1, metal, 0x403028);
                     Edge(4, .803f, .52f, 0x413e35, 0x1f1b18);
-                    Edge(5, 1, .12f, 0x1e2221, 0x0d1113);
+                    Edge(5, 1, .12f, 0x191f1e, 0x0d1113);
                 }
             }
 

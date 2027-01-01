@@ -13,10 +13,29 @@ namespace BastionMarch.Presentation.Bastions
             foreach (var room in hull.Rooms)
             {
                 float x = (float)room.Min.X, y = (float)room.Min.Y, w = room.Width * 3;
+                if (RaisedRack(room)) FittingStep(b, x, y);
                 if (room.Role == OpRole.Hangar) Hangar(b, x, y, w);
                 if (room.Role == OpRole.Shaft && hull.Design == null) Winders(b, x, y, w);
             }
             b.Finish(root, "Handling equipment", steel);
+        }
+
+        // The narrow outfitters have a raised strip along the wall. It is
+        // part of the workstation, never an extra deck or a navigation node.
+        internal static bool RaisedRack(OpRoom room) => room.Width == 1 &&
+            room.Role is OpRole.Assault or OpRole.Engineers or OpRole.Scouts;
+        internal const float RackRise = .241f;
+
+        private static void FittingStep(ShowcaseBatch b, float x, float y)
+        {
+            float top = y + .14f + RackRise;
+            b.Plate(x + .17f, y + .14f, 2.66f, RackRise, -.049f, 0x383931);
+            b.Plate(x + .14f, top - .049f, 2.72f, .059f, -.082f, 0x928770);
+            for (int i = 0; i < 13; i++)
+            {
+                float a = x + .24f + i*.201f;
+                b.Rect(a, y + .191f, .111f, .09f, -.071f, 0x1e211e);
+            }
         }
 
         // Two winch drums, the travelling steel cables and the service cage.

@@ -5,8 +5,9 @@ namespace BastionMarch.Simulation.Combat
 {
     public sealed partial class OperationDraft
     {
-        private OpBlueprint Replace(string[] rows,uint[] seams,string bearings=null)=>new(Current.Frame,rows,Current.Armor,
-            Current.BowWeapon,Current.Paint,Current.Marking,true,seams,bearings ?? Current.Bearings);
+        private OpBlueprint Replace(string[] rows,uint[] seams,string bearings=null,string blocks=null)=>
+            new(Current.Frame,rows,Current.Armor,Current.BowWeapon,Current.Paint,Current.Marking,true,seams,
+                bearings ?? Current.Bearings,blocks ?? Current.Blocks);
 
         public OpBlueprint FrameRect(int x0,int y0,int x1,int y1,bool erase=false)
         {
@@ -43,7 +44,7 @@ namespace BastionMarch.Simulation.Combat
             string[] rows=p.Rows.ToArray();
             for(int d=box.Y;d<box.Y+box.Height;d++)
                 rows[d]=rows[d].Remove(box.X,box.Width).Insert(box.X,new string('X',box.Width));
-            return new OpBlueprint(p.Frame,rows,p.Armor,p.BowWeapon,p.Paint,p.Marking,p.Modern,p.Dividers,p.Bearings);
+            return new OpBlueprint(p.Frame,rows,p.Armor,p.BowWeapon,p.Paint,p.Marking,p.Modern,p.Dividers,p.Bearings,p.Blocks);
         }
 
         public OpBlueprint Shield(int x,int y,int width)
@@ -52,7 +53,8 @@ namespace BastionMarch.Simulation.Combat
             return Outfit(x,y,x+width-1,y,'J',width);
         }
 
-        private OpBlueprint Outfit(int x0,int y0,int x1,int y1,char key,int unit=0,OpSector bearing=OpSector.Auto)
+        private OpBlueprint Outfit(int x0,int y0,int x1,int y1,char key,int unit=0,OpSector bearing=OpSector.Auto,
+            int levels=1)
         {
             if(key=='X') return FrameRect(x0,y0,x1,y1);
             if(key=='.') return Dismantle(x0,y0);
@@ -60,7 +62,7 @@ namespace BastionMarch.Simulation.Combat
             var p=Current.Upgrade();
             int left=Math.Min(x0,x1),right=Math.Max(x0,x1),bottom=Math.Min(y0,y1),top=Math.Max(y0,y1);
             var part=p.Part(key);
-            int w=unit==0 ? part.Width : unit, h=part.Height;
+            int w=unit==0 ? part.Width : unit, h=unit==0 ? part.Height : levels;
             if(key=='S')
             {
                 if(left!=right || !p.CanMount(left,bottom,key) || top>=p.DeckCount) return Current;
@@ -77,6 +79,9 @@ namespace BastionMarch.Simulation.Combat
             if(bearing<OpSector.Auto || bearing>OpSector.Both) return Current;
             char[] map=bearing==OpSector.Auto || OpWeapons.For(key)?.Turret!=true ? null :
                 (p.Bearings.Length==0 ? new string('0',OpBlueprint.Width*OpBlueprint.Height) : p.Bearings).ToCharArray();
+            bool anchor=unit==2 && (levels==2 || p.SpanLimit(key)==1);
+            char[] blocks=!anchor ? null :
+                (p.Blocks.Length==0 ? new string('0',OpBlueprint.Width*OpBlueprint.Height) : p.Blocks).ToCharArray();
             for(int d=bottom;d<yEnd;d++)
             {
                 var cells=rows[d].ToCharArray();
@@ -85,12 +90,14 @@ namespace BastionMarch.Simulation.Combat
                     if(cells[i]!='X') return Current;
                     cells[i]=key;
                     if(map!=null && (i-left)%w==0) map[d*OpBlueprint.Width+i]=(char)('0'+(int)bearing);
+                    if(blocks!=null && (i-left)%w==0 && (d-bottom)%h==0)
+                        blocks[d*OpBlueprint.Width+i]=(char)('0'+h);
                     if(i==left || fixedSize && (i-left)%w==0) seams[d]|=1u<<i;
                 }
                 if(xEnd<OpBlueprint.Width) seams[d]|=1u<<xEnd;
                 rows[d]=new string(cells);
             }
-            return Replace(rows,seams,map==null ? null : new string(map));
+            return Replace(rows,seams,map==null ? null : new string(map),blocks==null ? null : new string(blocks));
         }
 
         private OpBlueprint Relocate(int x,int y,int toX,int toY,bool copy)
@@ -121,12 +128,16 @@ namespace BastionMarch.Simulation.Combat
                 if(!copy) Put(source.X,source.Y+i,other);
                 Put(a,b+i,key);
             }
-            if(p.Bearings.Length==0) return Replace(rows,seams);
-            var map=p.Bearings.ToCharArray();
-            int from=source.Y*OpBlueprint.Width+source.X,to=b*OpBlueprint.Width+a;
-            map[to]=p.Bearings[from];
-            if(!copy) map[from]=p.Bearings[to];
-            return Replace(rows,seams,new string(map));
+            string TransferAnchor(string state)
+            {
+                if(state.Length==0) return state;
+                var map=state.ToCharArray();
+                int from=source.Y*OpBlueprint.Width+source.X,to=b*OpBlueprint.Width+a;
+                map[to]=state[from];
+                if(!copy) map[from]=state[to];
+                return new string(map);
+            }
+            return Replace(rows,seams,TransferAnchor(p.Bearings),TransferAnchor(p.Blocks));
         }
     }
 }

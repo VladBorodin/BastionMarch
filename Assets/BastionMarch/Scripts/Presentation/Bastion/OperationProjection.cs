@@ -72,13 +72,15 @@ namespace BastionMarch.Presentation.Bastions
                 var depth = new byte[w * h];
                 face.Project(w, h, ppm, default, depth);
                 belt.Project(w, h, ppm, default, depth);
-                var map = new Texture2D(w, h, TextureFormat.R8, false, true)
+                // Integrate neighbouring depths for broad penumbrae. The
+                // base level still supplies the exact silhouette at 32 px/m.
+                var map = new Texture2D(w, h, TextureFormat.R8, true, true)
                 {
                     hideFlags = HideFlags.DontSave, name = "Operation side relief",
-                    wrapMode = TextureWrapMode.Clamp
+                    wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear
                 };
                 map.SetPixelData(depth, 0);
-                map.Apply(false, true);
+                map.Apply(true, true);
                 return map;
             }
 

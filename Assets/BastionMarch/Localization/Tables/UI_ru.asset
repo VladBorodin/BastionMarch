@@ -6108,7 +6108,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491451
-    m_Localized: "Шесть бойцов. Выход через нижний люк лифта. На борту помогают с переноской раненых."
+    m_Localized: "По 6 бойцов на ярус. Выход через нижний люк лифта. На борту помогают с носилками."
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491452
@@ -6116,7 +6116,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491453
-    m_Localized: "Четыре человека. Могут чинить механизмы и закрывать пробоины."
+    m_Localized: "По 4 человека на ярус. Чинят механизмы и закрывают пробоины."
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491454
@@ -6124,7 +6124,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491455
-    m_Localized: "Три человека. Сохраняют часть дальности наблюдения при потере радара."
+    m_Localized: "По 3 человека на ярус. Сохраняют часть дальности наблюдения при потере радара."
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491456
@@ -7236,7 +7236,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491733
-    m_Localized: "{0} × {1}    /    {2} кг    /    сеть {3:+0;-0;0}    /    бригада {4}"
+    m_Localized: "{0} × {1}    /    {2} кг    /    сеть {3:+0;-0;0}    /    экипаж {4}"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491734
@@ -8129,6 +8129,46 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 8028773371491956
     m_Localized: "Поднимаем корпус   ·   {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491957
+    m_Localized: "Размер модуля"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491958
+    m_Localized: "Фиксированный размер"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491959
+    m_Localized: "{0}×{1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491960
+    m_Localized: "Запас топлива до {0} ед."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491961
+    m_Localized: "Выработка {0} ед."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491962
+    m_Localized: "Снаряды {0}  ·  патроны {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491963
+    m_Localized: "Койки в бытовом слое {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491964
+    m_Localized: "Запас мастерской +{0} ремкомпл."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491965
+    m_Localized: "Общий отсек. Подсвечены места для левого края."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491966
+    m_Localized: "По отсеку на каждом ярусе. Установка и снятие целиком."
     m_Metadata:
       m_Items: []
   references:

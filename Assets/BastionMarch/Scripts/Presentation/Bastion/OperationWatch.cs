@@ -204,6 +204,47 @@ namespace BastionMarch.Presentation.Bastions
 
     internal static partial class ShowcaseRooms
     {
+        // One sealed backing plate for the actual uninhabitable volume.
+        // A single caution stencil identifies the entire run, not every cell.
+        private static void IsolationScreen(ShowcaseBatch b, OpRoom room)
+        {
+            float x = 3 * room.X, y = 2 * room.Y, w = 3 * room.Width;
+            const int gasket = 0x141d20, lip = 0x51534b, dark = 0x282e2e;
+            bool plant = room.Role is OpRole.Engine or OpRole.Generator or OpRole.Vent;
+            b.Rect(x, y, w, 2, .40f, gasket);
+            b.Plate(x+.105f, y+.113f, w-.21f, 1.77f, .293f, 0x333833, .063f);
+            b.Plate(x+.24f,y+.24f,w-.48f,1.52f,.245f,0x1e2525,.036f);
+            for (float a = .44f; a < w-.42f; a += .54f)
+            {
+                b.Plate(x+a,y+.244f,.107f,1.515f,.18f,dark);
+                b.Disc(x+a+.05f,y+1.66f,.023f,.023f,.156f,lip,6);
+                b.Disc(x+a+.05f,y+.33f,.023f,.023f,.156f,lip,6);
+            }
+            float bottom = plant ? .51f : 1.28f;
+            for (int i=0; i<2; i++)
+            {
+                float v = y+bottom+.144f*i;
+                b.Plate(x+.26f,v,w-.52f,.108f,.136f,i==0?0x47473d:0x594435,.037f);
+                for (float a=.51f; a<w-.31f; a+=1.17f)
+                    b.Plate(x+a,v-.033f,.085f,.168f,.094f,lip);
+            }
+            float c = x + w*.5f;
+            b.Plate(c-.557f,y+.766f,1.114f,.488f,.103f,gasket);
+            b.Plate(c-.513f,y+.814f,1.026f,.383f,.073f,dark);
+            for (int k=0;k<4;k++)
+            {
+                float a = c-.416f+k*.197f;
+                b.Line(a,y+.883f,a+.128f,y+1.126f,.092f,.04f,0x986633);
+            }
+            if (!plant) return;
+            for (int side=-1;side<=1;side+=2)
+            {
+                float u = c+side*(w*.5f-.725f);
+                b.Plate(u-.30f,y+1.018f,.60f,.53f,.144f,gasket);
+                for (int k=0;k<5;k++) b.Plate(u-.238f,y+1.078f+.088f*k,.476f,.051f,.102f,lip);
+            }
+        }
+
         internal static void OperationLiving(Transform parent, OperationHull hull, HabitationKind?[] plan, Material steel)
         {
             var b = new ShowcaseBatch();
@@ -214,13 +255,7 @@ namespace BastionMarch.Presentation.Bastions
                 if (hull.Design != null && room.Role == OpRole.Shaft) continue;
                 if (plan[room.Id].HasValue) Wall(b, x, y, width, true, false);
                 else if (room.Role == OpRole.Shaft) Winders(b, x, y, width);
-                else
-                {
-                    // Conceal the service pipes of the structural rear wall
-                    // behind one continuous liner, just aft of the shutter ribs.
-                    if (hull.Design != null) b.Rect(x, y, width, 2, .40f, 0x151c1e);
-                    for (int i = 0; i < room.Width; i++) Grille(b, x + 3 * i, y, true);
-                }
+                else IsolationScreen(b, room);
                 if (hull.Design == null)
                 {
                     Rail(b, x, y, width);

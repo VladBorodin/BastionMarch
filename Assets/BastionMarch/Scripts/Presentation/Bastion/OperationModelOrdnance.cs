@@ -112,6 +112,7 @@ namespace BastionMarch.Presentation.Bastions
                         var p = Polar(j * Mathf.PI / 3) * (cap * .694f);
                         m.Stud(p.x, p.y, 3.809f, cap * .078f);
                     }
+                if (spec.Turret) Trunnion(m, h, r, spec);
                 m.Mount(parent, "Operation ring", steel);
                 return parent.GetChild(parent.childCount - 1);
             }
@@ -203,6 +204,7 @@ namespace BastionMarch.Presentation.Bastions
                         }
                     }
                 }
+                if (!spec.Rocket) SlideDetails(m, length, radius, spec);
                 m.Mount(parent, name, metal);
             }
 

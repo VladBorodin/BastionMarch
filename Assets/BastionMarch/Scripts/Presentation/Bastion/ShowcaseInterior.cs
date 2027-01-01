@@ -85,6 +85,9 @@ namespace BastionMarch.Presentation.Bastions
                 Release(image.texture);
             }
             _images.Clear();
+            foreach (var panel in _panels.Values) Release(panel);
+            _panels.Clear();
+            Release(_enamel);
         }
 
         private static void Release(Object item)

@@ -77,7 +77,8 @@ namespace BastionMarch.Presentation.Bastions
                 _restLength = _path.Length;
                 int count = Mathf.RoundToInt(_restLength * Teeth / (2 * Mathf.PI * PitchRadius));
                 _pitch = _restLength / count;
-                _belt = new Belt(MountPart(root, steel, "March links", Shoe(_pitch)), count, left, right);
+                var links = Shoe(_pitch, out int pinStart);
+                _belt = new Belt(MountPart(root, steel, "March links", links), count, left, right, pinStart);
                 Move(0);
             }
 

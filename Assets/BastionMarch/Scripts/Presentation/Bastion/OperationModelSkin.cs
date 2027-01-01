@@ -58,11 +58,12 @@ namespace BastionMarch.Presentation.Bastions
                 }
                 _crown = left;
                 _end = right;
-                foreach (var p in hull.Panels) Armour(belt, p);
+                foreach (var p in hull.Panels) Armour(belt, face, p);
                 RivetedSkin(face, layout);
                 var insignia = _frame == OpFrame.Base
                     ? Foundry(face, symbols, (float)hull.TurretPivot.X, owner)
                     : FitSide(face, symbols, layout, hull, owner);
+                symbols.StencilInk();
                 Relief = Press.Relief(_width, _height, face, belt);
                 metal.SetTexture("_Relief", Relief);
                 envelope.Mount(_cover, "Operation pressure shell", metal);
@@ -127,7 +128,7 @@ namespace BastionMarch.Presentation.Bastions
                 }
             }
 
-            private void Armour(Press m, OpPanel panel)
+            private void Armour(Press m, Press face, OpPanel panel)
             {
                 var a = P((float)panel.Start.X, (float)panel.Start.Y);
                 var b = P((float)panel.End.X, (float)panel.End.Y);
@@ -144,15 +145,7 @@ namespace BastionMarch.Presentation.Bastions
                     m.Plate(1.772f, _shadow, .231f, .054f, insetA, insetB, toe);
                     m.Plate(1.862f, Press.Coated(_paint), .161f, .041f, Vector2.Lerp(insetA, toe, .125f),
                         Vector2.Lerp(insetB, toe, .125f), Vector2.Lerp(toe, (a + b) * .5f, .19f));
-                    int count = Mathf.RoundToInt(length * .51f);
-                    for (int i = 0; i < count; i++)
-                    {
-                        float t = (i + .5f) / count;
-                        var p = Vector2.Lerp(insetA, insetB, t);
-                        var n = Vector2.Lerp(p, knee, .477f);
-                        m.Bar(n, p, .147f, 1.968f, Steel, .028f);
-                        m.Stud(n.x, n.y, 1.982f, .058f);
-                    }
+                    Shoulder(face, knee, a.y > b.y ? a : b, a.y > b.y ? b : a);
                     m.Bar(knee, a, .089f, 1.91f, Bare);
                     m.Bar(knee, b, .089f, 1.91f, Bare);
                 }
@@ -163,6 +156,47 @@ namespace BastionMarch.Presentation.Bastions
                 int studs = Mathf.Max(2, Mathf.CeilToInt(length / 1.15f));
                 var offset = inward * thickness * .49f;
                 m.Studs(a + offset + u * .171f, b + offset - u * .171f, studs, 2.892f, .039f);
+            }
+
+            // The broad girders are still part of the continuous cutaway
+            // silhouette. Removable shoulder plates sit *inside* the actual
+            // triangular cheeks. Local (u,v) point away from the right angle.
+            private void Shoulder(Press face, Vector2 heel, Vector2 upper, Vector2 tip)
+            {
+                float run = Mathf.Abs(tip.x - heel.x);
+                float rise = upper.y - heel.y;
+                float sign = Mathf.Sign(tip.x - heel.x);
+                if (run < 2.95f || rise < 1.94f) return;
+                Vector2 At(float u, float v) => P(heel.x + u * sign, heel.y + v);
+
+                // Protect the inner corner with a chamfered casting. On
+                // the trailing cheeks the hot air escapes under three fins.
+                float nose = run * .541f;
+                face.Plate(2.036f, Ink, .16f, .039f,
+                    At(.148f, .166f), At(.148f, 1.309f), At(.413f, 1.309f),
+                    At(nose, .366f), At(nose, .166f));
+                if (sign < 0)
+                {
+                    for (int j = 0; j < 3; j++)
+                    {
+                        float y = .369f + .283f * j;
+                        float length = (.467f - .121f * j) * run;
+                        face.Bar(At(.224f, y), At(length, y), .174f, 2.124f, Steel, .057f);
+                        face.Bar(At(.23f, y + .021f), At(length, y + .021f), .052f, 2.128f, Bare);
+                    }
+                }
+                else
+                {
+                    face.Plate(2.122f, Press.Coated(_shadow), .139f, .041f,
+                        At(.244f, .258f), At(.244f, 1.172f), At(.389f, 1.172f),
+                        At(nose - .167f, .431f), At(nose - .167f, .258f));
+                    face.Bar(At(.32f, .343f), At(nose - .347f, .343f), .092f, 2.171f, _stripe);
+                    face.Stud(At(.448f, .763f).x, heel.y + .763f, 2.181f, .092f);
+                }
+                var head = At(.142f, rise - .396f);
+                var toe = At(run * .732f, .218f);
+                face.Bar(head, toe, .184f, 2.227f, Steel, .056f);
+                face.Studs(head, toe, Mathf.Max(2, Mathf.CeilToInt(run * .68f)), 2.243f, .056f);
             }
         }
     }

@@ -48,6 +48,14 @@ namespace BastionMarch.Presentation.Bastions
                     m.Studs(P(l + 1.977f + sweep, t - .267f), P(r - .374f, t - .267f),
                         bolts, 2.468f);
                     Wear(m, l + 2.381f + sweep, r - .645f, t - .323f, 2.472f, bolts * 2);
+                    // Captive clamps at the lower lip. Their staggered
+                    // positions leave the registration and paintwork clear.
+                    for (int j = 0; j < 3; j++)
+                    {
+                        float x = Mathf.Lerp(l + 2.272f, r - sweep - .703f, .5f * j);
+                        m.Panel(x - .221f, b - .077f, x + .221f, b + .212f, 2.474f, Shade, .063f);
+                        m.Stud(x, b + .064f, 2.497f, .069f);
+                    }
                 }
 
                 // Both stencils use local coordinates. Compensate for the
@@ -69,11 +77,22 @@ namespace BastionMarch.Presentation.Bastions
                 float number = Mathf.Min(width * .414f, tall ? 4.589f : 2.352f);
                 if (text.Length == 0)
                 {
-                    Stencil(symbols, digits, (near + far) * .5f, 0, width * .73f,
-                        tall ? 2.813f : .991f, _trim);
+                    Stencil(symbols, digits, (near + far) * .5f, 0, width * .53f,
+                        tall ? 2.853f : 1.043f, _trim, true);
+                    if (width > 6.46f)
+                    {
+                        float k = Mathf.Min(width * .091f, tall ? 1.091f : .439f);
+                        FoundryStamp(symbols, near + width * .109f, k);
+                        for (int j = 0; j < 3; j++)
+                        {
+                            float y = (.307f - .317f * j) * k;
+                            symbols.Box(far - 1.857f * k, y, far - (.309f + .346f * j) * k,
+                                y + k * .132f, 2.516f, j == 0 ? _trim : _stripe);
+                        }
+                    }
                     return marking;
                 }
-                Stencil(symbols, digits, near + number * .5f, 0, number, tall ? 2.627f : .956f, _trim);
+                Stencil(symbols, digits, near + number * .5f, 0, number, tall ? 2.627f : .956f, _trim, true);
                 float start = near + number + .628f;
                 symbols.Box(start - .319f, -h * .52f, start - .241f, h * .52f, 2.498f, _stripe);
                 Stencil(symbols, text, (start + far) * .5f, tall ? .124f : 0,
@@ -84,6 +103,25 @@ namespace BastionMarch.Presentation.Bastions
                     symbols.Box(start, -1.085f, start + (far - start) * .191f, -1.008f, 2.522f, _trim);
                 }
                 return marking;
+            }
+
+            // The colony's foundry mark. Twin parapets surround a splayed
+            // gate and a stepped central pier. Its cutouts are bare enamel.
+            private void FoundryStamp(Press m, float x, float k)
+            {
+                Vector2 At(float u, float v) => P(x + u * k, v * k);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    m.Plate(2.509f, _stripe, 0, 0, At(.901f * side, -.406f),
+                        At(1.014f * side, .519f), At(.67f * side, .329f),
+                        At(.617f * side, -.238f));
+                    m.Plate(2.509f, _stripe, 0, 0, At(.901f * side, -.406f), At(.617f * side, -.238f),
+                        At(.112f * side, -.57f), At(.112f * side, -.891f));
+                    m.Plate(2.511f, _trim, 0, 0, At(.156f * side, .739f),
+                        At(.744f * side, .971f), At(.733f * side, .651f), At(.156f * side, .41f));
+                    m.Bar(At(.41f * side, .409f), At(.41f * side, -.177f), .205f * k, 2.512f, _trim);
+                }
+                m.Box(x - .134f * k, -.386f * k, x + .134f * k, .296f * k, 2.514f, _trim);
             }
 
             // A compact single-line industrial alphabet. Each pair of digits
@@ -152,15 +190,45 @@ namespace BastionMarch.Presentation.Bastions
                 _ => ""
             };
 
+            // Heavy die-cut numbers use intersecting edges at the bends.
+            // A cap at every control point would leave square protrusions
+            // along the sloping branches of the 7 and 1.
+            private static void SerialStroke(Press m, string path, int k, Vector2 a,
+                Vector2 b, float unit, int tint)
+            {
+                float half = .79f * unit;
+                var dir = (b - a).normalized;
+                var normal = Left(dir) * half;
+                Vector2 from = normal, to = normal;
+                Vector2 Delta(int i) => P(path[i + 2] - path[i], path[i + 3] - path[i + 1]).normalized;
+                Vector2 Join(Vector2 other) =>
+                    Left(dir + other) * (half / Mathf.Max(.51f, 1 + Vector2.Dot(dir, other)));
+                var cap = dir * (half / (Mathf.Abs(dir.x) + Mathf.Abs(dir.y)));
+                var start = a;
+                var end = b;
+                if (k < 4 || path[k - 3] == ' ') start -= cap;
+                else from = Join(Delta(k - 4));
+                if (k + 2 == path.Length || path[k + 2] == ' ') end += cap;
+                else to = Join(Delta(k));
+                if ((b - a).sqrMagnitude > 6.6f * 6.6f * unit * unit)
+                {
+                    var lo = Vector2.Lerp(a, b, .46f);
+                    var hi = Vector2.Lerp(a, b, .54f);
+                    m.Plate(2.54f, tint, 0, 0, start + from, lo + normal, lo - normal, start - from);
+                    m.Plate(2.54f, tint, 0, 0, hi + normal, end + to, end - to, hi - normal);
+                }
+                else m.Plate(2.54f, tint, 0, 0, start + from, end + to, end - to, start - from);
+            }
+
             private static void Stencil(Press m, string text, float cx, float cy, float width,
-                float height, int tint)
+                float height, int tint, bool serial = false)
             {
                 if (text.Length == 0) return;
                 float size = Mathf.Min(width / (9 * text.Length - 1), height / 9.5f);
                 float offset = cx - (text.Length - 1) * 4.5f * size;
                 foreach (char c in text)
                 {
-                    var path = Paths(c);
+                    var path = serial && c == '1' ? "06183830 0060" : Paths(c);
                     bool join = false;
                     Vector2 previous = default;
                     for (int k = 0; k < path.Length;)
@@ -173,7 +241,9 @@ namespace BastionMarch.Presentation.Bastions
                         }
                         var point = P(offset + (path[k] - '3') * size, cy + (path[k + 1] - '4') * size);
                         k += 2;
-                        if (join && previous != point)
+                        if (serial && join && previous != point)
+                            SerialStroke(m, path, k - 2, previous, point, size, tint);
+                        else if (join && previous != point)
                         {
                             float thick = 1.285f * size;
                             var delta = point - previous;
@@ -185,7 +255,7 @@ namespace BastionMarch.Presentation.Bastions
                             }
                             else m.Bar(previous, point, thick, 2.54f, tint);
                         }
-                        m.Disk(point.x, point.y, size * .637f, 2.541f, tint, 8);
+                        if (!serial) m.Disk(point.x, point.y, size * .637f, 2.541f, tint, 8);
                         previous = point;
                         join = true;
                     }

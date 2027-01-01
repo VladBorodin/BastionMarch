@@ -88,7 +88,7 @@ namespace BastionMarch.Simulation.Combat
             var box=p.Footprint(x,y);
             var map=(p.Bearings.Length==0 ? new string('0',OpBlueprint.Width*OpBlueprint.Height) : p.Bearings).ToCharArray();
             map[y*OpBlueprint.Width+box.X]=(char)('0'+(int)bearing);
-            return new OpBlueprint(p.Frame,p.Rows,p.Armor,p.BowWeapon,p.Paint,p.Marking,true,p.Dividers,new string(map));
+            return new OpBlueprint(p.Frame,p.Rows,p.Armor,p.BowWeapon,p.Paint,p.Marking,true,p.Dividers,new string(map),p.Blocks);
         }
     }
 

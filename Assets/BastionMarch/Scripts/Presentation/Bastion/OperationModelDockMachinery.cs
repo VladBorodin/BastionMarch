@@ -17,19 +17,31 @@ namespace BastionMarch.Presentation.Bastions
                 float scale = high ? 1.218f : .674f;
                 float center = wide ? l + (high ? 3.14f : 2.195f) : (l + r) * .5f;
                 float end = wide ? center * 2 - l : r;
-                m.Panel(l + .107f, b + .197f, r - .103f, t - .133f, 2.061f,
-                    Press.Coated(_shadow), high ? .542f : .197f, .085f);
-                m.Panel(l + .231f, b + .317f, end - .197f, t - .264f, 2.151f, Ink, .27f);
+                m.Recess(l + .107f, b + .197f, r - .103f, t - .133f, 2.314f, 1.953f,
+                    high ? .542f : .197f, high ? .213f : .117f, Press.Coated(_shadow), Ink);
                 for (int j = 0; j < count; j++)
                 {
                     float x = center + (j - (count - 1) * .5f) * 2.184f * scale;
-                    m.Disk(x, cy, 1.061f * scale, 2.212f, Steel, 32, .049f, .091f);
+                    // A fixed spun lip around the counter-rotating impeller.
+                    m.Turned(P(x, cy), 36,
+                        (.846f * scale, 2.206f, Ink), (.936f * scale, 2.257f, Shade),
+                        (.979f * scale, 2.395f, Bare), (1.027f * scale, 2.395f, Steel),
+                        (1.081f * scale, 2.161f, Coal));
                     var rotor = new Press();
                     Fan(rotor, 0, 0, j == 0 ? 1 : -1);
-                    rotor.Mount(_cover, "Operation ventilator " + j, _metal);
+                    rotor.Mount(_cover, "Operation ventilator " + j, _metal, _lights);
                     _fans[j] = _cover.GetChild(_cover.childCount - 1);
                     _fans[j].localScale = new Vector3(scale, scale, 1);
                     _fans[j].localPosition = P(x, cy);
+                }
+                for (int j = 0; j < count; j++)
+                {
+                    float axis = center + (j - (count - 1) * .5f) * 2.184f * scale;
+                    for (int k = 0; k < 6; k++)
+                    {
+                        var pin = P(axis, cy) + Polar(k * Mathf.PI / 3) * scale;
+                        m.Stud(pin.x, pin.y, 2.415f, .045f * scale);
+                    }
                 }
                 int bars = high ? 6 : 4;
                 for (int i = 0; i < bars; i++)
@@ -41,6 +53,8 @@ namespace BastionMarch.Presentation.Bastions
                 if (wide)
                 {
                     Slats(m, end + .139f, b + .49f, r - .437f, t - .543f, 2.274f, high ? 10 : 5);
+                    float div = (end + r) * .5f;
+                    m.Bar(P(div, b + .502f), P(div, t - .567f), .121f, 2.466f, Steel, .044f);
                     float signal = r - .732f;
                     m.Box(end + .448f, t - .455f, signal, t - .343f, 2.321f, _stripe);
                     m.Lamp(signal - .403f, t - .455f, signal, t - .341f, 2.351f, Amber);
@@ -99,9 +113,13 @@ namespace BastionMarch.Presentation.Bastions
                             m.Panel(u, b + .806f, u + pitch - .051f, b + 2.823f, 2.351f, Coal, .158f);
                             m.Panel(u + .061f, b + .913f, u + pitch - .127f, b + 2.724f, 2.44f,
                                 j % 3 == 0 ? 0x816c56 : Steel, .11f);
-                            m.Bar(P(u + .223f, b + 1.2f), P(u + .223f, b + 2.363f), .129f, 2.486f, Ink);
-                            m.Stud(u + .49f, b + 1.172f, 2.509f);
-                            m.Stud(u + .49f, b + 2.511f, 2.509f);
+                            m.Bar(P(u + .248f, b + 1.184f), P(u + .248f, b + 2.39f), .174f, 2.468f, Ink);
+                            m.Bar(P(u + .469f, b + 1.268f), P(u + .469f, b + 2.272f),
+                                .137f, 2.507f, Bare, .049f);
+                            m.Panel(u + .135f, b + .812f, u + pitch - .126f, b + 1.029f, 2.546f, Steel, .071f);
+                            m.Panel(u + .113f, b + 2.561f, u + pitch - .152f, b + 2.811f, 2.551f, Shade, .063f);
+                            m.Stud(u + .411f, b + .918f, 2.564f);
+                            m.Stud(u + .413f, b + 2.674f, 2.567f);
                         }
                         m.Pipe(2.608f, Bare, .079f, P(l + .616f, b + 2.439f), P(l + .616f, b + 1.177f),
                             P(r - .689f, b + 1.177f), P(r - .689f, b + 2.439f));
@@ -114,11 +132,19 @@ namespace BastionMarch.Presentation.Bastions
             private void Manifold(Press m, RectInt area)
             {
                 float l = area.x * Pitch, r = area.xMax * Pitch, y = area.y * Deck;
-                m.Panel(l + .128f, y + .303f, r - .144f, y + 1.731f, 2.226f, _shadow, .212f);
-                m.Panel(l + .254f, y + .412f, r - .279f, y + 1.607f, 2.283f, Coal, .184f);
+                m.Recess(l + .128f, y + .303f, r - .144f, y + 1.731f, 2.375f, 1.932f,
+                    .216f, .145f, Press.Coated(_shadow), Ink);
+                for (int j = 0; j < 2; j++)
+                {
+                    float x = Mathf.Lerp(l, r, .312f + j * .26f);
+                    m.Panel(x - .159f, y + .492f, x + .159f, y + 1.628f, 2.224f,
+                        Press.Coated(_shadow), .079f);
+                    m.Stud(x, y + .579f, 2.29f, .063f);
+                }
                 ServicePipe(m, l + .666f, r - .839f, y + 1.007f);
-                m.Panel(r - 1.645f, y + .381f, r - .732f, y + 1.681f, 2.543f, _paint, .078f);
-                Chevrons(m, r - 1.541f, y + .72f, 3, .337f, 2.56f);
+                m.Panel(r - 1.754f, y + .263f, r - .628f, y + 1.789f, 2.527f, Steel, .189f);
+                m.Panel(r - 1.645f, y + .381f, r - .732f, y + 1.681f, 2.592f, Press.Coated(_paint), .097f);
+                Chevrons(m, r - 1.541f, y + .72f, 3, .337f, 2.618f);
                 m.Stud(r - 1.48f, y + 1.468f, 2.621f);
                 m.Stud(r - .917f, y + 1.468f, 2.621f);
             }
