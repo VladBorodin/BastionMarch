@@ -20,7 +20,7 @@ namespace BastionMarch.Presentation.Bastions
         private static readonly RangeWeapon[] Bow={RangeWeapon.Laser,RangeWeapon.Plasma,RangeWeapon.MachineGun};
         private static string T(string key,params object[] args)=>BastionTexts.Ui("yard."+key,args);
         private static string O(string key,params object[] args)=>BastionTexts.Ui("op."+key,args);
-        private static string X(char key)=>T("part"+key);
+        private static string X(char key)=>T((OpBlueprint.NewKeys.Contains(key) ? "arm" : "part")+key);
         private static string Gun(RangeWeapon weapon)=>BastionTexts.Ui("arty."+weapon);
         private static string Pos(Vector2Int p)=>$"{(char)('A'+p.y)} {p.x+1:00}";
         private static bool Inside(Vector2Int p)=>OperationDraft.Inside(p.x,p.y);
@@ -68,26 +68,25 @@ namespace BastionMarch.Presentation.Bastions
             Add(top,"closeYard",1468,14,116,44,Back);
 
             var left=Block(_editor,"Tool chest",14,14,263,798,Slate).rectTransform;
-            Field(left,"catalog",13,7,237,36,19,Letter,true);
-            int yy=47;
+            var classic=_classic=Slot(left,"Original catalogue",0,0,263,798);
+            Add(classic,"upgradeYard",11,10,240,41,Upgrade);
+            int yy=58;
             for(int i=0;i<_groups.Length;i++)
             {
-                Field(left,"grp"+i,13,yy,238,25,15,Brass,true);
+                Field(classic,"grp"+i,13,yy,238,25,15,Brass,true);
                 yy+=27;
                 int j=0;
                 foreach(char k in _groups[i])
                 {
                     int x=11+j%2*124,y=yy+39*(j/2);
                     string name="part"+k;
-                    Add(left,name,x,y,116,34,()=>Select(k));
-                    var btn=_buttons[name].button;
-                    Block(btn.transform,"Material",0,0,4,34,ShipyardGrid.Tint(k));
-                    _buttons[name].label.resizeTextMaxSize=16;
+                    AddPart(classic,name,k,x,y,116,34);
                     j++;
                 }
                 yy+=39*((j+1)/2)+3;
             }
-            Field(left,"required",14,744,233,46,15,Muted);
+            Field(classic,"required",14,753,233,40,15,Muted);
+            BuildCatalogue(left);
 
             var bench=Block(_editor,"Draft",289,14,971,798,Slate).rectTransform;
             int[] sizes={128,126,133,126};
@@ -108,6 +107,20 @@ namespace BastionMarch.Presentation.Bastions
             _grid=Slot(area,"Construction grid",0,0,951,393).gameObject.AddComponent<ShipyardGrid>();
             _grid.Desk=this;
             _grid.raycastTarget=true;
+            _grid.ColumnLabels=new Text[OpBlueprint.Width];
+            _grid.DeckLabels=new Text[OpBlueprint.Height];
+            for(int i=0;i<_grid.ColumnLabels.Length;i++)
+            {
+                var axis=Label(area,"Column",0,0,26,20,14,Muted,false,TextAnchor.MiddleCenter);
+                axis.text=(i+1).ToString("00");
+                _grid.ColumnLabels[i]=axis;
+            }
+            for(int i=0;i<_grid.DeckLabels.Length;i++)
+            {
+                var axis=Label(area,"Deck",0,0,22,22,15,Brass,true,TextAnchor.MiddleCenter);
+                axis.text=((char)('A'+i)).ToString();
+                _grid.DeckLabels[i]=axis;
+            }
             var layers=new[]{170,165,169,135};
             int edge=10;
             for(int j=0;j<4;j++)
@@ -138,18 +151,18 @@ namespace BastionMarch.Presentation.Bastions
             Field(side,"balance",16,10,282,37,20,Brass,true);
             for(int i=0;i<3;i++)
             {
-                int y=50+59*i;
+                int y=45+49*i;
                 Field(side,"meter"+i,16,y,128,31,16,Muted,true);
                 Field(side,"read"+i,139,y,159,31,17,Letter,true,TextAnchor.MiddleRight);
                 Block(side,"Empty",16,y+34,282,6,Faint);
                 _gauges[i]=Block(side,"Level",16,y+34,0,6,Mint);
             }
-            for(int i=0;i<9;i++)
+            for(int i=0;i<12;i++)
             {
-                int y=227+31*i;
+                int y=193+26*i;
                 Block(side,"Line",16,y,282,1,Face);
-                Field(side,"metric"+i,16,y+1,145,30,16,Muted);
-                Field(side,"amount"+i,154,y+1,144,30,17,Letter,true,TextAnchor.MiddleRight);
+                Field(side,"metric"+i,16,y+1,145,25,16,Muted);
+                Field(side,"amount"+i,161,y+1,137,25,17,Letter,true,TextAnchor.MiddleRight);
             }
             Field(side,"plating",16,513,128,31,16,Muted,true);
             Add(side,"steelMinus",145,513,40,35,()=>Plate(-1));

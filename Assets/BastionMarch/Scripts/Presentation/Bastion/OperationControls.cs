@@ -19,11 +19,13 @@ namespace BastionMarch.Presentation.Bastions
         private int _impactTick=-1;
         private OpPoint? _impactLocal;
         internal bool ScoutSelected => _station==Scout && !_expanded;
-        private bool Gun => _station>=0;
+        private bool Gun => _station>=0 && _station<_game.Hull.Posts.Count;
 
         internal void ResetStation()
         {
             _station=Pilot;
+            _pageStart=0;
+            _batteryGroup=OpBatteryGroup.All;
             _channel=_radioPage=0;
             _expanded=false;
             _impactLocal=null;
@@ -51,6 +53,9 @@ namespace BastionMarch.Presentation.Bastions
                 OpRole.Magazine=>"    "+T("yardDepot",hull.ShellsAt(room.Id),hull.BeltsAt(room.Id),hull.FuseAt(room.Id)),
                 OpRole.Workshop=>"    "+T("yardParts",hull.KitsAt(room.Id)),
                 OpRole.Generator=>"    "+T("yardGrid",hull.AvailablePower,hull.Demand),
+                OpRole.Shield when hull.Shields.FirstOrDefault(e=>e.RoomId==room.Id) is { } field=>
+                    "    "+T(!field.Powered ? "fieldInactive" : field.Active ? "fieldLive" : "fieldCharging")+
+                    "    "+field.Charge+" / "+field.Capacity,
                 _=>""
             };
         }
@@ -139,7 +144,7 @@ namespace BastionMarch.Presentation.Bastions
 
         private void Choose(int station)
         {
-            _station=station;
+            _station=station>=_game.Hull.Posts.Count ? Pilot : station;
             _game.Confirm=false;
             _game.Notice=null;
             _game.Refresh();
@@ -153,6 +158,7 @@ namespace BastionMarch.Presentation.Bastions
 
         private void OrderTarget(int x,int y,bool tracking)
         {
+            if(_game.Hull.Posts.Count==0) return;
             if(!Gun) _station=0;
             Assign(order=>
             {
@@ -177,7 +183,7 @@ namespace BastionMarch.Presentation.Bastions
                     if(intel.PatrolX is decimal own && Mathf.Abs(ProjectX((double)own)-mark.x)<14 && -mark.y>30)
                         Choose(Scout);
                     else if(intel.EnemyPatrolX is decimal enemy && Mathf.Abs(ProjectX((double)enemy)-mark.x)<14 && -mark.y>30)
-                        Choose(_game.Hull.Posts.FirstOrDefault(p=>p.Light)?.Id ?? 0);
+                        Choose(_game.Hull.Posts.FirstOrDefault(p=>p.Intercepts)?.Id ?? Scout);
                     else if(_station==Scout)
                         Edit(()=>{if(intel.CanSend && _game.Hull.Working(OpRole.Hangar) && _game.Hull.RadioOnline)
                             { _game.Plan.ScoutX=Math.Max(1,x); _game.Plan.Scout=ScoutOrder.Send; }});
@@ -206,7 +212,8 @@ namespace BastionMarch.Presentation.Bastions
                 foreach(var mount in _game.Hull.Posts)
                 {
                     float d=Vector2.Distance(screen,field.MapPoint(mount.Pivot));
-                    if(d<nearest || mount.RoomId==id && _game.Cutaway && !_game.Domestic)
+                    bool inside=id>=0 && (mount.RoomId==id || _game.Hull.Rooms[id].Instance==mount.RoomId);
+                    if(d<nearest || inside && _game.Cutaway && !_game.Domestic)
                     { nearest=d; post=mount.Id; }
                 }
                 _station=post>=0 ? post : id>=0 ? Safety : Pilot;
@@ -218,7 +225,7 @@ namespace BastionMarch.Presentation.Bastions
         {
             Assign(q=>
             {
-                int modes=_game.Hull.Posts[_station].Light ? 4 : 3;
+                int modes=_game.Hull.Posts[_station].Intercepts ? 4 : 3;
                 q.Mode=(OpMode)(((int)q.Mode+1)%modes);
                 if(q.Mode==OpMode.Player) q.Track=true;
                 return q;

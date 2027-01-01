@@ -37,6 +37,8 @@ namespace BastionMarch.Simulation.Combat
     public sealed class OpRoom
     {
         public int Id { get; internal set; }
+        // Deck segments of a vertical installation refer to its one functional room.
+        public int Instance { get; internal set; }=-1;
         public char Key { get; internal set; }
         public HabitationKind? Habitat { get; internal set; }
         public bool IsCabin => Habitat==HabitationKind.Bunks && Role!=OpRole.Quarters;
@@ -123,11 +125,12 @@ namespace BastionMarch.Simulation.Combat
         public double Height => Decks*2;
         public IReadOnlyList<OpRoom> Rooms { get; }
         public IReadOnlyList<OpPanel> Panels { get; }
+        public IReadOnlyList<OpRoom> Aerials { get; }
         public IReadOnlyList<OpWall> Walls { get; }
         public IReadOnlyList<OpScar> Scars { get; }
         public OpRoom Find(OpRole role)
         {
-            if(Design!=null)
+            if(Design!=null && !Design.Modern)
             {
                 if(role==OpRole.Turret) return _rooms.Find(r=>r.Key=='T');
                 if(role==OpRole.Gun) return _rooms.Find(r=>r.Key=='N');
@@ -201,6 +204,9 @@ namespace BastionMarch.Simulation.Combat
                 if(!report.Valid) return;
             }
             FitPosts();
+            Aerials=Array.AsReadOnly(design?.Modern==true
+                ? _rooms.Where(room=>room.Key is 'A' or 'a').ToArray()
+                : new[]{Find(OpRole.Radio)});
             if(DetailedMounts)
                 foreach(var post in Posts) post.BuildProfile(frame);
             Crew=new OperationCrew(this);
@@ -208,9 +214,15 @@ namespace BastionMarch.Simulation.Combat
             {
                 InitializeLogistics();
                 FitLifts();
-                var route=FeedRoute(Roof);
-                if(route.Available && !route.Automatic && route.Path.Count>6)
-                    report.At("feed",0,Rooms[Roof.RoomId],DesignLeft);
+                foreach(var post in Posts)
+                {
+                    if(!design.Modern && post!=Roof) continue;
+                    var route=FeedRoute(post);
+                    if(post.Spec?.RequiresAutoFeed==true && !route.Automatic)
+                        report.At("needFeeder",2,Rooms[post.RoomId],DesignLeft);
+                    if(route.Available && !route.Automatic && route.Path.Count>6)
+                        report.At("feed",0,Rooms[post.RoomId],DesignLeft);
+                }
             }
         }
 

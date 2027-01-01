@@ -141,12 +141,30 @@ namespace BastionMarch.Presentation.Bastions
             bool march = _route != null;
             float focus = game.Designing ? 622 : game.Combat ? 522 : march ? 800 : 540;
             float middle = game.Designing ? 435 : game.Combat ? 356 : march ? 452 : 409;
-            float scale = Mathf.Min((game.Designing ? 1160 : game.Combat ? 928 : march ? 1310 : 977) / ((float)h.Width + 12),
-                game.Combat ? 18 : 24) * game.Zoom;
+            float span = (float)h.Width, centre = 6.6f;
+            float limit = game.Combat ? 18 : 24;
+            if (!_following && h.Design?.Modern == true)
+            {
+                // Frame the swept envelope, not the current firing solution.
+                // Turning the barrels must not move the camera under the mouse.
+                float rear = 0, front = span, top = (float)h.Height + 2.45f;
+                foreach (var post in h.Posts)
+                {
+                    if (!post.InBow) rear = Mathf.Min(rear, (float)(post.Pivot.X - post.Length));
+                    front = Mathf.Max(front, (float)(post.Pivot.X + post.Length));
+                    top = Mathf.Max(top, (float)(post.Pivot.Y + post.Length));
+                }
+                x += (pose.East ? -.5f : .5f) * (rear + front - span);
+                span = front - rear;
+                centre = Mathf.Max(centre, (top + 2.5f) * .5f);
+                limit = Mathf.Min(limit, (game.Designing ? 635 : game.Combat ? 346 : 520) / (top + 5.5f));
+            }
+            float scale = Mathf.Min((game.Designing ? 1160 : game.Combat ? 928 : march ? 1310 : 977) /
+                (span + 12), limit) * game.Zoom;
             float height = Mathf.Max(900, 1600 / _camera.aspect);
             if (_following) scale = 23.5f * game.Zoom;
-            _anchor = new Vector2(x, _following ? 2.45f : 6.6f + (_route?.Rise ?? 0));
-            float width = (float)h.Width * .5f;
+            _anchor = new Vector2(x, _following ? 2.45f : centre + (_route?.Rise ?? 0));
+            float width = span * .5f;
             _pan.x = Mathf.Clamp(_pan.x, -width - 3, width + 4);
             _pan.y = Mathf.Clamp(_pan.y, -7, (float)h.Height + 4);
             _camera.orthographicSize = height / (2 * scale);

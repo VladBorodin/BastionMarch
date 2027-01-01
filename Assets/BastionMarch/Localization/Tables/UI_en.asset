@@ -4991,7 +4991,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491026
-    m_Localized: "Turn    /    {0} phases"
+    m_Localized: "Turn  /  Phases {0}"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491027
@@ -6868,6 +6868,614 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 8028773371491664
     m_Localized: "Quality preset"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491665
+    m_Localized: "Deploying gun"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491666
+    m_Localized: "Stop to deploy"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491667
+    m_Localized: "Unarmed transport. Manoeuvre, patrol, lay smoke or withdraw."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491668
+    m_Localized: "Groups"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491669
+    m_Localized: "All stations"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491670
+    m_Localized: "Artillery"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491671
+    m_Localized: "Direct fire"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491672
+    m_Localized: "Defence"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491673
+    m_Localized: "Intact {0} of {1}    /    held {2}    /    manual targets {3}    /    {4}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491674
+    m_Localized: "Assign to crews"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491675
+    m_Localized: "Hold group fire"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491676
+    m_Localized: "Armour piercing"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491677
+    m_Localized: "HE rocket"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491678
+    m_Localized: "Shield charging"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491679
+    m_Localized: "Shield offline"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491680
+    m_Localized: "Field active"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491681
+    m_Localized: "Return fuel at risk"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491682
+    m_Localized: "Return {0}   /   margin {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491683
+    m_Localized: "Weapons first"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491684
+    m_Localized: "Shield first"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491685
+    m_Localized: "Fire drill"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491686
+    m_Localized: "Select a room for the fire drill"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491687
+    m_Localized: "Fire drill    /    {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491688
+    m_Localized: "Cancel drill"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491689
+    m_Localized: "Open shipyard 2.0"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491690
+    m_Localized: "SHIPYARD   /   2.0"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491691
+    m_Localized: "Demonstrator"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491692
+    m_Localized: "Load the demonstrator design?"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491693
+    m_Localized: "Frame"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491694
+    m_Localized: "Systems"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491695
+    m_Localized: "Weapons"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491696
+    m_Localized: "Shields"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491697
+    m_Localized: "03   AMMUNITION"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491698
+    m_Localized: "01   TURRETS"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491699
+    m_Localized: "02   LIGHT MOUNTS"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491700
+    m_Localized: "03   BOW GUNS"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491701
+    m_Localized: "04   SUPERHEAVIES"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491702
+    m_Localized: "05   ROCKETS & MISSILES"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491703
+    m_Localized: "* Required systems. An assault post can replace a garage."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491704
+    m_Localized: "01   HULL OUTLINE"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491705
+    m_Localized: "Add sections"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491706
+    m_Localized: "Cut sections"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491707
+    m_Localized: "Drag a rectangle on the grid. The cutter removes only bare frame sections. Equipment stays in place."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491708
+    m_Localized: "02   Decks and lift"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491709
+    m_Localized: "Keep a column clear from the floor to the roof for the lift."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491710
+    m_Localized: "03   Bow and ledges"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491711
+    m_Localized: "The bow faces right. Leave ledges clear for turrets and antennas."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491712
+    m_Localized: "04   Fitting out"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491713
+    m_Localized: "Fit modules into the frame. Click a fault to locate its cause."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491714
+    m_Localized: "Fit systems   ›"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491715
+    m_Localized: "EMITTERS"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491716
+    m_Localized: "Local   /   {0} × 1"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491717
+    m_Localized: "Global   /   {0} × 1"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491718
+    m_Localized: "Charge {0} · cost {1} · grid {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491719
+    m_Localized: "Fit behind a straight run of three plates. Hover to preview coverage."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491720
+    m_Localized: "Covers the entire hull. Adjacent emitters operate independently."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491721
+    m_Localized: "HULL PROTECTION"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491722
+    m_Localized: "Fields {0}  /  charge {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491723
+    m_Localized: "Resolve design faults to assess shield coverage."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491724
+    m_Localized: "Charging {0} · spare power {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491725
+    m_Localized: "Fit emitters on a valid plan to see startup times."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491726
+    m_Localized: "Startup phase on full batteries with guns held\nFirst field — {0}\nAll fields — {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491727
+    m_Localized: "Some fields cannot start. Check power and crew access."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491728
+    m_Localized: "Bow gun N"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491729
+    m_Localized: "Gun stations"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491730
+    m_Localized: "Patrol / return"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491731
+    m_Localized: "Drive · 10 phases"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491732
+    m_Localized: "No weapons need a supply line from a magazine."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491733
+    m_Localized: "{0} × {1}    /    {2} kg    /    grid {3:+0;-0;0}    /    crew {4}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491734
+    m_Localized: "Remove unit"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491735
+    m_Localized: "Click once to remove an entire module. The frame remains in place."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491736
+    m_Localized: "Drag a rectangle to cut bare sections out of the frame."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491737
+    m_Localized: "Pointer crossed a cell boundary. Removal cancelled."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491738
+    m_Localized: "Ctrl + [key:Select] — remove · Alt + [key:Select] — sample · [key:Pan] — pan · [key:Undo] — undo"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491739
+    m_Localized: "[key:Select] — edit · [key:Delete] — remove · [key:Pan] — pan · [key:Undo] — undo"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491740
+    m_Localized: "Cut"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491741
+    m_Localized: "Extend"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491742
+    m_Localized: "Reserve bare frame space for the full footprint."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491743
+    m_Localized: "Remove the module first."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491744
+    m_Localized: "Clear a full frame column from the bottom to the roof."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491745
+    m_Localized: "Click once to fill an empty frame column with a lift from floor to roof."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491746
+    m_Localized: "Heavy turret on a two-section base. Keep the space above it clear."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491747
+    m_Localized: "Medium artillery turret. Fit on two clear roof or ledge sections."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491748
+    m_Localized: "Fit on a right-hand deck edge. Choose the standard bow weapon in the panel to the right."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491749
+    m_Localized: "Light mount for a clear roof or ledge. Ammunition comes from a magazine."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491750
+    m_Localized: "32 berths per section. Keep at least a deck between cabins and fuel or ammunition."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491751
+    m_Localized: "Install on a clear roof or ledge to detect and track contacts."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491752
+    m_Localized: "Reinstall with its full footprint. T and Y need two bays, silos span three decks."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491753
+    m_Localized: "Clear the roof over this mount or move it to an open ledge."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491754
+    m_Localized: "A bow gun must reach the right edge of its deck."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491755
+    m_Localized: "Fuel is short for a patrol round trip and 10 phases of movement. Add a tank."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491756
+    m_Localized: "Cabins above or below a hazard. The deck between them reduces the risk."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491757
+    m_Localized: "No armament. A transport may depart unarmed."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491758
+    m_Localized: "The siege turret needs a magazine and an automatic feed. Check the supply route."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491759
+    m_Localized: "Install a magazine for ammunition and machine gun belts."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491760
+    m_Localized: "Antenna"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491761
+    m_Localized: "A backup link on the roof or a ledge. A radio room is still required."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491762
+    m_Localized: "Light gun"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491763
+    m_Localized: "Compact turret for direct fire. A clear line of sight is essential when firing from a ledge."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491764
+    m_Localized: "AT turret"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491765
+    m_Localized: "An anti-armour turret on two sections. Provide a supply of shells."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491766
+    m_Localized: "Rotary MG"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491767
+    m_Localized: "Turreted rotary machine gun. Long bursts consume belts quickly."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491768
+    m_Localized: "Rotary cannon"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491769
+    m_Localized: "Turreted rotary autocannon. Fires bursts of three shells."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491770
+    m_Localized: "Laser turret"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491771
+    m_Localized: "Turret laser with pulsed and continuous modes. Keep spare energy for firing."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491772
+    m_Localized: "Plasma turret"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491773
+    m_Localized: "Turreted plasma gun. Consumes energy to heat the target’s armour."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491774
+    m_Localized: "Mortar"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491775
+    m_Localized: "Light mortar on a stand. Lobs high-explosive rounds."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491776
+    m_Localized: "37 mm AA"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491777
+    m_Localized: "Anti-aircraft cannon supplied by a magazine. Currently engages ground targets only."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491778
+    m_Localized: "AA laser"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491779
+    m_Localized: "Light air defence laser. Currently engages ground targets only."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491780
+    m_Localized: "AT gun"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491781
+    m_Localized: "Anti-armour bow gun. Requires a direct line of sight to the target."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491782
+    m_Localized: "Laser"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491783
+    m_Localized: "Bow laser. Continuous cutting draws on battery reserves."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491784
+    m_Localized: "Plasma"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491785
+    m_Localized: "Plasma gun for heating armour. Install at the right edge of a deck."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491786
+    m_Localized: "Gatling gun"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491787
+    m_Localized: "Large-calibre rotary bow gun. Draws shells from a magazine."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491788
+    m_Localized: "Howitzer"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491789
+    m_Localized: "Bow howitzer. Fires in an arc and accepts different shell types."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491790
+    m_Localized: "Heavy AT"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491791
+    m_Localized: "Superheavy anti-armour bow gun. Four sections, two shots before reloading."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491792
+    m_Localized: "Siege gun"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491793
+    m_Localized: "Six-section siege gun in the bow. Allow for a long reload."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491794
+    m_Localized: "Heavy laser"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491795
+    m_Localized: "Heavy bow laser. Check your energy reserve before continuous fire."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491796
+    m_Localized: "Heavy plasma"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491797
+    m_Localized: "Heavy plasma gun for the bow. Requires substantial power."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491798
+    m_Localized: "Siege turret"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491799
+    m_Localized: "Three of six base sections house the feed. Requires a magazine and automatic loader."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491800
+    m_Localized: "Rocket pod"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491801
+    m_Localized: "Two-section launcher for area bombardment. Rockets come from a magazine."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491802
+    m_Localized: "Missile silo"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491803
+    m_Localized: "A three-deck vertical silo. Fires an unguided ballistic missile."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491804
+    m_Localized: "Heavy silo"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491805
+    m_Localized: "Heavy missile silo. Reserve two sections across three decks with a clear roof."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491806
+    m_Localized: "Up to {0} m · loaded {1} · per shot {2} · heat {3} · cycle {4} phases"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491807
+    m_Localized: "Up to {0} m · energy {1} · heat {2} · cycle {3} phases"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491808
+    m_Localized: "Up to {0} m · pulse / beam · energy {1}/{2} · heat {3}/{4} · cycle {5}/{6} phases"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491809
+    m_Localized: "Stationary · setup {0} phases"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491810
+    m_Localized: "Ctrl + [key:Select] — remove"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491811
+    m_Localized: "Move a module onto the frame or swap two modules of matching size."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491812
+    m_Localized: "Drag onto the frame to copy an entire module, including a vertical shaft."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491813
+    m_Localized: "Lift across {0} decks"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491814
+    m_Localized: "Frame sections"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491815
+    m_Localized: "Drag to add a rectangle. The bow faces right. A is the bottom deck."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491816
+    m_Localized: "Remove bay"
     m_Metadata:
       m_Items: []
   references:

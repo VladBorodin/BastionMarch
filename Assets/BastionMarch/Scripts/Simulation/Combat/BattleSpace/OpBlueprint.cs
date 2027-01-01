@@ -12,20 +12,22 @@ namespace BastionMarch.Simulation.Combat
     {
         public OpRole Role { get; }
         public int Width { get; }
+        public int Height { get; }
         public int MassKg { get; }
         public int Generation { get; }
         public int Demand { get; }
         public int Crew { get; }
         public bool Required { get; }
 
-        internal OpPart(char key,int width,int mass,int draw)
+        internal OpPart(char key,int width,int mass,int draw,int height=1)
         {
             Role=OpBlueprint.Role(key);
             Width=width;
+            Height=height;
             MassKg=mass;
             Generation=key=='G' ? OpBlueprint.Power : 0;
             Demand=draw;
-            Crew=Role is OpRole.Hull or OpRole.Quarters ? 0 : OpTeam.Staff(Role);
+            Crew=OpTeam.Staff(Role,key);
             Required=OpBlueprint.Required.IndexOf(key)>=0;
         }
     }
@@ -35,7 +37,7 @@ namespace BastionMarch.Simulation.Combat
     /// in saved drawings. Combat positions are relative to the portmost cell.
     /// No presentation state, IDs from a previous hull, or mutable room data.
     /// </summary>
-    public sealed class OpBlueprint
+    public sealed partial class OpBlueprint
     {
         public const int Width=32, Height=6;
         public const int MinArmor=16, MaxArmor=96;
@@ -53,13 +55,13 @@ namespace BastionMarch.Simulation.Combat
             or >= 'A' and <= 'Z' or >= '0' and <= '9' or '-' or ' ';
 
         public OpBlueprint WithLivery(int paint,string marking)=>
-            new(Frame,Rows,Armor,BowWeapon,paint,marking);
+            new(Frame,Rows,Armor,BowWeapon,paint,marking,Modern,Dividers);
         public IReadOnlyList<string> Rows { get; }
         internal bool Malformed { get; }
         private OpReview _review;
 
         public OpBlueprint(OpFrame frame,IEnumerable<string> rows,int armor,RangeWeapon bowWeapon,
-            int paint=0,string marking="")
+            int paint=0,string marking="",bool modern=false,IReadOnlyList<uint> dividers=null)
         {
             if(paint<0 || paint>=Finishes) throw new ArgumentOutOfRangeException(nameof(paint));
             Paint=paint;
@@ -81,6 +83,8 @@ namespace BastionMarch.Simulation.Combat
             }
             while(y<Height) grid[y++]=new string('.',Width);
             Rows=Array.AsReadOnly(grid);
+            Modern=modern;
+            Dividers=Array.AsReadOnly(NormalizeDividers(grid,modern ? dividers : null));
         }
 
         public OpReview Review()
@@ -168,7 +172,8 @@ namespace BastionMarch.Simulation.Combat
             'P'=>OpRole.Pump,'W'=>OpRole.Workshop,'H'=>OpRole.Hospital,'Q'=>OpRole.Quarters,
             'K'=>OpRole.Hangar,'T' or 'Y'=>OpRole.Turret,'N' or 'U'=>OpRole.Gun,
             'L'=>OpRole.Feed,'I'=>OpRole.Assault,'E'=>OpRole.Engineers,'Z'=>OpRole.Scouts,
-            'J'=>OpRole.Shield,
+            'J'=>OpRole.Shield,'a'=>OpRole.Radio,
+            _ when OpWeapons.For(key)!=null=>OpWeapons.For(key).Artillery ? OpRole.Turret : OpRole.Gun,
             _=>throw new ArgumentOutOfRangeException(nameof(key))
         };
 
@@ -186,6 +191,8 @@ namespace BastionMarch.Simulation.Combat
 
         public static OpPart Part(char key,OpFrame frame)
         {
+            if(key=='a') return new OpPart(key,1,950,1);
+            if(NewKeys.Contains(key)) return MountPart(key);
             if(key=='D')
             {
                 var motor=Catalog.GetRequired(FirstMarchCatalog.DriveId(Chassis(frame)));

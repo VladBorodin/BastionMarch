@@ -28,7 +28,7 @@ namespace BastionMarch.Simulation.Combat
 
         private OpContact Resolve(RangeWeapon weapon,bool commit,out int absorbed)
         {
-            int amount=OperationBallistics.Payload(weapon);
+            int amount=Entries[0].Hit.Record.Energy;
             absorbed=0;
             foreach(var entry in Entries)
             {
@@ -62,7 +62,7 @@ namespace BastionMarch.Simulation.Combat
                 var hit=sweep.Contact(shot,age,pose);
                 if(hit.PathTime>body.PathTime || body.HitCover && hit.PathTime>=body.PathTime ||
                     age>0 && hit.PathTime<=age+1e-10) continue;
-                if(field.Absorb(hit,shot.Weapon,Payload(shot.Weapon),false)==0) continue;
+                if(field.Absorb(hit,shot.Effect,shot.Energy,false)==0) continue;
                 path??=new OpShieldPath(body);
                 path.Entries.Add(new OpFieldCrossing(field,hit));
             }
@@ -153,7 +153,7 @@ namespace BastionMarch.Simulation.Combat
             {
                 var target=round.West ? _enemy : Own;
                 var weapon=round.Path.Weapon;
-                int total=OperationBallistics.Payload(weapon);
+                int total=round.Path.Energy;
                 if(round.Absorbed>=total) continue;
                 if(entry.Shield==null)
                 {
@@ -163,7 +163,7 @@ namespace BastionMarch.Simulation.Combat
                     OperationBallistics.Apply(target,round.Contact,weapon);
                     continue;
                 }
-                int taken=entry.Shield.Absorb(entry.Hit,weapon,total-round.Absorbed,true);
+                int taken=entry.Shield.Absorb(entry.Hit,round.Path.Effect,total-round.Absorbed,true);
                 if(taken<=0) continue;
                 round.Absorbed+=taken;
                 if(!round.West) Reveal=Math.Max(Reveal,time);

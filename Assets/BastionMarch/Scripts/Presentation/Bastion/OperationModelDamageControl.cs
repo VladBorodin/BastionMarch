@@ -15,19 +15,32 @@ namespace BastionMarch.Presentation.Bastions
                 internal bool Live { get; private set; }
                 internal int Condition { get; private set; }
                 internal bool Stocked { get; private set; }
+                internal int Missiles { get; private set; }
+                private readonly OpMount _launcher;
                 private int _fire, _smoke;
                 private float _heat;
                 private Transform _body;
                 private SpriteRenderer _glow;
                 private SpriteRenderer[] _clouds, _tongues, _embers;
 
-                internal Bay(OpRoom room) => Room = room;
+                internal Bay(OpRoom room, OperationHull hull)
+                {
+                    Room = room;
+                    if (room.Instance < 0 || room.Key is not ('v' or 'w')) return;
+                    foreach (var post in hull.Posts)
+                        if (post.RoomId == room.Instance)
+                        {
+                            _launcher = post;
+                            break;
+                        }
+                }
 
                 internal void Observe(OperationHull hull)
                 {
                     if (Room.Role == OpRole.Magazine)
                         Stocked = hull.Design == null ? hull.Shells > 0 : hull.ShellsAt(Room.Id) > 0;
                     Live = Room.Active;
+                    if (_launcher != null) Missiles = _launcher.Loaded;
                     if (Room.Role == OpRole.Shield)
                         foreach (var field in hull.Shields)
                             if (field.RoomId == Room.Id)

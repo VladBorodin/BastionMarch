@@ -27,7 +27,7 @@ namespace BastionMarch.Simulation.Combat
                 {
                     char key=Design.Rows[y][x];
                     if(key=='.') continue;
-                    if(OpBlueprint.Keys.IndexOf(key)<0)
+                    if(!Design.Accepts(key))
                     {
                         report.Mark("invalid",2,x,y);
                         continue;
@@ -57,7 +57,7 @@ namespace BastionMarch.Simulation.Combat
                 for(int x=left[y];x<right[y];)
                 {
                     var key=Design.Rows[y][x];
-                    if(OpBlueprint.Keys.IndexOf(key)<0)
+                    if(!Design.Accepts(key))
                     {
                         report.Mark("gap",2,x,y);
                         x++;
@@ -67,30 +67,32 @@ namespace BastionMarch.Simulation.Combat
                     var room=PlaceBay(key,x-DesignLeft,y,w);
                     if(y>0 && (x<left[y-1] || x+w>right[y-1]))
                         report.At("support",2,room,DesignLeft);
-                    if(Design.Armor>=OpBlueprint.MinArmor && Design.Armor<=OpBlueprint.MaxArmor)
+                    if(!Design.Modern && Design.Armor>=OpBlueprint.MinArmor && Design.Armor<=OpBlueprint.MaxArmor)
                         Clad(room,left,right);
                     x+=w;
                 }
             }
 
+            if(Design.Modern)
+            {
+                LinkInstallations(report);
+                if(Design.Armor>=OpBlueprint.MinArmor && Design.Armor<=OpBlueprint.MaxArmor)
+                    CladLandings(left,right);
+            }
             ConnectRooms();
             CheckOutfit(report);
             CheckAccess(report);
             Weigh(report);
             FitShields(report);
-            if(report.Valid) PositionWeapons();
+            if(report.Valid && !Design.Modern) PositionWeapons();
         }
 
         private int RoomSpan(OpReview report,int x,int y,char key,int end)
         {
-            int limit=key switch
-            {
-                'D'=>OpBlueprint.Part(key,Frame).Width,
-                'U' or 'S' or 'L' or 'I' or 'E' or 'Z'=>1,
-                _=>4
-            };
+            int limit=Design.SpanLimit(key);
             int width=1;
-            while(width<limit && x+width<end && Design.Rows[y][x+width]==key) width++;
+            while(width<limit && x+width<end && Design.Rows[y][x+width]==key &&
+                (Design.Dividers[y]&(1u<<(x+width)))==0) width++;
             if(key=='D' && (width!=limit || y!=0)) report.Mark("drive",2,x,y,key);
             return width;
         }
@@ -133,14 +135,21 @@ namespace BastionMarch.Simulation.Combat
             double minDrive=Width,maxDrive=0;
             foreach(var room in Rooms)
             {
-                var part=OpBlueprint.Part(room.Key,Frame);
+                var part=Design.Part(room.Key);
+                bool extension=room.Instance>=0 && room.Instance!=room.Id;
                 bool unit=room.Width>=part.Width;
                 int mass=part.MassKg*room.Width/part.Width;
+                if(part.Height>1)
+                {
+                    int section=mass/part.Height;
+                    mass=extension ? section : mass-section*(part.Height-1);
+                }
                 MassKg+=mass;
                 moment+=mass*room.Center.X;
+                if(extension) continue;
                 Demand+=part.Demand*(room.Role==OpRole.Shield ? room.Width : 1);
                 Generation+=part.Generation*room.Width;
-                if(unit && (room.Role!=OpRole.Shaft || room.Y==0)) people+=part.Crew;
+                if(unit && (room.Role!=OpRole.Shaft || room.Y==0)) people+=OpTeam.Staff(room);
                 switch(room.Role)
                 {
                     case OpRole.Engine:
@@ -169,7 +178,8 @@ namespace BastionMarch.Simulation.Combat
             double centre=moment/MassKg;
             if(drives>0 && (centre<=minDrive || centre>=maxDrive)) report.Mark("balance",key:'D');
             CapacityKg=motor.HorsePower*drives*FirstMarchBattery.KilogramsPerHorsePower;
-            FuelRate=30+drives*motor.FuelConsumptionPerTurn;
+            FuelRate=Design.Modern ? DriveDemand(drives,motor.FuelConsumptionPerTurn) :
+                30+drives*motor.FuelConsumptionPerTurn;
             if(KitLimit>0) KitLimit+=OpBlueprint.SpareKits;
             SealLimit=KitLimit==0 ? 0 : Frame==OpFrame.Tracked ? 4 : 2;
             if(drives>0 && MassKg>CapacityKg) report.Mark("mass",key:'D');

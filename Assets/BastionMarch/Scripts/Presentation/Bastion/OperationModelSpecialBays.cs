@@ -10,6 +10,9 @@ namespace BastionMarch.Presentation.Bastions
         internal const string ScoutId = "yard.scouts";
         internal const string LockerId = "yard.magazine";
         internal const string ShieldId = "yard.shield";
+        internal const string SiloHead = "yard.silo.head";
+        internal const string SiloBody = "yard.silo.body";
+        internal const string SiloTail = "yard.silo.tail";
 
         internal Sprite SpecialBay(string id, bool live, bool stocked = false)
         {
@@ -23,6 +26,7 @@ namespace BastionMarch.Presentation.Bastions
                 case ScoutId: art.ObserverPost(); break;
                 case LockerId: art.CartridgeRoom(stocked); break;
                 case ShieldId: art.PulseCoils(stocked); break;
+                case SiloHead or SiloBody or SiloTail: art.MissileBay(id, stocked); break;
                 default: art.ChainLift(); break;
             }
             return CacheSprite(key, art, new Vector2(.5f, .5f));
@@ -33,6 +37,74 @@ namespace BastionMarch.Presentation.Bastions
         // when neighbouring rooms of a different width form one station.
         private sealed partial class Art
         {
+            // Three independently damageable rooms share one launch tube.
+            // The rails and casing cross both deck seams at the same pixels.
+            internal void MissileBay(string segment, bool loaded)
+            {
+                bool head = segment == SiloHead, tail = segment == SiloTail;
+                Rect(70, 0, 100, 160, Ink);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    int x = 120 + 47 * side;
+                    Tube(x - 6, 0, 12, 160, Nickel, true);
+                    for (int y = 16; y < 160; y += 40)
+                    {
+                        Plate(x - 9, y, 18, 12, Iron);
+                        Bolt(x, y + 6);
+                    }
+                    Tube(x + side * 16 - 4, 15, 8, 118, Copper, true);
+                }
+                if (loaded)
+                {
+                    int start = head ? 92 : 0;
+                    int end = tail ? 94 : 160;
+                    const int skin = 0xbeb9a3;
+                    if (head)
+                    {
+                        for (int y = 24; y < start; y++)
+                        {
+                            int span = 2 + (y - 24) * 28 / 68;
+                            Rect(120 - span, y, span * 2, 1, y < 51 ? Copper : skin);
+                            Rect(120 + span / 2, y, span / 2, 1, Iron, 106);
+                            Dot(120 - span / 2, y, Cream);
+                        }
+                    }
+                    Tube(90, start, 60, end - start, skin, true);
+                    if (!head)
+                    {
+                        Tube(89, 11, 62, 10, Brass);
+                        Tube(89, 22, 62, 4, Iron);
+                        Rect(111, 32, 7, 17, Ink);
+                        Rect(122, 32, 4, 17, Ink);
+                    }
+                    if (tail)
+                    {
+                        Tube(94, 93, 52, 14, Nickel);
+                        Tube(100, 107, 40, 17, Copper, true);
+                        Tube(95, 121, 50, 7, Iron);
+                        for (int i = 0; i < 2; i++)
+                            Plate(82 + i * 64, 70, 12, 34, Enamel);
+                    }
+                    else
+                    {
+                        Tube(88, 116, 64, 6, Iron);
+                        Tube(88, 124, 64, 9, Copper);
+                    }
+                }
+                if (tail || head)
+                {
+                    Plate(70, tail ? 134 : 7, 100, 12, Nickel);
+                    Chevrons(81, tail ? 136 : 9, 6);
+                }
+                MotorCase(15, 44, 44, 86, Enamel);
+                Meter(37, 64, 12);
+                Lamp(25, 87, 22, loaded ? Mint : WorkLight);
+                SwitchBank(21, 100, 3);
+                MotorCase(180, 39, 43, 74, Iron);
+                Louvers(187, 49, 29, 5);
+                Light(38, 42, 69, 70, WorkLight, 70);
+            }
+
             internal void PulseCoils(bool stable)
             {
                 const int ceramic = 0xcac9b9, blue = 0x7ae2fa;

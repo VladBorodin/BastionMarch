@@ -161,13 +161,9 @@ namespace BastionMarch.Simulation.Modules
                     throw new ArgumentException("Shield modules require active power consumption.", nameof(activePowerConsumption));
                 // Derive the cost from the occupied footprint, not a mutable mode
                 // or an independently supplied value that could bypass the limit.
-                switch ((long)size.Width * size.Height)
-                {
-                    case 1: ShieldInstallationCost = 3; break;
-                    case 2: ShieldInstallationCost = 4; break;
-                    case 4: ShieldInstallationCost = 6; break;
-                    default: throw new ArgumentException("Shield modules must occupy one, two or four cells.", nameof(size));
-                }
+                ShieldInstallationCost = ShieldModuleFeatureDefinition.InstallationCost((long)size.Width * size.Height);
+                if (ShieldInstallationCost == 0)
+                    throw new ArgumentException("Shield modules must occupy one, two or four cells.", nameof(size));
                 var offset = shields[0].LocalEmitterOffset;
                 if (offset.HasValue && (offset.Value.X >= size.Width || offset.Value.Deck >= size.Height))
                     throw new ArgumentException("Shield emitter must lie within its module.", nameof(features));

@@ -34,7 +34,7 @@ namespace BastionMarch.Simulation.Combat
             if(cmd.Fire==OpFire.Stop || Stopped) return new Solution("cease");
             if(q.Mode==OpMode.Hold) return new Solution("hold");
             bool personal=q.Mode==OpMode.Player;
-            bool cover=post.Light && !personal;
+            bool cover=post.Intercepts && !personal;
             if(cover && view.EnemyPatrolX is decimal x)
                 return new Solution(new OpPoint((double)x,1.35),patrol:true);
             if(q.Mode==OpMode.Patrol) return new Solution("noPatrol");
@@ -84,13 +84,16 @@ namespace BastionMarch.Simulation.Combat
         private static string Equipment(OperationHull h,OpMount p,RangeWeapon type,out OpFeedRoute route)
         {
             route=default;
-            if(p.Hp<=0 || h.Rooms[p.RoomId].Hp<=0) return "op.mount";
+            if(p.Hp<=0 || h.Rooms[p.RoomId].Hp<=0 ||
+                p.Spec!=null && !h.InstallationReady(p.RoomId)) return "op.mount";
             if(!h.AllCircuits || !h.Working(OpRole.Generator)) return "power";
             if(!h.Crew.CanWork(p.RoomId)) return "unmanned";
-            int cost=RangeArmament.Cost(type);
+            int cost=p.Cost(type);
             if(cost>0) return !h.Working(OpRole.Battery) || h.Charge<cost ? "charge" : null;
-            if(p.Loaded>=(p.Artillery ? 1 : RangeArmament.Burst)) return null;
-            if((p.Artillery ? h.Shells : h.Belts)==0) return "empty";
+            if(p.Loaded>=p.RoundsPerShot)
+                return p.Spec?.RequiresAutoFeed==true && !h.HasAutomaticRoute(p) ? "feed" : null;
+            int stock=p.UsesShells ? h.Shells : h.Belts;
+            if(p.Spec==null ? stock==0 : stock+p.Loaded<p.RoundsPerShot) return "empty";
             if(h.Design!=null)
             {
                 route=h.FeedRoute(p);
@@ -99,8 +102,21 @@ namespace BastionMarch.Simulation.Combat
             return h.Working(OpRole.Magazine) && (!p.Artillery || h.Working(OpRole.Shaft)) ? "loading" : "feed";
         }
 
+        // D3 gun performance belongs to the installation. Adding another
+        // battery may change the display order, never the existing guns' rates.
+        private static bool MainCalibre(OperationHull hull,OpMount post)=>
+            post.Spec?.MainCalibre ?? (post==hull.Roof);
+
         private static double TraverseSpeed(OperationHull h,OpMount post)=>
-            post.Artillery ? post.Id>1 ? 12 : h.Frame==OpFrame.Tracked ? 7 : 10 : post.Light ? 48 : 14;
+            post.Heavy ? 4 : post.Artillery ? !MainCalibre(h,post) ? 12 : h.Frame==OpFrame.Tracked ? 7 : 10 :
+                post.Intercepts ? 48 : 14;
+
+        private static string Setup(OpPose pose,OpMount post)
+        {
+            if(!post.Heavy) return null;
+            if(pose.Velocity!=0) return "stationary";
+            return post.Deployment<OpMount.DeploymentPhases ? "deploy" : null;
+        }
 
         private static string Clearance(OpMount p,Solution s,OpTrajectory shot)
         {
@@ -119,8 +135,10 @@ namespace BastionMarch.Simulation.Combat
             if(s.Hold is "cease" or "hold") return s.Hold;
             string state=Equipment(Own,p,q.Weapon,out _);
             if(state!=null) return state;
-            if(!s.Point.HasValue) return s.Hold;
             var pose=Maneuver(Own,_west,false,cmd.Withdraw ? -1 : cmd.Course);
+            var setup=Setup(pose,p);
+            if(setup!=null) return setup;
+            if(!s.Point.HasValue) return s.Hold;
             var shot=Calculate(pose,p,q,s);
             if(!shot.Valid) return shot.Error;
             if(p.Weapon!=q.Weapon || Math.Abs(shot.LocalAngle-p.Angle)>TraverseSpeed(Own,p)) return "aim";
@@ -144,13 +162,21 @@ namespace BastionMarch.Simulation.Combat
             {
                 var q=cmd.GetPost(post.Id);
                 var target=SelectTarget(cmd,post,view,speed);
-                if(!pose.East && post.Id==0 && target.Point.HasValue) _westMarker=target.Point.Value.X;
+                if(!pose.East && post==h.Posts[0] && target.Point.HasValue) _westMarker=target.Point.Value.X;
                 string status=Engage(pose,post,q,target,view);
+                // A completed phase counts once, even while the gun holds fire.
+                // Planning, aim previews and repeated tokens cannot deploy it.
+                if(post.Heavy)
+                {
+                    if(pose.Velocity!=0 || !h.AllCircuits || !h.Crew.CanWork(post.RoomId)
+                        || post.Hp<=0 || !h.InstallationReady(post.RoomId)) post.Deployment=0;
+                    else if(post.Deployment<OpMount.DeploymentPhases) post.Deployment++;
+                }
                 if(status=="fired")
                 {
                     if(target.Patrol)
                     {
-                        damage+=50;
+                        damage+=Math.Max(1,50*(post.Spec?.PowerPercent ?? 100)/100);
                         if(!pose.East) _interceptor=post;
                     }
                     h.Note(target.Patrol ? "patrolFire" : "fired",post.RoomId,(int)q.Weapon,post.Id+1);
@@ -174,6 +200,8 @@ namespace BastionMarch.Simulation.Combat
             }
             else if(state=="loading") Reload(h,p);
             if(state!=null) return state;
+            string setup=Setup(pose,p);
+            if(setup!=null) return setup;
             if(!target.Point.HasValue) return target.Hold;
             var shot=Calculate(pose,p,q,target);
             if(!shot.Valid) return shot.Error;
@@ -191,7 +219,10 @@ namespace BastionMarch.Simulation.Combat
             {
                 // Three distinct channels per post. The estimation error belongs
                 // to the disclosed area, the remaining scatter to the gun.
-                uint key=(pose.East ? 910u : 810u)+4u*(uint)p.Id;
+                // Keep legacy channels for replay. Reserve disjoint ranges
+                // for both sides on custom hulls, including post 25 and up.
+                uint key=(p.Spec==null ? pose.East ? 910u : 810u :
+                    pose.East ? 13000u : 12000u)+4u*(uint)p.Id;
                 double center=target.Area ? view.AreaAim(_random.SampleUnit(Turn,Phase,_lane,key)).Value
                     : target.Point.Value.X;
                 double drift=_random.SampleUnit(Turn,Phase,_lane,key+1)+
@@ -206,12 +237,10 @@ namespace BastionMarch.Simulation.Combat
             }
 
             p.Angle=shot.LocalAngle;
-            if(p.Artillery) p.Loaded--;
-            else if(p.Light) p.Loaded-=RangeArmament.Burst;
-            h.Charge-=RangeArmament.Cost(q.Weapon);
+            p.Loaded-=p.RoundsPerShot;
+            h.Charge-=p.Cost(q.Weapon);
             p.Heat+=RangeArmament.Heat(q.Weapon);
-            p.Delay=p.Artillery ? p.Id>1 ? 5 : 4 :
-                q.Weapon switch {RangeWeapon.Plasma=>4,RangeWeapon.Laser=>3,_=>1};
+            p.Delay=p.Spec?.ReloadDelay(q.Weapon) ?? OpWeaponSpec.BaseDelay(q.Weapon,p==h.Roof);
             p.Fired++;
             if(target.Patrol)
             {

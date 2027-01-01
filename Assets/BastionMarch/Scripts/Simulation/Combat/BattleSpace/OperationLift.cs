@@ -233,7 +233,7 @@ namespace BastionMarch.Simulation.Combat
             Tripod=new OpMount(false);
             Tripod.Install(new List<OpMount>(),Rooms[lift.Stops[0]],
                 new OpPoint(3*lift.TripodCell+1.5,Height+.94),1.18,amount,RangeWeapon.MachineGun);
-            Tripod.Portable(amount);
+            Tripod.Portable(amount,Posts.Count);
             Note("op.liftRoof",lift.Stops[^1],amount);
         }
 
@@ -266,9 +266,11 @@ namespace BastionMarch.Simulation.Combat
 
     public sealed partial class OpMount
     {
-        internal void Portable(int rounds)
+        private bool _portable;
+        internal void Portable(int rounds,int installedCount)
         {
-            Id=OpCommand.MaxPosts;
+            _portable=true;
+            Id=installedCount;
             Loaded=rounds;
         }
     }
@@ -286,7 +288,7 @@ namespace BastionMarch.Simulation.Combat
     public sealed partial class OperationEngagement
     {
         // Local point defence only, on an observed patrol and a clear line.
-        // Never creates a sixth selectable fire-control post or another belt.
+        // Never creates an additional selectable fire-control post or another belt.
         private int CoverPatrol(RangeIntelView view)
         {
             var post=Own.Tripod;

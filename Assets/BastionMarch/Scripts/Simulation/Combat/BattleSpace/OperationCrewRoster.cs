@@ -119,8 +119,14 @@ namespace BastionMarch.Simulation.Combat
             Number=number;
             From=Room=Home=home.Id;
             Role=home.Role;
-            Capacity=Staff(Role);
+            Capacity=Staff(home);
         }
+
+        internal static int Staff(OpRoom room) =>
+            room.Instance==room.Id ? Staff(room.Role,room.Key) : Staff(room.Role);
+
+        internal static int Staff(OpRole role,char key) =>
+            key=='t' ? 8 : OpWeapons.For(key)?.Heavy==true ? 6 : Staff(role);
 
         public static int Staff(OpRole role) => role switch
         {

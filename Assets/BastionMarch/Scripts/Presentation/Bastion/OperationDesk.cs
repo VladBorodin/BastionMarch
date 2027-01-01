@@ -19,7 +19,8 @@ namespace BastionMarch.Presentation.Bastions
         private readonly RectTransform _base,_yard,_chart,_drive,_fight,_report,_files;
         private static string T(string key,params object[] args) =>
             BastionTexts.Ui(key.StartsWith("op.",StringComparison.Ordinal) ? key : "op."+key,args);
-        private static string Room(OpRoom room)=>T("room"+room.Role);
+        private static string Room(OpRoom room)=>OpBlueprint.NewKeys.Contains(room.Key) ?
+            BastionTexts.Ui("yard.arm"+room.Key) : T("room"+room.Role);
         private static string Weapon(RangeWeapon w)=>BastionTexts.Ui("arty."+w);
         private static string Event(OperationHull h,OpEvent e)
         {
@@ -28,7 +29,12 @@ namespace BastionMarch.Presentation.Bastions
             object value=e.Value;
             if(e.Code is "crewLight" or "crewSevere" or "crewKilled" or "crewBled" or "crewAid" or "crewEvac" or "crewSaved")
                 value=CrewName(h.Crew.Person(e.Value));
-            if(e.Code is "hit" or "fired") value=Weapon((RangeWeapon)e.Value);
+            if(e.Code is "hit" or "fired")
+            {
+                var weapon=(RangeWeapon)e.Value;
+                value=!e.Archived && e.Team>0 && e.Team<=h.Posts.Count ?
+                    Payload(h.Posts[e.Team-1],weapon) : Weapon(weapon);
+            }
             return T(e.Code=="fired" ? "shot" : e.Code,location,value,e.Team);
         }
 
@@ -129,7 +135,7 @@ namespace BastionMarch.Presentation.Bastions
                     (h.ShieldCapacity>0 ? "   "+T("fieldPower",h.ShieldCharge,h.ShieldCapacity) : "") :
                 T("condition",h.Integrity,h.Protection,h.Openings),_menuPending || _game.Notice!=null ? Brass : Letter);
             if(!pending || stage==null || string.IsNullOrEmpty(_fields["supply"].text))
-                Write("supply",T("supply",h.Fuel,h.Shells+h.Posts.Where(p=>p.Artillery).Sum(p=>p.Loaded),h.Crew.Alive,h.Crew.Wounded));
+                Write("supply",T("supply",h.Fuel,h.Shells+h.Posts.Where(p=>p.UsesShells).Sum(p=>p.Loaded),h.Crew.Alive,h.Crew.Wounded));
             bool idle=stage!=null && !_game.Playing && !trip && !files;
             _buttons["files"].button.gameObject.SetActive(!trip && stage!=null);
             _buttons["save"].button.gameObject.SetActive(!trip && stage!=null);

@@ -88,22 +88,30 @@ namespace BastionMarch.Simulation.Combat
             return false;
         }
 
-        public OpFeedRoute FeedRoute(OpMount post)
+        public OpFeedRoute FeedRoute(OpMount post) => FindFeedRoute(post,true);
+
+        // The large hoist must still be operational for a ready round.
+        // Its last round remains usable after the depot is exhausted.
+        internal bool HasAutomaticRoute(OpMount post) => FindFeedRoute(post,false).Automatic;
+
+        private OpFeedRoute FindFeedRoute(OpMount post,bool checkStock)
         {
-            if(Design==null || post==null || !post.Artillery && !post.Light ||
+            if(Design==null || post==null || !post.UsesShells && !post.Light ||
                 post.Id<0 || post.Id>=Posts.Count || Posts[post.Id]!=post ||
+                post.Spec!=null && !InstallationReady(post.RoomId) ||
                 !AllCircuits || post.Hp<=0 || !Crew.CanWork(post.RoomId) || !SafePassage(Rooms[post.RoomId]))
                 return default;
             var distance=new int[Rooms.Count];
             var next=new int[Rooms.Count];
-            MeasurePassages(post.RoomId,post.Artillery,distance,next);
+            MeasurePassages(post.RoomId,post.UsesShells,distance,next);
             OpFeedRoute best=default;
             int bestDistance=int.MaxValue;
             foreach(var room in Rooms)
             {
                 int source=room.Id;
                 if(room.Role!=OpRole.Magazine || distance[source]==int.MaxValue ||
-                    (post.Artillery ? ShellsAt(source)<1 : BeltsAt(source)<RangeArmament.Burst) ||
+                    checkStock && (post.UsesShells ? ShellsAt(source) : BeltsAt(source)) <
+                        (post.Spec==null ? post.RoundsPerShot : Math.Max(1,post.RoundsPerShot-post.Loaded)) ||
                     FuseAt(source)>0 || room.Fire>0 || !Crew.CanWork(source)) continue;
                 var path=new List<int>();
                 bool assisted=false;
@@ -113,6 +121,7 @@ namespace BastionMarch.Simulation.Combat
                     assisted|=Assisted(i);
                     if(i==post.RoomId) break;
                 }
+                if(post.Spec?.RequiresAutoFeed==true && !assisted) continue;
                 int pace=assisted ? 12 : 6;
                 int phases=1+(distance[source]+pace-1)/pace;
                 if(best.Available && (phases>best.Phases ||
@@ -138,10 +147,23 @@ namespace BastionMarch.Simulation.Combat
                 post.Delivery=new OpFeedRoute(route.Path,route.Automatic,route.Phases,route.Progress+1);
                 return;
             }
-            post.Delivery=default;
             var stock=_stock[route.Depot];
-            int amount=Math.Min(post.Capacity-post.Loaded,post.Artillery ? stock.Shells : stock.Belts);
-            if(post.Artillery)
+            if(post.Spec!=null)
+            {
+                if(stock.ShipmentTick!=Tick)
+                {
+                    stock.ShipmentTick=Tick;
+                    stock.Shipments=0;
+                }
+                // A manual crew can hand off one load in the current phase.
+                // Automation provides a second hand-off. Other ready batches
+                // retain their progress until stock and handling are available.
+                if(stock.Shipments>=(route.Automatic ? 2 : 1)) return;
+                stock.Shipments++;
+            }
+            post.Delivery=default;
+            int amount=Math.Min(post.Capacity-post.Loaded,post.UsesShells ? stock.Shells : stock.Belts);
+            if(post.UsesShells)
             {
                 stock.Shells-=amount;
                 Shells-=amount;
@@ -152,7 +174,7 @@ namespace BastionMarch.Simulation.Combat
                 Belts-=amount;
             }
             post.Loaded+=amount;
-            Note(post.Artillery ? "op.resupply" : "op.resupplyBelt",post.RoomId,amount,post.Id+1);
+            Note(post.UsesShells ? "op.resupply" : "op.resupplyBelt",post.RoomId,amount,post.Id+1);
         }
     }
 }

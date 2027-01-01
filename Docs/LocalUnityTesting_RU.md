@@ -93,6 +93,19 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.p
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter 'ConvoyTests;FirstMarchTests;BastionShowcaseTests;BastionLocalizationCatalogTests;ConvoyGearTests;ParkingTests;DuelSceneTests;TechnicalBattle;ArtilleryTests;ManeuverTests;ArsenalTests;TechnicalContactFactTests;StationSceneTests;EngineerStrideTests;OperationSceneTests;OperationPersonnelTests;OperationFrontTests;OperationMarchTests' -ExpectedCount 207
 ```
 
+Для [верфи 2.0](Shipyard2_RU.md) можно сначала проверить чертежи,
+арсенал и управление батареями. Выборка сохраняет кадры верфи, уступов,
+тяжёлых установок и испытания. Ищите в PlayMode.log строки
+`ShipyardModern frames`, `TerracedBattery frames`, `TerracedSiege frames`,
+`TerracedSilo frames`, `TerracedEnergy frames`, `BatteryPage frames`
+и `FireExercise frames`. Вместе с выборкой на том же снимке выполните
+полные группы EditMode и PlayMode.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform EditMode -TestFilter 'OperationArchitectureTests;OperationArsenalTests;ShieldYardTests' -ExpectedCount 73
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter 'OperationBatteryPageTests;ShipyardModernTests;OperationBatteryModelTests' -ExpectedCount 11
+```
+
 Для [конструктора](Shipyard_RU.md) проверьте отдельно расчёт, снабжение,
 переоборудование, органы управления и представление четырёх ходовых.
 Второй фильтр включает сборку машины с нуля, выезд и выстрел.

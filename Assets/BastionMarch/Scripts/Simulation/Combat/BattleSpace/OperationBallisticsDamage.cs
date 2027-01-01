@@ -55,10 +55,10 @@ namespace BastionMarch.Simulation.Combat
             if (receipt.Tick!=target.Tick)
                 throw new InvalidOperationException("The phase of contact has ended.");
             int absorbed=receipt.Absorbed;
-            if(receipt.Fields!=null) hit=receipt.Fields.Commit(weapon,out absorbed);
+            if(receipt.Fields!=null) hit=receipt.Fields.Commit(receipt.Effect,out absorbed);
             var result=!hit.Hit || hit.Part==OpRole.Shield
-                ? new OpStrike(OpMark.Dent,false,false,-1,0,0,0,0,0,Payload(weapon),hit.Local,default,absorbed)
-                : new Impact(target,weapon).Resolve(hit,absorbed);
+                ? new OpStrike(OpMark.Dent,false,false,-1,0,0,0,0,0,receipt.Energy,hit.Local,default,absorbed)
+                : new Impact(target,receipt.Effect).Resolve(hit,absorbed);
             receipt.Applied=result;
             return result;
         }
@@ -90,7 +90,7 @@ namespace BastionMarch.Simulation.Combat
 
             internal OpStrike Resolve(OpContact hit,int absorbed)
             {
-                int budget=Payload(_weapon);
+                int budget=hit.Record.Energy;
                 int units=budget-absorbed;
                 _end=hit.Local;
                 var point=hit.Local;
@@ -144,8 +144,8 @@ namespace BastionMarch.Simulation.Combat
             {
                 // A fixture in front of a plate spends part of the incoming
                 // budget. The rest can only travel further along this ray.
-                var mount=hit.StationId>=2 ? _hull.Posts[hit.StationId] : null;
-                var room=mount==null ? _hull.Find(hit.Part) : _hull.Rooms[mount.RoomId];
+                var mount=hit.StationId>=0 ? _hull.Posts[hit.StationId] : null;
+                var room=hit.RoomId>=0 ? _hull.Rooms[hit.RoomId] : _hull.Find(hit.Part);
                 if (hit.Part==OpRole.Engine)
                 {
                     foreach (var other in _hull.Rooms)
@@ -164,18 +164,11 @@ namespace BastionMarch.Simulation.Combat
                 }
                 else switch (hit.Part)
                 {
-                    case OpRole.Turret:
-                        _gear=Math.Min(loss,_hull.TurretHp);
-                        _hull.TurretHp-=_gear;
-                        break;
-                    case OpRole.Gun:
-                        _gear=Math.Min(loss,_hull.GunHp);
-                        _hull.GunHp-=_gear;
-                        break;
                     case OpRole.Engine:
                         _gear=Math.Min(loss,_hull.DriveHp);
                         _hull.DriveHp-=_gear;
                         break;
+                    case OpRole.Radar:
                     case OpRole.Radio:
                         // The aerial is part of the signal equipment. There
                         // is no second HP bar for the same radio module.

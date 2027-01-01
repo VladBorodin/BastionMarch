@@ -5,8 +5,8 @@ using BastionMarch.Simulation.Turns;
 
 namespace BastionMarch.Simulation.Combat
 {
-    // One world marker, two independent mounts. A tracked point is an offset
-    // from a confirmed contact. Losing it freezes the last reported point.
+    // The original two sight channels survive in BM1. Newer encounters
+    // supply explicit orders for every installed firing station.
     public partial struct OpCommand
     {
         public int X, Offset, Height, Angle, Course, Phases;
@@ -17,9 +17,9 @@ namespace BastionMarch.Simulation.Combat
         public OpOrder Emergency;
         public int Priority;
         public OpFire Fire;
-        public bool Smoke;
+        public bool Smoke, ChargeShieldsFirst;
         public int ScoutX;
-        private OpPostOrder _main,_bow,_forward,_rear,_aux;
+        private OpPostOrder[] _posts;
         public static OpCommand Initial => new()
         {
             X=2280,Height=6,Phases=8,Roof=true,Bow=true,Track=true,Lead=true,
@@ -182,7 +182,7 @@ namespace BastionMarch.Simulation.Combat
             _orders=cmd;
             Own.Emergency=cmd.Emergency;
             Own.Priority=cmd.Priority;
-            if(Own.IsFront) _westMarker=AimPoint(cmd,0)?.X ?? cmd.GetPost(0).X;
+            if(Own.IsFront) _westMarker=cmd.PostCount==0 ? cmd.X : AimPoint(cmd,0)?.X ?? cmd.GetPost(0).X;
             else if(!cmd.Track || !Intel.Visual || Turn==0) _westMarker=cmd.X;
             Time=new BattleTimeSnapshot(_clock);
             return true;
@@ -197,7 +197,7 @@ namespace BastionMarch.Simulation.Combat
 
         public OpTrajectory Preview(OpCommand cmd,bool direct)
         {
-            if(Own.IsFront) return Preview(cmd,direct ? 1 : 0);
+            if(Own.IsFront) return Preview(cmd,direct ? Own.Bow.Id : Own.Roof.Id);
             if(!cmd.Valid(Own) || direct && !Intel.Visual) return default;
             var pose=Pose(Own,_west,false,Travel(Own,_west,false,cmd.Course));
             double aim=cmd.Track && Intel.Visual ? _east+cmd.Offset : cmd.X;
@@ -344,7 +344,9 @@ namespace BastionMarch.Simulation.Combat
             bool detected=Intel.Visual, enemyFix=_intel.East.Visual;
             var old=Intel;
             var foe=_intel.East;
+            Own.ShieldsFirst=_orders.ChargeShieldsFirst;
             Own.BeginStep(); _enemy.BeginStep();
+            ApplyExerciseFire();
             RangeIntelInput westInput,eastInput;
             if(Own.IsFront) FrontCombat(old,foe,out westInput,out eastInput);
             else LegacyCombat(old,foe,detected,enemyFix,out westInput,out eastInput);
@@ -430,7 +432,7 @@ namespace BastionMarch.Simulation.Combat
                 OpPoint bounce=default;
                 if(hit.Ended)
                 {
-                    if(!RangeArmament.Direct(r.Path.Weapon) || r.Path.Weapon==RangeWeapon.Plasma)
+                    if(!r.Path.Instant)
                         _blasts.Add((decimal)hit.Point.X);
                     if(hit.Hit)
                     {
@@ -466,15 +468,23 @@ namespace BastionMarch.Simulation.Combat
                 Own.Destroyed(OpRole.Helm)) Outcome=OpOutcome.Overrun;
             if(Stopped) return;
             if(_orders.Withdraw && Own.CanLeave) _withdrawal++; else _withdrawal=0;
-            bool disarmed=(_enemy.TurretHp==0 || !_enemy.Find(OpRole.Turret).Active) &&
-                (_enemy.GunHp==0 || !_enemy.Find(OpRole.Gun).Active);
-            if(Own.IsFront && disarmed)
-                disarmed=!_enemy.Posts.Any(p=>p.Id>=2 && p.Artillery && p.Hp>0 && _enemy.Rooms[p.RoomId].Active);
-            bool broken=_enemy.Find(OpRole.Command).Hp==0 || _enemy.Find(OpRole.Generator).Hp==0 ||
+            // A transport built without a battery cannot be disarmed. Losing
+            // the last operational offensive mount is distinct from being
+            // down to local defensive weapons. Keep legacy replay semantics.
+            bool disarmed;
+            if(_enemy.Design?.Modern==true)
+            {
+                bool offensive=_enemy.Posts.Any(p=>!p.Intercepts || p.InBow);
+                disarmed=_enemy.Posts.Count!=0 && !_enemy.Posts.Any(p=>(!offensive || !p.Intercepts || p.InBow)
+                    && p.Hp>0 && _enemy.InstallationReady(p.RoomId));
+            }
+            else disarmed=!_enemy.Posts.Any(p=>(p==_enemy.Bow || p.Artillery) &&
+                p.Hp>0 && _enemy.Rooms[p.RoomId].Active);
+            bool broken=_enemy.Destroyed(OpRole.Command) || _enemy.Destroyed(OpRole.Generator) ||
                 disarmed || _enemy.Integrity<=72 || _enemy.Crew.Alive==0;
             _suppression=broken ? _suppression+1 : 0;
             if(_suppression>=3) Outcome=OpOutcome.Suppressed;
-            else if(_withdrawal>=3) Outcome=OpOutcome.Retreat;
+            else if(_withdrawal>=WithdrawalPhases) Outcome=OpOutcome.Retreat;
             if(Stopped) Own.Note(Outcome==OpOutcome.Retreat ? "retreat" : "silenced");
         }
     }

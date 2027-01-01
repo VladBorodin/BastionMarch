@@ -28,6 +28,15 @@ namespace BastionMarch.Simulation.Combat
         public bool Active => _state.IsFieldActive(Powered);
         public int Recovered { get; private set; }
 
+        public static ShieldModuleFeatureDefinition Configuration(int width)
+        {
+            if(ShieldModuleFeatureDefinition.InstallationCost(width)==0)
+                throw new ArgumentOutOfRangeException(nameof(width));
+            bool global=width>1;
+            return new ShieldModuleFeatureDefinition(new ShieldFieldDefinition(88*width,6*width,1,2,1),
+                global,global ? null : new GridPosition(0,0),1,8*width);
+        }
+
         internal OpShield(OperationHull hull,OpRoom room,OpShieldSide side,ShieldModuleState state)
         {
             _hull=hull;
@@ -147,28 +156,26 @@ namespace BastionMarch.Simulation.Combat
             if(!_rooms.Exists(r=>r.Role==OpRole.Shield)) return;
             var cells=new List<GridPosition>();
             foreach(var r in Rooms)
-                for(int i=0;i<r.Width;i++) cells.Add(new GridPosition(r.X+i,r.Y));
+                for(int y=0;y<r.Height;y++)
+                    for(int i=0;i<r.Width;i++) cells.Add(new GridPosition(r.X+i,r.Y+y));
             var mask=new BastionHullMask(Columns,Decks,cells);
             var fields=new List<OpShield>();
             foreach(var room in Rooms)
             {
                 if(room.Role!=OpRole.Shield) continue;
                 int cellsWide=room.Width;
-                int cost=cellsWide switch {1=>3,2=>4,4=>6,_=>0};
+                int cost=ShieldModuleFeatureDefinition.InstallationCost(cellsWide);
                 if(cost==0) {report.At("shieldSize",2,room,DesignLeft);continue;}
                 ShieldSlots+=cost;
                 if(ShieldSlots>BastionGrid.ShieldInstallationLimit)
                     report.At("shieldLimit",2,room,DesignLeft);
-                bool large=cellsWide>1;
-                var feature=new ShieldModuleFeatureDefinition(
-                    new ShieldFieldDefinition(88*cellsWide,6*cellsWide,1,2,1),
-                    large,large ? null : new GridPosition(0,0),1,8*cellsWide);
+                var feature=OpShield.Configuration(cellsWide);
                 var blank=new ShieldModuleState(feature);
                 var origin=new GridPosition(room.X,room.Y);
                 OpShield emitter=null;
-                if(large && blank.TryRequestConfiguration(mask,origin,ShieldCoverageMode.Global,null,out var field))
+                if(feature.SupportsGlobal && blank.TryRequestConfiguration(mask,origin,ShieldCoverageMode.Global,null,out var field))
                     emitter=new OpShield(this,room,OpShieldSide.Global,field);
-                else if(!large)
+                else if(feature.SupportsLocal)
                 {
                     foreach(var direction in new[]{GridDirection.Up,GridDirection.Right,GridDirection.Left,GridDirection.Down})
                     {
@@ -199,6 +206,7 @@ namespace BastionMarch.Simulation.Combat
         // horizontal plate. Reject that span rather than clipping the field.
         private bool FlatBacking(OpShield shield)
         {
+            if(Design.Modern) return BackedByPlates(shield);
             if(shield.Side==OpShieldSide.Top) return shield.Start.Y==Height+1;
             if(shield.Side==OpShieldSide.Bottom) return shield.Start.Y==-1;
             int sign=shield.Side==OpShieldSide.Front ? 1 : -1;
@@ -211,6 +219,60 @@ namespace BastionMarch.Simulation.Combat
             return count==3;
         }
 
+        // A terrace may consist of several adjacent plates or a single wide
+        // one. Follow their actual extents and stop at the first gap or bevel.
+        private bool BackedByPlates(OpShield shield)
+        {
+            bool horizontal=shield.Side is OpShieldSide.Top or OpShieldSide.Bottom;
+            int sign=shield.Side is OpShieldSide.Top or OpShieldSide.Front ? 1 : -1;
+            double plane=horizontal ? shield.Start.Y-sign : shield.Start.X-sign*1.5;
+            double cursor=horizontal ? shield.Start.X : shield.Start.Y;
+            double end=horizontal ? shield.End.X : shield.End.Y;
+            while(cursor<end)
+            {
+                double next=cursor;
+                foreach(var plate in Panels)
+                {
+                    if(horizontal
+                        ? plate.Start.Y!=plane || plate.End.Y!=plane || plate.Normal.Y!=sign
+                        : plate.Start.X!=plane || plate.End.X!=plane || plate.Normal.X!=sign) continue;
+                    double a=horizontal ? plate.Start.X : plate.Start.Y;
+                    double b=horizontal ? plate.End.X : plate.End.Y;
+                    if(Math.Min(a,b)<=cursor) next=Math.Max(next,Math.Max(a,b));
+                }
+                if(next==cursor) return false;
+                cursor=next;
+            }
+            return true;
+        }
+
+        // Yard estimate for a fully serviced design with all crews at stations,
+        // a charged battery and no firing. No orders, logs or ticks in the live
+        // operation are consumed. Both passes use the real priority and recovery
+        // rules, including a later emitter waiting for the first one to fill.
+        public (int First,int All) PredictShieldLaunch()
+        {
+            if(Design==null || Shields.Count==0) return default;
+            var sample=Evaluate(Design,out _);
+            sample.Crew.Deploy();
+            int first=0;
+            // One setup phase, then each productive phase transfers at least
+            // one charge until saturation. Zero means the threshold is unreachable.
+            for(int phase=1;phase<=sample.ShieldCapacity+1;phase++)
+            {
+                int before=sample.ShieldCharge;
+                sample.Tick++;
+                sample.OpenShieldBudget();
+                sample.RecoverShields();
+                int active=0;
+                foreach(var field in sample.Shields) if(field.Active) active++;
+                if(active>0 && first==0) first=phase;
+                if(active==sample.Shields.Count) return (first,phase);
+                if(phase>1 && sample.ShieldCharge==before) break;
+            }
+            return (first,0);
+        }
+
         private void OpenShieldBudget()
         {
             _shieldHits.Clear();
@@ -219,13 +281,16 @@ namespace BastionMarch.Simulation.Combat
             int committed=Demand-ShieldDemand;
             foreach(var field in Shields) committed+=field.Allocate(supply,committed);
             int spare=Math.Max(0,supply-committed);
-            if(Working(OpRole.Battery))
-            {
-                int charged=Math.Min(spare,Math.Min(RangeArmament.Capacity-Charge,RangeArmament.Recharge));
-                Charge+=charged;
-                spare-=charged;
-            }
             _shieldBudget=spare;
+            if(!ShieldsFirst) ChargeBattery();
+        }
+
+        private void ChargeBattery()
+        {
+            if(!Working(OpRole.Battery)) return;
+            int charged=Math.Min(_shieldBudget,Math.Min(RangeArmament.Capacity-Charge,RangeArmament.Recharge));
+            Charge+=charged;
+            _shieldBudget-=charged;
         }
 
         private void RecoverShields()
@@ -233,6 +298,7 @@ namespace BastionMarch.Simulation.Combat
             if(_shieldBudgetTick!=Tick) return;
             _shieldBudgetTick=-1;
             foreach(var field in Shields) _shieldBudget-=field.Recover(_shieldBudget);
+            if(ShieldsFirst) ChargeBattery();
         }
 
         internal void RegisterShieldHit(OpShieldHit hit)

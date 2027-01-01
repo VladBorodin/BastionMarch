@@ -41,7 +41,7 @@ namespace BastionMarch.Presentation.Bastions
                 _sprites = sprites;
                 _fx = fx;
                 _bays = new Bay[hull.Rooms.Count];
-                for (int i = 0; i < _bays.Length; i++) _bays[i] = new Bay(hull.Rooms[i]);
+                for (int i = 0; i < _bays.Length; i++) _bays[i] = new Bay(hull.Rooms[i], hull);
                 _doors = new Door[hull.Walls.Count];
                 for (int i = 0; i < _doors.Length; i++) _doors[i] = new Door(hull.Walls[i]);
                 _living = new OperationWatch(hull);
@@ -115,38 +115,76 @@ namespace BastionMarch.Presentation.Bastions
                 foreach (var bay in _bays)
                 {
                     var room = bay.Room;
+                    var mount = _hull.Design?.Modern == true ? OpWeapons.For(room.Key, _hull.Design.BowWeapon) : null;
+                    if (mount?.Height > 1 && room.Instance >= 0)
+                    {
+                        string component = (_hull.Rooms[room.Instance].Y - room.Y) switch
+                        {
+                            0 => ShowcaseInterior.SiloHead,
+                            1 => ShowcaseInterior.SiloBody,
+                            _ => ShowcaseInterior.SiloTail
+                        };
+                        for (int cell = 0; cell < room.Width; cell++)
+                            _machines.Add(new Fitting(this, bay, component, 1, cell, 1));
+                        continue;
+                    }
+                    if (mount?.Turret == true || mount == null && _hull.Design != null && room.Role == OpRole.Turret)
+                    {
+                        Turret(bay, mount?.Key == 't');
+                        continue;
+                    }
                     switch (room.Role)
                     {
                         case OpRole.Hull:
-                            if (room.Width == 1 && room.Y == plant.Y && room.Max.X == plant.Min.X)
+                            if (room.Width == 1 && plant != null && room.Y == plant.Y && room.Max.X == plant.Min.X)
                                 _machines.Add(new Fitting(this, bay, null, 1, 0, 1));
                             else if (_hull.Design != null && AdjacentSwitchgear(room))
                                 _machines.Add(new Fitting(this, bay, null, 1, room.Width - 1, 1));
                             continue;
                         case OpRole.Shaft:
                         case OpRole.Hangar: continue;
-                        case OpRole.Turret when _hull.Design != null:
-                            // Even widths put the hatch on a grid line. Split
-                            // the instrument racks around the exact trunnion.
-                            float flank = (room.Width - 1) * .5f;
-                            if (flank > 0)
-                            {
-                                _machines.Add(new Fitting(this, bay, ConvoyEquipment.RelayId, 1, 0, flank));
-                                _machines.Add(new Fitting(this, bay, ConvoyEquipment.RelayId, 1, flank + 1, flank));
-                            }
-                            _machines.Add(new Fitting(this, bay, ModuleDefinitionIds.CrewedTurretStation, 1, flank, 1));
-                            continue;
                     }
                     int at = 0;
                     while (at < room.Width)
                     {
-                        var (id, native) = Asset(room, at);
+                        var (id, native) = mount == null ? Asset(room, at) : BatteryAsset(mount, at, room.Width);
                         int cells = Math.Min(native, room.Width - at);
                         _machines.Add(new Fitting(this, bay, id, native, at, cells));
                         at += cells;
                     }
                 }
                 SetLayers(_inside, _inside.gameObject.layer);
+            }
+
+            private void Turret(Bay bay, bool siege)
+            {
+                // Place the access well below the trunnion, even on a grid
+                // boundary. A siege turret reserves three adjacent feed rooms.
+                float flank = (bay.Room.Width - 1) * .5f;
+                if (siege)
+                {
+                    _machines.Add(new Fitting(this, bay, ConvoyEquipment.RelayId, 1, 0, .5f));
+                    _machines.Add(new Fitting(this, bay, ShowcaseInterior.HoistId, 1, flank - 2, 1));
+                    _machines.Add(new Fitting(this, bay, ShowcaseInterior.HoistId, 1, flank - 1, 1));
+                    _machines.Add(new Fitting(this, bay, ShowcaseInterior.HoistId, 1, flank + 1, 1));
+                    _machines.Add(new Fitting(this, bay, FirstMarchCatalog.AutomationId, 1, flank + 2, 1));
+                    _machines.Add(new Fitting(this, bay, ConvoyEquipment.RelayId, 1, flank + 3, .5f));
+                }
+                else if (flank > 0)
+                {
+                    _machines.Add(new Fitting(this, bay, ConvoyEquipment.RelayId, 1, 0, flank));
+                    _machines.Add(new Fitting(this, bay, ConvoyEquipment.RelayId, 1, flank + 1, flank));
+                }
+                _machines.Add(new Fitting(this, bay, ModuleDefinitionIds.CrewedTurretStation, 1, flank, 1));
+            }
+
+            private static (string id, int cells) BatteryAsset(OpWeaponSpec mount, int at, int width)
+            {
+                if (mount.Bow && at == width - 1)
+                    return (mount.Energy ? ModuleDefinitionIds.BeamWeaponPlatform :
+                        ModuleDefinitionIds.ProjectileWeaponPlatform, 1);
+                if (at > 0 && at % 2 == 0) return (FirstMarchCatalog.AutomationId, 1);
+                return (mount.Energy ? ConvoyEquipment.BankId : ShowcaseInterior.HoistId, 1);
             }
 
             private bool AdjacentSwitchgear(OpRoom room)
@@ -198,6 +236,7 @@ namespace BastionMarch.Presentation.Bastions
                 private readonly Bay _room;
                 private readonly string _id;
                 private readonly int _native;
+                private readonly int _slot;
                 private readonly SpriteRenderer _art;
                 private readonly Transform _running;
                 private Transform _idle;
@@ -208,6 +247,7 @@ namespace BastionMarch.Presentation.Bastions
                     _room = bay;
                     _id = id;
                     _native = native;
+                    _slot = (int)at;
                     var group = Node(view._inside, "Operation " + bay.Room.Role);
                     group.localPosition = Local(bay.Room.Min) + Vector2.right * (3 * at);
                     group.localScale = new Vector3(cells / (float)native, 1, 1);
@@ -223,7 +263,7 @@ namespace BastionMarch.Presentation.Bastions
                 internal void Sample(Interior view, bool powered)
                 {
                     bool live = powered && _room.Live;
-                    bool stores = _room.Stocked;
+                    bool stores = _room.Stocked || _room.Missiles > _slot;
                     int key = _room.Condition + (live ? 1000 : 0) + (stores ? 2000 : 0);
                     if (key == _key) return;
                     _key = key;
@@ -231,7 +271,8 @@ namespace BastionMarch.Presentation.Bastions
                     {
                         null => view._kit.IsolationPanel(live),
                         ModuleDefinitionIds.StandardAmmoStorage => view._kit.Get(_id, _native, live, stores),
-                        ShowcaseInterior.LockerId or ShowcaseInterior.ShieldId =>
+                        ShowcaseInterior.LockerId or ShowcaseInterior.ShieldId or
+                            ShowcaseInterior.SiloHead or ShowcaseInterior.SiloBody or ShowcaseInterior.SiloTail =>
                             view._kit.SpecialBay(_id, live, stores),
                         ShowcaseInterior.HoistId or ShowcaseInterior.ArmouryId or
                             ShowcaseInterior.ForgeId or ShowcaseInterior.ScoutId => view._kit.SpecialBay(_id, live),

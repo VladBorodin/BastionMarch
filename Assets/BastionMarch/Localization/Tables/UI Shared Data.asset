@@ -6843,6 +6843,614 @@ MonoBehaviour:
     m_Key: settings.system
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371491665
+    m_Key: op.deploy
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491666
+    m_Key: op.stationary
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491667
+    m_Key: op.noBattery
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491668
+    m_Key: op.batteryList
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491669
+    m_Key: op.batteryAll
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491670
+    m_Key: op.batteryArtillery
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491671
+    m_Key: op.batteryDirect
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491672
+    m_Key: op.batteryDefense
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491673
+    m_Key: op.batteryInfo
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491674
+    m_Key: op.batteryCrew
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491675
+    m_Key: op.batteryHold
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491676
+    m_Key: op.solidShot
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491677
+    m_Key: op.rocketShot
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491678
+    m_Key: op.fieldCharging
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491679
+    m_Key: op.fieldInactive
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491680
+    m_Key: op.fieldLive
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491681
+    m_Key: op.noReturn
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491682
+    m_Key: op.rtb
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491683
+    m_Key: op.energyFirst
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491684
+    m_Key: op.shieldsFirst
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491685
+    m_Key: op.testDamage
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491686
+    m_Key: op.drillRoom
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491687
+    m_Key: op.drillFire
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491688
+    m_Key: op.testDone
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491689
+    m_Key: yard.upgradeYard
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491690
+    m_Key: yard.modern
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491691
+    m_Key: yard.exhibition
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491692
+    m_Key: yard.askexhibition
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491693
+    m_Key: yard.bench0
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491694
+    m_Key: yard.bench1
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491695
+    m_Key: yard.bench2
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491696
+    m_Key: yard.bench3
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491697
+    m_Key: yard.supplyGroup
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491698
+    m_Key: yard.turrets
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491699
+    m_Key: yard.defence
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491700
+    m_Key: yard.fore
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491701
+    m_Key: yard.siege
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491702
+    m_Key: yard.launchers
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491703
+    m_Key: yard.needs
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491704
+    m_Key: yard.frameTitle
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491705
+    m_Key: yard.layFrame
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491706
+    m_Key: yard.trimFrame
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491707
+    m_Key: yard.frameHelp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491708
+    m_Key: yard.guideHead0
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491709
+    m_Key: yard.guideHelp0
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491710
+    m_Key: yard.guideHead1
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491711
+    m_Key: yard.guideHelp1
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491712
+    m_Key: yard.guideHead2
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491713
+    m_Key: yard.guideHelp2
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491714
+    m_Key: yard.fitSystems
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491715
+    m_Key: yard.fieldTitle
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491716
+    m_Key: yard.fieldLocal
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491717
+    m_Key: yard.fieldGlobal
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491718
+    m_Key: yard.fieldDraw
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491719
+    m_Key: yard.fieldAim
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491720
+    m_Key: yard.fieldShell
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491721
+    m_Key: yard.fieldStatus
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491722
+    m_Key: yard.fieldCount
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491723
+    m_Key: yard.fieldInvalid
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491724
+    m_Key: yard.fieldNet
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491725
+    m_Key: yard.fieldWarm
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491726
+    m_Key: yard.fieldLaunch
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491727
+    m_Key: yard.fieldSupply
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491728
+    m_Key: yard.standardGun
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491729
+    m_Key: yard.metric9
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491730
+    m_Key: yard.metric10
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491731
+    m_Key: yard.metric11
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491732
+    m_Key: yard.noSupply
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491733
+    m_Key: yard.partSize
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491734
+    m_Key: yard.removeModule
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491735
+    m_Key: yard.detachHelp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491736
+    m_Key: yard.cutHelp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491737
+    m_Key: yard.cutCancelled
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491738
+    m_Key: yard.pointerHelp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491739
+    m_Key: yard.keyHelp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491740
+    m_Key: yard.trim
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491741
+    m_Key: yard.extend
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491742
+    m_Key: yard.needsSpace
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491743
+    m_Key: yard.removeFirst
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491744
+    m_Key: yard.shaftClear
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491745
+    m_Key: yard.modernUseS
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491746
+    m_Key: yard.modernUseT
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491747
+    m_Key: yard.modernUseY
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491748
+    m_Key: yard.modernUseN
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491749
+    m_Key: yard.modernUseU
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491750
+    m_Key: yard.modernUseQ
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491751
+    m_Key: yard.modernUseA
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491752
+    m_Key: yard.warnfootprint
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491753
+    m_Key: yard.warnledge
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491754
+    m_Key: yard.warnnose
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491755
+    m_Key: yard.warnreserveFuel
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491756
+    m_Key: yard.warnhousingDeck
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491757
+    m_Key: yard.warnunarmed
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491758
+    m_Key: yard.warnneedFeeder
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491759
+    m_Key: yard.warnneedStore
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491760
+    m_Key: yard.arma
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491761
+    m_Key: yard.armInfoa
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491762
+    m_Key: yard.armb
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491763
+    m_Key: yard.armInfob
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491764
+    m_Key: yard.armc
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491765
+    m_Key: yard.armInfoc
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491766
+    m_Key: yard.armd
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491767
+    m_Key: yard.armInfod
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491768
+    m_Key: yard.arme
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491769
+    m_Key: yard.armInfoe
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491770
+    m_Key: yard.armf
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491771
+    m_Key: yard.armInfof
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491772
+    m_Key: yard.armg
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491773
+    m_Key: yard.armInfog
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491774
+    m_Key: yard.armh
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491775
+    m_Key: yard.armInfoh
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491776
+    m_Key: yard.armi
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491777
+    m_Key: yard.armInfoi
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491778
+    m_Key: yard.armj
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491779
+    m_Key: yard.armInfoj
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491780
+    m_Key: yard.armk
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491781
+    m_Key: yard.armInfok
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491782
+    m_Key: yard.arml
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491783
+    m_Key: yard.armInfol
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491784
+    m_Key: yard.armm
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491785
+    m_Key: yard.armInfom
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491786
+    m_Key: yard.armn
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491787
+    m_Key: yard.armInfon
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491788
+    m_Key: yard.armo
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491789
+    m_Key: yard.armInfoo
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491790
+    m_Key: yard.armp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491791
+    m_Key: yard.armInfop
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491792
+    m_Key: yard.armq
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491793
+    m_Key: yard.armInfoq
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491794
+    m_Key: yard.armr
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491795
+    m_Key: yard.armInfor
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491796
+    m_Key: yard.arms
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491797
+    m_Key: yard.armInfos
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491798
+    m_Key: yard.armt
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491799
+    m_Key: yard.armInfot
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491800
+    m_Key: yard.armu
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491801
+    m_Key: yard.armInfou
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491802
+    m_Key: yard.armv
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491803
+    m_Key: yard.armInfov
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491804
+    m_Key: yard.armw
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491805
+    m_Key: yard.armInfow
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491806
+    m_Key: yard.weaponSolid
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491807
+    m_Key: yard.weaponEnergy
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491808
+    m_Key: yard.weaponDual
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491809
+    m_Key: yard.weaponDeploy
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491810
+    m_Key: yard.fastDetach
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491811
+    m_Key: yard.systemSwap
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491812
+    m_Key: yard.systemCopy
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491813
+    m_Key: yard.shaftFoot
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491814
+    m_Key: yard.frameFloor
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491815
+    m_Key: yard.framePaint
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491816
+    m_Key: yard.frameRemove
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

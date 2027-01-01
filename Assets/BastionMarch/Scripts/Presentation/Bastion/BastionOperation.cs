@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using BastionMarch.Presentation.Localization;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Combat;
@@ -347,7 +348,8 @@ namespace BastionMarch.Presentation.Bastions
             _pauseAtReport=Front && AutoPause && !b.Stopped && (
                 !_known && b.Intel.Visual || patrol!=ScoutStatus.Lost && b.Intel.Patrol==ScoutStatus.Lost ||
                 fuse<=0 && Hull.Fuse>0 || severe<Hull.Crew.Severe || taken<Hull.Openings);
-            if(b.Stopped || Front && (!Hull.RadioOnline || Hull.Roof.Status=="empty") ||
+            if(b.Stopped || Front && (!Hull.RadioOnline || (Hull.Design?.Modern==true ?
+                Hull.Posts.Count>0 && Hull.Posts.All(p=>p.Status=="empty") : Hull.Roof.Status=="empty")) ||
                 b.Intel.Patrol==ScoutStatus.Lost && (!Front || !b.Searching) || !Front &&
                 Hull.Roof.Status=="empty" && (!b.Intel.Visual || !Plan.Bow ||
                 Hull.Bow.Status is "op.range" or "op.mount" or "empty")) Loop=false;

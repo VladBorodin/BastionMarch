@@ -29,7 +29,8 @@ namespace BastionMarch.Simulation.Combat
         }
 
         private static int BattleFuel(OperationHull hull,double distance)=>
-            distance==0 ? 0 : (hull.MobilityCost(distance/4)+1)/2;
+            distance==0 ? 0 : hull.Design?.Modern==true ? hull.BattleDriveFuel(distance/4) :
+                (hull.MobilityCost(distance/4)+1)/2;
 
         private OpCommand OpposingOrder(RangeIntelView view)
         {
@@ -37,19 +38,23 @@ namespace BastionMarch.Simulation.Combat
             order.Fire=Ai ? OpFire.Area : OpFire.Stop;
             order.Course=Ai ? 1 : 0;
             if(Ai && view.IdentifiedX is decimal x && _east-(double)x<540) order.Course=0;
-            var shell=order.GetPost(0);
-            shell.Weapon=(RangeWeapon)((Tick/15)%4);
-            shell.Height=Tick%14<7 ? 4 : 7;
-            // Alternate between the centre and sectors of the visible outline.
-            // Do not read enemy room coordinates for fire control.
-            if(view.Visual)
+            foreach(var post in _enemy.Posts)
             {
-                shell.Mode=OpMode.Player;
-                int half=(int)((view.MaxX.Value-view.MinX.Value)/2);
-                int sector=(_enemy.Roof.Fired/3)%3;
-                shell.Offset=Math.Min(42,half/2)*(sector==2 ? -1 : sector);
+                if(!post.Artillery || post.Spec==null && post!=_enemy.Roof) continue;
+                var shell=order.GetPost(post.Id);
+                shell.Weapon=post.Options[(Tick/15)%post.Options.Count];
+                shell.Height=Tick%14<7 ? 4 : 7;
+                // Alternate between the centre and sectors of the visible outline.
+                // Do not read enemy room coordinates for fire control.
+                if(view.Visual)
+                {
+                    shell.Mode=OpMode.Player;
+                    int half=(int)((view.MaxX.Value-view.MinX.Value)/2);
+                    int sector=(post.Fired/3)%3;
+                    shell.Offset=Math.Min(42,half/2)*(sector==2 ? -1 : sector);
+                }
+                order.SetPost(post.Id,shell);
             }
-            order.SetPost(0,shell);
             return order;
         }
 
@@ -118,7 +123,7 @@ namespace BastionMarch.Simulation.Combat
                 signal|=OpSignal.Motion;
             foreach(var p in h.Posts)
                 if(p.Status=="fired")
-                    signal|=p.Artillery ? OpSignal.Artillery : p.Light ? OpSignal.Light : OpSignal.Energy;
+                    signal|=p.Signature;
             bool sensors=h.Powered && h.Working(OpRole.Radar);
             decimal visibility=sensors ? 1m : h.Design!=null && h.Working(OpRole.Scouts) ? .8m : .65m;
             return new RangeIntelInput((decimal)(pose.X+pose.Velocity),(signal&OpSignal.Artillery)!=0,
@@ -134,7 +139,7 @@ namespace BastionMarch.Simulation.Combat
                 if(_interceptor!=null)
                 {
                     Own.Crew.Credit(_interceptor.RoomId);
-                    ReportImpact(_interceptor,"patrolDown",RangeWeapon.MachineGun);
+                    ReportImpact(_interceptor,"patrolDown",_interceptor.Weapon);
                 }
                 else Own.Note("patrolDown");
             }

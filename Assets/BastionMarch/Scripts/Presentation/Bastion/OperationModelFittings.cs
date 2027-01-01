@@ -130,20 +130,42 @@ namespace BastionMarch.Presentation.Bastions
                 m.Bar(P(a, y + .703f), P(b, y + .703f), .072f, 1.043f, Bare, .012f);
             }
 
-            private static Transform Aerial(Transform root, Material metal, Material flat)
+            private Transform Aerial(Transform root, Material metal, Material flat, bool radar, int room)
             {
                 var m = new Press();
-                m.Panel(-.407f, -.053f, .407f, .421f, 1.291f, Shade, .084f);
-                for (int side = -1; side <= 1; side += 2)
+                if (room >= 0)
+                    m.Casting(OperationBallistics.MastProfile(_hull, room), false, 1.25f, Shade);
+                else for (int side = -1; side <= 1; side += 2)
                     m.Bar(P(side * .31f, .323f), P(0, 1.767f), .063f, 1.349f, Steel, .017f);
+                m.Panel(-.407f, room >= 0 ? 0 : -.053f, .407f, .421f, 1.291f, Shade, .084f);
                 m.Bar(P(0, .13f), P(0, 2.43f), .086f, 1.419f, Bare, .019f);
-                for (int i = 0; i < 4; i++)
+                if (radar)
+                {
+                    // The reflector is mounted in its own trunnion, on the same
+                    // mast frame used for ballistic contact and clipped prints.
+                    m.Panel(-.68f, 1.91f, .68f, 2.444f, 1.466f, Steel, .09f, .038f);
+                    m.Panel(-.657f, 1.922f, .657f, 2.386f, 1.49f, Ink, .046f, .017f);
+                    for (int i = -4; i <= 4; i++)
+                    {
+                        float x = i * .137f;
+                        m.Bar(P(x - .04f, 1.924f), P(x + .04f, 2.38f), .04f, 1.512f, Bare, .008f);
+                    }
+                    m.Bar(P(-.645f, 2.15f), P(.645f, 2.15f), .061f, 1.534f, Steel, .016f);
+                    m.Disk(0, 2.15f, .112f, 1.547f, Ochre, 10, .016f, .043f);
+                    m.Stud(0, 2.15f, 1.552f, .056f);
+                    m.Panel(-.089f, 1.71f, .089f, 1.88f, 1.474f, Bare, .031f);
+                }
+                else if (room >= 0)
+                    for (int i = 0; i < 6; i++)
+                        m.Box(-.068f, .612f + .274f * i, .068f, .714f + .274f * i, 1.471f,
+                            i % 2 == 0 ? Rust : Rim);
+                else for (int i = 0; i < 4; i++)
                     m.Bar(P(-.342f, 1.329f + .267f * i), P(.342f, 1.329f + .267f * i),
                         .068f, 1.471f, Steel);
                 m.Stud(0, .244f, 1.479f, .12f);
                 m.Mount(root, "Operation receiver", metal);
                 var light = new Press();
-                light.Disk(0, 2.382f, .103f, 1.569f, 0xf4723f, 9);
+                light.Disk(0, 2.382f, room >= 0 ? .067f : .103f, 1.569f, 0xf4723f, 9);
                 light.Disk(0, 2.397f, .051f, 1.592f, Glow, 8);
                 light.Mount(root, "Operation marker light", flat);
                 return root.GetChild(root.childCount - 1);

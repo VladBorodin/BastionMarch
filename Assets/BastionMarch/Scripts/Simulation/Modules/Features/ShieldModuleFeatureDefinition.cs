@@ -6,6 +6,13 @@ namespace BastionMarch.Simulation.Modules.Features
     /// <summary>One field per module; local modes share an explicit emitter anchor.</summary>
     public sealed class ShieldModuleFeatureDefinition : IModuleFeatureDefinition
     {
+        // A zero cost denotes an unsupported footprint in both construction
+        // catalogues. The mode selected in combat never changes this price.
+        public static int InstallationCost(long cells) => cells switch
+        {
+            1 => 3, 2 => 4, 4 => 6, _ => 0
+        };
+
         public ShieldFieldDefinition Field { get; }
         public bool SupportsGlobal { get; }
         public GridPosition? LocalEmitterOffset { get; }

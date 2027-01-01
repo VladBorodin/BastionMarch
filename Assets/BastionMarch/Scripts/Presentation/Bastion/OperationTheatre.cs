@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Combat;
 using UnityEngine;
@@ -18,8 +19,9 @@ namespace BastionMarch.Presentation.Bastions
         private readonly FirstMarchLandscape _ground;
         private readonly Transform _flatRoute;
         private readonly ArcWeatherView _weather;
-        private readonly Transform[] _lines=new Transform[32];
-        private int _used;
+        private enum Trail { Shell, Energy, Beam, Rocket }
+        private readonly List<Transform>[] _lines={new(),new(),new(),new()};
+        private readonly int[] _used=new int[4];
         private OperationModel _west,_east;
         private OperationHull _ours,_theirs;
         private OperationApproach _approach;
@@ -65,15 +67,33 @@ namespace BastionMarch.Presentation.Bastions
             _scope.transform.position=new Vector3(100,Relay+8,-50);
             _scope.enabled=false;
             _remote.gameObject.SetActive(false);
-            for(int i=0;i<_lines.Length;i++)
+        }
+
+        // Each visible volley borrows as many trails as its actual flights.
+        // Reflections may outnumber emitters. Reuse the peak for each style.
+        private Transform Borrow(Trail style)
+        {
+            var group=_lines[(int)style];
+            int slot=_used[(int)style]++;
+            if(slot<group.Count) return group[slot];
+            var shape=new ShowcaseBatch();
+            if(style==Trail.Rocket)
             {
-                var shape=new ShowcaseBatch();
-                int core=i%2==0 ? 0xffc167 : 0x9fe5fa;
+                shape.Triangle(0,0,.91f,.156f,.91f,-.156f,-8,0xbb9577);
+                shape.Triangle(.63f,0,.91f,.094f,.91f,-.094f,-8.1f,0xffcb70);
+                shape.Rect(.905f,-.101f,.081f,.202f,-8.2f,0x524f41);
+                shape.Rect(.909f,.03f,.079f,.064f,-8.3f,0xcac7b2);
+                shape.Triangle(.981f,-.104f,.981f,.104f,1,0,-8.3f,0x9b5140);
+            }
+            else
+            {
+                int core=style==Trail.Energy ? 0x9fe5fa : style==Trail.Beam ? 0xff4c24 : 0xffc167;
                 shape.Rect(0,-.085f,1,.17f,-8,core);
                 shape.Rect(0,-.036f,1,.072f,-8.1f,0xfff9d5);
-                _lines[i]=shape.Finish(_root,"Tracer",_flat).transform;
-                _lines[i].gameObject.SetActive(false);
             }
+            var line=shape.Finish(_root,"Tracer",_flat).transform;
+            group.Add(line);
+            return line;
         }
 
         internal void Reset(float time)
@@ -88,6 +108,8 @@ namespace BastionMarch.Presentation.Bastions
         internal void Before(OperationEngagement b)
         {
             _approach?.Before(b.Intel);
+            if(_ours==b.Own) _west?.Before();
+            if(_theirs!=null && _theirs==b.Observed) _east?.Before();
             _hit=_otherHit=false;
             _roof=(float)b.Own.Roof.Angle;
             _gun=(float)b.Own.Bow.Angle;
@@ -169,7 +191,7 @@ namespace BastionMarch.Presentation.Bastions
                 _east=null;
                 _theirs=null;
             }
-            _used=0;
+            Array.Clear(_used,0,_used.Length);
             if(game.Playing && game.Effects && game.Progress>=.15f)
             {
                 foreach(var f in b.Flights)
@@ -180,8 +202,9 @@ namespace BastionMarch.Presentation.Bastions
                         Tracer(f,t,(float)(100-p.X-p.Velocity*t),Relay);
                 }
             }
-            for(int i=_used;i<_lines.Length;i++)
-                if(_lines[i].gameObject.activeSelf) _lines[i].gameObject.SetActive(false);
+            for(int k=0;k<_lines.Length;k++)
+                for(int i=_used[k];i<_lines[k].Count;i++)
+                    if(_lines[k][i].gameObject.activeSelf) _lines[k][i].gameObject.SetActive(false);
         }
 
         private static void Place(OperationModel model,OpPose pose,float x)
@@ -205,7 +228,8 @@ namespace BastionMarch.Presentation.Bastions
             model.Sample(time,distance,roof,gun,h.Roof.Status=="fired" ? age : 10,
                 h.Bow.Status=="fired" ? age : 10,h.Bow.Weapon,game.Cutaway,game.Effects,
                 t,observe,!fresh && live && time>_start,(float)pose.Y,(float)pose.Pitch,
-                pose.East ? null : _route,game.Domestic,Rotation(game),game.Designing && game.DemonstrateLift,!pose.East && game.ShaftCutaway);
+                pose.East ? null : _route,game.Domestic,Rotation(game),game.Designing && game.DemonstrateLift,
+                !pose.East && game.ShaftCutaway,swing);
             if(!live || !observe || (pose.East ? _otherHit : _hit)) return;
             if(pose.East) _otherHit=true; else _hit=true;
             if(!game.Effects || fresh) return;
@@ -218,7 +242,7 @@ namespace BastionMarch.Presentation.Bastions
                     if(pose.East) model.RemoteFieldHit(point,f.ShieldNormal,time);
                     continue;
                 }
-                model.Contact(point,pose.LocalVector(f.Path.Tangent(f.Until)).Unit,f.Path.Weapon,time);
+                model.Contact(point,pose.LocalVector(f.Path.Tangent(f.Until)).Unit,f.Path.Effect,time);
             }
         }
 
@@ -229,23 +253,24 @@ namespace BastionMarch.Presentation.Bastions
             if(t>phase+.03 && (!ray || t>.24f))
             {
                 if(f.Reflection.Length>.01 && t<phase+.27)
-                    Line(f.End,f.End+f.Reflection.Unit*(70*(t-phase)),offset,y,false);
+                    Line(f.End,f.End+f.Reflection.Unit*(70*(t-phase)),offset,y,Trail.Shell);
                 return;
             }
             double a=ray ? f.Until : Math.Min(f.Until,f.Age+t);
-            Line(f.Path.At(ray ? 0 : Math.Max(0,a-.042)),f.Path.At(a),offset,y,
-                f.Path.Weapon==RangeWeapon.Plasma || ray && f.Path.Weapon!=RangeWeapon.MachineGun);
+            var style=f.Path.Spec?.Rocket==true ? Trail.Rocket :
+                f.Path.Effect==RangeWeapon.Plasma ? Trail.Energy :
+                ray && f.Path.Effect!=RangeWeapon.MachineGun ? f.Path.Spec!=null ? Trail.Beam : Trail.Energy :
+                Trail.Shell;
+            Line(f.Path.At(ray ? 0 : Math.Max(0,a-.042)),f.Path.At(a),offset,y,style);
         }
 
-        private void Line(OpPoint a,OpPoint z,float dx,float dy,bool blue)
+        private void Line(OpPoint a,OpPoint z,float dx,float dy,Trail style)
         {
             var camera=dy==0 ? _camera : _scope;
             float radius=camera.orthographicSize*camera.aspect+1;
             float center=camera.transform.position.x;
             if(Math.Min(a.X,z.X)+dx>center+radius || Math.Max(a.X,z.X)+dx<center-radius) return;
-            if((_used%2==1)!=blue && _used<_lines.Length) _lines[_used++].gameObject.SetActive(false);
-            if(_used>=_lines.Length) return;
-            var line=_lines[_used++];
+            var line=Borrow(style);
             var v=z-a;
             line.localPosition=new Vector3(dx+(float)a.X,dy+(float)a.Y);
             line.localScale=new Vector3((float)v.Length,1,1);

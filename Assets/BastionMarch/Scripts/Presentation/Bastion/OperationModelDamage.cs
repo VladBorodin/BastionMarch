@@ -15,7 +15,8 @@ namespace BastionMarch.Presentation.Bastions
             private readonly Laminate _strip;
             private readonly Decals _atlas;
             private readonly LongGunEffects _fx;
-            private readonly Transform _outside, _inside, _root, _mast, _chassis;
+            private readonly Transform _outside, _inside, _root, _chassis;
+            private readonly ShowcaseExterior.OperationSkin _skin;
             private readonly ShowcaseExterior.OperationWeapons _arms;
             private readonly List<Record> _marks = new();
             private readonly Dictionary<int, Record> _observed = new();
@@ -24,11 +25,11 @@ namespace BastionMarch.Presentation.Bastions
             private int _cursor, _next, _lastTick = -1;
 
             internal HullMarks(Transform parent, OperationHull hull, bool owner, Material flat, LongGunEffects fx,
-                ShowcaseExterior.OperationWeapons arms, Transform mast, Transform chassis)
+                ShowcaseExterior.OperationWeapons arms, ShowcaseExterior.OperationSkin skin, Transform chassis)
             {
                 _root = parent;
                 _arms = arms;
-                _mast = mast;
+                _skin = skin;
                 _chassis = chassis;
                 _hull = hull;
                 _owner = owner;
@@ -52,7 +53,7 @@ namespace BastionMarch.Presentation.Bastions
 
             private Transform Part(OpScar item)
             {
-                if (item.Surface == OpSurface.Mast) return _mast;
+                if (item.Surface == OpSurface.Mast) return _skin.MastAt(item.RoomId);
                 if (item.Surface == OpSurface.Drive) return _chassis;
                 if (item.Surface is OpSurface.Base or OpSurface.Barrel && (uint)item.StationId < _hull.Posts.Count)
                     return _arms.Metal(item.StationId, item.Surface == OpSurface.Barrel);

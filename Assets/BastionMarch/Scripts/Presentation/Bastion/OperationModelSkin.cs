@@ -1,4 +1,5 @@
 using BastionMarch.Simulation.Combat;
+using System.Collections.Generic;
 using UnityEngine;
 using static BastionMarch.Presentation.Bastions.LongGunEffects;
 
@@ -9,8 +10,9 @@ namespace BastionMarch.Presentation.Bastions
         internal sealed partial class OperationSkin
         {
             private readonly OpFrame _frame;
-            private readonly Transform _cover, _mast, _beacon;
-            internal Transform Mast => _mast;
+            private readonly Transform _cover;
+            private readonly OperationHull _hull;
+            private readonly List<(int room, Transform mast, Transform light)> _aerials = new();
             internal Texture2D Relief { get; }
             private readonly Transform[] _fans = new Transform[2];
             private readonly SpriteRenderer[] _exhaust;
@@ -24,6 +26,7 @@ namespace BastionMarch.Presentation.Bastions
                 LongGunEffects fx)
             {
                 _metal = metal;
+                _hull = hull;
                 _cover = Node(root, "Operation side armour");
                 _frame = hull.Frame;
                 _width = (float)hull.Width;
@@ -66,23 +69,47 @@ namespace BastionMarch.Presentation.Bastions
                 face.Mount(_cover, "Operation service doors", metal, _lights);
                 symbols.Mount(insignia, "Operation insignia", metal);
                 belt.Mount(root, "Operation plate edges", metal);
+                // Only externally mounted radio equipment contributes to the
+                // silhouette. A disabled or missing post never spawns a spare.
+                if (hull.Design?.Modern == true)
+                {
+                    foreach (var room in hull.Aerials)
+                        Install(room.Id, OperationBallistics.MastBase(hull, room.Id), room.Key == 'A');
+                }
+                else Install(-1, OperationBallistics.MastBase(hull), false);
                 var deckGear = new Press();
                 _stack = _frame == OpFrame.Base ? Topside(deckGear, (float)hull.TurretPivot.X)
                     : WorkshopRoof(deckGear, hull, owner);
                 deckGear.Mount(root, "Operation catwalks", metal, _lights);
 
-                _mast = Node(root, "Operation mast");
-                var pin = OperationBallistics.MastBase(hull);
-                _mast.localPosition = P((float)pin.X, (float)pin.Y);
-                _beacon = Aerial(_mast, metal, flat);
                 _exhaust = fx.Pool(fx.Body, 16, Mask.Smoke, 3);
+
+                void Install(int room, OpPoint pin, bool radar)
+                {
+                    var mast = Node(root, room < 0 ? "Operation mast" : "Operation mast " + room);
+                    mast.localPosition = P((float)pin.X, (float)pin.Y);
+                    _aerials.Add((room, mast, Aerial(mast, metal, flat, radar, room)));
+                }
             }
 
-            internal void Sample(float time, bool cut, bool powered, bool radio, bool effects)
+            internal Transform MastAt(int room)
+            {
+                foreach (var item in _aerials)
+                    if (item.room < 0 || item.room == room) return item.mast;
+                return null;
+            }
+
+            internal void Sample(float time, bool cut, bool powered, bool radio, bool effects, bool observe)
             {
                 Visible(_cover, !cut);
-                Visible(_beacon, powered && radio);
-                _mast.localRotation = Quaternion.AngleAxis(radio ? 0 : 68, Vector3.forward);
+                if (observe)
+                    foreach (var item in _aerials)
+                    {
+                        float angle = item.room < 0 ? radio ? 0 : 68 :
+                            (float)OperationBallistics.MastAngle(_hull, item.room);
+                        Visible(item.light, powered && angle == 0);
+                        item.mast.localRotation = Quaternion.AngleAxis(angle, Vector3.forward);
+                    }
                 _lights.SetPowered(powered);
                 if (powered && !cut)
                     for (int i = 0; i < _fans.Length && _fans[i]; i++)

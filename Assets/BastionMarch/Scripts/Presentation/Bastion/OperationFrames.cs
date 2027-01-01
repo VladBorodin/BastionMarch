@@ -12,12 +12,16 @@ namespace BastionMarch.Presentation.Bastions
         {
             var back = new Press();
             var load = new Press();
+            bool terraces = hull.Design?.Modern == true;
             foreach (var room in hull.Rooms)
             {
                 float l = (float)room.Min.X, r = (float)room.Max.X;
                 float y = (float)room.Min.Y;
                 bool first = true, last = true;
                 bool shaft = hull.Design != null && room.Role == OpRole.Shaft;
+                var mount = terraces ? OpWeapons.For(room.Key, hull.Design.BowWeapon) : null;
+                bool silo = mount?.Height > 1 && room.Instance >= 0;
+                bool join = silo && hull.Rooms[room.Instance].Y - room.Y < mount.Height - 1;
                 float from = l;
                 foreach (var wall in hull.Walls)
                 {
@@ -27,7 +31,7 @@ namespace BastionMarch.Presentation.Bastions
                         if (room.Id == wall.A) last = false;
                         else first = false;
                     }
-                    else if (!shaft && wall.Passage && room.Id == wall.B)
+                    else if (!shaft && !join && wall.Passage && room.Id == wall.B)
                     {
                         float axis = (float)(wall.Start.X + wall.End.X) * .5f;
                         Girder(load, from, axis - .32f, y);
@@ -35,19 +39,45 @@ namespace BastionMarch.Presentation.Bastions
                         from = axis + .32f;
                     }
                 }
-                if (!shaft) Girder(load, from, r, y);
+                if (join) SiloDeck(load, l, r, y);
+                else if (!shaft) Girder(load, from, r, y);
                 else if (room.Y == 0) HatchSeat(load, l, r, y);
-                if (room.Y == hull.Decks - 1)
+                if (room.Y == hull.Decks - 1 || terraces && mount is { Bow: false } && room.Instance == room.Id)
                 {
                     if (shaft) HatchSeat(load, l, r, y + 2);
-                    else if (hull.Design != null && room.Role == OpRole.Turret)
+                    else if (silo) SiloDeck(load, l, r, y + 2);
+                    else if (terraces ? mount is { Bow: false } && (mount.Turret || !mount.Energy)
+                             : hull.Design != null && room.Role == OpRole.Turret)
                     {
                         float hatch = (l + r) * .5f;
                         Girder(load, l, hatch - .32f, y + 2);
-                        LadderWell(load, hatch, y + 2, OpRole.Turret);
+                        if (!terraces || mount.Turret) LadderWell(load, hatch, y + 2, OpRole.Turret);
+                        else
+                        {
+                            // Ammunition lift through the local roof. No access
+                            // ladder leading into an unmanned tripod.
+                            load.Panel(hatch - .34f, y + 1.67f, hatch + .34f, y + 2.03f, .29f, Steel);
+                            load.Bar(P(hatch - .21f, y + 1.89f), P(hatch + .21f, y + 1.89f), .04f, .32f, Ochre);
+                        }
                         Girder(load, hatch + .32f, r, y + 2);
                     }
                     else Girder(load, l, r, y + 2);
+                }
+                else if (terraces)
+                {
+                    // A lower deck can be only partially covered by the next.
+                    // Its neighbour already supplies the floor on covered cells.
+                    for (int x = room.X; x < room.X + room.Width; x++)
+                    {
+                        bool covered = false;
+                        foreach (var above in hull.Rooms)
+                            if (above.Y == room.Y + 1 && x >= above.X && x < above.X + above.Width)
+                            {
+                                covered = true;
+                                break;
+                            }
+                        if (!covered) Girder(load, x * 3, x * 3 + 3, y + 2);
+                    }
                 }
                 if (first) Pier(load, l, y, false);
                 if (last) Pier(load, r, y, false);
@@ -67,6 +97,18 @@ namespace BastionMarch.Presentation.Bastions
                     Pier(load, (float)wall.Start.X, (float)wall.Start.Y, wall.Passage);
             back.Mount(parent, "Operation structure", finish);
             load.Mount(parent, "Deck girders and portals", finish);
+        }
+
+        private static void SiloDeck(Press load, float l, float r, float y)
+        {
+            for (float x = l; x < r; x += 3)
+            {
+                Girder(load, x, x + .93f, y);
+                Girder(load, x + 2.07f, x + 3, y);
+                // Narrow catwalk on the near side of the launch tube.
+                load.Box(x + .89f, y - .047f, x + 2.11f, y + .021f, .904f, Shade);
+                load.Box(x + .89f, y + .021f, x + 2.11f, y + .049f, .91f, Bare);
+            }
         }
 
         private static void HatchSeat(Press load, float l, float r, float y)
@@ -129,6 +171,11 @@ namespace BastionMarch.Presentation.Bastions
         internal static float SectionLamp(OperationHull hull, OpRoom room, int cell)
         {
             if (hull.Design != null && room.Role == OpRole.Shaft) return Pitch * .5f;
+            if (hull.Design?.Modern == true && OpWeapons.For(room.Key) is { Bow: false } mount)
+            {
+                if (mount.Height > 1) return .52f;
+                if (room.Width == 1) return .65f;
+            }
             float centre = (room.X + cell) * 3 + 1.5f;
             foreach (var wall in hull.Walls)
                 if (room.Id == wall.A && wall.Passage && wall.Start.Y == wall.End.Y &&

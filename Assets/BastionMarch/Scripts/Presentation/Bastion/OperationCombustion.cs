@@ -113,7 +113,8 @@ namespace BastionMarch.Presentation.Bastions
                 bool main = roof <= bow;
                 _arms.Muzzle(main, out var mouth, out _);
                 float since = main ? roof : bow;
-                if (!main && weapon == RangeWeapon.MachineGun) since = Mathf.Repeat(since, .1f);
+                if (!main && weapon == RangeWeapon.MachineGun && _hull.Design?.Modern != true)
+                    since = Mathf.Repeat(since, .1f);
                 float strength = Mathf.Clamp01(1 - since * (main ? 3.9f : 5.2f));
                 var tint = !main && weapon == RangeWeapon.Plasma ? new Vector4(.24f, .76f, 1, 0)
                     : new Vector4(1, !main && (weapon is RangeWeapon.Laser or RangeWeapon.ContinuousLaser) ? .13f : .52f, .107f, 0);

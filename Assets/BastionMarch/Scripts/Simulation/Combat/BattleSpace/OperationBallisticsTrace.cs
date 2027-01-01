@@ -17,6 +17,7 @@ namespace BastionMarch.Simulation.Combat
         public OpPoint Reflection => Direction-2*OpPoint.Dot(Direction,Normal)*Normal;
         public double Incidence => Math.Acos(Math.Clamp(-OpPoint.Dot(Direction,Normal),0,1))*180/Math.PI;
         public int PanelId { get; }
+        public int RoomId { get; }
         public OpRole Part { get; }
         public int StationId { get; }
         public OpSurface Surface { get; }
@@ -29,15 +30,17 @@ namespace BastionMarch.Simulation.Combat
         internal sealed class Receipt
         {
             internal readonly OperationHull Hull;
-            internal readonly RangeWeapon Weapon;
-            internal readonly int Tick;
+            internal readonly RangeWeapon Weapon,Effect;
+            internal readonly int Tick,Energy;
             internal OpStrike? Applied;
             internal OpShieldPath Fields;
             internal int Absorbed;
-            internal Receipt(OperationHull hull,RangeWeapon weapon)
+            internal Receipt(OperationHull hull,OpTrajectory shot)
             {
                 Hull=hull;
-                Weapon=weapon;
+                Weapon=shot.Weapon;
+                Effect=shot.Effect;
+                Energy=shot.Energy;
                 Tick=hull.Tick;
             }
         }
@@ -46,7 +49,7 @@ namespace BastionMarch.Simulation.Combat
 
         internal OpContact(OpTrajectory shot,int age,OpPose target,double step,int panel,
             OpRole part,OpPoint normal,OpPoint direction,int station=-1,bool cover=false,
-            OpSurface surface=OpSurface.Hull,OpOutline shape=null)
+            OpSurface surface=OpSurface.Hull,OpOutline shape=null,int room=-1)
         {
             bool hit=part!=OpRole.Hull || panel>=0;
             PathTime=age+step;
@@ -63,17 +66,20 @@ namespace BastionMarch.Simulation.Combat
             // Freeze the part transform now. A replay, a later change of
             // elevation or the impact itself must never move its local anchor.
             var hull=target.Hull;
+            bool mast=part is OpRole.Radio or OpRole.Radar;
+            RoomId=station>=0 ? hull.Posts[station].RoomId : panel>=0 ? hull.Panels[panel].RoomId :
+                room>=0 ? room : mast ? hull.Find(part).Id : -1;
             var origin=station>=0 ? hull.Posts[station].Pivot :
-                part==OpRole.Radio ? OperationBallistics.MastBase(hull) : default;
+                mast ? OperationBallistics.MastBase(hull,RoomId) : default;
             double angle=surface==OpSurface.Barrel ? hull.Posts[station].Angle :
-                part==OpRole.Radio ? OperationBallistics.MastAngle(hull) : 0;
-            Surface=part==OpRole.Engine ? OpSurface.Drive : part==OpRole.Radio ? OpSurface.Mast :
+                mast ? OperationBallistics.MastAngle(hull,RoomId) : 0;
+            Surface=part==OpRole.Engine ? OpSurface.Drive : mast ? OpSurface.Mast :
                 station>=0 && surface!=OpSurface.Barrel ? OpSurface.Base : surface;
             SurfacePoint=angle==0 ? Local-origin : (Local-origin).Rotated(-angle);
             SurfaceDirection=angle==0 ? direction : direction.Rotated(-angle);
             SurfaceNormal=angle==0 ? normal : normal.Rotated(-angle);
             SurfaceDepth=shape?.Depth(SurfacePoint,SurfaceNormal) ?? 0;
-            Record=hit ? new Receipt(target.Hull,shot.Weapon) : null;
+            Record=hit ? new Receipt(target.Hull,shot) : null;
         }
     }
 
@@ -88,7 +94,7 @@ namespace BastionMarch.Simulation.Combat
             if(target.Hull.Shields.Count==0) return body;
             var path=FieldsAlong(shot,age,target,body);
             if(path==null) return body;
-            var hit=path.Preview(shot.Weapon);
+            var hit=path.Preview(shot.Effect);
             hit.Record.Fields=path;
             return hit;
         }
@@ -115,7 +121,7 @@ namespace BastionMarch.Simulation.Combat
         {
             private readonly OpPoint _origin,_velocity,_halfAcceleration;
             private double _limit,_incidence;
-            private int _panel,_station;
+            private int _panel,_station,_room;
             private OpRole _part;
             private OpPoint _normal;
             private OpSurface _surface;
@@ -130,7 +136,7 @@ namespace BastionMarch.Simulation.Combat
                 _limit=Math.Min(1,shot.Duration-age);
                 _incidence=-1;
                 _panel=-1;
-                _station=-1;
+                _station=_room=-1;
                 _part=OpRole.Hull;
                 _normal=default;
                 _surface=OpSurface.Hull;
@@ -139,7 +145,7 @@ namespace BastionMarch.Simulation.Combat
 
             internal OpContact Contact(OpTrajectory shot,int age,OpPose target) =>
                 new(shot,age,target,_limit,_panel,_part,_normal,
-                (_velocity+2*_limit*_halfAcceleration).Unit,_station,surface:_surface,shape:_shape);
+                (_velocity+2*_limit*_halfAcceleration).Unit,_station,surface:_surface,shape:_shape,room:_room);
 
             internal bool Hit => _part!=OpRole.Hull || _panel>=0;
 
@@ -151,7 +157,7 @@ namespace BastionMarch.Simulation.Combat
                 _halfAcceleration=shot.Acceleration*.5;
                 _limit=shot.Duration;
                 _incidence=-1;
-                _panel=_station=-1;
+                _panel=_station=_room=-1;
                 _part=OpRole.Hull;
                 _normal=default;
                 _surface=OpSurface.Hull;
@@ -206,7 +212,7 @@ namespace BastionMarch.Simulation.Combat
             }
 
             private void Test(OpPoint start,OpPoint end,OpPoint normal,OpRole part,int panel,int station=-1,
-                OpSurface surface=OpSurface.Hull,OpOutline shape=null)
+                OpSurface surface=OpSurface.Hull,OpOutline shape=null,int room=-1)
             {
                 // Outward normals give signed distance d(t)=a*t²+b*t+c.
                 // At the entering root d'(t)=-sqrt(discriminant). Rationalize
@@ -244,6 +250,7 @@ namespace BastionMarch.Simulation.Combat
                 _part=part;
                 _panel=panel;
                 _station=station;
+                _room=room;
                 _surface=surface;
                 _shape=shape;
             }
@@ -251,8 +258,19 @@ namespace BastionMarch.Simulation.Combat
 
         private static readonly OpRole[] Fixtures={OpRole.Engine,OpRole.Turret,OpRole.Gun,OpRole.Radio};
 
-        public static OpPoint MastBase(OperationHull hull) =>
-            new(hull.Find(OpRole.Radar).Min.X+1.5,hull.Height);
+        public static OpPoint MastBase(OperationHull hull)
+        {
+            var radar=hull.Find(OpRole.Radar);
+            return radar==null ? default : new OpPoint(radar.Min.X+1.5,
+                hull.Design?.Modern==true ? radar.Max.Y : hull.Height);
+        }
+
+        public static OpPoint MastBase(OperationHull hull,int roomId)
+        {
+            if(hull.Design?.Modern!=true) return MastBase(hull);
+            var room=hull.Rooms[roomId];
+            return new OpPoint(room.Min.X+1.5,room.Max.Y);
+        }
 
         private static bool Bounds(OperationHull hull,OpRole role,out OpPoint low,out OpPoint high)
         {
@@ -290,15 +308,30 @@ namespace BastionMarch.Simulation.Combat
         {
             var hull=pose.Hull;
             bool bow=RangeArmament.Direct(shot.Weapon);
-            OpRole? mount=station!=null && station.Id>=2 ? null : bow ? OpRole.Gun : OpRole.Turret;
+            OpRole? mount=station!=null && station!=hull.Bow && station!=hull.Roof ? null :
+                bow ? OpRole.Gun : OpRole.Turret;
             var start=pose.Local(pivot);
             var end=pose.Local(shot.Muzzle);
             var delta=end-start;
-            double radius=bow ? .175 : .29;
+            double radius=station?.Spec!=null ? BarrelRadius(station) : bow ? .175 : .29;
+            // Near a bridge a long bow tube can enter the parapet before
+            // its muzzle. A projectile sweep starting there misses the entry.
+            if(field && station?.Spec?.Bow==true)
+                foreach(var obstacle in OpField.Cover)
+                {
+                    var left=new OpPoint(obstacle.Left,obstacle.Height);
+                    var right=new OpPoint(obstacle.Right,obstacle.Height);
+                    if(obstacle.Cuts(pivot.X,pivot.Y,shot.Muzzle.X,shot.Muzzle.Y) ||
+                        Distance(pivot,shot.Muzzle,left,right)<radius-Epsilon ||
+                        Distance(pivot,shot.Muzzle,left,new OpPoint(obstacle.Left,0))<radius-Epsilon ||
+                        Distance(pivot,shot.Muzzle,right,new OpPoint(obstacle.Right,0))<radius-Epsilon)
+                        return false;
+                }
             foreach (var panel in hull.Panels)
             {
                 if (panel.Hp<=0) continue;
-                if (mount==OpRole.Gun && panel.RoomId==hull.Bow.RoomId && panel.Normal.X>.99) continue;
+                if ((station?.InBow ?? bow) && panel.RoomId==(station?.RoomId ?? hull.Bow.RoomId) &&
+                    panel.Normal.X>.99) continue;
                 if (Distance(start,end,panel.Start,panel.End)<radius-Epsilon) return false;
             }
             foreach (var role in Fixtures)

@@ -48,6 +48,11 @@ namespace BastionMarch.Simulation.Combat
         public int DriveCount { get; private set; }
         public int HorsePower { get; private set; }
         public int RangeUnits { get; private set; }
+        public bool Modern { get; internal set; }
+        public int PatrolCost { get; internal set; }
+        public int ReturnCost { get; internal set; }
+        public int ManeuverCost { get; internal set; }
+        public int Posts { get; internal set; }
 
         internal OpReview(OpFrame frame)
         {
@@ -85,6 +90,8 @@ namespace BastionMarch.Simulation.Combat
             DriveCount=drives;
             HorsePower=power;
             RangeUnits=drives==0 ? 0 : (int)(FuelLimit*hull.Cruise/FuelRate);
+            Modern=hull.Design.Modern;
+            if(drives>0) OperationRun.PreviewPatrol(hull,this);
         }
     }
 }

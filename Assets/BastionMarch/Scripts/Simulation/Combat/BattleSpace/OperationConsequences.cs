@@ -6,8 +6,8 @@ namespace BastionMarch.Simulation.Combat
 {
     public sealed partial class OperationHull
     {
-        public OpMount Roof { get; }=new(true);
-        public OpMount Bow { get; }=new(false);
+        public OpMount Roof { get; private set; }=new(true);
+        public OpMount Bow { get; private set; }=new(false);
         private int[] _smoke,_fire;
         private int _leak;
         public bool Working(OpRole role)
@@ -193,7 +193,7 @@ namespace BastionMarch.Simulation.Combat
                 s.Seal=0;
                 if(s.Mark==OpMark.Hole) s.Mark=OpMark.Patch;
             }
-            TurretHp=GunHp=DriveHp=100;
+            DriveHp=100;
             Fuel=FuelLimit;
             Shells=ShellLimit;
             Belts=BeltLimit;
@@ -220,6 +220,8 @@ namespace BastionMarch.Simulation.Combat
         public int Fired { get; internal set; }
         public double Angle { get; internal set; }
         public string Status { get; internal set; }="hold";
+        public int Deployment { get; internal set; }
+        public const int DeploymentPhases=2;
         public RangeWeapon Weapon { get; internal set; }
         public double Traverse { get; internal set; }
         internal int Feeding;
@@ -239,6 +241,7 @@ namespace BastionMarch.Simulation.Combat
         {
             Delivery=default;
             Heat=Delay=0;
+            Deployment=0;
             Status="hold";
             Report=null;
             ReportTick=0;

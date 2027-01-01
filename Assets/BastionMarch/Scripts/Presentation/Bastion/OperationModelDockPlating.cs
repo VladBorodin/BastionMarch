@@ -21,8 +21,11 @@ namespace BastionMarch.Presentation.Bastions
                             GearAccess(m, (float)room.Center.X, (float)room.Center.Y);
                         if (room.Role == OpRole.Hangar && layout.Fix(room))
                             Shutter(m, (float)room.Min.X, (float)room.Max.X, room.Y * Deck);
-                        if (room.Role == OpRole.Turret && room.Width >= 2 && layout.Fix(room))
-                            BatteryWell(m, (float)room.Min.X, (float)room.Max.X, room.Y * Deck, room.Key == 'T');
+                        var spec = hull.Design?.Modern == true ? OpWeapons.For(room.Key) : null;
+                        if ((room.Role == OpRole.Turret || spec?.Turret == true || spec?.Heavy == true) &&
+                            room.Width >= 2 && layout.Fix(room))
+                            BatteryWell(m, (float)room.Min.X, (float)room.Max.X, room.Y * Deck,
+                                room.Key == 'T' || spec?.Heavy == true);
                     }
                     var pilot = hull.Find(OpRole.Helm);
                     if (layout.Fix(pilot))

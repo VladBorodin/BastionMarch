@@ -5084,7 +5084,7 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491026
-    m_Localized: "Ход    /    {0} фаз"
+    m_Localized: "Ход  /  Фаз {0}"
     m_Metadata:
       m_Items: []
   - m_Id: 8028773371491027
@@ -6961,6 +6961,614 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 8028773371491664
     m_Localized: "Профиль качества"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491665
+    m_Localized: "Развёртывание орудия"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491666
+    m_Localized: "Нужна остановка"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491667
+    m_Localized: "Транспорт без орудий. Доступны манёвр, дозор, дым и отход."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491668
+    m_Localized: "Группы"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491669
+    m_Localized: "Все посты"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491670
+    m_Localized: "Артиллерия"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491671
+    m_Localized: "Прямая наводка"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491672
+    m_Localized: "Оборона"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491673
+    m_Localized: "Исправно {0} из {1}    /    запрет {2}    /    личные цели {3}    /    {4}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491674
+    m_Localized: "Передать расчётам"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491675
+    m_Localized: "Удержать огонь группы"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491676
+    m_Localized: "Бронебойный"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491677
+    m_Localized: "Фугасная ракета"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491678
+    m_Localized: "Щит заряжается"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491679
+    m_Localized: "Щит обесточен"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491680
+    m_Localized: "Поле активно"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491681
+    m_Localized: "Обратный путь под угрозой"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491682
+    m_Localized: "На отход {0}   /   запас {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491683
+    m_Localized: "Питание орудий"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491684
+    m_Localized: "Питание щита"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491685
+    m_Localized: "Учебный пожар"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491686
+    m_Localized: "Выберите отсек для учебного пожара"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491687
+    m_Localized: "Учебный пожар    /    {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491688
+    m_Localized: "Отменить пожар"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491689
+    m_Localized: "Открыть верфь 2.0"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491690
+    m_Localized: "ВЕРФЬ   /   2.0"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491691
+    m_Localized: "Опытный образец"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491692
+    m_Localized: "Взять за основу опытный образец?"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491693
+    m_Localized: "Каркас"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491694
+    m_Localized: "Модули"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491695
+    m_Localized: "Оружие"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491696
+    m_Localized: "Защита"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491697
+    m_Localized: "03   БОЕПИТАНИЕ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491698
+    m_Localized: "01   БАШНИ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491699
+    m_Localized: "02   ЛЁГКИЕ УСТАНОВКИ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491700
+    m_Localized: "03   КУРСОВЫЕ ОРУДИЯ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491701
+    m_Localized: "04   СВЕРХТЯЖЁЛЫЕ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491702
+    m_Localized: "05   РАКЕТНЫЕ СИСТЕМЫ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491703
+    m_Localized: "* Обязательные модули. Вместо гаража допустим штурмовой пост."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491704
+    m_Localized: "01   ОБВОДЫ КОРПУСА"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491705
+    m_Localized: "Добавить секции"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491706
+    m_Localized: "Вырезать секции"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491707
+    m_Localized: "Выделите прямоугольник на сетке. Резак убирает только пустой каркас. Модули останутся целы."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491708
+    m_Localized: "02   Палубы и шахта"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491709
+    m_Localized: "Оставьте сплошную колонну под лифт от днища до крыши."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491710
+    m_Localized: "03   Нос и уступы"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491711
+    m_Localized: "Нос справа. Для башен и антенн оставьте уступы открытыми."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491712
+    m_Localized: "04   Оснащение"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491713
+    m_Localized: "Ставьте модули в каркас. Щелчок по ошибке ведёт к её причине."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491714
+    m_Localized: "К оснащению   ›"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491715
+    m_Localized: "ИЗЛУЧАТЕЛИ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491716
+    m_Localized: "Местный   /   {0} × 1"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491717
+    m_Localized: "Общий   /   {0} × 1"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491718
+    m_Localized: "Заряд {0} · цена {1} · сеть {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491719
+    m_Localized: "Поставьте за рядом из трёх ровных бронеплит. При наведении видна зона прикрытия."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491720
+    m_Localized: "Защищает весь корпус. Рядом можно поставить независимый излучатель."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491721
+    m_Localized: "ЗАЩИТА КОРПУСА"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491722
+    m_Localized: "Щитов {0}  /  заряд {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491723
+    m_Localized: "Исправьте ошибки чертежа для расчёта защиты."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491724
+    m_Localized: "Зарядка {0} · резерв сети {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491725
+    m_Localized: "На исправном чертеже с излучателями появится расчёт запуска."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491726
+    m_Localized: "Фаза запуска без стрельбы при полной АКБ\nПервый щит — {0}\nВсе щиты — {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491727
+    m_Localized: "Часть полей не выйдет на режим. Проверьте энергию и доступ бригад."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491728
+    m_Localized: "Курсовое N"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491729
+    m_Localized: "Орудийные посты"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491730
+    m_Localized: "К дозору / назад"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491731
+    m_Localized: "Ход за 10 фаз"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491732
+    m_Localized: "Ни одному орудию не нужна подача со склада."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491733
+    m_Localized: "{0} × {1}    /    {2} кг    /    сеть {3:+0;-0;0}    /    бригада {4}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491734
+    m_Localized: "Снять модуль"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491735
+    m_Localized: "Один щелчок снимает модуль целиком. Под ним остаётся каркас."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491736
+    m_Localized: "Выделите прямоугольник. Резак убирает только пустые секции каркаса."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491737
+    m_Localized: "Курсор пересёк границу клетки. Демонтаж отменён."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491738
+    m_Localized: "Ctrl + [key:Select] — снять · Alt + [key:Select] — образец · [key:Pan] — сдвиг · [key:Undo] — отменить"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491739
+    m_Localized: "[key:Select] — правка · [key:Delete] — снять · [key:Pan] — сдвиг · [key:Undo] — отменить"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491740
+    m_Localized: "Вырезать"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491741
+    m_Localized: "Добавить"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491742
+    m_Localized: "Нужен свободный участок каркаса по размеру модуля."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491743
+    m_Localized: "Сначала снимите модуль."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491744
+    m_Localized: "Освободите колонну каркаса от днища до крыши."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491745
+    m_Localized: "Один щелчок заполняет свободную колонну каркаса шахтой от днища до крыши."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491746
+    m_Localized: "Тяжёлая башня на двух секциях. Над основанием должен быть свободный сектор."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491747
+    m_Localized: "Средняя артиллерийская башня на двух секциях крыши или открытого уступа."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491748
+    m_Localized: "На правом краю палубы. Тип штатного курсового орудия выберите в паспорте справа."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491749
+    m_Localized: "Лёгкая установка на крыше или уступе. Патроны поступают из погреба."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491750
+    m_Localized: "По 32 места на секцию. Отделяйте от топлива и погребов хотя бы палубой."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491751
+    m_Localized: "На свободном участке крыши или уступе. Обнаруживает и сопровождает цели."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491752
+    m_Localized: "Переустановите модуль целиком. Башням T и Y нужны две секции, ракетной шахте — три палубы."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491753
+    m_Localized: "Освободите над постом крышу или перенесите его на открытый уступ."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491754
+    m_Localized: "Курсовое орудие должно выходить на правый край палубы."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491755
+    m_Localized: "Мало топлива на путь к дозору, возвращение и 10 фаз движения. Добавьте бак."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491756
+    m_Localized: "Каюты над опасным отсеком или под ним. Межпалубное перекрытие снижает риск."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491757
+    m_Localized: "Нет вооружения. Транспорт может выйти без орудий."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491758
+    m_Localized: "Осадной башне нужны погреб и автоподача. Проверьте маршрут подачи."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491759
+    m_Localized: "Установите погреб для запаса снарядов и пулемётных лент."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491760
+    m_Localized: "Антенна"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491761
+    m_Localized: "Резерв связи на крыше или уступе. На борту всё равно нужна радиорубка."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491762
+    m_Localized: "Лёгкая пушка"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491763
+    m_Localized: "Компактная пушечная башня. Для огня прямой наводкой с уступа нужна линия до цели."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491764
+    m_Localized: "Башня ПТО"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491765
+    m_Localized: "Башня с противоброневым орудием. Требует две секции и запас снарядов."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491766
+    m_Localized: "Рот. пулемёт"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491767
+    m_Localized: "Многоствольный пулемёт в башне. Длинные очереди быстро расходуют ленты."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491768
+    m_Localized: "Автопушка"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491769
+    m_Localized: "Многоствольная башенная автопушка. Стреляет очередями по три снаряда."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491770
+    m_Localized: "Лаз. башня"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491771
+    m_Localized: "Башенный лазер с импульсным и непрерывным режимами. Оставьте запас энергии."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491772
+    m_Localized: "Плазм. башня"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491773
+    m_Localized: "Плазменное орудие в башне. Вызывает сильный нагрев брони, расходует энергию."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491774
+    m_Localized: "Миномёт"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491775
+    m_Localized: "Лёгкий миномёт на опоре. Ведёт навесной огонь фугасными минами."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491776
+    m_Localized: "ПВО 37 мм"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491777
+    m_Localized: "Зенитная автопушка с подачей из погреба. Пока работает только по наземным целям."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491778
+    m_Localized: "Лазер ПВО"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491779
+    m_Localized: "Лёгкая лазерная установка ПВО. Пока работает только по наземным целям."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491780
+    m_Localized: "Пушка ПТО"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491781
+    m_Localized: "Курсовая противоброневая пушка в носу. Нужна прямая видимость цели."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491782
+    m_Localized: "Лазер"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491783
+    m_Localized: "Курсовой лазер. Для непрерывного прожига нужен запас энергии в батареях."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491784
+    m_Localized: "Плазма"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491785
+    m_Localized: "Курсовой плазмоган для нагрева брони. Установите у правого края палубы."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491786
+    m_Localized: "Гатлинг"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491787
+    m_Localized: "Крупнокалиберное курсовое орудие. Снаряды подаются из погреба."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491788
+    m_Localized: "Гаубица"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491789
+    m_Localized: "Носовая гаубица. Стреляет по навесной траектории, поддерживает смену снарядов."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491790
+    m_Localized: "Тяж. ПТО"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491791
+    m_Localized: "Сверхтяжёлое курсовое ПТО. Четыре секции в носу, два выстрела до перезарядки."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491792
+    m_Localized: "Осадная САУ"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491793
+    m_Localized: "Осадное курсовое орудие на шести секциях. Учитывайте долгую перезарядку."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491794
+    m_Localized: "Тяж. лазер"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491795
+    m_Localized: "Тяжёлый носовой лазер. Проверьте запас энергии перед непрерывным огнём."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491796
+    m_Localized: "Тяж. плазма"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491797
+    m_Localized: "Тяжёлое плазменное орудие для носовой части. Высокое энергопотребление."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491798
+    m_Localized: "Осадная башня"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491799
+    m_Localized: "Три из шести секций основания отведены под подачу. Нужны погреб и автоподача."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491800
+    m_Localized: "Ракетный блок"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491801
+    m_Localized: "Пакетная установка на двух секциях. Боезапас из погреба, наведение по площади."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491802
+    m_Localized: "Шахта БР"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491803
+    m_Localized: "Вертикальная шахта на три палубы. Баллистическая ракета без самонаведения."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491804
+    m_Localized: "Тяж. шахта"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491805
+    m_Localized: "Тяжёлая ракетная шахта. Выделите две секции на трёх палубах с открытой крышей."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491806
+    m_Localized: "До {0} м · в орудии {1} · за выстрел {2} · нагрев {3} · цикл в фазах {4}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491807
+    m_Localized: "До {0} м · энергия {1} · нагрев {2} · цикл в фазах {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491808
+    m_Localized: "До {0} м · импульс / луч · энергия {1}/{2} · нагрев {3}/{4} · цикл в фазах {5}/{6}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491809
+    m_Localized: "На стоянке · фаз на подготовку {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491810
+    m_Localized: "Ctrl + [key:Select] — снять"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491811
+    m_Localized: "Перетащите модуль на каркас или поменяйте местами два модуля одинакового размера."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491812
+    m_Localized: "Перетащите модуль на каркас. Копируется весь модуль, включая вертикальную шахту."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491813
+    m_Localized: "Лифт · палуб {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491814
+    m_Localized: "Секции каркаса"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491815
+    m_Localized: "Выделите прямоугольник мышью. Нос справа, нижняя палуба A."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491816
+    m_Localized: "Снять секцию"
     m_Metadata:
       m_Items: []
   references:

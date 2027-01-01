@@ -10,7 +10,8 @@ namespace BastionMarch.Simulation.Combat
         private void CheckOutfit(OpReview report)
         {
             foreach(var key in OpBlueprint.Required)
-                if(!Rooms.Any(r=>r.Key==key))
+                if(Design.Modern && key is 'T' or 'N' or 'M') continue;
+                else if(!Rooms.Any(r=>r.Key==key))
                 {
                     if(key=='K' && Rooms.Any(r=>r.Key=='I')) report.Mark("footOnly",1,key:'K');
                     else report.Mark("missing",key:key);
@@ -22,6 +23,7 @@ namespace BastionMarch.Simulation.Combat
             double roofEnd=Rooms[Rooms.Count-1].Max.X;
             foreach(var room in Rooms)
             {
+                if(Design.Modern && room.Key!='K') continue;
                 bool duplicate=room.Key switch
                 {
                     'T'=>++main>1,'N'=>++bow>1,'Y'=>++aux>1,'U'=>++light>2,_=>false
@@ -60,7 +62,12 @@ namespace BastionMarch.Simulation.Combat
                         break;
                 }
             }
-            if(main+aux>Rooms.Count(r=>r.Key=='M')) report.Mark("supply",1,key:'M');
+            if(Design.Modern) ReviewBatteries(report);
+            else
+            {
+                report.Posts=main+bow+aux+light;
+                if(main+aux>Rooms.Count(r=>r.Key=='M')) report.Mark("supply",1,key:'M');
+            }
             foreach(var edge in Walls)
             {
                 var a=Rooms[edge.A];
@@ -115,13 +122,18 @@ namespace BastionMarch.Simulation.Combat
                 if(hotA || a.Role is OpRole.Engine or OpRole.Generator) excluded[b.Id]=true;
                 if(hotB || b.Role is OpRole.Engine or OpRole.Generator) excluded[a.Id]=true;
                 if(hotA && b.Key=='Q' || hotB && a.Key=='Q')
-                    report?.At("housing",2,a.Key=='Q' ? a : b,DesignLeft);
+                {
+                    bool separated=Design?.Modern==true && a.Y!=b.Y && !edge.Passage;
+                    report?.At(separated ? "housingDeck" : "housing",separated ? 1 : 2,
+                        a.Key=='Q' ? a : b,DesignLeft);
+                }
             }
             var shared=new List<OpRoom>();
             foreach(var room in Rooms)
             {
                 if(room.Key=='Q') room.Habitat=HabitationKind.Bunks;
-                else if(!excluded[room.Id] && room.Role is OpRole.Hull or OpRole.Command
+                else if(!excluded[room.Id] && room.Key!='a' && room.Instance<0 &&
+                    room.Role is OpRole.Hull or OpRole.Command
                     or OpRole.Helm or OpRole.Radio or OpRole.Hospital or OpRole.Scouts
                     or OpRole.Engineers or OpRole.Assault) shared.Add(room);
             }

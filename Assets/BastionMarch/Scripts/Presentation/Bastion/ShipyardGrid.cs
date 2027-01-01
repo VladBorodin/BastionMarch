@@ -17,6 +17,11 @@ namespace BastionMarch.Presentation.Bastions
         internal ShipyardDesk Desk;
         internal OpBlueprint Plan;
         internal OperationHull Model;
+        internal OperationHull FieldPreview;
+        internal Text[] ColumnLabels,DeckLabels;
+        internal char Brush='.';
+        internal int EmitterWidth;
+        internal bool Cut;
         internal int Layer;
         internal Vector2Int Hover=new(-1,-1), Pin=new(-1,-1);
         internal readonly List<int> Route=new();
@@ -69,6 +74,12 @@ namespace BastionMarch.Presentation.Bastions
             var end=At(32,6);
             _offset+=new Vector2(Mathf.Clamp(Origin.x,Mathf.Min(32,W-32-Cell*32),Mathf.Max(32,W-32-Cell*32))-Origin.x,
                 Mathf.Clamp(end.y,Mathf.Min(46,H-62-6*Cell),Mathf.Max(46,H-62-6*Cell))-end.y);
+            if(ColumnLabels!=null)
+                for(int i=0;i<ColumnLabels.Length;i++)
+                    ColumnLabels[i].rectTransform.anchoredPosition=new Vector2(At(i+.5f,0).x-13,23-H);
+            if(DeckLabels!=null)
+                for(int i=0;i<DeckLabels.Length;i++)
+                    DeckLabels[i].rectTransform.anchoredPosition=new Vector2(Mathf.Max(1,Origin.x-27),11-At(0,i+.5f).y);
             SetVerticesDirty();
         }
 
@@ -193,8 +204,10 @@ namespace BastionMarch.Presentation.Bastions
         internal static int Tint(char k)=>k switch
         {
             'J'=>0x54cdf3,'X' or 'S'=>0x668188,'D' or 'B' or 'F' or 'G'=>0xc69a56,
-            'M' or 'T' or 'Y' or 'N' or 'U' or 'L'=>0xc97355,
-            'C' or 'O' or 'R' or 'A'=>0x608fbd,'I' or 'E' or 'Z' or 'K'=>0x9693c3,
+            'M' or 'L'=>0xc97355,
+            'C' or 'O' or 'R' or 'A' or 'a'=>0x608fbd,'I' or 'E' or 'Z' or 'K'=>0x9693c3,
+            _ when OpWeapons.For(k) is { } gun=>gun.Rocket ? 0xc98eab : gun.Energy ? 0x7cc4da :
+                gun.Heavy ? 0xf1aa57 : gun.Flak ? 0xf8c572 : 0xc97355,
             _=>0x58ab99
         };
 
@@ -226,8 +239,13 @@ namespace BastionMarch.Presentation.Bastions
 
         private void Rim(Vector2 a,float s,int c,float n=2)
         {
-            Rect(a.x,a.y,s,n,c);Rect(a.x,a.y+s-n,s,n,c);
-            Rect(a.x,a.y,n,s,c);Rect(a.x+s-n,a.y,n,s,c);
+            Box(a,s,s,c,n);
+        }
+
+        private void Box(Vector2 a,float w,float h,int c,float n=2)
+        {
+            Rect(a.x,a.y,w,n,c);Rect(a.x,a.y+h-n,w,n,c);
+            Rect(a.x,a.y,n,h,c);Rect(a.x+w-n,a.y,n,h,c);
         }
 
         private void Wheel(Vector2 xy,float radius,float width,int c)
@@ -248,6 +266,25 @@ namespace BastionMarch.Presentation.Bastions
             void L(float x,float y,float a,float b,float w=1.35f)=>
                 Edge(p+new Vector2(x,y)*u,p+new Vector2(a,b)*u,Mathf.Max(1,u*w),color);
             void Ring(float n)=>Wheel(p,u*n,Mathf.Max(1,u*1.25f),color);
+            if(OpWeapons.For(k) is { } gun)
+            {
+                if(gun.Rocket)
+                {
+                    L(-3,6,-3,-1);L(3,6,3,-1);L(-3,-1,0,-6);L(0,-6,3,-1);
+                    L(-2,3,2,3);L(-3,3,-6,6);L(3,3,6,6);
+                    if(gun.Height>1) L(-6,8,6,8);
+                    return;
+                }
+                float lift=gun.Bow ? 0 : gun.Flak || k=='h' ? -6 : -4;
+                L(-6,5,5,5,2);
+                if(gun.Turret) { L(-5,3,-4,-1); L(-4,-1,-1,-2); L(-1,-2,2,3); }
+                else L(-3,4,-1,0,2);
+                L(-1,0,6,lift,gun.Heavy ? 3 : 1.6f);
+                if(gun.Rotary) { L(-1,-2,6,lift-2); L(-1,2,6,lift+2); }
+                if(gun.Energy) { L(3,lift-1,5,lift+2); L(6,lift-2,7,lift); }
+                if(gun.Heavy) L(-5,7,5,7);
+                return;
+            }
             switch(k)
             {
                 case 'X': L(-5,-5,5,5); L(5,-5,-5,5); break;
@@ -263,12 +300,11 @@ namespace BastionMarch.Presentation.Bastions
                 case 'Q': L(-6,2,6,2,2);L(-5,-4,-5,5);L(5,1,5,5);L(-3,-1,5,-1,2);break;
                 case 'O': Ring(5); L(0,-6,0,6);L(-6,0,6,0);break;
                 case 'A': Ring(5);L(0,0,5,-5);L(-1,0,1,0,2);break;
+                case 'a': L(0,-5,0,6);L(-4,6,4,6);L(-5,-1,-5,-5);L(5,-1,5,-5);L(-2,-3,2,-3,2);break;
                 case 'R': L(0,-4,0,6);L(-4,6,4,6); L(-5,-4,-3,0);L(-3,0,3,0);L(3,0,5,-4);break;
                 case 'K': L(-5,-5,5,-5);L(-5,-6,-5,5);L(5,-6,5,5);L(-3,-2,3,-2);L(-3,1,3,1);break;
                 case 'L': L(-6,0,6,0,2);L(2,-4,6,0);L(2,4,6,0);break;
                 case 'W': case 'E': L(-5,5,3,-3,2); L(0,-5,0,-2);L(0,-2,3,0);L(3,0,6,-2);if(k=='E')L(-4,-5,5,5);break;
-                case 'T': case 'Y': case 'N': case 'U':
-                    L(-6,4,5,4,2);L(-3,1,0,-2,k=='T'?4:2);L(0,-2,6,k=='N'?-2:-5,k=='U'?1:2); break;
                 case 'I': L(0,-6,-5,5); L(0,-6,5,5); L(-3,1,3,1); break;
                 case 'Z': L(-6,0,0,-4);L(0,-4,6,0);L(-6,0,0,4);L(0,4,6,0);Ring(1.7f);break;
                 case 'P': Ring(4);L(-7,0,-4,0);L(4,0,7,0);L(-1,-2,2,0);L(-1,2,2,0);break;
@@ -278,6 +314,43 @@ namespace BastionMarch.Presentation.Bastions
 
         private Vector2 Place(OpPoint p) => At(PlanLeft+(float)p.X/3,(float)p.Y/2);
         private int PlanLeft => Model.DesignLeft;
+
+        private void DisplayFields()
+        {
+            var hull=FieldPreview ?? Model;
+            if(hull==null || Layer!=0) return;
+            int tint=Tint('J');
+            Vector2 PointAt(OpPoint p)=>At(hull.DesignLeft+(float)p.X/3,(float)p.Y/2);
+            bool global=false;
+            foreach(var field in hull.Shields)
+            {
+                var a=PointAt(field.Start);
+                var b=PointAt(field.End);
+                if(field.Side==OpShieldSide.Global)
+                {
+                    if(global) continue;
+                    global=true;
+                    Box(new Vector2(a.x,b.y),b.x-a.x,a.y-b.y,tint,2);
+                }
+                else Edge(a,b,3,tint);
+                Rect(a.x-3,a.y-3,6,6,tint);
+                Rect(b.x-3,b.y-3,6,6,tint);
+            }
+        }
+
+        private void MountGuides()
+        {
+            if(Brush is '.' or 'X' or 'J') return;
+            if(Brush is not ('A' or 'a' or 'D' or 'K' or 'S') && OpWeapons.For(Brush)==null) return;
+            for(int y=0;y<OpBlueprint.Height;y++)
+            for(int x=0;x<OpBlueprint.Width;x++)
+            {
+                if(Plan.Rows[y][x]!='X' || !Plan.CanMount(x,y,Brush)) continue;
+                var mark=At(x+.5f,y+.5f);
+                Rect(mark.x-Cell*.4f,mark.y-Cell*.4f,Cell*.8f,Cell*.8f,Cyan,82);
+                Rect(mark.x-Cell*.23f,mark.y+Cell*.29f,.46f*Cell,3,Cyan);
+            }
+        }
 
         protected override void OnPopulateMesh(VertexHelper v)
         {
@@ -329,6 +402,16 @@ namespace BastionMarch.Presentation.Bastions
                     else Icon('S',center,0xbbcec3);
                     continue;
                 }
+                int wide=1,high=1;
+                if(k=='D' || Layer!=3 && Plan.Modern)
+                {
+                    var box=Plan.Footprint(x,y);
+                    if(box.X!=x || box.Y!=y) continue;
+                    wide=box.Width;
+                    high=box.Height;
+                    a=At(x,y+high);
+                    center=At(x+wide*.5f,y+high*.5f);
+                }
                 int color=Tint(k);
                 if(Layer==3 && Model!=null)
                 {
@@ -342,13 +425,16 @@ namespace BastionMarch.Presentation.Bastions
                 }
                 else if(Layer!=0 && Model!=null && k!='S') color=0x45646b;
                 if(y>=decks) color=Red;
-                Rect(a.x+1,a.y+1,Cell-2,Cell-2,color);
-                Rect(a.x+2,a.y+2,Cell-4,Cell-4,0x0d1b20,162);
-                Rect(a.x+2,a.y+2,Cell-4,2,color,150);
+                Rect(a.x+1,a.y+1,Cell*wide-2,Cell*high-2,color);
+                Rect(a.x+2,a.y+2,Cell*wide-4,Cell*high-4,0x0d1b20,162);
+                Rect(a.x+2,a.y+2,Cell*wide-4,2,color,150);
+                for(int i=1;i<wide;i++) Rect(a.x+i*Cell-1,a.y+Cell*high-6,2,4,color,156);
+                for(int i=1;i<high;i++) Rect(a.x+2,a.y+i*Cell-1,4,2,color,156);
                 Icon(k,center,Layer==0 || k=='S' ? 0xf0f0d8 : color);
                 if(Plan.Rows[y][x]=='D' && y==0)
                 {
-                    var hub=At(x+.5f,-.41f);
+                    float axis=x+wide*.5f;
+                    var hub=At(axis,-.41f);
                     if(Plan.Frame==OpFrame.Gravity)
                     {
                         Rect(hub.x-Cell*.4f,hub.y-6,Cell*.8f,4,Cyan);
@@ -356,9 +442,9 @@ namespace BastionMarch.Presentation.Bastions
                     }
                     else if(Plan.Frame==OpFrame.Walker)
                     {
-                        Edge(At(x+.5f,0),hub,3,Wheat);
-                        Edge(hub,At(x+.25f,-.72f),3,Wheat);
-                        Edge(At(x,-.75f),At(x+.6f,-.75f),3,Wheat);
+                        Edge(At(axis,0),hub,3,Wheat);
+                        Edge(hub,At(axis-.25f,-.72f),3,Wheat);
+                        Edge(At(axis-.5f,-.75f),At(axis+.1f,-.75f),3,Wheat);
                     }
                     else
                     {
@@ -407,6 +493,8 @@ namespace BastionMarch.Presentation.Bastions
                 }
             }
 
+            DisplayFields();
+            MountGuides();
             foreach(var issue in Plan.Review().Issues)
                 if(issue.Severity>0 && OperationDraft.Inside(issue.X,issue.Y))
                 {
@@ -415,12 +503,40 @@ namespace BastionMarch.Presentation.Bastions
                     Rim(a,Cell,c);
                     Rect(a.x+Cell-8,a.y,8,8,c);
                 }
-            if(Valid(Pin)) Rim(At(Pin.x,Pin.y+1),Cell,0xffdb82,3);
+            if(Valid(Pin))
+            {
+                var span=Plan.Footprint(Pin.x,Pin.y);
+                Box(At(span.X,span.Y+span.Height),span.Width*Cell,span.Height*Cell,0xffdb82,3);
+            }
             if(Valid(Hover))
             {
-                var a=At(Hover.x,Hover.y+1);
-                Rect(a.x,a.y,Cell,Cell,0xc0ebe1,42);
-                Rim(a,Cell,0xf4fff3);
+                int x=Hover.x,y=Hover.y,wide=1,high=1;
+                int tint=Cut ? Red : 0xf4fff3;
+                if(Plan.Modern && Brush is not ('.' or 'X') && Plan.Rows[y][x]==Brush)
+                {
+                    // A completed installation under a stationary cursor is
+                    // an inspected footprint, not an invalid second stamp.
+                    (x,y,wide,high)=Plan.Footprint(x,y);
+                    tint=Cyan;
+                }
+                else if(Brush=='S')
+                {
+                    tint=Plan.CanMount(x,y,Brush) ? Cyan : Red;
+                    if(y<Plan.Review().Decks) { y=0; high=Plan.Review().Decks; }
+                }
+                else if(Brush is not ('.' or 'X'))
+                {
+                    var part=Plan.Part(Brush);
+                    wide=Brush=='J' ? EmitterWidth : part.Width;
+                    high=part.Height;
+                    tint=Brush=='J' ? FieldPreview==null ? Red : Cyan :
+                        Plan.CanMount(x,y,Brush) ? Cyan : Red;
+                }
+                else if(Cut || Brush=='.' && Plan.Modern)
+                    (x,y,wide,high)=Plan.Footprint(x,y);
+                var a=At(x,y+high);
+                Rect(a.x,a.y,Cell*wide,Cell*high,tint,42);
+                Box(a,Cell*wide,Cell*high,tint);
             }
             _v=null;
         }

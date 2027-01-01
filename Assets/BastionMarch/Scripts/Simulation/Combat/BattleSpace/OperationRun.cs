@@ -49,8 +49,8 @@ namespace BastionMarch.Simulation.Combat
         public int Seed { get; }
         public bool Ai { get; private set; }=true;
         public RangeWeather Weather { get; private set; }
-        public bool ReadyToSave => Stage==OpStage.Map || Stage==OpStage.Report ||
-            Stage==OpStage.Victory || Stage==OpStage.Defeat || Stage==OpStage.Battle && !Battle.Active;
+        public bool ReadyToSave => !Exercise && (Stage==OpStage.Map || Stage==OpStage.Report ||
+            Stage==OpStage.Victory || Stage==OpStage.Defeat || Stage==OpStage.Battle && !Battle.Active);
 
         public bool IsFront=>Player.IsFront;
         public static OperationRun Front(OpFrame frame,int seed=71)=>new(frame,seed,true);
@@ -81,11 +81,7 @@ namespace BastionMarch.Simulation.Combat
 
         private int Cost(int distance,ConvoyRoute road,out int duration)
         {
-            double speed=(double)ConvoyMobility.Speed(Player.Chassis,road)*
-                Math.Max(.05,Player.SpeedLimit/Player.Cruise);
-            duration=(int)Math.Ceiling(distance/speed);
-            double multiplier=road==ConvoyRoute.Rift ? 1.16 : 1;
-            return (int)Math.Ceiling(distance*Player.MobilityCost(Player.SpeedLimit)*multiplier/speed);
+            return PassageCost(Player,Player.SpeedLimit,distance,road,out duration);
         }
 
         public OpPassage Survey(OpPlace to,ConvoyRoute road=ConvoyRoute.Road)
@@ -102,18 +98,10 @@ namespace BastionMarch.Simulation.Combat
             if(block==OpBlock.Ready && ConvoyMobility.Check(Player.Chassis,road,false)!=RouteDenial.None)
                 block=OpBlock.Terrain;
             if(road<ConvoyRoute.Road || road>ConvoyRoute.Rift) return new OpPassage(Place,to,road,block,0,0,0,0);
-            int length=Length(Place,to,road);
-            if(bypass && PatrolGone && road==ConvoyRoute.Road) length=185;
+            int length=RoadLength(Place,to,road);
             int cost=Cost(length,road,out int time);
             if(block==OpBlock.Ready && cost>Player.Fuel) block=OpBlock.Fuel;
-            int reserve=0;
-            if(to!=OpPlace.Home)
-            {
-                var best=to==OpPlace.Patrol ? ConvoyRoute.Road : ConvoyMobility.Limit(Player.Chassis);
-                int distance=to==OpPlace.Redoubt && PatrolGone && best==ConvoyRoute.Road ?
-                    185 : Length(to,OpPlace.Home,best);
-                reserve=Cost(distance,best,out _);
-            }
+            int reserve=to==OpPlace.Home ? 0 : ReserveToHome(to);
             return new OpPassage(Place,to,road,block,length,cost,time,reserve);
         }
 
@@ -153,6 +141,7 @@ namespace BastionMarch.Simulation.Combat
 
         public bool Issue(BattleTimeSnapshot time,OpCommand cmd)
         {
+            if(cmd.ChargeShieldsFirst && (Player.Design?.Modern!=true || Player.Shields.Count==0)) return false;
             if(Stage!=OpStage.Battle || !Battle.Issue(time,cmd)) return false;
             var record=new List<int>{
                 3,cmd.X,cmd.Offset,cmd.Height,cmd.Angle,cmd.Course,cmd.Phases,cmd.Roof ? 1 : 0,
@@ -160,7 +149,8 @@ namespace BastionMarch.Simulation.Combat
                 (int)cmd.Kit,(int)cmd.Shell,(int)cmd.Direct,(int)cmd.Emergency,cmd.Priority};
             if(IsFront)
             {
-                record.AddRange(new[]{(int)cmd.Fire,cmd.Smoke ? 1 : 0,cmd.ScoutX});
+                int flags=(cmd.Smoke ? 1 : 0) | (cmd.ChargeShieldsFirst ? 2 : 0);
+                record.AddRange(new[]{(int)cmd.Fire,flags,cmd.ScoutX});
                 foreach(var post in Player.Posts)
                 {
                     var q=cmd.GetPost(post.Id);
@@ -267,12 +257,21 @@ namespace BastionMarch.Simulation.Combat
         // footer catches truncated records and a different simulation version.
         private const int MaxSaveLength=1000000,MaxRecords=50000;
 
+        // A modern drawing and its commands can coexist with earlier records
+        // in one refit history. Bound a record by the drawing grid, then check
+        // the exact post count of the hull deployed at that replay step.
+        private static int RecordLimit(bool front,bool custom,string line) =>
+            custom && line.StartsWith("10,",StringComparison.Ordinal) ? 3+OperationDrawing.MaxBytes :
+            custom && line.StartsWith("3,",StringComparison.Ordinal) ? 128+24*OpBlueprint.Width*OpBlueprint.Height :
+            front ? 256 : 160;
+
         public bool TrySave(out string data)
         {
             data=null;
             if(!ReadyToSave || _history.Count>MaxRecords) return false;
             string text=Save();
-            if(text.Length>MaxSaveLength || _history.Any(line=>line.Length>(IsFront ? 256 : 160))) return false;
+            if(text.Length>MaxSaveLength || _history.Any(line=>line.Length>RecordLimit(IsFront,Player.Design!=null,line)))
+                return false;
             data=text;
             return true;
         }
@@ -321,7 +320,7 @@ namespace BastionMarch.Simulation.Combat
                 CultureInfo.InvariantCulture)).ToArray();
             try
             {
-                if(lines[0].Length>280) return false;
+                if(lines[0].Length>(custom ? OperationDrawing.MaxBytes+64 : 280)) return false;
                 string prefix=lines[0].Substring(4);
                 OpBlueprint design=null;
                 if(custom)
@@ -340,7 +339,7 @@ namespace BastionMarch.Simulation.Combat
                 for(int i=1;i<lines.Length-1;i++)
                 {
                     string line=lines[i];
-                    if(line.Length>(front ? 256 : 160)) return false;
+                    if(line.Length>RecordLimit(front,custom,line)) return false;
                     if(custom && line.StartsWith("10,",StringComparison.Ordinal))
                     {
                         if(!OperationDrawing.Read(line.Substring(3),out var plan) || !run.Refit(plan)) return false;
@@ -373,17 +372,11 @@ namespace BastionMarch.Simulation.Combat
                     if(IsFront)
                     {
                         order.Fire=(OpFire)x[18];
-                        order.Smoke=x[19]==1;
+                        if(x[19]<0 || x[19]>3) return false;
+                        order.Smoke=(x[19]&1)!=0;
+                        order.ChargeShieldsFirst=(x[19]&2)!=0;
                         order.ScoutX=x[20];
-                        foreach(var p in Player.Posts)
-                        {
-                            int i=21+8*p.Id;
-                            order.SetPost(p.Id,new OpPostOrder
-                            {
-                                Mode=(OpMode)x[i],Weapon=(RangeWeapon)x[i+1],X=x[i+2],Offset=x[i+3],
-                                Height=x[i+4],Angle=x[i+5],Track=x[i+6]==1,Lead=x[i+7]==1
-                            });
-                        }
+                        order.RestorePosts(Player.Posts.Count,x);
                     }
                     return Issue(Battle.Time,order);
                 case 4 when x.Length==4: return Assign(x[1],(OpOrder)x[2],x[3]);
@@ -395,6 +388,20 @@ namespace BastionMarch.Simulation.Combat
                 case 11 when x.Length==3: return LiftOrder(x[1],(OpFreight)x[2]);
                 default: return false;
             }
+        }
+    }
+
+    public partial struct OpCommand
+    {
+        internal void RestorePosts(int count,int[] row)
+        {
+            _posts=new OpPostOrder[count];
+            for(int n=0,i=21;n<count;n++,i+=8)
+                _posts[n]=new OpPostOrder
+                {
+                    Mode=(OpMode)row[i], Weapon=(RangeWeapon)row[i+1], X=row[i+2], Offset=row[i+3],
+                    Height=row[i+4], Angle=row[i+5], Track=row[i+6]==1, Lead=row[i+7]==1
+                };
         }
     }
 }

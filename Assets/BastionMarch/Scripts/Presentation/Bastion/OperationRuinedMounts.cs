@@ -25,9 +25,12 @@ namespace BastionMarch.Presentation.Bastions
                     {
                         _remnants ??= new Transform[hull.Posts.Count];
                         piece = _remnants[i] = Node(root, "Operation wreck " + i);
-                        piece.localPosition = P((float)p.Pivot.X, i == 1 ? (float)p.Pivot.Y : (float)hull.Height);
-                        if (i == 1) piece.localRotation = Quaternion.Euler(0, 0, -90);
-                        float scale = i == 0 ? 1 : p.Artillery ? .63f : .394f;
+                        bool bow = p.Spec?.Bow ?? i == 1;
+                        double deck = p.Spec != null ? p.Pivot.Y - p.Spec.Elevation : bow ? p.Pivot.Y : hull.Height;
+                        piece.localPosition = P((float)p.Pivot.X, (float)deck);
+                        if (bow) piece.localRotation = Quaternion.Euler(0, 0, -90);
+                        float scale = p.Spec != null ? bow ? .49f : (float)p.Spec.Radius / 1.86f :
+                            i == 0 ? 1 : p.Artillery ? .63f : .394f;
                         piece.localScale = new Vector3(scale, scale, 1);
                         BrokenRing().Mount(piece, "Twisted seat", steel);
                     }

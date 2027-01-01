@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using BastionMarch.Presentation.Localization;
+using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Combat;
 using UnityEngine;
 
@@ -14,16 +15,12 @@ namespace BastionMarch.Presentation.Bastions
             Key(key,yes ? T("yes") : label,yes ? Fault : fill,enabled);
         }
 
-        private bool Mandatory(char key)=>key=='I' ? !Current.Rows.Any(row=>row.Contains('K')) :
-            OpBlueprint.Part(key,Current.Frame).Required &&
-            (key!='K' || !Current.Rows.Any(row=>row.Contains('I')));
-
         internal void Refresh()
         {
             bool valid=_built!=null;
             bool edit=!_showModel;
             bool refit=_game.Run!=null;
-            Set("head",O("yardTitle"));
+            Set("head",Current.Modern ? T("modern") : O("yardTitle"));
             Set("unit",(Dirty ? "*  " : "")+O("id"+Current.Frame));
             _editor.gameObject.SetActive(edit);
             _preview.gameObject.SetActive(!edit);
@@ -37,21 +34,10 @@ namespace BastionMarch.Presentation.Bastions
             Key("locale",BastionTexts.CurrentLanguageCode=="ru" ? "EN" : "RU");
             Key("yardSettings",BastionTexts.Ui("settings.title"));
             ActionKey("closeYard",T(edit ? refit ? "backMap" : "backHall" : "toPlan"));
-            Set("catalog",T("catalog"));
-            for(int i=0;i<_groups.Length;i++)
-            {
-                Set("grp"+i,T("grp"+i));
-                foreach(var k in _groups[i])
-                {
-                    bool required=Mandatory(k);
-                    bool chosen=_selected==k && _tool==0 && _layer==0;
-                    Key("part"+k,X(k)+(required ? " *" : ""),chosen ? Mint : Face);
-                }
-            }
-            Set("required",T("required"));
+            Catalogue();
             for(int i=0;i<4;i++)
             {
-                Key("tool"+i,T("tool"+i),_tool==i && _layer==0 ? i==3 ? Fault : Brass : Face);
+                Key("tool"+i,ToolCaption(i),_tool==i && _layer==0 ? i==3 ? Fault : Brass : Face);
                 Key("sheet"+i,T("sheet"+i),_layer==i ? Mint : Face,i==0 || valid);
             }
             Key("fitGrid",T("center"));
@@ -63,8 +49,9 @@ namespace BastionMarch.Presentation.Bastions
             Set("thickness",T("mm",Current.Armor));
             Key("steelPlus","+",Face,edit && Current.Armor<OpBlueprint.MaxArmor);
             Key("steelMinus","−",Face,edit && Current.Armor>OpBlueprint.MinArmor);
-            Set("mount",T("bow"));
-            Key("bowType",Gun(Current.BowWeapon),Face,edit);
+            Set("mount",T(Current.Modern ? "standardGun" : "bow"));
+            Key("bowType",Gun(Current.BowWeapon),Face,edit && (!Current.Modern || _selected=='N' ||
+                Current.Rows.Any(row=>row.Contains('N'))));
             Balance(Current.Review());
             Key("trial",T("trial"),Mint,valid);
             ActionKey("commission",T(refit ? "apply" : "launch"),Brass,valid &&
@@ -73,12 +60,12 @@ namespace BastionMarch.Presentation.Bastions
                 Key("sample"+j,O("layer"+j),_previewLayer==j ? Mint : Face);
             Key("backToPlan",T("toPlan"),Brass);
             _text["viewHelp"].enabled=GamePreferences.Hints;
-            _text["hint"].enabled=GamePreferences.Hints || Inside(_source);
             _buttons["yardLiftView"].button.gameObject.SetActive(!edit && _game.CanInspectLift);
             Key("yardLiftView",O(_game.ShaftCutaway ? "liftDoors" : "liftShaft"),_game.ShaftCutaway ? Mint : Face);
             Set("viewHelp",T("viewHelp"));
             Key("liftTest",T(_game.DemonstrateLift ? "liftStop" : "liftTest"),_game.DemonstrateLift ? Brass : Face,valid);
             Issues();
+            Brush();
             Tips();
         }
 
@@ -105,12 +92,17 @@ namespace BastionMarch.Presentation.Bastions
                 review.ShellLimit+"  /  "+review.BeltLimit,
                 review.KitLimit+"  /  "+review.SealLimit,
                 T("margin",(review.CapacityKg-review.MassKg)/1000f),
-                (_grid.Model!=null ? _grid.Model.ShieldSlots+" / 12" : "—")
+                _grid.Model!=null ? _grid.Model.ShieldSlots+" / "+BastionGrid.ShieldInstallationLimit : "—",
+                review.Posts.ToString(),
+                review.PatrolCost>0 ? review.PatrolCost+" / "+review.ReturnCost : "—",
+                review.ManeuverCost>0 ? review.ManeuverCost.ToString() : "—"
             };
             for(int i=0;i<figures.Length;i++)
             {
                 Set("metric"+i,T("metric"+i));
-                Set("amount"+i,figures[i],i==7 && review.CapacityKg<review.MassKg ? Fault : Letter);
+                bool alert=i==7 && review.CapacityKg<review.MassKg ||
+                    i>=10 && review.Issues.Any(j=>j.Code=="reserveFuel");
+                Set("amount"+i,figures[i],alert ? Fault : Letter);
             }
             int count=review.Issues.Count(i=>i.Severity==2 && i.Code!="access")+
                 (review.Issues.Any(i=>i.Code=="access") ? 1 : 0);
@@ -118,6 +110,9 @@ namespace BastionMarch.Presentation.Bastions
                 count>0 ? T("blocked",count) : T("valid");
             Set("verdictShort",text,_confirm!=null || _feedback=="io" || count>0 ? Fault : Mint);
         }
+
+        private static string Warning(OpIssue issue) => T("warn"+issue.Code,
+            OpBlueprint.Keys.Contains(issue.Key) || OpBlueprint.NewKeys.Contains(issue.Key) ? X(issue.Key) : "");
 
         private void Issues()
         {
@@ -136,9 +131,8 @@ namespace BastionMarch.Presentation.Bastions
                 if(!active) continue;
                 var issue=_issues[n];
                 string loc=OperationDraft.Inside(issue.X,issue.Y) ? Pos(new Vector2Int(issue.X,issue.Y))+"   " : "";
-                string part=OpBlueprint.Keys.Contains(issue.Key) ? X(issue.Key) : "";
                 if(issue.Code=="access") loc+="×"+Current.Review().Issues.Count(j=>j.Code=="access")+"    ";
-                Key(button,"   "+T("level"+issue.Severity)+"    "+loc+T("warn"+issue.Code,part));
+                Key(button,"   "+T("level"+issue.Severity)+"    "+loc+Warning(issue));
                 _buttons[button].label.color=ShowcaseBatch.Paint(issue.Severity==2 ? Fault : issue.Severity==1 ? Brass : Muted);
             }
         }
@@ -148,14 +142,23 @@ namespace BastionMarch.Presentation.Bastions
             var point=_grid.Hover;
             bool inside=Inside(point);
             char here=inside ? Current.Rows[point.y][point.x] : '.';
-            var part=OpBlueprint.Part(_selected,Current.Frame);
+            var part=Current.Part(_selected);
+            _text["hint"].enabled=GamePreferences.Hints || Inside(_source);
             Set("pointer",inside ? Pos(point)+"   /   "+(here=='.' ? T("void") : X(here)) :
                 T("grid",OpBlueprint.Width,OpBlueprint.MaxDecks(Current.Frame)));
             if(_layer==2 && _built!=null)
             {
-                var post=_built.Posts.Where(p=>p.Artillery || p.Light).ElementAt(_feedIndex);
+                if(_supplied.Length==0)
+                {
+                    Set("item",T("sheet2"));
+                    Set("partData","—");
+                    Set("use",T("noSupply"));
+                    Set("hint",T("inspectHint"));
+                    return;
+                }
+                var post=_supplied[_feedIndex];
                 var trip=_built.FeedRoute(post);
-                Set("item",T("trip",post.Id+1,Gun(post.Weapon)));
+                Set("item",T("trip",post.Id+1,post.Spec==null ? Gun(post.Weapon) : X(post.Spec.Key)));
                 Set("partData",trip.Available ? T(trip.Automatic ? "auto" : "manual",trip.Phases) : O("yardCut"));
                 Set("use",trip.Available ? T("line",trip.Depot,trip.Path.Count-1,post.RoomId) : O("yardCut"));
                 Set("hint",T("feedHint"));
@@ -170,14 +173,63 @@ namespace BastionMarch.Presentation.Bastions
                 Set("use",T(_layer==1 ? "pathsHint" : "livingHint"));
                 Set("hint",T("inspectHint"));
             }
-            else
-            {
-                Set("item",_tool==0 ? X(_selected)+"    /    "+T(Mandatory(_selected) ? "must" : "optional") : T("tool"+_tool));
-                Set("partData",_tool==0 ? T("stats",part.Width,part.MassKg,part.Generation-part.Demand,part.Crew) : "—");
-                Set("use",T(_tool==0 ? "use"+_selected : "toolHelp"+_tool));
-                Set("hint",Inside(_source) && _candidate!=null && !_candidate.Review().Valid ?
-                    T("warn"+_candidate.Review().Issues.First(e=>e.Severity==2).Code,"") : T("hint"));
-            }
+            else FittingTips(part,here);
         }
+
+        private void FittingTips(OpPart part,char here)
+        {
+            bool remove=_quickRemove || _tool==3 && Current.Modern && !Cutting;
+            bool trim=remove && Cutting && here=='X';
+            bool install=_tool==0 && !remove;
+            bool lift=Current.Modern && _selected=='S';
+            int height=lift ? Math.Max(1,Current.Review().Decks) : part.Height;
+            int units=_selected=='J' && Current.Modern ? _shieldWidth : 1;
+            var title=lift ? T("shaftFoot",height) : X(_selected);
+            Set("item",remove ? T(trim ? "frameRemove" : "removeModule") : !install ? ToolCaption(_tool) :
+                Cutting ? T("frameFloor") : title+"    /    "+T(Current.Mandatory(_selected) ? "must" : "optional"));
+            Set("partData",!install ? "—" : T("partSize",part.Width*units,height,
+                part.MassKg*units*(lift ? height : 1),(part.Generation-part.Demand)*units,part.Crew));
+            Set("use",T(Usage(remove,trim)));
+            string warning=_brushWarning;
+            if(Inside(_source) && _candidate!=null && !_candidate.Review().Valid)
+                warning=Warning(_candidate.Review().Issues.First(e=>e.Severity==2));
+            if(remove && _crossedCell) warning=T("cutCancelled");
+            string hint=warning;
+            if(hint==null && install && Current.Modern && OpWeapons.For(_selected,Current.BowWeapon) is { } gun)
+                hint=WeaponData(gun);
+            _text["hint"].enabled|=hint!=null;
+            Set("hint",hint ?? T(PointerSelection ? "pointerHelp" : "keyHelp"),warning!=null ? Fault : Muted);
+        }
+
+        private string Usage(bool remove,bool trim)
+        {
+            if(trim) return "cutHelp";
+            if(remove) return "detachHelp";
+            if(Current.Modern)
+            {
+                if(_tool==1) return "systemSwap";
+                if(_tool==2) return "systemCopy";
+                if(Cutting) return _tool==3 ? "cutHelp" : "framePaint";
+                if(OpBlueprint.NewKeys.Contains(_selected)) return "armInfo"+_selected;
+                if("STYNUQA".Contains(_selected)) return "modernUse"+_selected;
+            }
+            return _tool>0 ? "toolHelp"+_tool : "use"+_selected;
+        }
+
+        private static string WeaponData(OpWeaponSpec gun)
+        {
+            var modes=gun.Options;
+            var primary=modes[0];
+            int reach=gun.ReachFor(primary),heat=RangeArmament.Heat(primary),delay=gun.ReloadDelay(primary);
+            string data=!gun.Energy ? T("weaponSolid",reach,gun.Capacity,gun.Burst,heat,delay) :
+                modes.Length==1 ? T("weaponEnergy",reach,gun.Cost(primary),heat,delay) :
+                T("weaponDual",reach,gun.Cost(primary),gun.Cost(modes[1]),heat,RangeArmament.Heat(modes[1]),
+                    delay,gun.ReloadDelay(modes[1]));
+            if(gun.Heavy) return data+"    /    "+T("weaponDeploy",OpMount.DeploymentPhases);
+            return GamePreferences.Hints && PointerSelection ? data+"    /    "+T("fastDetach") : data;
+        }
+
+        private string ToolCaption(int id)=>T(Current.Modern && id==3 ? Cutting ? "trim" : "removeModule" :
+            id==0 && Cutting ? "extend" : "tool"+id);
     }
 }

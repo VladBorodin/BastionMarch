@@ -13,7 +13,6 @@ namespace BastionMarch.Presentation.Bastions
             private Vector2 WorkshopRoof(Press m, OperationHull hull, bool owner)
             {
                 float y = _height;
-                float mast = (float)OperationBallistics.MastBase(hull).X;
                 bool Hatch(float x, float half)
                 {
                     if (!owner) return false;
@@ -25,12 +24,28 @@ namespace BastionMarch.Presentation.Bastions
                     }
                     return false;
                 }
-                bool Clear(float x, float half)
+                bool Clear(float x, float deck, float half)
                 {
-                    if (Hatch(x, half)) return false;
-                    if (Mathf.Abs(x - mast) < .578f + half) return false;
+                    if (deck == y && Hatch(x, half)) return false;
+                    foreach (var item in _aerials)
+                    {
+                        var foot = item.mast.localPosition;
+                        if (Mathf.Abs(foot.y - deck) < .01f && Mathf.Abs(x - foot.x) < .578f + half) return false;
+                    }
                     foreach (var post in hull.Posts)
                     {
+                        if (post.Spec != null)
+                        {
+                            if (post.Spec.Bow || Mathf.Abs((float)(post.Pivot.Y - post.Spec.Elevation) - deck) > .01f)
+                                continue;
+                            // Low direct-fire mounts need a break in the
+                            // guardrail. Their tubes sweep at railing height.
+                            float clear = (float)post.Spec.Radius;
+                            if (!post.Artillery && post.Spec.Elevation < 1.08)
+                                clear = (float)post.Length + .18f;
+                            if (Mathf.Abs(x - (float)post.Pivot.X) < clear + half) return false;
+                            continue;
+                        }
                         if (post == hull.Bow) continue;
                         float extra = post == hull.Roof ? 2.186f : post.Artillery ? 1.419f : .756f;
                         if (Mathf.Abs(x - (float)post.Pivot.X) < extra + half) return false;
@@ -42,7 +57,7 @@ namespace BastionMarch.Presentation.Bastions
                 bool chimney = false;
                 for (float x = _crown + .991f; x < _end - .911f; x += .251f)
                 {
-                    if (!Clear(x, .798f)) continue;
+                    if (!Clear(x, y, .798f)) continue;
                     stack = x;
                     chimney = true;
                     break;
@@ -70,15 +85,26 @@ namespace BastionMarch.Presentation.Bastions
                     }
                     Louvres(m, stack - .406f, y - .883f, 3, .823f);
                 }
-                const float step = .15f;
-                float start = _crown + .137f;
-                for (float x = start; x < _end; x += step)
+                void Rails(float left, float right, float deck)
                 {
-                    if (x + step < _end && Clear(x, step) && (!chimney || Mathf.Abs(x - stack) > .837f))
-                        continue;
-                    if (x - start >= .433f) Railings(m, start, x - .087f, y);
-                    start = x + step;
+                    const float step = .15f;
+                    float start = left + .137f;
+                    for (float x = start; x < right; x += step)
+                    {
+                        if (x + step < right && Clear(x, deck, step) &&
+                            (!chimney || deck != y || Mathf.Abs(x - stack) > .837f))
+                            continue;
+                        if (x - start >= .433f) Railings(m, start, x - .087f, deck);
+                        start = x + step;
+                    }
                 }
+                Rails(_crown, _end, y);
+                // Only horizontal armour carries a walkway. Leave every
+                // sloping shoulder and every underlying firing socket clear.
+                if (hull.Design?.Modern == true)
+                    foreach (var panel in hull.Panels)
+                        if (panel.Normal.Y == 1 && panel.Start.Y < _height)
+                            Rails((float)panel.End.X, (float)panel.Start.X, (float)panel.Start.Y);
                 return P(stack, chimney ? y + .982f : y - .497f);
             }
         }

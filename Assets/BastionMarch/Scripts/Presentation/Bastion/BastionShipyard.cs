@@ -83,7 +83,7 @@ namespace BastionMarch.Presentation.Bastions
         internal void TrialRun()
         {
             if(!Designing || Trial || !Drawing.Review().Valid) return;
-            var trial=OperationRun.Front(Drawing);
+            var trial=Drawing.Modern ? OperationRun.Training(Drawing) : OperationRun.Front(Drawing);
             _parkedRun=Run;
             _parkedAi=EnemyAi;
             _parkedWeather=Weather;
@@ -140,7 +140,7 @@ namespace BastionMarch.Presentation.Bastions
             {
                 string path=DrawingPath(shelf);
                 var file=new FileInfo(path);
-                if(file.Exists && file.Length<=256 && OperationDrawing.Read(File.ReadAllText(path),out var plan)
+                if(file.Exists && file.Length<=OperationDrawing.MaxBytes && OperationDrawing.Read(File.ReadAllText(path),out var plan)
                     && plan.Frame==Drawing.Frame) return plan;
             }
             catch(Exception e) when(e is IOException or UnauthorizedAccessException) {}

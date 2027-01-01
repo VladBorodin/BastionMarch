@@ -48,7 +48,9 @@ namespace BastionMarch.Presentation.Bastions
                 _ground = LocalHeight;
                 float scale = 2 / clearance;
                 var sections = hull.Design == null ? null : DriveSections(hull, width);
-                int groups = sections == null ? Mathf.Max(3, Mathf.RoundToInt(width / 14)) : sections.Length - 1;
+                // Legacy factory hulls spread their bogies evenly. The number of
+                // powered sections is still the number of actual engine rooms.
+                int groups = sections == null ? hull.Rooms.Count(r => r.Role == OpRole.Engine) : sections.Length - 1;
                 _span = width / groups;
                 float span = _span;
                 _scale = scale;

@@ -94,7 +94,7 @@ namespace BastionMarch.Presentation.Bastions
             if(!observed) Write("searchInfo",i.MinX.HasValue && !i.Visual ? T("zoneHint") :
                 Run.Player.Find(OpRole.Hangar)==null ? T("noScoutHint") :
                 i.Patrol==ScoutStatus.Lost ? T(b.Searching ? "replacement" : "replaceScout") : T("lookout"));
-            var world=pending ? null : b.AimPoint(_game.Plan,Gun ? _station : 0);
+            var world=pending || Run.Player.Posts.Count==0 ? null : b.AimPoint(_game.Plan,Gun ? _station : 0);
             OpPoint? impact=null;
             if(observed && _impactLocal is OpPoint loc && b.Tick-_impactTick<=5 && b.VisiblePose is OpPose shown)
                 impact=shown.World(loc);
@@ -152,7 +152,7 @@ namespace BastionMarch.Presentation.Bastions
             "fired" or "hit" or "miss" or "patrolFire" or "patrolDown" or "blind" or "empty" or "op.range"
                 or "impactShort" or "impactLong" or "impactBounce" or "impactUnknown" or "impactShield" or
                 "pending" or "charge" or "feed" or "loading" or "op.mount" or "op.arc" or "op.blocked"
-                or "unmanned" or "hot" or "power" or "op.resupply" or "op.resupplyBelt" => 3,
+                or "unmanned" or "hot" or "power" or "deploy" or "stationary" or "op.resupply" or "op.resupplyBelt" => 3,
             "screen" or "retreat" or "depart" or "silenced" or "service" or "crewLegend" => 1,
             _=>4
         };

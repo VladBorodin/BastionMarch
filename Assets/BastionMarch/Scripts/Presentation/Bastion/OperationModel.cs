@@ -40,11 +40,25 @@ namespace BastionMarch.Presentation.Bastions
             _skin = new ShowcaseExterior.OperationSkin(Root, hull, owner, _steel, flat, _effects);
             _bogie = new ShowcaseExterior.OperationBogie(Root, hull, _steel, flat, sprites);
             _arms = new ShowcaseExterior.OperationWeapons(Root, hull, _steel, flat, _effects);
-            _marks = new HullMarks(Root, hull, owner, flat, _effects, _arms, _skin.Mast, _bogie.Chassis);
+            _marks = new HullMarks(Root, hull, owner, flat, _effects, _arms, _skin, _bogie.Chassis);
             if (owner && hull.Shields.Count != 0) _fieldArt = new FieldArt(_effects, hull);
-            _steel.SetVector("_Battery", new Vector4((float)hull.TurretPivot.X, (float)hull.Height, 0, 0));
+            var battery = new Vector4((float)hull.TurretPivot.X, (float)hull.Height, 0, 0);
+            if (hull.Design?.Modern == true)
+            {
+                battery.x = -100;
+                foreach (var post in hull.Posts)
+                {
+                    if (post.InBow || !post.Spec.Turret) continue;
+                    battery.x = (float)post.Pivot.X;
+                    battery.y = (float)(post.Pivot.Y - post.Spec.Elevation);
+                    break;
+                }
+            }
+            _steel.SetVector("_Battery", battery);
             SetLayers(Root, Root.gameObject.layer);
         }
+
+        internal void Before() => _arms.Before();
 
         // Mechanical time and the visibility gate are independent. Changing
         // language or looking inside never turns the current hit into a new one.
@@ -52,7 +66,7 @@ namespace BastionMarch.Presentation.Bastions
             float gunAge, RangeWeapon direct, bool cutaway, bool effects, float progress = 1,
             bool observe = true, bool animateNew = true, float clearance = 2, float pitch = 0,
             OperationRoad road = null, bool domestic = false, int rotation = -1, bool testLift = false,
-            bool shaftCutaway = false)
+            bool shaftCutaway = false, float swing = 1)
         {
             if (_effects.Disposed || Root == null) return;
             cutaway &= _owner && (observe || _rooms != null);
@@ -79,9 +93,9 @@ namespace BastionMarch.Presentation.Bastions
             _steel.SetVector("_Hull", new Vector4((float)_hull.Width, (float)_hull.Height,
                 _skin.Relief ? 1 : 0, cutaway ? 0 : 1));
             _bogie.Sample(distance, travel, _speed, dt, _powered, effects, clearance, pitch, road);
-            _skin.Sample(time, cutaway, _powered && road?.Boost != true, _radio, effects);
+            _skin.Sample(time, cutaway, _powered && road?.Boost != true, _radio, effects, observe);
             _arms.Sample(turretDegrees, gunDegrees, turretAge, gunAge, direct, _turret, _gun, effects);
-            _arms.SampleAuxiliary(progress, observe, animateNew, effects);
+            _arms.SampleAuxiliary(progress, swing, observe, animateNew, effects, ref turretAge, ref gunAge, ref direct);
             if (observe)
             {
                 _marks.Observe(time, animateNew && effects);

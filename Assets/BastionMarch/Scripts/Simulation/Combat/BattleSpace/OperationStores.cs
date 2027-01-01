@@ -9,6 +9,7 @@ namespace BastionMarch.Simulation.Combat
         private sealed class Stock
         {
             internal int Shells, Belts, Kits, Fuel;
+            internal int ShipmentTick=-1, Shipments;
             internal int Fuse, Cooling, CoolTick=-1;
             internal bool Leaking;
         }

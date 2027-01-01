@@ -57,6 +57,15 @@ namespace BastionMarch.Presentation.Bastions
             internal OperationWeapons(Transform parent, OperationHull hull, Material steel, Material flat,
                 LongGunEffects fx)
             {
+                // Older hulls have two dedicated sockets and a secondary battery.
+                // A custom frame has only the sockets that its owner built.
+                if (hull.Design?.Modern == true)
+                {
+                    _auxiliary = new Auxiliary[hull.Posts.Count];
+                    for (int i = 0; i < _auxiliary.Length; i++)
+                        _auxiliary[i] = new Auxiliary(parent, hull.Posts[i], steel, flat, fx);
+                    return;
+                }
                 _axis = P((float)hull.TurretPivot.X, (float)hull.TurretPivot.Y);
                 _nose = P((float)hull.GunPivot.X, (float)hull.GunPivot.Y);
                 _tube = (float)hull.BarrelLength;
@@ -147,16 +156,47 @@ namespace BastionMarch.Presentation.Bastions
 
             // Return the moving steel, including the actual recoil transform.
             // A pedestal hit must stay put when the tube above it elevates.
-            internal Transform Metal(int id, bool barrel) => id switch
+            internal Transform Metal(int id, bool barrel) => _mount == null ? _auxiliary[id].Metal(barrel) : id switch
             {
                 0 => barrel ? _mount.Slide : _mount.PedestalMesh,
                 1 => barrel ? _slide : _cheek,
                 _ => _auxiliary[id - 2].Metal(barrel)
             };
 
-            internal void SampleAuxiliary(float phase, bool observe, bool animate, bool effects)
+            internal void Before()
             {
-                foreach (var post in _auxiliary) post.Sample(phase, observe, animate, effects);
+                foreach (var post in _auxiliary) post.Before();
+            }
+
+            internal void SampleAuxiliary(float phase, float swing, bool observe, bool animate, bool effects,
+                ref float roofAge, ref float noseAge, ref RangeWeapon direct)
+            {
+                // Every mount has its own slide and flash. One large discharge
+                // can light the surrounding armour and drive the long smoke wake.
+                if (_mount == null) roofAge = noseAge = 10;
+                float heaviest = 0, brightest = 0;
+                foreach (var post in _auxiliary)
+                {
+                    post.Sample(phase, swing, observe, animate, effects);
+                    if (_mount != null || !effects || post.Age >= 1) continue;
+                    var weapon = post.Weapon;
+                    float power = weapon.Spec.PowerPercent;
+                    if (weapon.Artillery && power > heaviest)
+                    {
+                        heaviest = power;
+                        _roofTip = post.Tip;
+                        _roofAxis = post.Axis;
+                        roofAge = post.Age;
+                    }
+                    else if (!weapon.Artillery && power > brightest)
+                    {
+                        brightest = power;
+                        _noseTip = post.Tip;
+                        _noseAxis = post.Axis;
+                        noseAge = post.Pulse;
+                        direct = weapon.Weapon;
+                    }
+                }
             }
 
             // The trunnion is exactly the pivot used to launch the shot. Rear
@@ -169,16 +209,31 @@ namespace BastionMarch.Presentation.Bastions
                 private readonly Transform _ring;
                 private readonly SpriteRenderer _spark, _glow;
                 private readonly LongCarriage _mount;
+                private readonly Discharge _salvo;
                 private readonly float _scale;
                 private bool _damage;
+                private float _from;
+                internal OpMount Weapon => _post;
+                internal Vector2 Tip { get; private set; }
+                internal Vector2 Axis { get; private set; }
+                internal float Age { get; private set; }
+                internal float Pulse { get; private set; }
 
                 internal Auxiliary(Transform parent, OpMount post, Material steel, Material flat, LongGunEffects fx)
                 {
                     _post = post;
+                    Before();
                     _pivot = P((float)post.Pivot.X, (float)post.Pivot.Y);
                     var root = Node(parent, "Operation station " + post.Id);
                     root.localPosition = _pivot;
-                    if (post.Artillery)
+                    if (post.Spec != null)
+                    {
+                        _ring = Seat(root, post, steel);
+                        _bearing = Node(root, "Operation gun axis");
+                        _tube = Node(_bearing, "Operation gun recoil");
+                        Ordnance(_tube, post, steel, flat);
+                    }
+                    else if (post.Artillery)
                     {
                         _scale = .386f;
                         root.localScale = new Vector3(_scale, _scale, 1);
@@ -210,6 +265,12 @@ namespace BastionMarch.Presentation.Bastions
                         gun.Stud(0,0,3.409f,.061f);
                         gun.Mount(_tube, "Operation automatic gun", steel);
                     }
+                    if (post.Spec is { Energy: false, Rocket: false } &&
+                        (post.Heavy || post.Artillery && (post.InBow || post.Spec.Turret)))
+                    {
+                        _salvo = new Discharge(fx);
+                        return;
+                    }
                     _flash = Node(fx.Body, "Operation post flash");
                     _spark = fx.SpriteView(_flash, Mask.Flame, 13);
                     _glow = fx.SpriteView(_flash, Mask.Glow, 12);
@@ -217,12 +278,21 @@ namespace BastionMarch.Presentation.Bastions
 
                 internal Transform Metal(bool barrel) => barrel ? _mount?.Slide ?? _tube : _mount?.PedestalMesh ?? _ring;
 
-                internal void Sample(float phase, bool observe, bool animate, bool effects)
+                internal void Before() => _from = (float)_post.Angle;
+
+                internal void Sample(float phase, float swing, bool observe, bool animate, bool effects)
                 {
                     if (observe) _damage = _post.Hp <= 0;
-                    float angle = (float)_post.Angle;
-                    var along = Polar(angle * Mathf.Deg2Rad);
-                    float age = animate && _post.Status == "fired" ? phase * (float)BastionOperation.PhaseSeconds : 10;
+                    float angle = Mathf.LerpAngle(_from, (float)_post.Angle, swing);
+                    Axis = Polar(angle * Mathf.Deg2Rad);
+                    Age = animate && _post.Status == "fired" ? phase * (float)BastionOperation.PhaseSeconds : 10;
+                    if (_post.Spec != null)
+                    {
+                        SampleBattery(angle, effects);
+                        return;
+                    }
+                    float age = Age;
+                    var along = Axis;
                     bool heavy = _mount != null;
                     float pulse = heavy ? age : Mathf.Repeat(age, .094f);
                     float kick = pulse < .36f && age < .57f ? Mathf.Sin(Mathf.PI * pulse / (heavy ? .36f : .094f)) : 0;
@@ -242,11 +312,55 @@ namespace BastionMarch.Presentation.Bastions
                         new Color(1, .817f, .54f, fade));
                     Draw(_glow, default, angle, size * 1.48f, size, new Color(1, .482f, .078f, .86f * fade));
                 }
+
+                private void SampleBattery(float angle, bool effects)
+                {
+                    var spec = _post.Spec;
+                    bool beam = _post.Weapon is RangeWeapon.Laser or RangeWeapon.ContinuousLaser;
+                    bool plasma = _post.Weapon == RangeWeapon.Plasma;
+                    float beat = spec.Burst > 1 ? Mathf.Min(.1f, .6f / spec.Burst) : spec.Heavy ? .46f :
+                        _post.Weapon == RangeWeapon.ContinuousLaser ? .94f : .284f;
+                    float life = beat * spec.Burst;
+                    Pulse = Age < life ? Mathf.Repeat(Age, beat) : 10;
+                    float recoil = beam || spec.Rocket ? 0 : Mathf.Min((float)_post.Length * .043f, .51f);
+                    if (Pulse < beat && recoil > 0 && !spec.Bow && Axis.y > .001f)
+                    {
+                        // Limit the breech travel against the local deck at
+                        // high elevation. Sample only the active recoil stroke.
+                        var profile = _post.BarrelProfile;
+                        for (int i = 0; i < profile.Count; i++)
+                        {
+                            var p = profile[i];
+                            double height = spec.Elevation + Axis.y * p.X + Axis.x * p.Y;
+                            recoil = Mathf.Min(recoil, Mathf.Max(0, (float)height / Axis.y));
+                        }
+                    }
+                    float slide = Pulse < beat ? recoil * Mathf.Sin(Mathf.PI * Pulse / beat) : 0;
+                    _bearing.localRotation = Quaternion.AngleAxis(angle, Vector3.forward);
+                    _tube.localPosition = P(-slide, 0);
+                    Tip = _pivot + Axis * ((float)_post.Length - slide);
+                    if (_salvo != null)
+                    {
+                        _salvo.Sample(Tip, Axis, angle, effects ? Age : 10);
+                        return;
+                    }
+                    if (!Visible(_flash, effects && Age < life)) return;
+                    _flash.localPosition = Tip;
+                    float fade = beam ? .87f + .13f * Mathf.Cos(Age * 57) :
+                        Mathf.Clamp01(1 - Pulse / (beat * .84f));
+                    float size = (spec.Light ? 1.36f : spec.Heavy ? 6.24f : 3.13f) * (.44f + fade);
+                    Color tint = beam ? new Color(1, .138f, .043f, fade) :
+                        plasma ? new Color(.22f, .78f, 1, fade) : new Color(1, .509f, .067f, fade);
+                    Draw(_spark, Axis * (.34f * size), angle, size, size * (beam ? .126f : .43f),
+                        new Color(1, .924f, .733f, fade));
+                    Draw(_glow, default, angle, size * 1.49f, size, tint);
+                }
             }
 
             internal void Sample(float elevation, float direct, float since, float age, RangeWeapon weapon,
                 bool working, bool bow, bool effects)
             {
+                if (_mount == null) return;
                 Vector2 along = Polar(elevation * Mathf.Deg2Rad);
                 float rise = Mathf.Clamp01(since / .071f);
                 float kick = .663f * rise * (2 - rise) * Mathf.SmoothStep(1, 0, (since - .071f) / .77f);
