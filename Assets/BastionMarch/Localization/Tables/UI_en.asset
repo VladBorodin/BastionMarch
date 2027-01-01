@@ -7478,6 +7478,498 @@ MonoBehaviour:
     m_Localized: "Remove bay"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371491817
+    m_Localized: "Tactical scanner"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491818
+    m_Localized: "Fire suppression"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491819
+    m_Localized: "Tactical scanner"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491820
+    m_Localized: "Foam suppression"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491821
+    m_Localized: "Two bays. Boosts active radar. A scan needs an operational radar and a charged battery."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491822
+    m_Localized: "Protects bays up to two cells away on the same deck. Six discharges. Requires power."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491823
+    m_Localized: "Damage control alarm"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491824
+    m_Localized: "Redoubt · 6 floors"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491825
+    m_Localized: "Outpost · garrison"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491826
+    m_Localized: "Outpost · guards"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491827
+    m_Localized: "Two floors, a mortar and machine guns. Lookouts report approaching columns. The garrison may burn the stores and leave."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491828
+    m_Localized: "Guards hold the same outpost. They train to stand their ground under fire from heavy vehicles."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491829
+    m_Localized: "Resistance suppressed."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491830
+    m_Localized: "Enemy abandoned the position."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491831
+    m_Localized: "Garrison gone. Stores on fire."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491832
+    m_Localized: "Surviving enemy guns can no longer coordinate their defence. We hold the area."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491833
+    m_Localized: "The enemy withdrew. Enemy casualties remain unconfirmed."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491834
+    m_Localized: "Garrison evacuated. The rear guard disabled the generator and set the magazine on fire."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491835
+    m_Localized: "Enemy salvos are slowing down."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491836
+    m_Localized: "Signs of panic. Enemy gun crews losing cohesion."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491837
+    m_Localized: "Enemy formations have rallied."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491838
+    m_Localized: "Enemy withdrawal observed."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491839
+    m_Localized: "Withdrawal order received."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491840
+    m_Localized: "{0:0} hp  ·  {1:0.0} km/h"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491841
+    m_Localized: "Traverse limit"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491842
+    m_Localized: "Forward sector"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491843
+    m_Localized: "Aft sector"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491844
+    m_Localized: "Both sectors"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491845
+    m_Localized: "Fire arcs"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491846
+    m_Localized: "Traverse · {0}   ›"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491847
+    m_Localized: "By position"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491848
+    m_Localized: "Forward"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491849
+    m_Localized: "Aft"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491850
+    m_Localized: "Both"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491851
+    m_Localized: "Fixed by mount type"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491852
+    m_Localized: "Select a gun on the plan. Teal shows clearance, red a blind arc. Combat also accounts for pitch, target height and terrain."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491853
+    m_Localized: "Aft  {0}    /    Forward  {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491854
+    m_Localized: "Resolve design errors to check clearance"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491855
+    m_Localized: "masked"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491856
+    m_Localized: "No weapons installed"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491857
+    m_Localized: "Fit a gun from Weapons to check the fire arcs of each station."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491858
+    m_Localized: "Both sectors require +{0} kg and +{1} power"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491859
+    m_Localized: "Traverse drive fitted · +{0} kg and +{1} power"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491860
+    m_Localized: "Standard drive supports both sectors"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491861
+    m_Localized: "Legacy drawing opened as a copy. Shelf original retained."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491862
+    m_Localized: "Refit and use the new combat rules?"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491863
+    m_Localized: "{0} km · {1:0.0} km/h"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491864
+    m_Localized: "Field mission"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491865
+    m_Localized: "Deployed outside"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491866
+    m_Localized: "Alarm [key:DamageAlarm]  ·  reserve {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491867
+    m_Localized: "Stand down [key:DamageAlarm]  ·  sent {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491868
+    m_Localized: "Damage control alarm. Available relief teams — {1}."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491869
+    m_Localized: "Alarm cleared. Emergency stations remain on watch."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491870
+    m_Localized: "Foam discharged in {0}. Remaining doses in this bank — {1}."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491871
+    m_Localized: "Foam {0}/{1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491872
+    m_Localized: "Called by team {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491873
+    m_Localized: "Team {0} in car"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491874
+    m_Localized: "Waiting teams {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491875
+    m_Localized: "Climbing {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491876
+    m_Localized: "Priority {0}  ›"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491877
+    m_Localized: "Queue  ·  auto  ›"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491878
+    m_Localized: "The selected team gets the next call. Freight trips finish first."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491879
+    m_Localized: "Waiting {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491880
+    m_Localized: "Ladder {0}/2"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491881
+    m_Localized: "Moving {0}/{1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491882
+    m_Localized: "Relief team"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491883
+    m_Localized: "Until contact   ×8"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491884
+    m_Localized: "Team {2} left on foot"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491885
+    m_Localized: "Vehicle {1} sent with team {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491886
+    m_Localized: "Vehicle {1} lost, crew falling back"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491887
+    m_Localized: "Vehicle {1} needs repairs"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491888
+    m_Localized: "Team {2} back, {1} fit"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491889
+    m_Localized: "Vehicle {1} replaced"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491890
+    m_Localized: "Vehicle {1} repaired"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491891
+    m_Localized: "Sortie cancelled, check readiness"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491892
+    m_Localized: "Pulse charging, {1} phases to go"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491893
+    m_Localized: "Scan interrupted, check power and crew"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491894
+    m_Localized: "Target survey received, grade {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491895
+    m_Localized: "Radar echo received"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491896
+    m_Localized: "No radar echo"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491897
+    m_Localized: "Hostile radar pulse detected"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491898
+    m_Localized: "Radar echo"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491899
+    m_Localized: "Hostile radar"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491900
+    m_Localized: "Fleet {0}/{1}   /   Supplies {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491901
+    m_Localized: "No. {0}   ·   {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491902
+    m_Localized: "Lost"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491903
+    m_Localized: "Ready"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491904
+    m_Localized: "Damage {0}%"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491905
+    m_Localized: "Choose the patrol loadout before launch."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491906
+    m_Localized: "Replacements are available at the garrison."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491907
+    m_Localized: "Insufficient supplies."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491908
+    m_Localized: "One day of service."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491909
+    m_Localized: "An operational workshop is required."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491910
+    m_Localized: "Parked"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491911
+    m_Localized: "Replace for {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491912
+    m_Localized: "Repair for {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491913
+    m_Localized: "Crew abandoned the vehicle and is returning on foot"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491914
+    m_Localized: "Ready vehicles {0}/{1}   /   Scout teams {2}   ·   Engineers {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491915
+    m_Localized: "No. {0}   {1}   ·   {2:0} m   /   Damage {3}%   ·   Sight {4:0} m   /   {5}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491916
+    m_Localized: "Receiving the patrol report…"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491917
+    m_Localized: "An available engineer team is needed for infantry or APC deployment."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491918
+    m_Localized: "Check radio, garage, vehicle stock and crew readiness."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491919
+    m_Localized: "A bridge layer or engineers can build a crossing. Pick a point beyond the gap or start a search."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491920
+    m_Localized: "Patrol lost. Check vehicles and teams before sending another."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491921
+    m_Localized: "Charging · {0} phases"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491922
+    m_Localized: "Cooling · {0} phases"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491923
+    m_Localized: "Radar offline"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491924
+    m_Localized: "Battery required · {0} units"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491925
+    m_Localized: "Scanner · {0} × {1} units"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491926
+    m_Localized: "Radar pulse · {0} × {1} units"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491927
+    m_Localized: "Cancel pulse"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491928
+    m_Localized: "Optical only"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491929
+    m_Localized: "Radar up to {0} m   ·   Charge {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491930
+    m_Localized: "Layout up to {0} m"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491931
+    m_Localized: "Optics"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491932
+    m_Localized: "Layout"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491933
+    m_Localized: "Scan {0}/3   ·   Turn {1}, phase {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491934
+    m_Localized: "Amber for arms and ammunition   ·   Mint for machinery"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491935
+    m_Localized: "Red marks occupied rooms ({0})"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491936
+    m_Localized: "Select a room on the scan"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491937
+    m_Localized: "Unknown"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491938
+    m_Localized: "Deck {0}   ·   Bay {1}   /   {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491939
+    m_Localized: "Contact lost. Send a patrol or use area fire."
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

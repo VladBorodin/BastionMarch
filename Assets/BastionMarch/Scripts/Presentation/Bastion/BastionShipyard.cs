@@ -27,7 +27,7 @@ namespace BastionMarch.Presentation.Bastions
             Designing=true;
             _drag=false;
             _desk.Visible=false;
-            _dock.Open(Hull.Design ?? OpBlueprint.Template(Hull.Frame));
+            _dock.Open((Hull.Design ?? OpBlueprint.Template(Hull.Frame)).Upgrade());
         }
 
         internal void FitView(OperationHull model,int layer)
@@ -69,12 +69,12 @@ namespace BastionMarch.Presentation.Bastions
         // model. Temporary trials never write to the campaign save slot.
         public bool Launch(OpBlueprint design)
         {
-            if(design==null || Playing || Trial || Personnel || !design.Review().Valid) return false;
+            if(design==null || Playing || Trial || Personnel || !design.TacticalReview().Valid) return false;
             if(Run!=null)
             {
-                if(!Run.Refit(design)) return false;
+                if(!Run.RefitTactical(design)) return false;
             }
-            else Run=OperationRun.Front(design);
+            else Run=OperationRun.Sortie(design);
             LeaveWorkshop();
             ResetView();
             return true;
@@ -82,8 +82,8 @@ namespace BastionMarch.Presentation.Bastions
 
         internal void TrialRun()
         {
-            if(!Designing || Trial || !Drawing.Review().Valid) return;
-            var trial=Drawing.Modern ? OperationRun.Training(Drawing) : OperationRun.Front(Drawing);
+            if(!Designing || Trial || !Drawing.TacticalReview().Valid) return;
+            var trial=OperationRun.Sortie(Drawing,training:true);
             _parkedRun=Run;
             _parkedAi=EnemyAi;
             _parkedWeather=Weather;

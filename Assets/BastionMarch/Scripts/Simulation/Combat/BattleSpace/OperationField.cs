@@ -75,7 +75,10 @@ namespace BastionMarch.Simulation.Combat
         Artillery = 4,
         Energy = 8,
         Flyover = 16,
-        Optical = 32
+        Optical = 32,
+        // Receiver-only evidence. These are not weapon signatures.
+        Radar = 64,
+        Emission = 128
     }
 
     // Only the owning observer gets the position of its screen. The other

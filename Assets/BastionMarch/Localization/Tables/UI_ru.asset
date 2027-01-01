@@ -7571,6 +7571,498 @@ MonoBehaviour:
     m_Localized: "Снять секцию"
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371491817
+    m_Localized: "Тактический сканер"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491818
+    m_Localized: "Станция пожаротушения"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491819
+    m_Localized: "Тактический сканер"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491820
+    m_Localized: "Пенное тушение"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491821
+    m_Localized: "Два отсека. Усиливает активный радар. Для сканирования нужны радар и заряженная батарея."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491822
+    m_Localized: "Защищает соседние отсеки той же палубы в пределах двух секций. Запас на шесть пусков. Требует питание."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491823
+    m_Localized: "Тревога живучести"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491824
+    m_Localized: "Редут · 6 этажей"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491825
+    m_Localized: "Застава · гарнизон"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491826
+    m_Localized: "Застава · гвардия"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491827
+    m_Localized: "Два этажа, миномёт и пулемёты. Дозоры докладывают о колонне. При угрозе гарнизон может уйти и сжечь склады."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491828
+    m_Localized: "Та же застава под охраной гвардии. Защитники обучены держать позицию под огнём тяжёлых машин."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491829
+    m_Localized: "Сопротивление подавлено."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491830
+    m_Localized: "Противник покинул позицию."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491831
+    m_Localized: "Гарнизон ушёл, за ним горят склады."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491832
+    m_Localized: "Уцелевшие огневые точки противника больше не координируют оборону. Участок наш."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491833
+    m_Localized: "Противник оставил позицию. Потери в его рядах не подтверждены."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491834
+    m_Localized: "Гарнизон эвакуировался. Перед отходом защитники вывели из строя генератор и подожгли склад боеприпасов."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491835
+    m_Localized: "У противника растут интервалы между залпами."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491836
+    m_Localized: "Признаки паники. Расчёты сбиваются с ритма."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491837
+    m_Localized: "Противник восстановил порядок."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491838
+    m_Localized: "Наблюдаем отход противника."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491839
+    m_Localized: "Приказ об отходе получен."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491840
+    m_Localized: "{0:0} л.с.  ·  {1:0.0} км/ч"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491841
+    m_Localized: "Запрет поворота"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491842
+    m_Localized: "Носовой сектор"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491843
+    m_Localized: "Кормовой сектор"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491844
+    m_Localized: "Оба сектора"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491845
+    m_Localized: "Секторы"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491846
+    m_Localized: "Поворот · {0}   ›"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491847
+    m_Localized: "По месту"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491848
+    m_Localized: "На нос"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491849
+    m_Localized: "На корму"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491850
+    m_Localized: "Оба сектора"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491851
+    m_Localized: "По типу установки"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491852
+    m_Localized: "Выберите орудие на схеме. Бирюзовый сектор свободен, красный закрыт. В бою расчёт учтёт наклон, высоту цели и рельеф."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491853
+    m_Localized: "Корма  {0}    /    Нос  {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491854
+    m_Localized: "Устраните ошибки чертежа для расчёта углов"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491855
+    m_Localized: "корпус"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491856
+    m_Localized: "Орудия не установлены"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491857
+    m_Localized: "Откройте «Оружие» и установите орудие. Сектора проверяются отдельно для каждого поста."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491858
+    m_Localized: "Оба сектора потребуют +{0} кг и +{1} энергии"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491859
+    m_Localized: "Привод установлен · +{0} кг и +{1} энергии"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491860
+    m_Localized: "Оба сектора доступны со штатным приводом"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491861
+    m_Localized: "Прежний чертёж открыт как копия. Оригинал на полке сохранён."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491862
+    m_Localized: "Перестроить корпус и перейти на новые правила боя?"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491863
+    m_Localized: "{0} км · {1:0.0} км/ч"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491864
+    m_Localized: "Внешнее задание"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491865
+    m_Localized: "На задании за бортом"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491866
+    m_Localized: "Тревога [key:DamageAlarm]  ·  резерв {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491867
+    m_Localized: "Отбой [key:DamageAlarm]  ·  в деле {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491868
+    m_Localized: "Тревога объявлена. Доступно бригад для усиления — {1}."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491869
+    m_Localized: "Отбой тревоги. Аварийные посты остаются на вахте."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491870
+    m_Localized: "Пенная линия сработала в отсеке «{0}». В баллонах осталось зарядов — {1}."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491871
+    m_Localized: "Заряды {0}/{1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491872
+    m_Localized: "Вызов бригады № {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491873
+    m_Localized: "Бригада № {0} в кабине"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491874
+    m_Localized: "Ждут бригады {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491875
+    m_Localized: "На лестницах {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491876
+    m_Localized: "Приоритет № {0}  ›"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491877
+    m_Localized: "Очередь  ·  авто  ›"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491878
+    m_Localized: "Следующий вызов получит приоритет. Грузовой рейс завершится первым."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491879
+    m_Localized: "Ожидание № {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491880
+    m_Localized: "Лестница {0}/2"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491881
+    m_Localized: "Переход {0}/{1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491882
+    m_Localized: "По тревоге"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491883
+    m_Localized: "До контакта   ×8"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491884
+    m_Localized: "Бригада №{2} вышла пешком"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491885
+    m_Localized: "Машина №{1} вышла с бригадой №{2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491886
+    m_Localized: "Машина №{1} потеряна, экипаж отходит"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491887
+    m_Localized: "Машине №{1} нужен ремонт"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491888
+    m_Localized: "Бригада №{2} вернулась, в строю {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491889
+    m_Localized: "Получена сменная машина №{1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491890
+    m_Localized: "Машина №{1} отремонтирована"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491891
+    m_Localized: "Выход отменён, проверьте готовность"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491892
+    m_Localized: "Подготовка импульса, фаз до пуска {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491893
+    m_Localized: "Нет питания или расчёта, поиск прерван"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491894
+    m_Localized: "Принят план цели, уровень {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491895
+    m_Localized: "РЛС получила отражённый сигнал"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491896
+    m_Localized: "РЛС не получила отражения"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491897
+    m_Localized: "Засечён чужой импульс РЛС"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491898
+    m_Localized: "Эхо РЛС"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491899
+    m_Localized: "Чужая РЛС"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491900
+    m_Localized: "Парк {0}/{1}   /   Снабжение {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491901
+    m_Localized: "№{0}   ·   {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491902
+    m_Localized: "Потеряна"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491903
+    m_Localized: "Готова"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491904
+    m_Localized: "Урон {0}%"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491905
+    m_Localized: "Оснащение выбирается перед выходом дозора."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491906
+    m_Localized: "Замену выдают только в гарнизоне."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491907
+    m_Localized: "Недостаточно снабжения."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491908
+    m_Localized: "Работы займут один день."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491909
+    m_Localized: "Нужна рабочая мастерская."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491910
+    m_Localized: "В гараже"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491911
+    m_Localized: "Заменить за {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491912
+    m_Localized: "Ремонт за {0}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491913
+    m_Localized: "Экипаж покинул машину и отходит пешком"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491914
+    m_Localized: "Готовы {0}/{1} машин   /   Бригады разведки {2}   ·   Сапёры {3}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491915
+    m_Localized: "№{0}   {1}   ·   {2:0} м   /   Урон {3}%   ·   Обзор {4:0} м   /   {5}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491916
+    m_Localized: "Принимаем рапорт дозора…"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491917
+    m_Localized: "Для пешего выхода и БТР нужна свободная бригада сапёров."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491918
+    m_Localized: "Проверьте связь, гараж, запас техники и готовность расчёта."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491919
+    m_Localized: "Мост наведут сапёры или мостоукладчик. Укажите точку за разрывом либо начните поиск."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491920
+    m_Localized: "Дозор потерян. Проверьте парк и состав бригад перед новым выходом."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491921
+    m_Localized: "Зарядка · {0} фаз"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491922
+    m_Localized: "Остывание · {0} фаз"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491923
+    m_Localized: "РЛС отключена"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491924
+    m_Localized: "Нужна батарея · {0} ед."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491925
+    m_Localized: "Сканер · {0} × {1} ед."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491926
+    m_Localized: "Импульс РЛС · {0} × {1} ед."
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491927
+    m_Localized: "Отменить импульс"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491928
+    m_Localized: "Только оптика"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491929
+    m_Localized: "РЛС до {0} м   ·   Заряд {1}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491930
+    m_Localized: "План до {0} м"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491931
+    m_Localized: "Оптика"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491932
+    m_Localized: "План цели"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491933
+    m_Localized: "Снимок {0}/3   ·   Ход {1}, фаза {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491934
+    m_Localized: "Жёлтый — оружие и БК   ·   Мятный — техника"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491935
+    m_Localized: "Красным отмечены отсеки с людьми ({0})"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491936
+    m_Localized: "Выберите отсек на снимке"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491937
+    m_Localized: "Нет сведений"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491938
+    m_Localized: "Палуба {0}   ·   Отсек {1}   /   {2}"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491939
+    m_Localized: "Цель потеряна. Нужен дозор или огонь по зоне."
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

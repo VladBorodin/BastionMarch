@@ -128,7 +128,7 @@ namespace BastionMarch.Presentation.Bastions
             Show(_front,!files && combat && _game.Front);
             Show(_report,!files && !combat && stage is OpStage.Report or OpStage.Victory or OpStage.Defeat);
             Write("section",T("operation")+"    /    "+T(files ? "peopleFile" : combat ? "Battle" : stage?.ToString() ?? "Yard"));
-            string name=string.IsNullOrEmpty(h.Design?.Marking) ? T("id"+h.Frame) : h.Design.Marking;
+            string name=stage==null || string.IsNullOrEmpty(h.Design?.Marking) ? T("id"+h.Frame) : h.Design.Marking;
             Write("title",h.Design==null || stage==null ? name : T(_game.Trial ? "yardTrialTitle" : "yardModel",name));
             Write("brief",_menuPending ? T("lose") : _game.Notice!=null ? T(_game.Notice) :
                 combat ? T("phase",Run.Battle.Turn,Run.Battle.Phase,Run.Battle.Tick)+
@@ -170,12 +170,12 @@ namespace BastionMarch.Presentation.Bastions
                 int y=154+51*i;
                 Block(side,"Rule",24,y,442,1,Face);
                 Field(side,"prop"+i,24,y+1,196,48,18,Muted);
-                Field(side,"value"+i,215,y+1,251,48,20,Letter,true,TextAnchor.MiddleRight);
+                Field(side,"value"+i,215,y+1,251,48,17,Letter,true,TextAnchor.MiddleRight);
             }
             Add(side,"cut",24,482,123,50,_game.Section);
             Add(side,"living",154,482,107,50,()=>_game.SelectLayer(2));
-            Field(_yard,"battery",25,492,1030,48,20,Brass,true,TextAnchor.MiddleCenter);
-            Field(_yard,"inspect",25,541,1030,58,18,Letter,true,TextAnchor.MiddleCenter);
+            Field(_yard,"battery",25,492,1030,48,18,Brass,true,TextAnchor.MiddleCenter);
+            Field(_yard,"inspect",25,541,1030,58,16,Letter,true,TextAnchor.MiddleCenter);
             Add(side,"zoom",268,482,196,50,_game.Magnify);
             var bar=Block(p,"Hangar",0,620,1600,188,Ink).rectTransform;
             Field(bar,"select",25,9,703,43,20,Muted,true);
@@ -215,7 +215,13 @@ namespace BastionMarch.Presentation.Bastions
             Key("start",T("training"));
             Key("living",T("quarters"),_game.Domestic ? Mint : Face);
             Write("legacyHint",T("yardLegacy"));
-            Write("battery",T("battery"+h.Frame));
+            var weapons=h.Posts.GroupBy(g=>g.Spec?.Key).Select(group=>
+            {
+                var post=group.First();
+                string title=post.Spec?.Key=='N' ? Weapon(post.Weapon) : PostName(post);
+                return group.Count()==1 ? title : group.Count()+" × "+title;
+            });
+            Write("battery",h.Design?.Modern==true ? string.Join("  •  ",weapons) : T("battery"+h.Frame));
             _fields["inspect"].enabled=GamePreferences.Hints || _game.Inspected>=0;
             Write("inspect",Inspection(h));
             Key("load",T("load"),Face,_game.Saved);
@@ -282,7 +288,8 @@ namespace BastionMarch.Presentation.Bastions
             bool report=Run.Stage==OpStage.Report;
             string result=report ? Run.Result.ToString() : Run.Stage.ToString();
             Write("outcome",T("end"+result));
-            Write("dispatch",T("info"+result));
+            Write("dispatch",T(report && h.Tactical && Run.Battle.Decision!=OpDecision.Fighting ?
+                "decision"+Run.Battle.Decision : "info"+result));
             Write("summary0",T("stat",Run.Encounters,h.Tick,Run.Elapsed,Run.ServiceDays));
             Write("summary1",Run.IsFront ? T("allSpent",h.Posts.Sum(p=>p.Fired),h.Scars.Count) : T("spent",h.Roof.Fired,h.Bow.Fired,h.Scars.Count));
             Write("summary2",T("condition",h.Integrity,h.Protection,h.Openings));

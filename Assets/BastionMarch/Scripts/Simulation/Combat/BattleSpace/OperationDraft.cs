@@ -45,7 +45,7 @@ namespace BastionMarch.Simulation.Combat
             OpBlueprint.Height),Current.Armor,Current.BowWeapon,Current.Paint,Current.Marking,Current.Modern);
 
         public OpBlueprint Configure(int armor,RangeWeapon weapon) =>
-            new(Current.Frame,Current.Rows,armor,weapon,Current.Paint,Current.Marking,Current.Modern,Current.Dividers);
+            new(Current.Frame,Current.Rows,armor,weapon,Current.Paint,Current.Marking,Current.Modern,Current.Dividers,Current.Bearings);
 
         public static bool Inside(int x,int y) => x>=0 && x<OpBlueprint.Width && y>=0 && y<OpBlueprint.Height;
 
@@ -53,12 +53,12 @@ namespace BastionMarch.Simulation.Combat
 
         // A rectangle of cells is especially useful for laying the keel.
         // Partial two-cell drives may be erased but cannot be stamped at an edge.
-        public OpBlueprint Stroke(int x0,int y0,int x1,int y1,char key)
+        public OpBlueprint Stroke(int x0,int y0,int x1,int y1,char key,OpSector bearing=OpSector.Auto)
         {
             var p=Current;
             if(!Inside(x0,y0) || !Inside(x1,y1)) return p;
             if(p.Modern || OpBlueprint.NewKeys.Contains(key))
-                return Outfit(x0,y0,x1,y1,key);
+                return Outfit(x0,y0,x1,y1,key,bearing:bearing);
             if(key!='.' && !OpBlueprint.Keys.Contains(key)) return p;
             if(key=='S')
             {
@@ -138,7 +138,8 @@ namespace BastionMarch.Simulation.Combat
         public static bool Same(OpBlueprint a,OpBlueprint b) =>
             ReferenceEquals(a,b) || a!=null && b!=null && a.Frame==b.Frame && a.Armor==b.Armor &&
             a.BowWeapon==b.BowWeapon && a.Paint==b.Paint && a.Marking==b.Marking &&
-            a.Modern==b.Modern && a.Dividers.SequenceEqual(b.Dividers) && a.Rows.SequenceEqual(b.Rows);
+            a.Modern==b.Modern && a.Bearings==b.Bearings && a.Dividers.SequenceEqual(b.Dividers) &&
+            a.Rows.SequenceEqual(b.Rows);
 
         public static string Write(OpBlueprint p)
         {
@@ -148,6 +149,7 @@ namespace BastionMarch.Simulation.Combat
             {
                 string seams=string.Concat(p.Dividers.Select(i=>i.ToString("X8",CultureInfo.InvariantCulture)));
                 body=FormattableString.Invariant($"D3:{body.Substring(3)}:{p.Paint}:{p.Marking}:{seams}");
+                if(p.Bearings.Length!=0) body="D4:"+body.Substring(3)+":"+p.Bearings;
             }
             else if(p.Paint!=0 || p.Marking.Length>0)
                 body=FormattableString.Invariant($"D2:{body.Substring(3)}:{p.Paint}:{p.Marking}");
@@ -167,11 +169,11 @@ namespace BastionMarch.Simulation.Combat
             if(string.IsNullOrEmpty(data) || data.Length>MaxBytes) return false;
             var v=data.Split(':');
             static bool Number(string s,out int result)=>int.TryParse(s,NumberStyles.None,CultureInfo.InvariantCulture,out result);
-            bool modern=v[0]=="D3",decorated=modern || v[0]=="D2";
+            bool oriented=v[0]=="D4",modern=oriented || v[0]=="D3",decorated=modern || v[0]=="D2";
             var dividers=new uint[OpBlueprint.Height];
             if(modern)
             {
-                if(v.Length!=9 || v[7].Length!=8*dividers.Length) return false;
+                if(v.Length!=(oriented ? 10 : 9) || v[7].Length!=8*dividers.Length) return false;
                 for(int y=0;y<dividers.Length;y++)
                     if(!uint.TryParse(v[7].Substring(8*y,8),NumberStyles.AllowHexSpecifier,
                         CultureInfo.InvariantCulture,out dividers[y])) return false;
@@ -179,7 +181,7 @@ namespace BastionMarch.Simulation.Combat
             int paint=0;
             if(decorated)
             {
-                if(v.Length!=(modern ? 9 : 8) || !Number(v[5],out paint) || paint>=OpBlueprint.Finishes ||
+                if(!modern && v.Length!=8 || !Number(v[5],out paint) || paint>=OpBlueprint.Finishes ||
                     v[6].Length>OpBlueprint.MarkingLimit || !v[6].All(OpBlueprint.Letter)) return false;
             }
             else if(v.Length!=6 || v[0]!="D1") return false;
@@ -190,7 +192,8 @@ namespace BastionMarch.Simulation.Combat
                 v[4].Any(c=>c!='.' && !OpBlueprint.Keys.Contains(c) && !(modern && OpBlueprint.NewKeys.Contains(c)))) return false;
             var rows=new string[OpBlueprint.Height];
             for(int y=0;y<rows.Length;y++) rows[y]=v[4].Substring(y*OpBlueprint.Width,OpBlueprint.Width);
-            var candidate=new OpBlueprint((OpFrame)type,rows,armor,(RangeWeapon)bow,paint,decorated ? v[6] : "",modern,dividers);
+            var candidate=new OpBlueprint((OpFrame)type,rows,armor,(RangeWeapon)bow,paint,decorated ? v[6] : "",
+                modern,dividers,oriented ? v[8] : null);
             if(Write(candidate)!=data) return false;
             design=candidate;
             return true;

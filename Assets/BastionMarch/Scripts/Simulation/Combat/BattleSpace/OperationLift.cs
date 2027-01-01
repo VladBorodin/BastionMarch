@@ -9,7 +9,7 @@ namespace BastionMarch.Simulation.Combat
 
     // One vertical module owns one car. The deck rooms remain addresses for
     // side doors, local damage and walking paths, never independent lifts.
-    public sealed class OpLift
+    public sealed partial class OpLift
     {
         private readonly OperationHull _hull;
         private readonly int[] _stops;
@@ -66,6 +66,7 @@ namespace BastionMarch.Simulation.Combat
             {
                 foreach(var t in _hull.Crew.Teams)
                     if(t.Role==OpRole.Assault && !t.Ordered && t.Carrying<0 && t.Ready>=2 &&
+                        (!_hull.Tactical || !_hull.Crew.Away(t) && !t.InTransit) &&
                         !_hull.Lifts.Any(l=>l.Team==t.Number) && ClearDeck(t.Room,_stops[_hull.Rooms[t.Room].Y]))
                     { source=t.Room; team=t; return true; }
             }
@@ -96,6 +97,7 @@ namespace BastionMarch.Simulation.Combat
                 else Release();
                 return true;
             }
+            ClearTransfer();
             Stage=OpLiftStage.Collect;
             Load=job;
             _source=room;
@@ -117,6 +119,7 @@ namespace BastionMarch.Simulation.Combat
         internal void Stow()
         {
             Deck=PreviousDeck=0;
+            ClearTransfer();
             Release();
         }
 
@@ -125,6 +128,7 @@ namespace BastionMarch.Simulation.Combat
             if(_last==_hull.Tick) return;
             _last=_hull.Tick;
             PreviousDeck=Deck;
+            if(_hull.Tactical) BeginTransfer();
             if(Stage==OpLiftStage.Idle) return;
             var crew=_hull.Crew;
             if(_passengers!=null && (_recall || !crew.AvailableForLift(_passengers) ||
@@ -205,7 +209,7 @@ namespace BastionMarch.Simulation.Combat
         internal void Ride(OpTeam team,int stop)
         {
             if(team.Room==stop) Occupy(team,OpDuty.Watch,stop);
-            else Move(team,Route(team.Room,stop),stop,OpDuty.Move);
+            else Move(team,Route(team.Room,stop),stop,OpDuty.Move,true);
         }
     }
 

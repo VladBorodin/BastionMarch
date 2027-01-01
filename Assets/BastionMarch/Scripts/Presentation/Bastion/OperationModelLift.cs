@@ -18,6 +18,7 @@ namespace BastionMarch.Presentation.Bastions
             private readonly Transform _trunk, _counterweight, _corridor, _indicator, _fault;
             private readonly Lights _lamps = new();
             private readonly Transform[] _shutters = new Transform[4];
+            private readonly Transform[] _leaves;
             private readonly Material _steel, _sprites;
             private readonly ShowcaseInterior _kit;
             private readonly List<SpriteRenderer> _landing = new();
@@ -25,7 +26,7 @@ namespace BastionMarch.Presentation.Bastions
             private float _start;
             private bool _demo, _built;
             private int _landingTick = -1;
-            private int _riders, _stop;
+            private int _riders, _patient, _stop;
             private ConvoyHatch _ramp;
 
             internal float Centre { get; }
@@ -35,13 +36,15 @@ namespace BastionMarch.Presentation.Bastions
 
             // Read only with the disclosed roster. A crew waiting on the
             // same landing is not part of the passenger manifest.
-            internal bool Carries(int team, int room) => _riders == team && _stop == room;
+            internal bool Carries(int team, int person, int room, bool carried) =>
+                (carried ? _patient == person : _riders == team) && _stop == room;
 
             internal FreightHoist(Transform parent, OperationHull hull, OpLift lift,
                 Material finish, Material sprites, ShowcaseInterior kit)
             {
                 _lift = lift;
                 _hull = hull;
+                if (hull.Tactical) _leaves = new Transform[2 * hull.Decks];
                 _steel = finish;
                 _sprites = sprites;
                 _kit = kit;
@@ -136,13 +139,15 @@ namespace BastionMarch.Presentation.Bastions
                 if (cut && !_built)
                 {
                     BuildShaft(_trunk, _counterweight, (float)_hull.Height, _steel, _lamps);
-                    BuildCorridor(_corridor, _indicator, _fault, _hull.Decks, _steel, _lamps);
+                    BuildCorridor(_corridor, _indicator, _fault, _hull.Decks, _steel, _lamps, _leaves);
                     _built = true;
                 }
                 if (_built) _lamps.SetPowered(powered);
                 if (!observe) return;
                 _riders = _lift.Load == OpFreight.Assault &&
-                    _lift.Stage is OpLiftStage.Transit or OpLiftStage.Opening ? _lift.Team : 0;
+                    _lift.Stage is OpLiftStage.Transit or OpLiftStage.Opening ? _lift.Team :
+                    _lift.Calling ? 0 : _lift.ShuttleTeam;
+                _patient = _lift.ShuttlePatient;
                 _stop = _lift.Stops[_lift.Deck];
                 float y = Mathf.SmoothStep(_lift.PreviousDeck, _lift.Deck, progress) * 2;
                 float roof = _lift.RoofOpen ? Mathf.SmoothStep(0, 1, progress) : 0;
@@ -166,7 +171,15 @@ namespace BastionMarch.Presentation.Bastions
                 Visible(_fault, _lift.Stalled || !powered);
                 Visible(_indicator, Mathf.Abs(y - _indicator.localPosition.y) < .065f);
                 Visible(_crate, loaded);
-                Visible(_light, _lift.Stalled || (test || _lift.Stage != OpLiftStage.Idle) && Mathf.Sin(time * 10) > 0);
+                bool active = test || _lift.Stage != OpLiftStage.Idle || _lift.ShuttleTeam != 0;
+                Visible(_light, _lift.Stalled || active && Mathf.Sin(time * 10) > 0);
+                if (_leaves != null && _built)
+                    for (int leaf = 0; leaf < _leaves.Length; leaf++)
+                    {
+                        float delta = Mathf.Abs(y - leaf / 2 * Deck);
+                        float open = active && powered && !_lift.Stalled ? Mathf.SmoothStep(1, 0, delta * 7) : 0;
+                        _leaves[leaf].localPosition = Vector3.right * (leaf % 2 == 0 ? -.603f : .603f) * open;
+                    }
                 for (int i = 0; i < 4; i++)
                 {
                     float travel = .359f + .704f * (i < 2 ? keel : roof);
@@ -182,7 +195,7 @@ namespace BastionMarch.Presentation.Bastions
                 int count = 0;
                 if (_lift.OnGround)
                     foreach (var member in _hull.Crew.People)
-                        if (member.Outside && member.Room == _lift.Stops[0]) count++;
+                        if (member.Outside && member.Team == _lift.Team && member.Room == _lift.Stops[0]) count++;
                 if (count == 0) _landingTick = -1;
                 else if (_landingTick < 0) _landingTick = _hull.Tick;
                 else if (_landingTick != _hull.Tick) progress = 1;

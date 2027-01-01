@@ -17,16 +17,29 @@ namespace BastionMarch.Simulation.Combat
 
         // Only the garrison owns a complete replacement hull. A failed
         // validation must not change the active crew, campaign or replay.
-        public bool Refit(OpBlueprint design)
+        public bool Refit(OpBlueprint design)=>Refit(design,false);
+
+        // A legacy replay may already contain refits. Only an explicit yard
+        // confirmation under the new rules records a change of doctrine.
+        public bool RefitTactical(OpBlueprint design)=>Refit(design,!Player.Tactical);
+
+        private bool Refit(OpBlueprint design,bool mobilize)
         {
             if(!CanRefit || design==null || design.Frame!=Player.Frame ||
-                OperationDrawing.Same(Player.Design,design) || !design.Review().Valid) return false;
-            var next=design.Build();
+                !mobilize && OperationDrawing.Same(Player.Design,design)) return false;
+            if(!(mobilize || Player.Tactical ? design.TacticalReview() : design.Review()).Valid) return false;
+            var next=mobilize || Player.Tactical ? design.BuildTactical() : design.Build();
             next.Tick=Player.Tick;
             next.Crew.TransferFrom(Player.Crew);
+            if(Player.Tactical) next.RefitPatrol(Player);
             next.ArchiveLog(Player);
             Player=next;
-            _history.Add("10,"+OperationDrawing.Write(design));
+            if(mobilize)
+            {
+                _mobilized=true;
+                StartTactics();
+            }
+            _history.Add((mobilize ? "14," : "10,")+OperationDrawing.Write(design));
             return true;
         }
     }

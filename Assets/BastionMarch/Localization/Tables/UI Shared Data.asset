@@ -7451,6 +7451,498 @@ MonoBehaviour:
     m_Key: yard.frameRemove
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371491817
+    m_Key: op.roomScanner
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491818
+    m_Key: op.roomSuppression
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491819
+    m_Key: yard.armx
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491820
+    m_Key: yard.army
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491821
+    m_Key: yard.armInfox
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491822
+    m_Key: yard.armInfoy
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491823
+    m_Key: input.DamageAlarm
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491824
+    m_Key: op.forceRedoubt
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491825
+    m_Key: op.forceOutpost
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491826
+    m_Key: op.forceGuard
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491827
+    m_Key: op.briefOutpost
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491828
+    m_Key: op.briefGuard
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491829
+    m_Key: op.resultDisabled
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491830
+    m_Key: op.resultRouted
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491831
+    m_Key: op.resultScuttled
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491832
+    m_Key: op.decisionDisabled
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491833
+    m_Key: op.decisionRouted
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491834
+    m_Key: op.decisionScuttled
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491835
+    m_Key: op.bearingShaken
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491836
+    m_Key: op.bearingPanic
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491837
+    m_Key: op.bearingSteady
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491838
+    m_Key: op.bearingLeaving
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491839
+    m_Key: op.breakRanks
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491840
+    m_Key: op.tractionStatus
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491841
+    m_Key: op.blindArc
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491842
+    m_Key: op.bearingBow
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491843
+    m_Key: op.bearingStern
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491844
+    m_Key: op.bearingBoth
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491845
+    m_Key: yard.sheet4
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491846
+    m_Key: yard.stampSector
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491847
+    m_Key: yard.sectorAuto
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491848
+    m_Key: yard.sectorBow
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491849
+    m_Key: yard.sectorStern
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491850
+    m_Key: yard.sectorBoth
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491851
+    m_Key: yard.sectorFixed
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491852
+    m_Key: yard.sectorHint
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491853
+    m_Key: yard.arcReadout
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491854
+    m_Key: yard.arcIncomplete
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491855
+    m_Key: yard.masked
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491856
+    m_Key: yard.noWeapons
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491857
+    m_Key: yard.sectorEmpty
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491858
+    m_Key: yard.traverseKit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491859
+    m_Key: yard.installedKit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491860
+    m_Key: yard.nativeKit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491861
+    m_Key: yard.converted
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491862
+    m_Key: yard.askMigration
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491863
+    m_Key: yard.roadSpeed
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491864
+    m_Key: op.dutySortie
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491865
+    m_Key: op.crewAway
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491866
+    m_Key: op.alarmRaise
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491867
+    m_Key: op.alarmCancel
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491868
+    m_Key: op.crewAlarmOn
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491869
+    m_Key: op.crewAlarmOff
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491870
+    m_Key: op.crewFoam
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491871
+    m_Key: op.foamCount
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491872
+    m_Key: op.liftCall
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491873
+    m_Key: op.liftShuttle
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491874
+    m_Key: op.liftWaiting
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491875
+    m_Key: op.liftClimbing
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491876
+    m_Key: op.liftPriority
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491877
+    m_Key: op.liftAuto
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491878
+    m_Key: op.liftRush
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491879
+    m_Key: op.queueNo
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491880
+    m_Key: op.ladderStep
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491881
+    m_Key: op.passageStep
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491882
+    m_Key: op.crewReserve
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491883
+    m_Key: op.untilContact
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491884
+    m_Key: op.patrolWalk
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491885
+    m_Key: op.patrolDepart
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491886
+    m_Key: op.patrolWreck
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491887
+    m_Key: op.patrolRepair
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491888
+    m_Key: op.patrolHome
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491889
+    m_Key: op.patrolBought
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491890
+    m_Key: op.patrolFixed
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491891
+    m_Key: op.patrolStand
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491892
+    m_Key: op.pulseStart
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491893
+    m_Key: op.pulseFail
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491894
+    m_Key: op.pulsePlan
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491895
+    m_Key: op.pulseEcho
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491896
+    m_Key: op.pulseEmpty
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491897
+    m_Key: op.pulseIntercept
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491898
+    m_Key: op.sourceRadar
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491899
+    m_Key: op.sourceEmission
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491900
+    m_Key: op.motorPool
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491901
+    m_Key: op.motorUnit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491902
+    m_Key: op.motorLost
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491903
+    m_Key: op.motorReady
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491904
+    m_Key: op.motorDamage
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491905
+    m_Key: op.motorKits
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491906
+    m_Key: op.motorGarrison
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491907
+    m_Key: op.motorLow
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491908
+    m_Key: op.motorDay
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491909
+    m_Key: op.motorShop
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491910
+    m_Key: op.motorParked
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491911
+    m_Key: op.motorBuy
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491912
+    m_Key: op.motorFix
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491913
+    m_Key: op.motorSurvivors
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491914
+    m_Key: op.motorRoster
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491915
+    m_Key: op.motorTeam
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491916
+    m_Key: op.motorWaiting
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491917
+    m_Key: op.motorNeedTeam
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491918
+    m_Key: op.motorUnavailable
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491919
+    m_Key: op.motorBridge
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491920
+    m_Key: op.motorLoss
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491921
+    m_Key: op.scanLeft
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491922
+    m_Key: op.scanWait
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491923
+    m_Key: op.scanOffline
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491924
+    m_Key: op.scanCharge
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491925
+    m_Key: op.scanDeep
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491926
+    m_Key: op.scanPulse
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491927
+    m_Key: op.scanCancel
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491928
+    m_Key: op.scanPassiveOff
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491929
+    m_Key: op.scanLimit
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491930
+    m_Key: op.scanNear
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491931
+    m_Key: op.surveyOptics
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491932
+    m_Key: op.surveyMap
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491933
+    m_Key: op.surveyDate
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491934
+    m_Key: op.surveyLegend
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491935
+    m_Key: op.surveyHeat
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491936
+    m_Key: op.surveyHelp
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491937
+    m_Key: op.surveyAbsent
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491938
+    m_Key: op.surveyCompartment
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491939
+    m_Key: op.needSpotter
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

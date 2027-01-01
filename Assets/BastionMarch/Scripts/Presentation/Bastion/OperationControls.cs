@@ -52,6 +52,8 @@ namespace BastionMarch.Presentation.Bastions
             {
                 OpRole.Magazine=>"    "+T("yardDepot",hull.ShellsAt(room.Id),hull.BeltsAt(room.Id),hull.FuseAt(room.Id)),
                 OpRole.Workshop=>"    "+T("yardParts",hull.KitsAt(room.Id)),
+                OpRole.Suppression=>"    "+T("foamCount",hull.FoamAt(room.Id),OperationHull.FoamCapacity),
+                OpRole.Engine when hull.Tactical=>"    "+T("tractionStatus",hull.AvailableHorsePower,hull.SpeedLimit),
                 OpRole.Generator=>"    "+T("yardGrid",hull.AvailablePower,hull.Demand),
                 OpRole.Shield when hull.Shields.FirstOrDefault(e=>e.RoomId==room.Id) is { } field=>
                     "    "+T(!field.Powered ? "fieldInactive" : field.Active ? "fieldLive" : "fieldCharging")+
@@ -128,6 +130,7 @@ namespace BastionMarch.Presentation.Bastions
             if(!_game.Front || !_game.Contact || _game.Hidden) return false;
             var lens=_expanded ? _bigLens : _lens;
             if(!Local(lens,screen,out var local)) return _expanded;
+            if(SurveyOpen) return true;
             var uv=Rect.PointToNormalized(lens.rect,local);
             var before=_expanded ? Crop : new Rect(0,0,1,1);
             if(!_expanded && wheel<=0) return true;
@@ -185,13 +188,18 @@ namespace BastionMarch.Presentation.Bastions
                     else if(intel.EnemyPatrolX is decimal enemy && Mathf.Abs(ProjectX((double)enemy)-mark.x)<14 && -mark.y>30)
                         Choose(_game.Hull.Posts.FirstOrDefault(p=>p.Intercepts)?.Id ?? Scout);
                     else if(_station==Scout)
-                        Edit(()=>{if(intel.CanSend && _game.Hull.Working(OpRole.Hangar) && _game.Hull.RadioOnline)
+                        Edit(()=>{if(Run.Battle.CanDispatch(_game.Plan.Kit))
                             { _game.Plan.ScoutX=Math.Max(1,x); _game.Plan.Scout=ScoutOrder.Send; }});
                     else if(Gun) OrderTarget(x,_game.Plan.GetPost(_station).Height,false);
                     else Choose(0);
                     return;
                 }
                 var lens=_expanded ? _bigLens : _lens;
+                if(SurveyOpen && Local(lens,screen,out var cell))
+                {
+                    InspectSurvey(cell);
+                    return;
+                }
                 if(_game.Contact && Local(lens,screen,out var point))
                 {
                     var q=Rect.PointToNormalized(lens.rect,point);

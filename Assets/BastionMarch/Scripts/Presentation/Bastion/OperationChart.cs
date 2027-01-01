@@ -89,6 +89,11 @@ namespace BastionMarch.Presentation.Bastions
             Field(map,"sector",38,17,720,60,22,Letter,true);
             Field(map,"time",760,17,247,60,18,Brass,true,TextAnchor.MiddleRight);
             Add(map,"refit",38,105,259,50,_game.OpenWorkshop);
+            BuildMotorPool(map);
+            Add(map,"opposition",635,105,374,50,()=>
+            {
+                if(Run.SetGarrison((OpGarrison)(((int)Run.Garrison+1)%3))) _game.Refresh();
+            });
             Field(map,"bypass",401,657,273,38,19,Letter,true,TextAnchor.MiddleCenter);
             Block(map,"Orders",18,703,1014,62,Ink);
             Field(map,"objective",32,703,982,62,20,Letter,true,TextAnchor.MiddleCenter);
@@ -156,12 +161,17 @@ namespace BastionMarch.Presentation.Bastions
             bool refit=Run.CanRefit && !_game.Trial;
             _buttons["refit"].button.gameObject.SetActive(refit);
             Key("refit",T("yardRefit"),Mint,refit);
+            UpdateMotorPool();
+            bool garrison=Run.Player.Tactical && to==OpPlace.Redoubt && !Run.BaseGone;
+            _buttons["opposition"].button.gameObject.SetActive(garrison);
+            if(garrison) Key("opposition",T("force"+Run.Garrison)+(Run.CanSetGarrison ? "   ›" : ""),Brass,Run.CanSetGarrison);
             Write("sector",T("sector"));
             Write("time",T("time",Run.Elapsed,Run.ServiceDays));
             Write("bypass",T("bypass"));
             Write("objective",T(Run.BaseGone ? "returnGoal" : "goal"));
             Write("target",T(to.ToString()));
-            Write("help",T(Run.IsFront && to==OpPlace.Redoubt ? "helpFort" : "help"+to));
+            Write("help",T(garrison && Run.Garrison!=OpGarrison.Redoubt ? "brief"+Run.Garrison :
+                Run.IsFront && to==OpPlace.Redoubt ? "helpFort" : "help"+to));
             Key("terrain",T("route"+route.Terrain)+(direct ? "   ›" : ""),Face,direct);
             Write("distance",T("length",route.Distance,route.Time));
             Write("fuel",T("fuel",route.Cost,Run.Player.Fuel));

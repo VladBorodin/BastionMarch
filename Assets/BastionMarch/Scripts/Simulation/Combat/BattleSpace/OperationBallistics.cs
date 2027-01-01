@@ -106,7 +106,7 @@ namespace BastionMarch.Simulation.Combat
             if (hull==null || weapon<RangeWeapon.Standard || weapon>RangeWeapon.MachineGun)
                 return new OpTrajectory(weapon,"op.mount");
             bool direct=RangeArmament.Direct(weapon);
-            if(hull.Design?.Modern==true) station??=direct ? hull.Bow : hull.Roof;
+            if(hull.Tactical || hull.Design?.Modern==true) station??=direct ? hull.Bow : hull.Roof;
             if (station!=null && (station.Id<0 || station.Id>=hull.Posts.Count ||
                 hull.Posts[station.Id]!=station || station.Artillery==direct ||
                 !System.Linq.Enumerable.Contains(station.Options,weapon)))
@@ -117,19 +117,20 @@ namespace BastionMarch.Simulation.Combat
             var pivot=source.World(station?.Pivot ?? (direct ? hull.GunPivot : hull.TurretPivot));
             double length=station?.Length ?? (direct ? hull.GunLength : hull.BarrelLength);
             double distance=source.Facing*(target.X-pivot.X);
-            bool rear=station!=null && direct && !station.InBow && distance<0 &&
-                (station.Intercepts || station.Spec?.Turret==true);
+            bool rear=distance<0 && (hull.Tactical || station!=null && direct && !station.InBow &&
+                (station.Intercepts || station.Spec?.Turret==true));
             if (rear) distance=-distance;
             if (!double.IsFinite(distance) || !double.IsFinite(target.Y) || !double.IsFinite(lead) ||
                 target.Y<0 || distance<=Epsilon || weather<RangeWeather.Calm || weather>RangeWeather.Rain)
                 return new OpTrajectory(weapon,"op.arc");
+            if (hull.Tactical && !station.Covers(rear)) return new OpTrajectory(weapon,"op.blindArc");
             if (distance>(station?.ReachFor(weapon) ?? RangeArmament.Reach(weapon))+length)
                 return new OpTrajectory(weapon,"op.range");
             if (direct) return Direct(source,pivot,target,weapon,lead,field,station,rear);
             if (angle!=0 && angle!=38 && angle!=50 && angle!=65)
                 return new OpTrajectory(weapon,"op.arc");
             double wind=(double)GunneryWeather.Acceleration(weather);
-            if (angle!=0) return Arc(source,pivot,target,weapon,angle,wind,lead,field,station);
+            if (angle!=0) return Arc(source,pivot,target,weapon,angle,wind,lead,field,station,rear);
 
             // Prefer a flatter arc for piercing and a steeper one for shells
             // that burst on contact. Raise the angle if the roof masks it.
@@ -143,7 +144,7 @@ namespace BastionMarch.Simulation.Combat
             double start=preferred+Math.Min(6,distance/520)+
                 .5*Math.Atan2(target.Y-pivot.Y,distance)*180/Math.PI;
             start=Math.Clamp(start,32,66);
-            var shot=Arc(source,pivot,target,weapon,start,wind,lead,field,station);
+            var shot=Arc(source,pivot,target,weapon,start,wind,lead,field,station,rear);
             if (shot.Valid) return shot;
             // A bow port is often masked above the tube. For automatic fire
             // try a flatter trajectory before raising it. Explicit elevation
@@ -151,26 +152,30 @@ namespace BastionMarch.Simulation.Combat
             if(station?.Spec?.Bow==true && shot.Error=="op.blocked")
                 for(double lower=Math.Ceiling(start)-1;lower>=Math.Max(24,source.Pitch+20);lower--)
                 {
-                    var flatter=Arc(source,pivot,target,weapon,lower,wind,lead,field,station);
+                    var flatter=Arc(source,pivot,target,weapon,lower,wind,lead,field,station,rear);
                     if(flatter.Valid) return flatter;
                 }
             for (double higher=Math.Ceiling(start)+1;higher<=70;higher+=1)
             {
-                var alternative=Arc(source,pivot,target,weapon,higher,wind,lead,field,station);
+                var alternative=Arc(source,pivot,target,weapon,higher,wind,lead,field,station,rear);
                 if (alternative.Valid) return alternative;
             }
             return shot;
         }
 
         private static OpTrajectory Arc(OpPose source,OpPoint pivot,OpPoint point,
-            RangeWeapon weapon,double degrees,double wind,double lead,bool field,OpMount station)
+            RangeWeapon weapon,double degrees,double wind,double lead,bool field,OpMount station,bool rear)
         {
-            if (degrees-source.Pitch<20 || degrees-source.Pitch>78)
+            // Mirror elevation around the local vertical. World wind and
+            // lead retain their signs when either combatant fires astern.
+            double elevation=degrees+(rear ? source.Pitch : -source.Pitch);
+            if (elevation<(source.Hull.Tactical ? station.MinElevation : 20) || elevation>78)
                 return new OpTrajectory(weapon,"op.arc");
             var axis=new OpPoint(1,0).Rotated(degrees);
-            axis=new OpPoint(source.Facing*axis.X,axis.Y);
+            int facing=rear ? -source.Facing : source.Facing;
+            axis=new OpPoint(facing*axis.X,axis.Y);
             var muzzle=pivot+axis*(station?.Length ?? source.Hull.BarrelLength);
-            if (muzzle.Y<=0 || source.Facing*(point.X-muzzle.X)<=0)
+            if (muzzle.Y<=0 || facing*(point.X-muzzle.X)<=0)
                 return new OpTrajectory(weapon,"op.arc");
 
             // Eliminate charge from x(t), y(t). The wind is world-fixed.
@@ -191,8 +196,8 @@ namespace BastionMarch.Simulation.Combat
             var velocity=axis*speed;
             double duration=(velocity.Y+Math.Sqrt(velocity.Y*velocity.Y+2*Gravity*muzzle.Y))/Gravity;
             var shot=new OpTrajectory(weapon,muzzle,velocity,new OpPoint(wind,-Gravity),
-                duration,t,source.Pitch,aim,spec:station?.Spec);
-            return CheckLane(source,pivot,shot,field,station,false);
+                duration,t,source.Pitch,aim,rear,spec:station?.Spec);
+            return CheckLane(source,pivot,shot,field,station,rear);
         }
 
         private static OpTrajectory Direct(OpPose source,OpPoint pivot,OpPoint point,RangeWeapon weapon,

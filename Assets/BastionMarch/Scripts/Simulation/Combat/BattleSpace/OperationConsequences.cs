@@ -30,11 +30,8 @@ namespace BastionMarch.Simulation.Combat
             {
                 if(!Traction || Fuel==0) return 0;
                 if(!Powered || !Working(OpRole.Helm) || !Working(OpRole.Command)) return 1.2;
-                double available=0;
-                foreach(var room in _rooms)
-                    if(room.Role==OpRole.Engine && room.Active && Crew.CanWork(room.Id))
-                        available+=(double)room.Hp/room.MaxHp;
-                return Cruise*DriveHp*.01*available/_rooms.Count(r=>r.Role==OpRole.Engine);
+                if(Tactical) return SpeedForPower(AvailableHorsePower);
+                return Cruise*DriveHp*.01*HealthyDrives/_rooms.Count(r=>r.Role==OpRole.Engine);
             }
         }
         public bool CanLeave => SpeedLimit>0 && Crew.Alive>0;
@@ -68,6 +65,7 @@ namespace BastionMarch.Simulation.Combat
         {
             _smoke ??= new int[_rooms.Count];
             _fire ??= new int[_rooms.Count];
+            if(Tactical) SprayFoam();
             bool vent=Powered && Working(OpRole.Vent);
             foreach(var r in _rooms)
             {
@@ -83,7 +81,7 @@ namespace BastionMarch.Simulation.Combat
                 foreach(var next in Neighbors(r.Id,true))
                 {
                     _smoke[next.Id]=Math.Max(_smoke[next.Id],r.Smoke-(vent ? 4 : 3));
-                    if(limit>0 && r.Fire>=5 && next.Hp>0 && next.Fire==0 &&
+                    if(!Tactical && limit>0 && r.Fire>=5 && next.Hp>0 && next.Fire==0 &&
                         !Crew.CanContain(r.Id))
                     {
                         _fire[next.Id]=Math.Max(3,_fire[next.Id]);
@@ -109,6 +107,7 @@ namespace BastionMarch.Simulation.Combat
             if(Design!=null)
             {
                 AdvanceStores();
+                if(Tactical) SpreadUncontainedFire();
                 if(Shields.Count>0) RecoverShields();
                 return;
             }
@@ -117,6 +116,7 @@ namespace BastionMarch.Simulation.Combat
             if(Fuse>0 && Shells>0) depot.Fire=Math.Max(1,depot.Fire);
             bool pending=Fuse>0;
             Crew.Advance();
+            if(Tactical) SpreadUncontainedFire();
             if(Shells<=0) Fuse=Cooling=0;
             else if(pending)
             {
@@ -202,6 +202,9 @@ namespace BastionMarch.Simulation.Combat
             Kits=KitLimit;
             Priority=-1;
             Emergency=OpOrder.Auto;
+            Alarm=false;
+            _burningWatches=null;
+            _foamTick=null;
             Fuse=Cooling=_leak=0;
             if(Design!=null) InitializeLogistics();
             SmokeCharges=2;

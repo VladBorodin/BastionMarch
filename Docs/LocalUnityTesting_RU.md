@@ -327,6 +327,24 @@ try {
 }
 ```
 
+### Этап 12. Тактический выезд BM4
+
+Для [основного сценария](OperationTactics_RU.md) начните с двух выборок.
+Они проверяют и переходы из прежних версий. Новые полные имена тестов
+сравнивайте с последним успешным прогоном после выполнения обеих групп.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform EditMode -TestFilter 'OperationTacticsTests;OperationAlarmTests;OperationSectorTests;OperationReconTests;OperationArchitectureTests;OperationArsenalTests;OperationFrontTests;OperationLiftTests;OperationCrewTests;OperationRunTests;OperationLogisticsTests;OperationShieldTests;GameBindingTests;Shipyard'
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tools\Run-UnityTests.ps1 -Platform PlayMode -TestFilter 'OperationTacticsViewTests;OperationReconPanelTests;OperationShieldArtTests;OperationLiftViewTests;OperationPersonnelTests;OperationSettingsTests;OperationFittingTests;OperationLiveryTests;OperationBatteryModelTests;OperationBatteryPageTests;Shipyard;BastionLocalizationCatalogTests;OperationLivingVisualTests;OperationRampTests'
+```
+
+В логе PlayMode строки с окончанием `frames:` перед путём указывают
+каталоги съёмки. Используйте `TacticalSectors` для верфи и приказа,
+`TacticalApproach` для остановки ускорения, `TacticalRecon` для дозора,
+`LiftInspection` и `LiftBoarding` для кабины, `FireExercise` для тревоги,
+`GuardPost` и `Garrison` для сравнения гарнизонов.
+Выборки не заменяют полный запуск с `-Platform All`.
+
 ### Проверка отдельного Player
 
 После проверки исходников можно собрать только [операцию](Operation_RU.md)

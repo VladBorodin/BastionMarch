@@ -43,6 +43,7 @@ namespace BastionMarch.Presentation.Bastions
         internal sealed partial class OperationWeapons
         {
             private readonly Auxiliary[] _auxiliary;
+            private readonly float _seconds;
             private readonly LongCarriage _mount;
             private readonly Vector2 _axis, _nose;
             private Vector2 _roofAxis, _noseAxis, _roofTip, _noseTip;
@@ -59,7 +60,8 @@ namespace BastionMarch.Presentation.Bastions
             {
                 // Older hulls have two dedicated sockets and a secondary battery.
                 // A custom frame has only the sockets that its owner built.
-                if (hull.Design?.Modern == true)
+                _seconds=(float)(hull.Tactical ? OperationEngagement.TacticalSeconds : BastionOperation.PhaseSeconds);
+                if (hull.Design?.Modern == true || hull.Outpost)
                 {
                     _auxiliary = new Auxiliary[hull.Posts.Count];
                     for (int i = 0; i < _auxiliary.Length; i++)
@@ -177,10 +179,10 @@ namespace BastionMarch.Presentation.Bastions
                 float heaviest = 0, brightest = 0;
                 foreach (var post in _auxiliary)
                 {
-                    post.Sample(phase, swing, observe, animate, effects);
+                    post.Sample(phase * _seconds, swing, observe, animate, effects);
                     if (_mount != null || !effects || post.Age >= 1) continue;
                     var weapon = post.Weapon;
-                    float power = weapon.Spec.PowerPercent;
+                    float power = weapon.Spec?.PowerPercent ?? 100;
                     if (weapon.Artillery && power > heaviest)
                     {
                         heaviest = power;
@@ -280,12 +282,12 @@ namespace BastionMarch.Presentation.Bastions
 
                 internal void Before() => _from = (float)_post.Angle;
 
-                internal void Sample(float phase, float swing, bool observe, bool animate, bool effects)
+                internal void Sample(float seconds, float swing, bool observe, bool animate, bool effects)
                 {
                     if (observe) _damage = _post.Hp <= 0;
                     float angle = Mathf.LerpAngle(_from, (float)_post.Angle, swing);
                     Axis = Polar(angle * Mathf.Deg2Rad);
-                    Age = animate && _post.Status == "fired" ? phase * (float)BastionOperation.PhaseSeconds : 10;
+                    Age = animate && _post.Status == "fired" ? seconds : 10;
                     if (_post.Spec != null)
                     {
                         SampleBattery(angle, effects);

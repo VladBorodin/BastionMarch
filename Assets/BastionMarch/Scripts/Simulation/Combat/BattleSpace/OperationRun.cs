@@ -31,7 +31,7 @@ namespace BastionMarch.Simulation.Combat
     public sealed partial class OperationRun
     {
         private readonly OperationHull _patrol;
-        private readonly OperationHull _redoubt;
+        private OperationHull _redoubt;
         private readonly List<string> _history=new();
         private int _contacts;
         private OpPlace _departure;
@@ -55,14 +55,16 @@ namespace BastionMarch.Simulation.Combat
         public bool IsFront=>Player.IsFront;
         public static OperationRun Front(OpFrame frame,int seed=71)=>new(frame,seed,true);
         public OperationRun(OpFrame frame,int seed=71):this(frame,seed,false) {}
-        private OperationRun(OpFrame frame,int seed,bool front,bool detailedMounts=true,OpBlueprint design=null)
+        private OperationRun(OpFrame frame,int seed,bool front,bool detailedMounts=true,OpBlueprint design=null,
+            bool tactical=false)
         {
             if(frame<OpFrame.Tracked || frame>OpFrame.Gravity || seed<1)
                 throw new ArgumentOutOfRangeException(nameof(frame));
             _patrol=new OperationHull(OpFrame.Walker,front,detailedMounts);
             _redoubt=new OperationHull(OpFrame.Base,front,detailedMounts);
             _original=design;
-            Player=design?.Build() ?? new OperationHull(frame,front,detailedMounts);
+            Player=tactical ? design.BuildTactical() : design?.Build() ?? new OperationHull(frame,front,detailedMounts);
+            if(tactical) StartTactics();
             Seed=seed;
         }
 
@@ -110,6 +112,7 @@ namespace BastionMarch.Simulation.Combat
             var route=Survey(to,road);
             if(!route.Allowed || weather<RangeWeather.Calm || weather>RangeWeather.Rain) return false;
             Route=route;
+            if(to==OpPlace.Redoubt) _visitedBase=true;
             Weather=weather;
             Ai=ai;
             _departure=Place;
@@ -131,7 +134,7 @@ namespace BastionMarch.Simulation.Combat
             {
                 var enemy=Place==OpPlace.Patrol ? _patrol : _redoubt;
                 _contacts++;
-                Battle=new OperationEngagement(Player,enemy,Ai,Weather,(ulong)Seed+(uint)_contacts*31UL);
+                Battle=new OperationEngagement(Player,enemy,Ai,Weather,(ulong)Seed+(uint)_contacts*31UL,Garrison);
                 Stage=OpStage.Battle;
                 Result=OpOutcome.Fighting;
             }
@@ -141,6 +144,7 @@ namespace BastionMarch.Simulation.Combat
 
         public bool Issue(BattleTimeSnapshot time,OpCommand cmd)
         {
+            if(cmd.Scan && !Player.Tactical) return false;
             if(cmd.ChargeShieldsFirst && (Player.Design?.Modern!=true || Player.Shields.Count==0)) return false;
             if(Stage!=OpStage.Battle || !Battle.Issue(time,cmd)) return false;
             var record=new List<int>{
@@ -149,7 +153,7 @@ namespace BastionMarch.Simulation.Combat
                 (int)cmd.Kit,(int)cmd.Shell,(int)cmd.Direct,(int)cmd.Emergency,cmd.Priority};
             if(IsFront)
             {
-                int flags=(cmd.Smoke ? 1 : 0) | (cmd.ChargeShieldsFirst ? 2 : 0);
+                int flags=(cmd.Smoke ? 1 : 0) | (cmd.ChargeShieldsFirst ? 2 : 0) | (cmd.Scan ? 4 : 0);
                 record.AddRange(new[]{(int)cmd.Fire,flags,cmd.ScoutX});
                 foreach(var post in Player.Posts)
                 {
@@ -182,8 +186,9 @@ namespace BastionMarch.Simulation.Combat
             Record(6);
             if(Battle.Settled)
             {
+                if(Player.Tactical) Battle.RecoverPatrols();
                 Result=Battle.Outcome;
-                if(Result==OpOutcome.Suppressed)
+                if(Result==OpOutcome.Suppressed || Battle.Decision==OpDecision.Scuttled)
                 {
                     if(Place==OpPlace.Patrol) PatrolGone=true;
                     else BaseGone=true;
@@ -261,7 +266,7 @@ namespace BastionMarch.Simulation.Combat
         // in one refit history. Bound a record by the drawing grid, then check
         // the exact post count of the hull deployed at that replay step.
         private static int RecordLimit(bool front,bool custom,string line) =>
-            custom && line.StartsWith("10,",StringComparison.Ordinal) ? 3+OperationDrawing.MaxBytes :
+            custom && (line.StartsWith("10,",StringComparison.Ordinal) || line.StartsWith("14,",StringComparison.Ordinal)) ? 3+OperationDrawing.MaxBytes :
             custom && line.StartsWith("3,",StringComparison.Ordinal) ? 128+24*OpBlueprint.Width*OpBlueprint.Height :
             front ? 256 : 160;
 
@@ -285,7 +290,7 @@ namespace BastionMarch.Simulation.Combat
             if(Player.Design!=null)
             {
                 string start=_original==null ? "-" : OperationDrawing.Write(_original);
-                header=FormattableString.Invariant($"BM3,{(int)Player.Frame},{Seed},{_history.Count},1,{start}");
+                header=FormattableString.Invariant($"BM{(Player.Tactical ? 4 : 3)},{(int)Player.Frame},{Seed},{_history.Count},{(_mobilized ? 2 : 1)},{start}");
             }
             else if(Player.DetailedMounts) header+=",1";
             var result=new StringBuilder(header);
@@ -301,7 +306,8 @@ namespace BastionMarch.Simulation.Combat
         {
             restored=null;
             if(string.IsNullOrEmpty(data) || data.Length>MaxSaveLength) return false;
-            bool custom=data.StartsWith("BM3,",StringComparison.Ordinal);
+            bool tactical=data.StartsWith("BM4,",StringComparison.Ordinal);
+            bool custom=tactical || data.StartsWith("BM3,",StringComparison.Ordinal);
             string body=data;
             if(custom)
             {
@@ -332,15 +338,22 @@ namespace BastionMarch.Simulation.Combat
                     prefix=prefix.Substring(0,split);
                 }
                 var header=Decode(prefix);
-                bool detailedMounts=front && header.Length==4 && header[3]==1;
+                bool mobilized=tactical && header.Length==4 && header[3]==2;
+                bool detailedMounts=front && header.Length==4 && (header[3]==1 || mobilized);
+                if(tactical && !mobilized && design==null) return false;
                 if((header.Length!=3 && !detailedMounts) || header[2]!=lines.Length-2) return false;
                 if(custom && (!detailedMounts || design!=null && design.Frame!=(OpFrame)header[0])) return false;
-                var run=new OperationRun((OpFrame)header[0],header[1],front,detailedMounts,design);
+                var run=new OperationRun((OpFrame)header[0],header[1],front,detailedMounts,design,tactical && !mobilized);
                 for(int i=1;i<lines.Length-1;i++)
                 {
                     string line=lines[i];
                     if(line.Length>RecordLimit(front,custom,line)) return false;
-                    if(custom && line.StartsWith("10,",StringComparison.Ordinal))
+                    if(mobilized && line.StartsWith("14,",StringComparison.Ordinal))
+                    {
+                        if(run.Player.Tactical || !OperationDrawing.Read(line.Substring(3),out var plan) ||
+                            !run.RefitTactical(plan)) return false;
+                    }
+                    else if(custom && line.StartsWith("10,",StringComparison.Ordinal))
                     {
                         if(!OperationDrawing.Read(line.Substring(3),out var plan) || !run.Refit(plan)) return false;
                     }
@@ -372,8 +385,9 @@ namespace BastionMarch.Simulation.Combat
                     if(IsFront)
                     {
                         order.Fire=(OpFire)x[18];
-                        if(x[19]<0 || x[19]>3) return false;
+                        if(x[19]<0 || x[19]>(Player.Tactical ? 7 : 3)) return false;
                         order.Smoke=(x[19]&1)!=0;
+                        order.Scan=(x[19]&4)!=0;
                         order.ChargeShieldsFirst=(x[19]&2)!=0;
                         order.ScoutX=x[20];
                         order.RestorePosts(Player.Posts.Count,x);
@@ -386,6 +400,10 @@ namespace BastionMarch.Simulation.Combat
                 case 8 when x.Length==1: return Recover();
                 case 9 when x.Length==1: return Concede();
                 case 11 when x.Length==3: return LiftOrder(x[1],(OpFreight)x[2]);
+                case 12 when Player.Tactical && x.Length==2 && x[1] is 0 or 1: return SetAlarm(x[1]==1);
+                case 13 when Player.Tactical && x.Length==2: return ServicePatrol(x[1]);
+                case 15 when x.Length==2: return SetGarrison((OpGarrison)x[1]);
+                case 16 when Player.Tactical && x.Length==3: return PrioritizeLift(x[1],x[2]);
                 default: return false;
             }
         }

@@ -14,11 +14,14 @@ namespace BastionMarch.Simulation.Combat
         // A stopped vehicle doesn't pay for a driving phase. The operational
         // map and the tactical field have deliberately different time scales.
         internal int BattleDriveFuel(double speed) =>
-            speed==0 ? 0 : (MobilityCost(Math.Abs(speed))+3)/4;
+            speed==0 ? 0 : Tactical ? (MobilityCost(Math.Abs(speed))+53)/54 :
+            (MobilityCost(Math.Abs(speed))+3)/4;
     }
 
     public sealed partial class OperationEngagement
     {
+        public const double TacticalSeconds=2.4;
+        internal const double MetresPerPhase=TacticalSeconds/3.6;
         private const int WithdrawalPhases=3;
 
         // Reserve for an immediate withdrawal at current traction. The end
@@ -26,12 +29,13 @@ namespace BastionMarch.Simulation.Combat
         internal int WithdrawalFuel()
         {
             if(Stopped || !Own.IsFront) return 0;
-            double x=_west;
+            double x=_west, previous=WestPose.Velocity;
             int reserve=0;
             for(int i=_withdrawal;i<WithdrawalPhases;i++)
             {
-                double speed=Maneuver(Own,x,false,-1).Velocity;
-                if(speed==0) break;
+                double speed=Maneuver(Own,x,false,-1,previous).Velocity;
+                previous=speed;
+                if(speed==0) continue;
                 reserve+=BattleFuel(Own,speed);
                 x+=speed;
             }
@@ -63,8 +67,7 @@ namespace BastionMarch.Simulation.Combat
 
         private static int PassageCost(OperationHull hull,double limit,int distance,ConvoyRoute road,out int duration)
         {
-            double speed=(double)ConvoyMobility.Speed(hull.Chassis,road)*
-                Math.Max(.05,limit/hull.Cruise);
+            double speed=hull.TravelSpeed(road,limit);
             duration=(int)Math.Ceiling(distance/speed);
             double multiplier=road==ConvoyRoute.Rift ? 1.16 : 1;
             return (int)Math.Ceiling(distance*hull.MobilityCost(limit)*multiplier/speed);

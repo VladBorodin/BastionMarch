@@ -40,7 +40,7 @@ namespace BastionMarch.Simulation.Combat
             int extra=20;
             foreach (var room in hull.Rooms)
             {
-                if (room.Role is OpRole.Hull or OpRole.Quarters) continue;
+                if (room.Role is OpRole.Hull or OpRole.Quarters or OpRole.Suppression) continue;
                 if (hull.Design!=null && room.Role==OpRole.Shaft && room.Y>0) continue;
                 int number=room.Role switch
                 {
@@ -129,6 +129,8 @@ namespace BastionMarch.Simulation.Combat
                 team.LastWork=team.CreditTick=-1;
                 team.LastScar=null;
                 team.Duty=OpDuty.Watch;
+                team.ClearTransit();
+                team.Responding=false;
                 team.Morale=100;
             }
         }
@@ -141,7 +143,8 @@ namespace BastionMarch.Simulation.Combat
         public bool CanAssign(int number,OpOrder order,int roomId=-1)
         {
             var team=Team(number);
-            if (team==null || roomId< -1 || roomId>=_hull.Rooms.Count ||
+            if (team==null || _hull.Tactical && (Away(team) || _hull.Lifts.Any(l=>l.Team==number)) ||
+                roomId< -1 || roomId>=_hull.Rooms.Count ||
                 order<OpOrder.Auto || order>OpOrder.Repair ||
                 team.Order==order && team.Priority==roomId) return false;
             if (order==OpOrder.Auto) return roomId==-1;
@@ -219,19 +222,21 @@ namespace BastionMarch.Simulation.Combat
             _busy.Clear();
             _claimed.Clear();
             _details.Clear();
+            if (_hull.Tactical) BeginResponse();
             foreach (var person in _people)
                 if (person.Alive && person.Room>=0) person.From=person.Room;
             foreach (var team in _teams)
             {
                 team.From=team.Room;
                 team.Target=-1;
-                team.Duty=OpDuty.Watch;
+                if (_hull.Tactical && Away(team)) Occupy(team,OpDuty.Sortie);
+                else team.Duty=OpDuty.Watch;
             }
 
             Exposure();
             foreach (var team in _teams)
             {
-                if (team.Ready>=2) continue;
+                if (team.Ready>=2 || _hull.Tactical && Away(team)) continue;
                 if (team.HasKit && team.Alive==0)
                 {
                     team.HasKit=false;
@@ -240,22 +245,26 @@ namespace BastionMarch.Simulation.Combat
                 team.Carrying=team.Patient=-1;
                 Occupy(team,team.Alive==0 ? OpDuty.Lost : OpDuty.Blocked);
             }
+            if (_hull.Tactical) ResumeTransit();
             // A loaded stretcher always has precedence. An explicit assignment
             // then precedes the ship-wide policy and automatic watches.
             foreach (var team in _teams)
-                if (team.Carrying>=0) Transport(team);
+                if (team.Carrying>=0 && Free(team)) Transport(team);
             foreach (var team in _teams)
                 if (team.Ordered && Free(team)) Dispatch(team,team.Order,team.Priority);
             foreach(var lift in _hull.Lifts) lift.Step();
             CoolMagazine();
             LeaveMagazine();
             ProtectRooms();
+            if (_hull.Alarm) DispatchReserve();
             DispatchServices();
+            if (_hull.Alarm) AssistRepairs();
             foreach (var team in _teams)
             {
                 if (Free(team)) StandBy(team);
                 if (team.Duty is not (OpDuty.Aid or OpDuty.Seal or OpDuty.Repair)) team.Progress=0;
             }
+            if (_hull.Tactical) ResolveTraffic();
             // Aid on the last admissible watch still saves the casualty.
             foreach (var person in _people)
                 if (person.Room>=0 && person.Health==OpHealth.Severe && person.Deadline<=_hull.Tick) Die(person,true);

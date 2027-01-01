@@ -5,7 +5,7 @@ using System.Linq;
 namespace BastionMarch.Simulation.Combat
 {
     public enum OpHealth { Fit, Light, Severe, Stable, Patient, Dead }
-    public enum OpDuty { Watch, Move, FightFire, Cool, Repair, Seal, Aid, Carry, Treat, Evacuate, Blocked, Recover, Lost }
+    public enum OpDuty { Watch, Move, FightFire, Cool, Repair, Seal, Aid, Carry, Treat, Evacuate, Blocked, Recover, Lost, Sortie }
     public enum OpService { Enlisted, Departed, Returned, Light, Severe, Stabilized, Admitted,
         Killed, Bled, Combat, Rescue, Repair, Seal, Extinguish, Magazine }
 
@@ -130,7 +130,7 @@ namespace BastionMarch.Simulation.Combat
 
         public static int Staff(OpRole role) => role switch
         {
-            OpRole.Hull or OpRole.Quarters => 0,
+            OpRole.Hull or OpRole.Quarters or OpRole.Suppression => 0,
             OpRole.Assault => 6,
             OpRole.Workshop or OpRole.Hospital or OpRole.Generator or OpRole.Engineers => 4,
             OpRole.Pump or OpRole.Battery or OpRole.Vent or OpRole.Shaft or OpRole.Fuel or OpRole.Feed => 2,

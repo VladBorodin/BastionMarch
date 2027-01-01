@@ -15,6 +15,7 @@ namespace BastionMarch.Presentation.Bastions
     public sealed partial class BastionOperation : MonoBehaviour
     {
         public const double PhaseSeconds=.84;
+        public double PhaseDuration=>Run?.Player.Tactical==true ? OperationEngagement.TacticalSeconds : PhaseSeconds;
         [SerializeField] private Camera _camera;
         [SerializeField] private Shader _steelShader, _skyShader, _spriteShader, _bedShader;
         private Transform _runtime;
@@ -35,7 +36,10 @@ namespace BastionMarch.Presentation.Bastions
         public bool Playing { get; private set; }
         public bool Paused { get; private set; }
         public bool Loop { get; private set; }
-        public float Speed { get; private set; }=1;
+        private int _approachLimit;
+        public bool UntilContact=>_approachLimit>0 && Loop;
+        private float _speed=1;
+        public float Speed { get=>UntilContact ? 8 : _speed; private set=>_speed=value; }
         public bool FollowingScout => _desk!=null && _desk.ScoutSelected;
         public bool OnPatrol => FollowingScout && !Personnel && Front && Combat && Run.Battle.Intel.PatrolX.HasValue;
         public bool Personnel { get; private set; }
@@ -51,7 +55,7 @@ namespace BastionMarch.Presentation.Bastions
         public bool Planning => Run?.Stage==OpStage.Battle && !Playing;
         public bool Combat => Playing || Run?.Stage==OpStage.Battle;
         public bool Contact => Combat && Run.Battle.Intel.Visual && (!Playing || _revealed || _known);
-        public float Progress => Playing ? Mathf.Clamp01((float)(_clock/PhaseSeconds)) : 1;
+        public float Progress => Playing ? Mathf.Clamp01((float)(_clock/PhaseDuration)) : 1;
         public float Transit { get; private set; }
         public OpCommand Order => Plan;
         internal OpCommand Plan;
@@ -108,12 +112,13 @@ namespace BastionMarch.Presentation.Bastions
         {
             if(Trial) { ReturnFromTrial(); return; }
             Run=null;
-            _preview=OpBlueprint.Template(frame).Build();
+            _preview=OpBlueprint.Flagship(frame).BuildTactical();
             ResetView();
         }
 
         private void ResetView()
         {
+            _approachLimit=0;
             Loop=Paused=Playing=Personnel=Cutaway=Confirm=Domestic=Hidden=_drag=_pauseAtReport=false;
             Inspected=-1;
             _desk.ResetStation();
@@ -133,7 +138,7 @@ namespace BastionMarch.Presentation.Bastions
                     Plan.Withdraw=false;
                     Plan.Scout=ScoutOrder.Keep;
                     if(!Front) Plan.X=Mathf.Clamp((int)Run.Battle.Marker,0,3600);
-                    Plan.Smoke=false;
+                    Plan.Smoke=Plan.Scan=false;
                     Plan.Emergency=Hull.Emergency;
                     Plan.Priority=Hull.Priority;
                 }
@@ -255,8 +260,24 @@ namespace BastionMarch.Presentation.Bastions
             else Zoom=1.51f;
             Refresh();
         }
-        internal void Faster() { Speed=Speed>=4 ? Front ? .25f : 1 : Speed*2; Refresh(); }
-        internal void Repeat() { Loop=!Loop; Refresh(); }
+        internal void Faster()
+        {
+            // Changing pace cancels the temporary repeat, never leaves an
+            // unlimited repeat behind when the contact watchdog is gone.
+            if(UntilContact) Loop=false;
+            _approachLimit=0;
+            Speed=Speed>=4 ? Front ? .25f : 1 : Speed*2;
+            Refresh();
+        }
+        internal void Repeat() { _approachLimit=0; Loop=!Loop; Refresh(); }
+
+        internal void ApproachContact()
+        {
+            if(!Planning || Personnel || !Hull.Tactical || Run.Battle.Stopped || Contact) return;
+            _approachLimit=Run.Battle.Tick+240;
+            Loop=true;
+            Execute();
+        }
 
         internal void SaveGame()
         {
@@ -279,19 +300,22 @@ namespace BastionMarch.Presentation.Bastions
             Refresh();
         }
 
+        public bool RestoreOperation(string data)
+        {
+            if(Run!=null || Designing || !OperationRun.TryRestore(data,out var restored)) return false;
+            Run=restored;
+            EnemyAi=Run.Ai;
+            Weather=Run.Weather;
+            ResetView();
+            return true;
+        }
+
         internal void LoadGame()
         {
             if(Run!=null) return;
             try
             {
-                if(Saved && OperationRun.TryRestore(File.ReadAllText(SavePath),out var restored))
-                {
-                    Run=restored;
-                    EnemyAi=Run.Ai;
-                    Weather=Run.Weather;
-                    ResetView();
-                    return;
-                }
+                if(Saved && RestoreOperation(File.ReadAllText(SavePath))) return;
                 Notice="invalid";
             }
             catch(Exception e) when(e is IOException or UnauthorizedAccessException) { Notice="io"; }
@@ -307,6 +331,7 @@ namespace BastionMarch.Presentation.Bastions
             {
                 cmd.Phases=Math.Max(3,cmd.Phases);
                 cmd.Scout=ScoutOrder.Keep;
+                cmd.Scan=false;
                 Loop=false;
             }
             if(!Run.Issue(Run.Battle.Time,cmd))
@@ -317,7 +342,7 @@ namespace BastionMarch.Presentation.Bastions
                 return;
             }
             Plan.Scout=ScoutOrder.Keep;
-            Plan.Smoke=false;
+            Plan.Smoke=Plan.Scan=false;
             Paused=Confirm=false;
             Notice=null;
             BeginPhase();
@@ -332,6 +357,8 @@ namespace BastionMarch.Presentation.Bastions
             var fuse=Hull.Fuse;
             var severe=Hull.Crew.Severe;
             var taken=Hull.Openings;
+            bool clear=Hull.Tactical && !Hull.Rooms.Any(r=>r.Fire>0);
+            var conduct=b.VisibleBearing;
             _field.Before(b);
             if(!Run.Step(b.Time)) throw new InvalidOperationException("Stale operation phase");
             _clock=0;
@@ -347,7 +374,16 @@ namespace BastionMarch.Presentation.Bastions
             _reportAt=.15+.85*end;
             _pauseAtReport=Front && AutoPause && !b.Stopped && (
                 !_known && b.Intel.Visual || patrol!=ScoutStatus.Lost && b.Intel.Patrol==ScoutStatus.Lost ||
-                fuse<=0 && Hull.Fuse>0 || severe<Hull.Crew.Severe || taken<Hull.Openings);
+                fuse<=0 && Hull.Fuse>0 || severe<Hull.Crew.Severe || taken<Hull.Openings ||
+                clear && Hull.Rooms.Any(r=>r.Fire>0) ||
+                conduct!=b.VisibleBearing && b.VisibleBearing is OpBearing.Panic or OpBearing.Leaving);
+            if(Hull.Tactical && AutoPause && !b.Stopped && _known && !b.Intel.Visual &&
+                b.LastOrder.Fire==OpFire.Ready && Hull.PatrolReady==0) _pauseAtReport=true;
+            if(UntilContact && (b.Intel.Visual || b.Intel.Heard || b.Intel.EnemyPatrolX.HasValue ||
+                b.Intel.Age==0 && b.Intel.MinX.HasValue || Hull.Fuse>0 || Hull.Crew.Severe>0 ||
+                Hull.Openings>taken || Hull.Rooms.Any(r=>r.Fire>0) || b.Tick>=_approachLimit ||
+                patrol!=ScoutStatus.Lost && b.Intel.Patrol==ScoutStatus.Lost))
+                _pauseAtReport=true;
             if(b.Stopped || Front && (!Hull.RadioOnline || (Hull.Design?.Modern==true ?
                 Hull.Posts.Count>0 && Hull.Posts.All(p=>p.Status=="empty") : Hull.Roof.Status=="empty")) ||
                 b.Intel.Patrol==ScoutStatus.Lost && (!Front || !b.Searching) || !Front &&
@@ -401,7 +437,7 @@ namespace BastionMarch.Presentation.Bastions
             }
             while(seconds>1e-8 && Playing)
             {
-                double dt=Math.Min(PhaseSeconds-_clock,seconds);
+                double dt=Math.Min(PhaseDuration-_clock,seconds);
                 seconds-=dt;
                 _clock+=dt;
                 _time+=(float)dt;
@@ -420,7 +456,7 @@ namespace BastionMarch.Presentation.Bastions
                     if(Paused) return;
                 }
                 Draw();
-                if(_clock<PhaseSeconds-1e-8) return;
+                if(_clock<PhaseDuration-1e-8) return;
                 Playing=false;
                 if(!Front && Plan.Track) Plan.X=Mathf.Clamp((int)Math.Round(b.Marker),0,3600);
                 if(b.Active) BeginPhase();
@@ -502,6 +538,7 @@ namespace BastionMarch.Presentation.Bastions
                 else if(Hidden) { Hidden=false; Refresh(); }
                 else if(!_desk.Back() && Playing) Pause();
             }
+            if(Planning && Hull.Tactical && GameInput.Pressed(GameCommand.DamageAlarm)) _desk.ToggleAlarm();
             if(Inspecting)
             {
                 if(GameInput.Pressed(GameCommand.ToggleHud)) { Hidden=!Hidden; Refresh(); }

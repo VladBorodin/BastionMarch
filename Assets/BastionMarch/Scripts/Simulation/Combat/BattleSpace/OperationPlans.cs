@@ -36,7 +36,7 @@ namespace BastionMarch.Simulation.Combat
         public int Generation { get; private set; }
         public int Demand { get; private set; }
         public int Beds { get; private set; }
-        public double Cruise => Stationary ? 0 : (double)ConvoyMobility.Cruise(Chassis);
+        public double Cruise => Stationary ? 0 : Tactical ? LoadedCruise : (double)ConvoyMobility.Cruise(Chassis);
 
         private void Assemble()
         {
@@ -97,6 +97,7 @@ namespace BastionMarch.Simulation.Combat
                     OpFrame.Base=>"UAATTTXU",
                     _=>throw new ArgumentOutOfRangeException(nameof(Frame))
                 };
+            if(Outpost) rows=new[] { "FGXKMPSVWBBHN", "URAXXSCTQXU" };
             Columns=rows[0].Length;
             Decks=rows.Length;
             Chassis=OpBlueprint.Chassis(Frame);

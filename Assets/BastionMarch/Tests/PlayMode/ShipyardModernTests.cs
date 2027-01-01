@@ -29,9 +29,11 @@ namespace BastionMarch.Presentation.PlayModeTests
             Press("shipyard");
             yield return null;
             Canvas.ForceUpdateCanvases();
-            Assert.IsFalse(View.Drawing.Modern);
-            Press("upgradeYard");
-            Assert.IsTrue(View.Drawing.Modern && View.Drawing.Review().Valid);
+            Assert.IsTrue(View.Drawing.Modern && View.Drawing.TacticalReview().Valid);
+            Assert.IsFalse(View.GetComponentsInChildren<Transform>(true).Any(t=>t.name=="Original catalogue"));
+            Assert.IsTrue(OperationDrawing.Same(View.Drawing,View.Hull.Design));
+            Press("stock"); Press("stock");
+            Assert.IsTrue(OperationDrawing.Same(View.Drawing,OpBlueprint.Template(View.Hull.Frame).Upgrade()));
             Assert.IsTrue(Command("layFrame").isActiveAndEnabled);
         }
 
@@ -65,12 +67,13 @@ namespace BastionMarch.Presentation.PlayModeTests
         public IEnumerator RectangleIsReversibleAndCuttingTheFramePreservesEquipment()
         {
             yield return Open();
-            Press("undo");
-            Assert.IsFalse(View.Drawing.Modern);
-            int posts=View.Drawing.Build().Posts.Count;
+            int posts=View.Drawing.BuildTactical().Posts.Count;
             Assert.AreEqual(5,posts);
-            Assert.AreEqual(posts.ToString(),Line("amount9"));
-            Assert.IsTrue(Command("partX").isActiveAndEnabled);
+            Press("undo");
+            Assert.IsTrue(View.Drawing.Modern);
+            Assert.AreEqual(8,View.Drawing.BuildTactical().Posts.Count);
+            Assert.AreEqual("8",Line("amount9"));
+            Assert.IsTrue(Command("layFrame").isActiveAndEnabled);
             Press("redo");
             Assert.AreEqual(posts.ToString(),Line("amount9"));
             Press("blank"); Press("blank");
@@ -154,6 +157,97 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [UnityTest]
+        public IEnumerator UnchangedModernWorkshopMigratesOnlyAfterConfirmation()
+        {
+            View.UseTestSlot();
+            var design=OpBlueprint.Exhibition(OpFrame.Tracked);
+            string legacy=OperationRun.Front(design).Save();
+            Assert.IsTrue(View.RestoreOperation(legacy));
+            Press("refit");
+            yield return null;
+            Assert.IsTrue(OperationDrawing.Same(design,View.Drawing));
+            Assert.IsTrue(Command("commission").IsInteractable());
+            Press("commission");
+            Assert.AreEqual(legacy,View.Run.Save());
+            Press("commission");
+            Assert.IsTrue(View.Hull.Tactical);
+            Assert.IsTrue(OperationDrawing.Same(design,View.Hull.Design));
+            Press("refit");
+            Assert.IsFalse(Command("commission").IsInteractable());
+        }
+
+        [UnityTest]
+        public IEnumerator SectorCardAndBattleUseTheSameMountEvenAfterUndoPaintAndReload()
+        {
+            View.UseTestSlot();
+            Assert.IsTrue(BastionTexts.TrySetLanguage("ru"));
+            Press("shipyard");
+            yield return null;
+            var path=Evidence("TacticalSectors");
+            var original=View.Drawing;
+            Assert.AreEqual(OpSector.Stern,original.SectorAt(8,3));
+            Press("bench2"); Press("fitb");
+            Press("stampSector");
+            foreach(int sheet in new[]{1,3})
+            {
+                Press("sheet"+sheet);
+                Drag(13,4);
+                Press("sheet0");
+                Assert.AreSame(original,View.Drawing);
+            }
+            Drag(11,4);
+            Assert.AreEqual('b',View.Drawing.Rows[4][11]);
+            Assert.AreEqual(OpSector.Bow,View.Drawing.BearingAt(11,4));
+            Press("undo");
+            Assert.AreSame(original,View.Drawing);
+            Press("sheet4");
+            Drag(8,3);
+            Readable();
+            Assert.That(Line("mountName"),Does.Contain(BastionTexts.Ui("yard.sectorStern")));
+            yield return ShowcaseRecording.Frame(View.ViewCamera,path,"01-stern",1600,900);
+            yield return null;
+            Press("faceBoth");
+            Assert.AreEqual(OpSector.Both,View.Drawing.BearingAt(8,3));
+            Assert.AreEqual(original.TacticalReview().Demand+2,View.Drawing.TacticalReview().Demand);
+            Assert.That(Line("mountArcs"),Does.Contain("°"));
+            Assert.That(Line("mountKit"),Does.Contain("600"));
+            yield return ShowcaseRecording.Frame(View.ViewCamera,path,"02-traverse",1600,900);
+            yield return null;
+            Drag(27,0);
+            Assert.IsFalse(Command("faceBoth").interactable);
+            Drag(13,4);
+            Assert.IsTrue(Command("faceStern").interactable);
+            Press("faceStern");
+            Assert.AreEqual(OpSector.Stern,View.Drawing.BearingAt(12,4));
+            Press("locale");
+            yield return null;
+            Assert.That(Line("mountName"),Does.Contain(BastionTexts.Ui("yard.sectorStern")));
+            Readable();
+            yield return ShowcaseRecording.Frame(View.ViewCamera,path,"03-turret-en",1600,900);
+            yield return null;
+            Press("paint"); Press("coat4"); Press("backToPlan");
+            Press("store");
+            var serialized=OperationDrawing.Write(View.Drawing);
+            Assert.That(serialized,Does.StartWith("D4:"));
+            Press("undo"); Press("recall"); Press("recall");
+            Assert.AreEqual(serialized,OperationDrawing.Write(View.Drawing));
+            Press("commission");
+            Assert.IsTrue(View.Hull.Tactical);
+            Assert.AreEqual(OpSector.Stern,View.Hull.Roof.Sector);
+            Assert.Greater(View.Hull.Roof.Angle,90);
+            Press("ai"); Press("depart"); Press("arrive"); Press("station0");
+            Canvas.ForceUpdateCanvases();
+            var strip=View.GetComponentsInChildren<RectTransform>().Single(r=>r.name=="Fire line");
+            View.PointAt(RectTransformUtility.WorldToScreenPoint(View.ViewCamera,
+                strip.TransformPoint(Rect.NormalizedToPoint(strip.rect,new Vector2(.37f,.8f)))));
+            Assert.AreEqual("op.blindArc",View.Run.Battle.Preview(View.Order,0).Error);
+            var line=View.GetComponentsInChildren<Text>().Single(t=>t.name=="correction").text;
+            Assert.That(line,Does.Contain(BastionTexts.Ui("op.bearingStern"))
+                .And.Contains(BastionTexts.Ui("op.blindArc")));
+            yield return ShowcaseRecording.Frame(View.ViewCamera,path,"04-fire-order",1600,900);
+        }
+
+        [UnityTest]
         public IEnumerator FittingOutUsesTheRealCatalogueShieldEstimateAndTrialBlueprint()
         {
             yield return Open();
@@ -170,7 +264,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             Press("bench3");
             Press("emitter2");
             Drag(5,1);
-            var fitted=View.Drawing.Build();
+            var fitted=View.Drawing.BuildTactical();
             Assert.AreEqual(1,fitted.Shields.Count);
             var warm=fitted.PredictShieldLaunch();
             Assert.Greater(warm.All,0);
@@ -182,7 +276,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             Press("exhibition"); Press("exhibition");
             var demo=View.Drawing;
             Assert.IsTrue(demo.Review().Valid);
-            var budget=demo.Review();
+            var budget=demo.TacticalReview();
             Assert.AreEqual(demo.Build().Posts.Count.ToString(),Line("amount9"));
             Assert.AreEqual(budget.PatrolCost+" / "+budget.ReturnCost,Line("amount10"));
             Assert.AreEqual(budget.ManeuverCost.ToString(),Line("amount11"));
@@ -190,10 +284,15 @@ namespace BastionMarch.Presentation.PlayModeTests
             {
                 if(locale==1) { Press("locale"); yield return null; }
                 Press("bench1");
-                Press("fita");
-                Readable();
+                foreach(char key in OpBlueprint.NewKeys.Where(k=>OpWeapons.For(k)==null))
+                {
+                    Press("fit"+key);
+                    Assert.IsTrue(Command("fit"+key).isActiveAndEnabled);
+                    Assert.AreEqual(BastionTexts.Ui("yard.armInfo"+key),Line("use"));
+                    Readable();
+                }
                 Press("bench2");
-                foreach(char key in "TYNU"+OpBlueprint.NewKeys.Substring(1))
+                foreach(char key in ("TYNU"+OpBlueprint.NewKeys).Where(k=>OpWeapons.For(k)!=null))
                 {
                     Press("fit"+key);
                     Assert.IsTrue(Command("fit"+key).isActiveAndEnabled);

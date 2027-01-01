@@ -8,7 +8,7 @@ namespace BastionMarch.Simulation.Combat
     {
         private sealed class Stock
         {
-            internal int Shells, Belts, Kits, Fuel;
+            internal int Shells, Belts, Kits, Fuel, Foam;
             internal int ShipmentTick=-1, Shipments;
             internal int Fuse, Cooling, CoolTick=-1;
             internal bool Leaking;
@@ -53,6 +53,9 @@ namespace BastionMarch.Simulation.Combat
             {
                 switch(r.Role)
                 {
+                    case OpRole.Suppression:
+                        _stock[r.Id]=new Stock{Foam=FoamCapacity};
+                        break;
                     case OpRole.Magazine:
                         _stock[r.Id]=new Stock{Shells=r.Width*OpBlueprint.Shells,Belts=r.Width*OpBlueprint.Belts};
                         shells+=_stock[r.Id].Shells;
@@ -128,6 +131,14 @@ namespace BastionMarch.Simulation.Combat
             return true;
         }
 
+        internal void ReturnKit(OpTeam team)
+        {
+            var room=Rooms[team.Room];
+            if(!Tactical || !team.HasKit || room.Role!=OpRole.Workshop || room.Hp<=0 || room.Fire>0) return;
+            _stock[room.Id].Kits++;
+            team.HasKit=false; // Kits already includes equipment in transit.
+        }
+
         private void AdvanceStores()
         {
             foreach(var r in Rooms)
@@ -177,7 +188,8 @@ namespace BastionMarch.Simulation.Combat
             OpRoom first=null;
             foreach(var r in Rooms)
             {
-                if(r.Role!=OpRole.Magazine || FuseAt(r.Id)==0 || saveable && r.Hp<=0) continue;
+                if(r.Role!=OpRole.Magazine || FuseAt(r.Id)==0 || saveable &&
+                    (r.Hp<=0 || Tactical && _stock[r.Id].CoolTick==Tick)) continue;
                 if(priority==r.Id) return r;
                 if(first==null || FuseAt(r.Id)<FuseAt(first.Id)) first=r;
             }

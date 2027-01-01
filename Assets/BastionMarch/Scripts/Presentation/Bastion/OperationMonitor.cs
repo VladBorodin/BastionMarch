@@ -50,6 +50,7 @@ namespace BastionMarch.Presentation.Bastions
                 }
             }
             Field(_lens,"searchInfo",27,25,456,198,20,Muted,false,TextAnchor.MiddleCenter);
+            BuildSurvey();
             Add(_front,"expand",843,13,181,44,()=>{_expanded=!_expanded; ResetLens(); _game.Refresh();});
             Add(_bigLens,"restoreView",18,13,218,44,()=>{_expanded=false;_game.Refresh();});
             Block(_bigLens,"Attenuator",245,13,744,44,Ink);
@@ -91,8 +92,10 @@ namespace BastionMarch.Presentation.Bastions
             string distance=observed && b.SeenX is double x ? T("distanceTo",Math.Abs(x-b.X)) :
                 i.MinX.HasValue && !i.Visual ? T("sectorX",i.MinX.Value,i.MaxX.Value,i.Age) : T("searching");
             Write("feed",(observed ? T("scope") : source)+"   /   "+distance);
+            UpdateSurvey(i);
             if(!observed) Write("searchInfo",i.MinX.HasValue && !i.Visual ? T("zoneHint") :
                 Run.Player.Find(OpRole.Hangar)==null ? T("noScoutHint") :
+                Run.Player.Tactical && i.Patrol==ScoutStatus.Lost ? T("motorLoss") :
                 i.Patrol==ScoutStatus.Lost ? T(b.Searching ? "replacement" : "replaceScout") : T("lookout"));
             var world=pending || Run.Player.Posts.Count==0 ? null : b.AimPoint(_game.Plan,Gun ? _station : 0);
             OpPoint? impact=null;
@@ -129,7 +132,7 @@ namespace BastionMarch.Presentation.Bastions
             return OpSignal.None;
         }
 
-        private static readonly OpSignal[] Signals={ OpSignal.Optical, OpSignal.Flyover, OpSignal.Energy,
+        private static readonly OpSignal[] Signals={ OpSignal.Optical, OpSignal.Radar, OpSignal.Emission, OpSignal.Flyover, OpSignal.Energy,
             OpSignal.Artillery, OpSignal.Light, OpSignal.Motion };
 
         private void BuildRadio()
@@ -147,15 +150,22 @@ namespace BastionMarch.Presentation.Bastions
 
         private static int RadioBand(OpEvent e)=>e.Code switch
         {
-            "fix" or "lost" or "heard" or "bridge" or "patrolSeen" or "scoutLost" or "patrolFaded" or "lightSignal" or "movementSignal" or "thermalSignal" => 2,
+            "op.patrolWalk" or "op.patrolDepart" or "op.patrolWreck" or "op.patrolRepair" or "op.patrolHome"
+                or "op.patrolStand" or "op.pulseStart" or "op.pulseFail" or "op.pulsePlan" or "op.pulseEcho"
+                or "op.pulseEmpty" or "op.pulseIntercept" or "bearingShaken" or "bearingPanic" or "bearingLeaving"
+                or "bearingSteady" or "fix" or "lost" or "heard" or "bridge" or "patrolSeen" or "scoutLost"
+                or "patrolFaded" or "lightSignal" or "movementSignal" or "thermalSignal" or "needSpotter" => 2,
             "crewLight" or "crewSevere" or "crewKilled" or "crewBled" or "crewEvac" or "crewAid" or "crewSaved" => 5,
             "fired" or "hit" or "miss" or "patrolFire" or "patrolDown" or "blind" or "empty" or "op.range"
                 or "impactShort" or "impactLong" or "impactBounce" or "impactUnknown" or "impactShield" or
-                "pending" or "charge" or "feed" or "loading" or "op.mount" or "op.arc" or "op.blocked"
+                "pending" or "charge" or "feed" or "loading" or "op.mount" or "op.arc" or "op.blindArc" or "op.blocked"
                 or "unmanned" or "hot" or "power" or "deploy" or "stationary" or "op.resupply" or "op.resupplyBelt" => 3,
-            "screen" or "retreat" or "depart" or "silenced" or "service" or "crewLegend" => 1,
+            "resultDisabled" or "resultScuttled" or "resultRouted" or "screen" or "retreat" or "depart" or "silenced" or "service" or "crewLegend" => 1,
             _=>4
         };
+
+        private static bool Urgent(OpEvent e)=>e.Code is "fuse" or "blast" or "crewKilled" or "crewSevere"
+            or "op.patrolWreck" or "scoutLost" or "bearingLeaving" or "fire" or "crewAlarmOn" or "crewAlarmOff" or "needSpotter";
 
         private void UpdateRadio()
         {
@@ -163,10 +173,19 @@ namespace BastionMarch.Presentation.Bastions
             var events=h.Events;
             var skip=_radioPage*Lines;
             int count=0;
+            // Keep emergency calls above routine traffic for three phases on
+            // the common channel. Paging still visits every event once.
+            bool prioritize=h.Tactical && _channel==0;
+            for(int pass=prioritize ? 0 : 1;pass<2 && count<=skip+Lines;pass++)
             for(int j=events.Count-1;j>=0;j--)
             {
                 var e=events[j];
                 if(e.Archived) continue;
+                if(prioritize && (pass==0)!=(e.Tick>=h.Tick-2 && Urgent(e)))
+                {
+                    if(pass==0 && e.Tick<h.Tick-2) break;
+                    continue;
+                }
                 if(_channel!=0 && RadioBand(e)!=_channel) continue;
                 if(count>=skip+Lines) { count++; break; }
                 int index=count++-skip;
@@ -176,7 +195,7 @@ namespace BastionMarch.Presentation.Bastions
                 if(e.Code=="fix") line=T("confirmed",e.Value);
                 if(e.Code=="heard") line=T("received");
                 Write("wire"+index,$"{e.Tick:000}   {prefix}   /   {line}",
-                    e.Code is "fuse" or "blast" or "crewKilled" or "scoutLost" ? Fault :
+                    Urgent(e) ? Fault :
                     e.Code is "hit" or "fix" or "patrolDown" ? Mint : index==0 ? Letter : Muted);
             }
             if(count<=skip && skip>0) { _radioPage=0; UpdateRadio(); return; }

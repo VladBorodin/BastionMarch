@@ -74,9 +74,16 @@ namespace BastionMarch.Simulation.Combat
                 FitDrawing(list);
                 return;
             }
-            Roof.Install(list,Find(OpRole.Turret),TurretPivot,BarrelLength,8,
+            if(Outpost)
+            {
+                Roof=new OpMount(OpWeapons.For('h'));
+                Roof.Install(list,Find(OpRole.Turret),TurretPivot,Roof.Spec.Barrel,Roof.Spec.Capacity,
+                    RangeWeapon.HighExplosive);
+                BarrelLength=Roof.Length;
+            }
+            else Roof.Install(list,Find(OpRole.Turret),TurretPivot,BarrelLength,8,
                 RangeWeapon.Standard,RangeWeapon.Piercing,RangeWeapon.HighExplosive,RangeWeapon.Incendiary);
-            var direct=Design!=null ? Design.BowWeapon switch
+            var direct=Outpost ? new[]{RangeWeapon.MachineGun} : Design!=null ? Design.BowWeapon switch
             {
                 RangeWeapon.MachineGun=>new[]{RangeWeapon.MachineGun},
                 RangeWeapon.Plasma=>new[]{RangeWeapon.Plasma},
@@ -202,7 +209,8 @@ namespace BastionMarch.Simulation.Combat
             var result=Initial;
             if(!hull.IsFront) return result;
             result.Course=2;
-            if(hull.Find(OpRole.Hangar)==null) result.Scout=ScoutOrder.Keep;
+            if(hull.Find(OpRole.Hangar)==null || hull.Tactical && !hull.CanLaunch(result.Kit))
+                result.Scout=ScoutOrder.Keep;
             result.Fire=OpFire.Hold;
             result.X=OpField.Length/2;
             result.Direct=hull.Bow.Weapon;

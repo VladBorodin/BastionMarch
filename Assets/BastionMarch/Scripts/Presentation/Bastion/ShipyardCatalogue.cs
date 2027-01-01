@@ -11,15 +11,13 @@ namespace BastionMarch.Presentation.Bastions
         private int _shieldWidth=2;
         private OperationHull _forecastHull;
         private (int First,int All) _forecast;
-        private readonly RectTransform _classic;
-        private RectTransform _modern;
         private readonly RectTransform[] _sections=new RectTransform[4];
 
         // Grouping is a workshop convention. Shapes, prices, eligibility and
         // actual installed posts come from the same drawing the operation uses.
         private static readonly (string title,string keys)[] Systems={
-            ("grp0","SDGFB"),("grp1","CORaAK"),("supplyGroup","ML"),
-            ("grp3","WHPVQ"),("grp4","IEZ")
+            ("grp0","SDGFB"),("grp1","CORaAKx"),("supplyGroup","ML"),
+            ("grp3","WHPVQy"),("grp4","IEZ")
         };
         private static readonly (string title,string keys)[] Weapons={
             ("turrets","TYbcdefg"),("defence","Uhij"),("fore","Nklmno"),
@@ -37,17 +35,19 @@ namespace BastionMarch.Presentation.Bastions
 
         private void BuildCatalogue(Transform left)
         {
-            _modern=Slot(left,"Fitting office",0,0,263,798);
-            Add(_modern,"exhibition",11,10,240,41,Exhibit);
+            var office=Slot(left,"Fitting office",0,0,263,798);
+            Add(office,"exhibition",11,10,240,41,Exhibit);
             for(int i=0;i<4;i++)
             {
                 var section=(PageKind)i;
-                Add(_modern,"bench"+i,11+i%2*124,62+i/2*42,116,36,()=>Browse(section));
-                _sections[i]=Slot(_modern,section.ToString(),11,149,240,640);
+                Add(office,"bench"+i,11+i%2*124,62+i/2*42,116,36,()=>Browse(section));
+                _sections[i]=Slot(office,section.ToString(),11,149,240,640);
             }
             BuildFrame(_sections[(int)PageKind.Frame]);
-            BuildGroups(_sections[(int)PageKind.Systems],Systems,36);
-            BuildGroups(_sections[(int)PageKind.Weapons],Weapons,36);
+            BuildGroups(_sections[(int)PageKind.Systems],Systems,33);
+            var weapons=_sections[(int)PageKind.Weapons];
+            BuildGroups(weapons,Weapons,33);
+            Add(weapons,"stampSector",0,599,240,39,NextSector);
             BuildProtection(_sections[(int)PageKind.Shields]);
         }
 
@@ -103,22 +103,14 @@ namespace BastionMarch.Presentation.Bastions
             Field(page,"fieldWarm",2,546,236,87,16,Letter);
         }
 
-        private void Upgrade()
-        {
-            if(Current.Modern) return;
-            _section=PageKind.Frame;
-            _selected='X';
-            _tool=_layer=0;
-            Change(Current.Upgrade());
-        }
-
         private void Exhibit()
         {
             if(!Ask("exhibition")) return;
             _section=PageKind.Weapons;
             _selected='b';
             _tool=_layer=0;
-            Change(OpBlueprint.Exhibition(Current.Frame),true);
+            _stamp=OpSector.Auto;
+            Change(OpBlueprint.Flagship(Current.Frame),true);
         }
 
         private void Browse(PageKind section)
@@ -135,19 +127,6 @@ namespace BastionMarch.Presentation.Bastions
 
         private void Catalogue()
         {
-            _classic.gameObject.SetActive(!Current.Modern);
-            _modern.gameObject.SetActive(Current.Modern);
-            if(!Current.Modern)
-            {
-                Key("upgradeYard",T("upgradeYard"),Mint);
-                for(int i=0;i<_groups.Length;i++)
-                {
-                    Set("grp"+i,T("grp"+i));
-                    foreach(var k in _groups[i]) PartButton("part",k);
-                }
-                Set("required",T("required"));
-                return;
-            }
             ActionKey("exhibition",T("exhibition"),Brass);
             for(int i=0;i<4;i++)
             {
@@ -176,17 +155,23 @@ namespace BastionMarch.Presentation.Bastions
                     foreach(var group in _section==PageKind.Systems ? Systems : Weapons)
                     {
                         Set("group"+group.title,T(group.title));
-                        foreach(char k in group.keys) PartButton("fit",k);
+                        foreach(char k in group.keys) PartButton(k);
                     }
                     if(_section==PageKind.Systems) Set("needs",T("needs"));
+                    else
+                    {
+                        bool swivel=OpWeapons.For(_selected)?.Turret==true;
+                        Key("stampSector",T("stampSector",T(swivel ? "sector"+_stamp : "sectorFixed")),
+                            _stamp==OpSector.Auto ? Face : Brass,swivel);
+                    }
                     break;
             }
         }
 
-        private void PartButton(string id,char key)
+        private void PartButton(char key)
         {
             bool chosen=_selected==key && _tool==0 && _layer==0;
-            Key(id+key,X(key)+(Current.Mandatory(key) ? " *" : ""),chosen ? Mint : Face);
+            Key("fit"+key,X(key)+(Current.Mandatory(key) ? " *" : ""),chosen ? Mint : Face);
         }
 
         private void Protection(OperationHull model)

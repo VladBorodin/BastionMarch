@@ -9,9 +9,9 @@ namespace BastionMarch.Simulation.Combat
         private int _westSeenAt=-10,_eastSeenAt=-10;
         private double _westLast,_eastLast;
 
-        // Both approaches use the same metre and phase. A four-fold movement
-        // scale keeps deployment measurable without charging travel per metre twice.
-        private OpPose Maneuver(OperationHull hull,double center,bool east,int course)
+        // Use the last committed velocity for both the sight and the actual
+        // order. Projecting another position never advances acceleration.
+        private OpPose Maneuver(OperationHull hull,double center,bool east,int course,double? previous=null)
         {
             if(Stopped || hull.Stationary) course=0;
             double radius=hull.Width/2+14;
@@ -22,6 +22,15 @@ namespace BastionMarch.Simulation.Combat
                 ? Math.Max(0,1550-(east ? Length-center : center))
                 : course*Length;
             double speed=hull.SpeedLimit*4;
+            if(hull.Tactical)
+            {
+                double old=previous ?? (east ? _eastPose : WestPose).Velocity;
+                double surface=Weather==RangeWeather.Rain && hull.Frame==OpFrame.Wheeled ? .82 : 1;
+                speed=hull.SpeedLimit*MetresPerPhase*surface;
+                if(course!=0 && old*direction*course>=0)
+                    speed=Math.Min(speed,Math.Abs(old)+Math.Max(.45,speed/6));
+                else speed=0;
+            }
             double next=Math.Clamp(center+direction*Math.Clamp(delta,-speed,speed),lo,hi);
             double distance=next-center;
             if(hull.Fuel<BattleFuel(hull,distance)) distance=0;
@@ -29,7 +38,8 @@ namespace BastionMarch.Simulation.Combat
         }
 
         private static int BattleFuel(OperationHull hull,double distance)=>
-            distance==0 ? 0 : hull.Design?.Modern==true ? hull.BattleDriveFuel(distance/4) :
+            distance==0 ? 0 : hull.Tactical ? hull.BattleDriveFuel(distance/MetresPerPhase) :
+            hull.Design?.Modern==true ? hull.BattleDriveFuel(distance/4) :
                 (hull.MobilityCost(distance/4)+1)/2;
 
         private OpCommand OpposingOrder(RangeIntelView view)
@@ -38,6 +48,7 @@ namespace BastionMarch.Simulation.Combat
             order.Fire=Ai ? OpFire.Area : OpFire.Stop;
             order.Course=Ai ? 1 : 0;
             if(Ai && view.IdentifiedX is decimal x && _east-(double)x<540) order.Course=0;
+            if(_enemy.Tactical) ApplyDoctrine(ref order,view);
             foreach(var post in _enemy.Posts)
             {
                 if(!post.Artillery || post.Spec==null && post!=_enemy.Roof) continue;
@@ -85,20 +96,29 @@ namespace BastionMarch.Simulation.Combat
                 _search=order==ScoutOrder.Send && _orders.ScoutX==0;
                 if(_search) _searchKit=_orders.Kit;
             }
-            // A search order starts the next reserve only when available.
-            // Cancelling the order while disconnected stops future launches.
-            if(order==ScoutOrder.Recall && (!old.CanRecall || !Own.RadioOnline)) order=ScoutOrder.Keep;
-            if(!Stopped && !_orders.Withdraw && _search && old.CanSend && old.Patrol!=ScoutStatus.Returning &&
-                Own.RadioOnline && Own.Working(OpRole.Hangar)) order=ScoutOrder.Send;
-            decimal goal=_search ? ScoutGoal(old,false) : _orders.ScoutX;
-            var eastOrder=Ai && !Stopped && _enemy.RadioOnline && _enemy.Working(OpRole.Hangar) &&
-                foe.CanSend && foe.Patrol!=ScoutStatus.Returning ? ScoutOrder.Send : ScoutOrder.Keep;
             bool smoke=Phase==1 && _orders.Smoke && !Stopped;
             if(smoke)
             {
                 Own.SmokeCharges--;
                 Own.Note("screen");
             }
+            if(Own.Tactical)
+            {
+                var mission=foe.BridgeKnown && _enemy.CanLaunch(EngineerMission.Scout) ?
+                    EngineerMission.Scout : EngineerMission.BridgeLayer;
+                bool scan=AutoScan(foe);
+                westInput=TacticalSenses(WestPose,old,order,_search ? _searchKit : _orders.Kit,
+                    _orders.ScoutX,_search,_orders.Withdraw,smoke,Phase==1 && _orders.Scan,westDamage);
+                eastInput=TacticalSenses(_eastPose,foe,ScoutOrder.Keep,mission,0,Ai,_escape>0,false,scan,eastDamage);
+                return;
+            }
+            // Legacy orders replace an expended patrol after the reserve delay.
+            if(order==ScoutOrder.Recall && (!old.CanRecall || !Own.RadioOnline)) order=ScoutOrder.Keep;
+            if(!Stopped && !_orders.Withdraw && _search && old.CanSend && old.Patrol!=ScoutStatus.Returning &&
+                Own.RadioOnline && Own.Working(OpRole.Hangar)) order=ScoutOrder.Send;
+            decimal goal=_search ? ScoutGoal(old,false) : _orders.ScoutX;
+            var eastOrder=Ai && !Stopped && _enemy.RadioOnline && _enemy.Working(OpRole.Hangar) &&
+                foe.CanSend && foe.Patrol!=ScoutStatus.Returning ? ScoutOrder.Send : ScoutOrder.Keep;
             westInput=ReportSenses(WestPose,old,order,_search ? _searchKit : _orders.Kit,goal,smoke,westDamage);
             eastInput=ReportSenses(_eastPose,foe,eastOrder,EngineerMission.BridgeLayer,ScoutGoal(foe,true),false,eastDamage);
         }
@@ -124,8 +144,8 @@ namespace BastionMarch.Simulation.Combat
             foreach(var p in h.Posts)
                 if(p.Status=="fired")
                     signal|=p.Signature;
-            bool sensors=h.Powered && h.Working(OpRole.Radar);
-            decimal visibility=sensors ? 1m : h.Design!=null && h.Working(OpRole.Scouts) ? .8m : .65m;
+            bool sensors=h.Tactical ? h.RadarOnline : h.Powered && h.Working(OpRole.Radar);
+            decimal visibility=h.Tactical || sensors ? 1m : h.Design!=null && h.Working(OpRole.Scouts) ? .8m : .65m;
             return new RangeIntelInput((decimal)(pose.X+pose.Velocity),(signal&OpSignal.Artillery)!=0,
                 order,goal,!h.RadioOnline,launchX:(decimal)pose.X,
                 sight:GunneryWeather.Sight(Weather)*visibility,mission:kit,signal:signal,

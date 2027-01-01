@@ -11,7 +11,13 @@ namespace BastionMarch.Simulation.Combat
 
     internal static class EngineerMissionRules
     {
-        internal static decimal Speed(this EngineerMission mission) => mission switch
+        internal static decimal Speed(this EngineerMission mission, bool tactical = false) => tactical ? mission switch
+        {
+            EngineerMission.Foot => 2.4m,
+            EngineerMission.BridgeLayer => 15m,
+            EngineerMission.Carrier => 17m,
+            _ => 23m
+        } : mission switch
         {
             EngineerMission.Foot => 3m,
             EngineerMission.Carrier => 75m,

@@ -21,7 +21,7 @@ namespace BastionMarch.Presentation.Bastions
         // This wall is behind the walking line. Only its floor flanges
         // project in front. None of the panels is a simulation bulkhead.
         private static void BuildCorridor(Transform root, Transform atDeck, Transform fault,
-            int decks, Material steel, Lights lamps)
+            int decks, Material steel, Lights lamps, Transform[] leaves = null)
         {
             var wall = new Press();
             var floor = new Press();
@@ -30,7 +30,7 @@ namespace BastionMarch.Presentation.Bastions
                 float y = i * Deck;
                 wall.Box(-1.48f, y, 1.48f, y + Deck, -.61f, 0x273337);
                 wall.Panel(-1.43f, y + .09f, 1.43f, y + 1.91f, -.39f, 0x57625e);
-                Gate(wall, y);
+                Gate(wall, y, root, i, leaves, steel);
                 FireDoor(wall, y, -1);
                 FireDoor(wall, y, 1);
                 // The keel and roof already carry their own sliding hatches.
@@ -53,7 +53,7 @@ namespace BastionMarch.Presentation.Bastions
             alarm.Mount(fault, "Fault lights", steel);
         }
 
-        private static void Gate(Press m, float y)
+        private static void Gate(Press m, float y, Transform root, int deck, Transform[] leaves, Material steel)
         {
             const float half = Pitch * CargoShaftProjection.GateWidth * .5f;
             m.Panel(-half - .063f, y + .105f, half + .063f, y + 1.897f, -.193f, 0x252928);
@@ -62,26 +62,34 @@ namespace BastionMarch.Presentation.Bastions
             for (int side = -1; side <= 1; side += 2)
             {
                 float u = side * .324f;
-                m.Panel(u - .306f, y + .136f, u + .306f, y + 1.631f, .025f, 0x838579, .043f, .027f);
-                m.Panel(u - .247f, y + .229f, u + .247f, y + 1.566f, .049f, 0x424a48, .047f);
-                m.Box(u - .202f, y + .322f, u + .202f, y + 1.46f, .062f, 0x626e6b);
+                var moving = leaves == null ? m : new Press();
+                moving.Panel(u - .306f, y + .136f, u + .306f, y + 1.631f, .025f, 0x838579, .043f, .027f);
+                moving.Panel(u - .247f, y + .229f, u + .247f, y + 1.566f, .049f, 0x424a48, .047f);
+                moving.Box(u - .202f, y + .322f, u + .202f, y + 1.46f, .062f, 0x626e6b);
                 // Reinforced vision slot and riveted crash beam.
-                m.Panel(u - .222f, y + 1.113f, u + .222f, y + 1.413f, .085f, Ink, .041f);
-                m.Box(u - .177f, y + 1.158f, u + .177f, y + 1.362f, .1f, 0x2d4648);
-                m.Box(u - .166f, y + 1.31f, u + .166f, y + 1.355f, .112f, 0x84a4a0);
+                moving.Panel(u - .222f, y + 1.113f, u + .222f, y + 1.413f, .085f, Ink, .041f);
+                moving.Box(u - .177f, y + 1.158f, u + .177f, y + 1.362f, .1f, 0x2d4648);
+                moving.Box(u - .166f, y + 1.31f, u + .166f, y + 1.355f, .112f, 0x84a4a0);
                 for (int j = -1; j <= 1; j++)
                 {
                     float a = u + j * .097f;
-                    m.Box(a - .014f, y + 1.139f, a + .014f, y + 1.391f, .124f, Coal);
+                    moving.Box(a - .014f, y + 1.139f, a + .014f, y + 1.391f, .124f, Coal);
                 }
-                m.Panel(u - .297f, y + .658f, u + .297f, y + .868f, .131f, 0x252c2c, .026f);
+                moving.Panel(u - .297f, y + .658f, u + .297f, y + .868f, .131f, 0x252c2c, .026f);
                 for (int j = -1; j <= 1; j++)
                 {
                     float a = u + j * .171f;
-                    m.Bar(P(a + side * .051f, y + .687f), P(a - side * .051f, y + .839f), .09f, .142f, Ochre);
+                    moving.Bar(P(a + side * .051f, y + .687f), P(a - side * .051f, y + .839f), .09f, .142f, Ochre);
                 }
-                m.Studs(P(u - .198f, y + .201f), P(u + .198f, y + .201f), 3, .096f, .029f);
-                m.Panel(u - .239f, y + .348f, u + .239f, y + .435f, .132f, Bare, .023f);
+                moving.Studs(P(u - .198f, y + .201f), P(u + .198f, y + .201f), 3, .096f, .029f);
+                moving.Panel(u - .239f, y + .348f, u + .239f, y + .435f, .132f, Bare, .023f);
+                if (leaves != null)
+                {
+                    int index = deck * 2 + (side < 0 ? 0 : 1);
+                    var slide = LongGunEffects.Node(root, "Landing gate leaf " + index);
+                    leaves[index] = slide;
+                    moving.Mount(slide, "Sliding door", steel);
+                }
                 float lamp = side * .523f;
                 m.Panel(lamp - .142f, y + 1.636f, lamp + .142f, y + 1.765f, .076f, Bare);
                 m.Box(lamp - .111f, y + 1.656f, lamp + .111f, y + 1.749f, .093f, Ink);

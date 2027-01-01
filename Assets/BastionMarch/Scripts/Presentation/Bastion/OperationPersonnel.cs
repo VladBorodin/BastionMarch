@@ -46,6 +46,7 @@ namespace BastionMarch.Presentation.Bastions
             Add(page,"opPersonnelMemorial",206,12,173,42,()=>OpenStaffTab(StaffTab.Memorial));
             Add(page,"opPersonnelLog",387,12,147,42,()=>OpenStaffTab(StaffTab.Log));
             _staffSummary=Label(page,"Roster totals",550,12,845,42,19,Letter,true,TextAnchor.MiddleCenter);
+            Add(page,"staffAlarm",1152,12,250,42,ToggleAlarm);
             Add(page,"opPersonnelClose",1412,12,164,42,()=>_game.ClosePanel());
 
             RectTransform Body(string name) => Slot(page,name,0,0,1600,808);
@@ -217,6 +218,8 @@ namespace BastionMarch.Presentation.Bastions
             Key("opPersonnelMemorial",T("peopleDead"),memorial ? Mint : Face);
             Key("opPersonnelLog",T("peopleLog"),_staffTab==StaffTab.Log ? Mint : Face);
             Key("opPersonnelClose",T("peopleClose"),Brass);
+            AlarmButton("staffAlarm");
+            _staffSummary.rectTransform.sizeDelta=new Vector2(_staffHull.Tactical && Run.Stage==OpStage.Battle ? 590 : 845,42);
             _staffSummary.text=T("peopleSummary",crew.Alive-crew.Wounded,crew.Wounded,crew.Dead,crew.Sorties);
             _fileBody.gameObject.SetActive(files);
             _memorialBody.gameObject.SetActive(memorial);
@@ -303,7 +306,7 @@ namespace BastionMarch.Presentation.Bastions
                 int ready=row.Ready;
                 _teamCount[i].text=ready+" / "+row.Capacity;
                 _teamCount[i].color=ShowcaseBatch.Paint(chosen ? Ink : ready<2 ? Fault : Letter);
-                _teamState[i].color=ShowcaseBatch.Paint(ready<2 ? Fault :
+                _teamState[i].color=ShowcaseBatch.Paint(ready<2 ? Fault : row.Responding ? Brass :
                     row.Ordered || row.Legendary ? Brass : ready<row.Capacity ? Muted : Mint);
             }
             ShowStaffPager("Teams",_teamPage,list.Count,TeamRows);
@@ -314,6 +317,12 @@ namespace BastionMarch.Presentation.Bastions
             _teamInfo.text=T("peopleTeamInfo",team.Morale,team.Wounds,team.Alive);
             string destination=team.Target>=0 && team.Target!=team.Room ? "  >  "+StaffRoom(team.Target) : "";
             _dutyLine.text=T("duty"+team.Duty)+"   /   "+StaffRoom(team.Room)+destination;
+            if(team.Duty==OpDuty.Sortie) _dutyLine.text=T("crewAway");
+            else if(team.QueuePosition>0) _dutyLine.text=T("queueNo",team.QueuePosition)+"   /   "+StaffRoom(team.Room);
+            else if(team.InTransit) _dutyLine.text=(team.LadderSide.HasValue ? T("ladderStep",team.TransitStep) :
+                T("passageStep",team.TransitStep,team.TransitLength))+"   >   "+StaffRoom(team.TransitTo);
+            else if(_staffHull.Lifts.Any(l=>l.ShuttleTeam==team.Number && !l.Calling))
+                _dutyLine.text=T("liftShuttle",team.Number)+"   /   "+StaffRoom(team.Room);
             _dutyLine.color=ShowcaseBatch.Paint(team.Duty is OpDuty.Blocked or OpDuty.Lost ? Fault : Mint);
             _namesHeader.text=T("peopleList");
             for (int i=0;i<MemberRows;i++)
@@ -344,7 +353,7 @@ namespace BastionMarch.Presentation.Bastions
             _detailState.text=T("health"+person.Health);
             _detailState.color=ShowcaseBatch.Paint(HealthInk(person.Health));
             _personTag.text=T("peopleTag",person.Id,person.Team,person.Joined);
-            _personPlace.text=person.Alive ? T("peoplePlace",StaffRoom(person.Room)) :
+            _personPlace.text=person.Alive ? person.Outside ? T("crewAway") : T("peoplePlace",StaffRoom(person.Room)) :
                 T("peopleDeath",LastStation(person),person.DeathSortie,person.DeathTick);
             _personStats.text=T("peopleStats",person.Sorties,person.Merits,person.Wounds,person.Saved);
             _urgent.text=person.Deadline>=0 ? T("peopleCritical",person.Deadline) : "";
@@ -374,7 +383,7 @@ namespace BastionMarch.Presentation.Bastions
         {
             bool planning=_game.Planning && Run.Battle!=null && !Run.Battle.Active;
             _dispatchTitle.text=T("peopleOrders");
-            string active=team.Ordered ? T("people"+team.Order) : T("peopleHome");
+            string active=team.Ordered ? T("people"+team.Order) : T(team.Responding ? "crewReserve" : "peopleHome");
             if (team.Priority>=0) active+="   /   "+StaffRoom(team.Priority);
             _dispatchNow.text=T("peopleOrderInfo",active);
             _destinations.Clear();

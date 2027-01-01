@@ -229,6 +229,14 @@ namespace BastionMarch.Simulation.Combat
                     _random.SampleUnit(Turn,Phase,_lane,key+2)-1;
                 double spread=(1.1+Math.Abs(pose.Velocity)*.125+Math.Abs(center-pose.X)/420)*
                     (double)GunneryWeather.Dispersion(Weather);
+                if(h.Tactical)
+                {
+                    int fixes=pose.East ? _eastFix : _westFix;
+                    // Guns walk the first salvos onto a continuously spotted
+                    // target. Breaking sight removes the ranging benefit.
+                    spread*=1.8+Math.Max(0,30-fixes)*.125;
+                    if(pose.East && Ai && Bearing==OpBearing.Panic) spread*=1.65;
+                }
                 if(!h.Working(OpRole.Command)) spread*=2;
                 var point=new OpPoint(center+drift*spread,q.Height);
                 shot=OperationBallistics.Aim(pose,point,q.Weapon,q.Angle,Weather,target.Lead,true,p);
@@ -241,6 +249,7 @@ namespace BastionMarch.Simulation.Combat
             h.Charge-=p.Cost(q.Weapon);
             p.Heat+=RangeArmament.Heat(q.Weapon);
             p.Delay=p.Spec?.ReloadDelay(q.Weapon) ?? OpWeaponSpec.BaseDelay(q.Weapon,p==h.Roof);
+            p.Delay=TacticalDelay(p,pose,p.Delay);
             p.Fired++;
             if(target.Patrol)
             {

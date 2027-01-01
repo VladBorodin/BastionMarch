@@ -55,13 +55,13 @@ namespace BastionMarch.Simulation.Combat
             or >= 'A' and <= 'Z' or >= '0' and <= '9' or '-' or ' ';
 
         public OpBlueprint WithLivery(int paint,string marking)=>
-            new(Frame,Rows,Armor,BowWeapon,paint,marking,Modern,Dividers);
+            new(Frame,Rows,Armor,BowWeapon,paint,marking,Modern,Dividers,Bearings);
         public IReadOnlyList<string> Rows { get; }
         internal bool Malformed { get; }
         private OpReview _review;
 
         public OpBlueprint(OpFrame frame,IEnumerable<string> rows,int armor,RangeWeapon bowWeapon,
-            int paint=0,string marking="",bool modern=false,IReadOnlyList<uint> dividers=null)
+            int paint=0,string marking="",bool modern=false,IReadOnlyList<uint> dividers=null,string bearings=null)
         {
             if(paint<0 || paint>=Finishes) throw new ArgumentOutOfRangeException(nameof(paint));
             Paint=paint;
@@ -85,6 +85,7 @@ namespace BastionMarch.Simulation.Combat
             Rows=Array.AsReadOnly(grid);
             Modern=modern;
             Dividers=Array.AsReadOnly(NormalizeDividers(grid,modern ? dividers : null));
+            Bearings=NormalizeBearings(bearings);
         }
 
         public OpReview Review()
@@ -172,7 +173,7 @@ namespace BastionMarch.Simulation.Combat
             'P'=>OpRole.Pump,'W'=>OpRole.Workshop,'H'=>OpRole.Hospital,'Q'=>OpRole.Quarters,
             'K'=>OpRole.Hangar,'T' or 'Y'=>OpRole.Turret,'N' or 'U'=>OpRole.Gun,
             'L'=>OpRole.Feed,'I'=>OpRole.Assault,'E'=>OpRole.Engineers,'Z'=>OpRole.Scouts,
-            'J'=>OpRole.Shield,'a'=>OpRole.Radio,
+            'J'=>OpRole.Shield,'a'=>OpRole.Radio,'x'=>OpRole.Scanner,'y'=>OpRole.Suppression,
             _ when OpWeapons.For(key)!=null=>OpWeapons.For(key).Artillery ? OpRole.Turret : OpRole.Gun,
             _=>throw new ArgumentOutOfRangeException(nameof(key))
         };
@@ -191,6 +192,8 @@ namespace BastionMarch.Simulation.Combat
 
         public static OpPart Part(char key,OpFrame frame)
         {
+            if(key=='x') return new OpPart(key,2,8200,8);
+            if(key=='y') return new OpPart(key,1,1900,1);
             if(key=='a') return new OpPart(key,1,950,1);
             if(NewKeys.Contains(key)) return MountPart(key);
             if(key=='D')

@@ -28,8 +28,21 @@ namespace BastionMarch.Presentation.PlayModeTests
             // CanvasScaler publishes the world-camera viewport in its first update.
             yield return null;
             Canvas.ForceUpdateCanvases();
-            Assert.That(View.Designing && View.Drawing.Review().Valid,Is.True);
+            Assert.IsTrue(View.Drawing.Modern);
+            Press("stock"); Press("stock");
+            Assert.That(View.Designing && View.Drawing.TacticalReview().Valid,Is.True);
             Assert.That(Grid,Is.Not.Null);
+        }
+
+        private void SelectPart(char key)
+        {
+            if(key=='X') { Press("bench0"); Press("layFrame"); }
+            else if(key=='J') { Press("bench3"); Press("emitter1"); }
+            else
+            {
+                Press(OpWeapons.For(key)==null ? "bench1" : "bench2");
+                Press("fit"+key);
+            }
         }
 
         private void Drag(int x,int y,int x1=-1,int y1=-1)
@@ -71,11 +84,13 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(sample.FeedRoute(sample.Roof).Phases,Is.EqualTo(6));
             yield return ShowcaseRecording.Frame(View.ViewCamera,path,"01-yard",1600,900);
             yield return null;
+            Press("bench1");
             Press("tool3");
             Drag(15,1);
             Assert.That(View.Drawing.Review().Valid,Is.False);
             Assert.That(Command("commission").interactable || Command("trial").interactable,Is.False);
-            Assert.That(View.Drawing.Review().Issues.Any(i=>i.Code=="gap" || i.Code=="shaft"),Is.True);
+            Assert.IsTrue(View.Drawing.Rows.Take(5).All(r=>r[15]=='X'));
+            Assert.That(View.Drawing.Review().Issues.Any(i=>i.Code=="missing" && i.Key=='S'),Is.True);
             yield return ShowcaseRecording.Frame(View.ViewCamera,path,"02-break",1600,900);
             // Let the scaler observe the restored Game view before more
             // pointer events force a layout at its original resolution.
@@ -84,10 +99,10 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(View.Drawing.Review().Valid,Is.True);
             Press("redo");
             Assert.That(View.Drawing.Review().Valid,Is.False);
-            Press("partS");
+            SelectPart('S');
             Drag(15,0,15,4);
             Assert.That(View.Drawing.Review().Valid,Is.True);
-            Press("partL");
+            SelectPart('L');
             Drag(14,1);
             Assert.That(View.Drawing.Rows[1][14],Is.EqualTo('L'));
             Press("sheet2");
@@ -122,7 +137,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             Press("shelf");
             Assert.That(Command("recall").interactable,Is.False);
             Press("blank"); Press("blank");
-            Press("partX");
+            SelectPart('X');
             Drag(5,0,23,2);
             Assert.That(View.Drawing.Rows.Sum(r=>r.Count(c=>c=='X')),Is.EqualTo(57));
             Assert.That(Command("commission").interactable,Is.False);
@@ -151,7 +166,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             string initial=live.Save();
             Press("refit");
             yield return null;
-            Press("partM");
+            SelectPart('M');
             Drag(14,1);
             var project=View.Drawing;
             Press("trial");
@@ -168,7 +183,8 @@ namespace BastionMarch.Presentation.PlayModeTests
             Press("commission"); Press("commission");
             Assert.That(View.Run,Is.SameAs(live));
             Assert.That(View.Hull.Design,Is.SameAs(project));
-            Assert.That(View.Run.Save(),Does.StartWith("BM3,"));
+            Assert.That(View.Run.Save(),Does.StartWith("BM4,"));
+            Assert.IsTrue(View.Hull.Tactical);
             Press("menu"); Press("menu"); Press("load");
             Assert.That(View.Run.Save(),Is.EqualTo(initial));
             yield return null;
@@ -178,7 +194,7 @@ namespace BastionMarch.Presentation.PlayModeTests
         public IEnumerator CommissionedBatterySurvivesItsFirstOrderAndReload()
         {
             yield return Open();
-            Press("partM");
+            SelectPart('M');
             Drag(14,1);
             Press("bowType");
             Press("steelMinus");
@@ -214,8 +230,14 @@ namespace BastionMarch.Presentation.PlayModeTests
                 yield return null;
                 foreach(char key in OpBlueprint.Keys)
                 {
-                    Press("part"+key);
-                    Assert.That(Line("use"),Is.EqualTo(BastionTexts.Ui("yard.use"+key)));
+                    SelectPart(key);
+                    if(key=='J')
+                        Assert.That(Line("fieldTitle"),Is.EqualTo(BastionTexts.Ui("yard.fieldTitle")));
+                    else
+                    {
+                        string info=key=='X' ? "framePaint" : "STYNUQA".Contains(key) ? "modernUse"+key : "use"+key;
+                        Assert.That(Line("use"),Is.EqualTo(BastionTexts.Ui("yard."+info)));
+                    }
                     Readable();
                 }
             }
@@ -243,13 +265,13 @@ namespace BastionMarch.Presentation.PlayModeTests
             string path=Evidence("ShipyardTour");
             yield return Open();
             float speed=Time.timeScale;
-            const int seconds=32;
+            const int seconds=40;
             try
             {
                 Time.timeScale=0;
                 Assert.That(BastionTexts.TrySetLanguage("ru"),Is.True);
                 yield return null;
-                string[] bays={"KFFDXGGSXDMMXDNN",".BOOHRVSCWPPQXX.","....UAXSTTXU...."};
+                string[] bays={"KFFDXGGSXDMMXDXN",".BOOHRVSCWPPQXX.","....UAXSTTXU...."};
                 var jobs=new List<(int x,int y,int end,char k)>();
                 for(int y=0;y<3;y++)
                     for(int x=0;x<bays[y].Length;)
@@ -267,16 +289,16 @@ namespace BastionMarch.Presentation.PlayModeTests
                     if(frame>=120 && n<jobs.Count && frame%12==0)
                     {
                         var job=jobs[n];
-                        Press("part"+job.k);
+                        SelectPart(job.k);
                         Drag(job.x,job.y,job.end,job.y);
                     }
                     switch(frame)
                     {
                         case 33: Press("blank"); Press("blank"); break;
-                        case 48: Press("partX"); Drag(8,0,23,0); break;
+                        case 48: SelectPart('X'); Drag(8,0,23,0); break;
                         case 65: Drag(9,1,22,1); break;
                         case 82: Drag(12,2,19,2); Press("fitGrid"); break;
-                        case 104: Press("partS"); Drag(15,0,15,2); break;
+                        case 104: SelectPart('S'); Drag(15,0,15,2); break;
                         case 420:
                             Press("bowType"); Press("steelMinus"); Press("steelMinus"); Press("steelMinus");
                             design=View.Drawing;

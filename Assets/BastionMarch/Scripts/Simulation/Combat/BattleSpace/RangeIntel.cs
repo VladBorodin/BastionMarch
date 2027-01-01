@@ -106,7 +106,7 @@ namespace BastionMarch.Simulation.Combat
             OpSmoke smoke, OpSmoke screen, decimal? loss)
         {
             bool online = !home.RadioOffline && own.Damage < 75;
-            bool relay = online && own.X.HasValue;
+            bool relay = online && own.X.HasValue && !own.Recovering;
             bool Visible(decimal x, bool scout = false)
             {
                 if (!_field) return home.Sight > 0 && (Math.Abs(home.X - x) <= home.Sight ||
@@ -114,8 +114,12 @@ namespace BastionMarch.Simulation.Combat
                 bool Sees(decimal from, double eye, decimal reach) =>
                     home.Sight > 0 && Math.Abs(from - x) <= home.Sight * reach / Sight && !smoke.Obscures(from, x) &&
                     !screen.Obscures(from, x) && OpField.ClearSight(from, eye, x, scout ? 2 : 8);
-                return Sees(home.X, 8, scout ? OpField.ScoutDetection : OpField.HullSight) ||
-                    relay && Sees(own.X.Value, 2, scout ? OpField.ScoutDetection : OpField.PatrolSight);
+                var sensors = home.Sensors;
+                decimal guard = sensors.Radar ? 315m : OpField.ScoutDetection;
+                decimal patrolRadius = sensors.Tactical ? sensors.PatrolSight(own.Mission) : OpField.PatrolSight;
+                double observer = sensors.Tactical ? OpSensors.Eye(own.Mission) : 2;
+                return Sees(home.X, 8, scout ? guard : OpField.HullSight) ||
+                    relay && Sees(own.X.Value, observer, scout ? sensors.Specialist ? 360m : OpField.ScoutDetection : patrolRadius);
             }
 
             bool enemyScout = other.X.HasValue && Visible(other.X.Value, true);

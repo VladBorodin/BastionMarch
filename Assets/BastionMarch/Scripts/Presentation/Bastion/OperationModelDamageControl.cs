@@ -16,6 +16,13 @@ namespace BastionMarch.Presentation.Bastions
                 internal int Condition { get; private set; }
                 internal bool Stocked { get; private set; }
                 internal int Missiles { get; private set; }
+                private int _parked, _inRepair;
+                internal bool Parked(int slot) => (_parked & 1 << slot) != 0;
+                internal bool InRepair(int slot) => (_inRepair & 1 << slot) != 0;
+                internal int Foam { get; private set; }
+                private bool _deluge;
+                private Transform _nozzles;
+                private SpriteRenderer[] _jet;
                 private readonly OpMount _launcher;
                 private int _fire, _smoke;
                 private float _heat;
@@ -40,6 +47,28 @@ namespace BastionMarch.Presentation.Bastions
                     if (Room.Role == OpRole.Magazine)
                         Stocked = hull.Design == null ? hull.Shells > 0 : hull.ShellsAt(Room.Id) > 0;
                     Live = Room.Active;
+                    if (hull.Tactical && Room.Role == OpRole.Hangar)
+                    {
+                        _parked = _inRepair = 0;
+                        for (int i = 0; i < hull.PatrolFleet.Count; i++)
+                        {
+                            var vehicle = hull.PatrolFleet[i];
+                            if (vehicle.Garage != Room.Id || !vehicle.Parked) continue;
+                            _parked |= 1 << vehicle.Slot;
+                            if (!vehicle.Ready) _inRepair |= 1 << vehicle.Slot;
+                        }
+                    }
+                    if (hull.Tactical && Room.Role is OpRole.Radar or OpRole.Scanner)
+                    {
+                        Live = hull.RadarOnline && hull.Crew.CanWork(Room.Id);
+                        Stocked = Live && hull.ScanLeft > 0;
+                    }
+                    _deluge = hull.Spraying(Room.Id);
+                    if (Room.Role == OpRole.Suppression)
+                    {
+                        Foam = hull.FoamAt(Room.Id);
+                        Live = hull.FoamOnline(Room.Id);
+                    }
                     if (_launcher != null) Missiles = _launcher.Loaded;
                     if (Room.Role == OpRole.Shield)
                         foreach (var field in hull.Shields)
@@ -57,6 +86,7 @@ namespace BastionMarch.Presentation.Bastions
 
                 internal void Fumes(Interior view, float time, bool cut, bool effects)
                 {
+                    if (_deluge || _nozzles) Deluge(view, cut && effects);
                     bool show = cut && effects && (_fire > 0 || _smoke > 0 || _heat > .32f);
                     if (!show)
                     {
@@ -76,6 +106,32 @@ namespace BastionMarch.Presentation.Bastions
                     float soot = Mathf.Max(fire * .7f, Mathf.Clamp01(_smoke / 8f));
                     float seed = Room.Id * .7385f;
                     CompartmentFire(time, fire, soot, seed);
+                }
+
+                private void Deluge(Interior view, bool enabled)
+                {
+                    float progress = view._advance;
+                    if (!enabled || !_deluge || progress >= 1)
+                    {
+                        if (_nozzles) Visible(_nozzles, false);
+                        return;
+                    }
+                    if (!_nozzles)
+                    {
+                        _nozzles = Node(view._fx.Body, "Deluge " + Room.Id);
+                        _jet = view._fx.Pool(_nozzles, 18, Mask.Smoke, 10);
+                    }
+                    Visible(_nozzles, true);
+                    var head = Local(Room.Center) + Vector2.up * .781f;
+                    for (int i = 0; i < _jet.Length; i++)
+                    {
+                        float t = Mathf.Repeat(progress * 3.2f + i * .38197f, 1);
+                        float spread = i % 3 - 1;
+                        var at = head + new Vector2(t * spread * .78f, -t * 1.36f);
+                        float opacity = Mathf.Sin(progress * Mathf.PI) * Mathf.Sin(t * Mathf.PI);
+                        Draw(_jet[i], at, -90 + spread * 30, .32f + t * .46f, .079f + t * .43f,
+                            new Color(.8f, .934f, 1, opacity * .91f));
+                    }
                 }
 
                 // The flame starts at the same local repair point as the
@@ -161,7 +217,7 @@ namespace BastionMarch.Presentation.Bastions
                     // A remote pump feeds sprinklers in the target room.
                     // Local crews kneel and use their hose from the deck.
                     var operatorAt = _present[0].At;
-                    Vector2 nozzle = _room != _target ? _workAt + new Vector2(-.83f, 1.042f) :
+                    Vector2 nozzle = _room != _target && !_fromDoor ? _workAt + new Vector2(-.83f, 1.042f) :
                         operatorAt + new Vector2(.299f * Mathf.Sign(_workAt.x - operatorAt.x), -.477f);
                     Vector2 impact = _workAt + new Vector2(.196f * Mathf.Sin(time * 5), -.289f);
                     var v = impact - nozzle;

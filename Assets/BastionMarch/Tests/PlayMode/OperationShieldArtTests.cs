@@ -17,7 +17,7 @@ namespace BastionMarch.Presentation.PlayModeTests
         private Transform[] Pulses => Body.GetComponentsInChildren<Transform>()
             .Where(x=>x.name.StartsWith("Shield discharge ")).ToArray();
 
-        private void Step(double phases) => View.AdvancePlayback(phases*BastionOperation.PhaseSeconds/View.Speed);
+        private void Step(double phases) => View.AdvancePlayback(phases*View.PhaseDuration/View.Speed);
 
         private IEnumerator Photograph(string path,string name,OpPoint anchor,float radius)
         {
@@ -55,7 +55,11 @@ namespace BastionMarch.Presentation.PlayModeTests
                 var plan=OpBlueprint.Template(OpFrame.Tracked);
                 var rows=plan.Rows.ToArray();
                 rows[1]=rows[1].Remove(5,5).Insert(5,"JJGJJ");
-                Assert.That(View.Launch(new OpBlueprint(plan.Frame,rows,plan.Armor,plan.BowWeapon)),Is.True);
+                // The exact barrel graze and subsequent double overload
+                // belong to the BM3 sequence. Exercise it through import.
+                var log=OperationRun.Front(new OpBlueprint(plan.Frame,rows,plan.Armor,plan.BowWeapon)).Save();
+                Assert.That(View.RestoreOperation(log),Is.True);
+                Assert.That(View.Hull.Tactical,Is.False);
                 Press("depart");
                 Press("arrive");
                 Press("clock");

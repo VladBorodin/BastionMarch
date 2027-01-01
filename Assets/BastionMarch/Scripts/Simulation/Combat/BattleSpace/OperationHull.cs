@@ -8,7 +8,7 @@ namespace BastionMarch.Simulation.Combat
     public enum OpFrame { Tracked, Walker, Wheeled, Gravity, Base }
     public enum OpRole { Hull, Command, Helm, Radio, Engine, Generator, Fuel, Magazine, Hospital,
         Pump, Vent, Workshop, Battery, Turret, Gun, Quarters, Shaft, Radar, Hangar,
-        Feed, Assault, Engineers, Scouts, Shield }
+        Feed, Assault, Engineers, Scouts, Shield, Scanner, Suppression }
     public enum OpOrder { Auto, Cool, Seal, Rescue, Repair }
     public enum OpPlate { Steel, Hardened, Composite }
     public enum OpMark { Dent, Scratch, Ricochet, Hole, Scorch, Melt, Spall, Blast, Patch }
@@ -180,15 +180,18 @@ namespace BastionMarch.Simulation.Combat
 
         // A rejected draft stays private. No caller receives a partly fitted
         // hull, and a second deployment always starts with independent state.
-        internal static OperationHull Evaluate(OpBlueprint design,out OpReview report)
+        internal static OperationHull Evaluate(OpBlueprint design,out OpReview report,bool tactical=false)
         {
             report=new OpReview(design.Frame);
-            var hull=new OperationHull(design.Frame,true,true,design,report);
+            var hull=new OperationHull(design.Frame,true,true,design,report,tactical:tactical);
             return report.Valid ? hull : null;
         }
 
-        private OperationHull(OpFrame frame,bool front,bool detailedMounts,OpBlueprint design,OpReview report)
+        private OperationHull(OpFrame frame,bool front,bool detailedMounts,OpBlueprint design,OpReview report,
+            bool outpost=false,bool tactical=false)
         {
+            Outpost=outpost;
+            Tactical=tactical;
             IsFront=front;
             DetailedMounts=front && detailedMounts;
             Frame=frame;
@@ -223,6 +226,11 @@ namespace BastionMarch.Simulation.Combat
                     if(route.Available && !route.Automatic && route.Path.Count>6)
                         report.At("feed",0,Rooms[post.RoomId],DesignLeft);
                 }
+            }
+            if(tactical && report.Valid)
+            {
+                InitSectors();
+                InitPatrol();
             }
         }
 

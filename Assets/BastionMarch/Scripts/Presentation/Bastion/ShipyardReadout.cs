@@ -20,7 +20,7 @@ namespace BastionMarch.Presentation.Bastions
             bool valid=_built!=null;
             bool edit=!_showModel;
             bool refit=_game.Run!=null;
-            Set("head",Current.Modern ? T("modern") : O("yardTitle"));
+            Set("head",T("modern"));
             Set("unit",(Dirty ? "*  " : "")+O("id"+Current.Frame));
             _editor.gameObject.SetActive(edit);
             _preview.gameObject.SetActive(!edit);
@@ -36,10 +36,12 @@ namespace BastionMarch.Presentation.Bastions
             ActionKey("closeYard",T(edit ? refit ? "backMap" : "backHall" : "toPlan"));
             Catalogue();
             for(int i=0;i<4;i++)
-            {
                 Key("tool"+i,ToolCaption(i),_tool==i && _layer==0 ? i==3 ? Fault : Brass : Face);
-                Key("sheet"+i,T("sheet"+i),_layer==i ? Mint : Face,i==0 || valid);
-            }
+            for(int i=0;i<=Sectors;i++)
+                Key("sheet"+i,T("sheet"+i),_layer==i ? Mint : Face,i==0 || valid || i==Sectors);
+            _specification.gameObject.SetActive(_layer!=Sectors);
+            _sectorCard.gameObject.SetActive(_layer==Sectors);
+            if(_layer==Sectors) SectorCard();
             Key("fitGrid",T("center"));
             Key("larger","+"); Key("smaller","−");
             Key("inspectHull",T("view"),Mint,valid);
@@ -49,13 +51,13 @@ namespace BastionMarch.Presentation.Bastions
             Set("thickness",T("mm",Current.Armor));
             Key("steelPlus","+",Face,edit && Current.Armor<OpBlueprint.MaxArmor);
             Key("steelMinus","−",Face,edit && Current.Armor>OpBlueprint.MinArmor);
-            Set("mount",T(Current.Modern ? "standardGun" : "bow"));
-            Key("bowType",Gun(Current.BowWeapon),Face,edit && (!Current.Modern || _selected=='N' ||
+            Set("mount",T("standardGun"));
+            Key("bowType",Gun(Current.BowWeapon),Face,edit && (_selected=='N' ||
                 Current.Rows.Any(row=>row.Contains('N'))));
-            Balance(Current.Review());
+            Balance(Current.TacticalReview());
             Key("trial",T("trial"),Mint,valid);
             ActionKey("commission",T(refit ? "apply" : "launch"),Brass,valid &&
-                (!refit || !OperationDrawing.Same(_game.Run.Player.Design,Current)));
+                (!refit || !_game.Run.Player.Tactical || !OperationDrawing.Same(_game.Run.Player.Design,Current)));
             for(int j=0;j<3;j++)
                 Key("sample"+j,O("layer"+j),_previewLayer==j ? Mint : Face);
             Key("backToPlan",T("toPlan"),Brass);
@@ -88,7 +90,7 @@ namespace BastionMarch.Presentation.Bastions
                 T("mass",review.ArmorKg/1000f),
                 review.DriveCount+"  /  "+review.HorsePower,
                 review.FuelLimit+"  /  "+review.FuelRate,
-                T("range",review.RangeUnits),
+                T("roadSpeed",review.RangeUnits,review.Cruise),
                 review.ShellLimit+"  /  "+review.BeltLimit,
                 review.KitLimit+"  /  "+review.SealLimit,
                 T("margin",(review.CapacityKg-review.MassKg)/1000f),
@@ -106,7 +108,8 @@ namespace BastionMarch.Presentation.Bastions
             }
             int count=review.Issues.Count(i=>i.Severity==2 && i.Code!="access")+
                 (review.Issues.Any(i=>i.Code=="access") ? 1 : 0);
-            string text=_confirm!=null ? T("ask"+_confirm) : _feedback!=null ? T(_feedback) :
+            bool migrating=_confirm=="commission" && _game.Run?.Player.Tactical==false;
+            string text=migrating ? T("askMigration") : _confirm!=null ? T("ask"+_confirm) : _feedback!=null ? T(_feedback) :
                 count>0 ? T("blocked",count) : T("valid");
             Set("verdictShort",text,_confirm!=null || _feedback=="io" || count>0 ? Fault : Mint);
         }
@@ -131,7 +134,7 @@ namespace BastionMarch.Presentation.Bastions
                 if(!active) continue;
                 var issue=_issues[n];
                 string loc=OperationDraft.Inside(issue.X,issue.Y) ? Pos(new Vector2Int(issue.X,issue.Y))+"   " : "";
-                if(issue.Code=="access") loc+="×"+Current.Review().Issues.Count(j=>j.Code=="access")+"    ";
+                if(issue.Code=="access") loc+="×"+Current.TacticalReview().Issues.Count(j=>j.Code=="access")+"    ";
                 Key(button,"   "+T("level"+issue.Severity)+"    "+loc+Warning(issue));
                 _buttons[button].label.color=ShowcaseBatch.Paint(issue.Severity==2 ? Fault : issue.Severity==1 ? Brass : Muted);
             }
@@ -146,6 +149,7 @@ namespace BastionMarch.Presentation.Bastions
             _text["hint"].enabled=GamePreferences.Hints || Inside(_source);
             Set("pointer",inside ? Pos(point)+"   /   "+(here=='.' ? T("void") : X(here)) :
                 T("grid",OpBlueprint.Width,OpBlueprint.MaxDecks(Current.Frame)));
+            if(_layer==Sectors) return;
             if(_layer==2 && _built!=null)
             {
                 if(_supplied.Length==0)
@@ -178,12 +182,12 @@ namespace BastionMarch.Presentation.Bastions
 
         private void FittingTips(OpPart part,char here)
         {
-            bool remove=_quickRemove || _tool==3 && Current.Modern && !Cutting;
+            bool remove=_quickRemove || _tool==3 && !Cutting;
             bool trim=remove && Cutting && here=='X';
             bool install=_tool==0 && !remove;
-            bool lift=Current.Modern && _selected=='S';
-            int height=lift ? Math.Max(1,Current.Review().Decks) : part.Height;
-            int units=_selected=='J' && Current.Modern ? _shieldWidth : 1;
+            bool lift=_selected=='S';
+            int height=lift ? Math.Max(1,Current.TacticalReview().Decks) : part.Height;
+            int units=_selected=='J' ? _shieldWidth : 1;
             var title=lift ? T("shaftFoot",height) : X(_selected);
             Set("item",remove ? T(trim ? "frameRemove" : "removeModule") : !install ? ToolCaption(_tool) :
                 Cutting ? T("frameFloor") : title+"    /    "+T(Current.Mandatory(_selected) ? "must" : "optional"));
@@ -191,11 +195,11 @@ namespace BastionMarch.Presentation.Bastions
                 part.MassKg*units*(lift ? height : 1),(part.Generation-part.Demand)*units,part.Crew));
             Set("use",T(Usage(remove,trim)));
             string warning=_brushWarning;
-            if(Inside(_source) && _candidate!=null && !_candidate.Review().Valid)
-                warning=Warning(_candidate.Review().Issues.First(e=>e.Severity==2));
+            if(Inside(_source) && _candidate!=null && !_candidate.TacticalReview().Valid)
+                warning=Warning(_candidate.TacticalReview().Issues.First(e=>e.Severity==2));
             if(remove && _crossedCell) warning=T("cutCancelled");
             string hint=warning;
-            if(hint==null && install && Current.Modern && OpWeapons.For(_selected,Current.BowWeapon) is { } gun)
+            if(hint==null && install && OpWeapons.For(_selected,Current.BowWeapon) is { } gun)
                 hint=WeaponData(gun);
             _text["hint"].enabled|=hint!=null;
             Set("hint",hint ?? T(PointerSelection ? "pointerHelp" : "keyHelp"),warning!=null ? Fault : Muted);
@@ -205,15 +209,12 @@ namespace BastionMarch.Presentation.Bastions
         {
             if(trim) return "cutHelp";
             if(remove) return "detachHelp";
-            if(Current.Modern)
-            {
-                if(_tool==1) return "systemSwap";
-                if(_tool==2) return "systemCopy";
-                if(Cutting) return _tool==3 ? "cutHelp" : "framePaint";
-                if(OpBlueprint.NewKeys.Contains(_selected)) return "armInfo"+_selected;
-                if("STYNUQA".Contains(_selected)) return "modernUse"+_selected;
-            }
-            return _tool>0 ? "toolHelp"+_tool : "use"+_selected;
+            if(_tool==1) return "systemSwap";
+            if(_tool==2) return "systemCopy";
+            if(Cutting) return _tool==3 ? "cutHelp" : "framePaint";
+            if(OpBlueprint.NewKeys.Contains(_selected)) return "armInfo"+_selected;
+            if("STYNUQA".Contains(_selected)) return "modernUse"+_selected;
+            return "use"+_selected;
         }
 
         private static string WeaponData(OpWeaponSpec gun)
@@ -229,7 +230,7 @@ namespace BastionMarch.Presentation.Bastions
             return GamePreferences.Hints && PointerSelection ? data+"    /    "+T("fastDetach") : data;
         }
 
-        private string ToolCaption(int id)=>T(Current.Modern && id==3 ? Cutting ? "trim" : "removeModule" :
+        private string ToolCaption(int id)=>T(id==3 ? Cutting ? "trim" : "removeModule" :
             id==0 && Cutting ? "extend" : "tool"+id);
     }
 }

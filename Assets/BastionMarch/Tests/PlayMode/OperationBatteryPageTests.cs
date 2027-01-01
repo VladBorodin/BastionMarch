@@ -86,7 +86,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.IsTrue(BastionTexts.TrySetLanguage("ru"));
             Press("shipyard");
             yield return null;
-            Press("upgradeYard");
+            Assert.IsTrue(View.Drawing.Modern);
             Press("exhibition"); Press("exhibition");
             var draft=View.Drawing;
             Press("trial");
@@ -117,7 +117,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.AreEqual(-1,View.Run.Battle.ExerciseRoom);
             Press("testDamage");
             Press("execute");
-            View.AdvancePlayback(1.05*BastionOperation.PhaseSeconds/View.Speed);
+            View.AdvancePlayback(1.05*View.PhaseDuration/View.Speed);
             Assert.Less(room.Hp,hp);
             Assert.AreEqual(-1,View.Run.Battle.ExerciseRoom);
             Press("menu");
@@ -151,7 +151,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.AreEqual(0,View.Order.PostCount);
             double from=View.Run.Battle.X;
             Press("execute");
-            View.AdvancePlayback(2*BastionOperation.PhaseSeconds/View.Speed);
+            View.AdvancePlayback(2*View.PhaseDuration/View.Speed);
             Assert.Greater(View.Run.Battle.X,from);
         }
     }

@@ -35,6 +35,7 @@ namespace BastionMarch.Presentation.Bastions
             _shelf=_layer=_feedIndex=_tool=_page=0;
             _selected='X';
             _section=PageKind.Frame;
+            _stamp=OpSector.Auto;
             _shieldWidth=2;
             Resume();
         }
@@ -55,9 +56,8 @@ namespace BastionMarch.Presentation.Bastions
             _quickRemove=_crossedCell=false;
             _source=new Vector2Int(-1,-1);
             _grid.Plan=Current;
-            if(!Current.Modern && OpBlueprint.NewKeys.Contains(_selected)) _selected='X';
-            if(Current.Modern) _section=SectionFor(_selected);
-            _built=Current.Review().Valid ? Current.Build() : null;
+            _section=SectionFor(_selected);
+            _built=Current.TacticalReview().Valid ? Current.BuildTactical() : null;
             _grid.Model=_built;
             _supplied=_built?.Posts.Where(p=>p.UsesShells || p.Light).ToArray() ?? Array.Empty<OpMount>();
             if(fit)
@@ -65,12 +65,13 @@ namespace BastionMarch.Presentation.Bastions
                 _grid.Hover=new Vector2Int(-1,-1);
                 _grid.Fit();
             }
-            if(_built==null) _layer=0;
+            if(_built==null && _layer!=Sectors) _layer=0;
             _page=0;
-            _grid.Pin=new Vector2Int(-1,-1);
+            if(_layer==Sectors) SelectMount(_grid.Pin);
+            else _grid.Pin=new Vector2Int(-1,-1);
             // All disconnected bays remain marked on the drawing. Keep
             // downstream access failures together after structural errors.
-            var problems=Current.Review().Issues;
+            var problems=Current.TacticalReview().Issues;
             _issues=problems.Where(i=>i.Severity==2 && i.Code!="access")
                 .Concat(problems.Where(i=>i.Code=="access").Take(1))
                 .Concat(problems.Where(i=>i.Severity<2).OrderByDescending(i=>i.Severity)).ToArray();
@@ -96,6 +97,7 @@ namespace BastionMarch.Presentation.Bastions
             Cancel();
             if(layer==2) _feedIndex=_layer==2 ? _feedIndex+1 : 0;
             _layer=layer;
+            if(layer==Sectors) SelectMount(_grid.Pin);
             UpdateSheet();
             Refresh();
         }
@@ -137,8 +139,9 @@ namespace BastionMarch.Presentation.Bastions
 
         private void Select(char k)
         {
+            if(_selected!=k) _stamp=OpSector.Auto;
             _selected=k;
-            if(Current.Modern) _section=SectionFor(k);
+            _section=SectionFor(k);
             Tool(0);
         }
 
@@ -168,7 +171,8 @@ namespace BastionMarch.Presentation.Bastions
             _selected='X';
             _tool=_layer=0;
             var next=empty ? Draft.Blank() : OpBlueprint.Template(Current.Frame);
-            Change(Current.Modern ? next.Upgrade() : next,true);
+            _stamp=OpSector.Auto;
+            Change(next.Upgrade(),true);
         }
 
         private void Page(int direction)
@@ -181,7 +185,7 @@ namespace BastionMarch.Presentation.Bastions
         private void Locate(int index)
         {
             var issue=_issues[_page*3+index];
-            if(OpBlueprint.Keys.Contains(issue.Key) || Current.Modern && OpBlueprint.NewKeys.Contains(issue.Key))
+            if(OpBlueprint.Keys.Contains(issue.Key) || OpBlueprint.NewKeys.Contains(issue.Key))
                 Select(issue.Key);
             else Tool(0);
             _grid.Pin=new Vector2Int(issue.X,issue.Y);
@@ -223,9 +227,11 @@ namespace BastionMarch.Presentation.Bastions
             var plan=_game.ReadDrawing(_shelf);
             if(plan!=null)
             {
-                _base=plan;
-                Change(plan,true);
-                _feedback="loaded";
+                _base=plan.Upgrade();
+                _stamp=OpSector.Auto;
+                _tool=_layer=0;
+                Change(_base,true);
+                _feedback=plan.Modern ? "loaded" : "converted";
             }
             else _feedback="io";
             Refresh();
@@ -274,10 +280,17 @@ namespace BastionMarch.Presentation.Bastions
         internal void Begin(Vector2Int p)
         {
             if(_showModel || !Inside(p)) return;
+            if(_layer==Sectors)
+            {
+                Cancel();
+                SelectMount(p);
+                Refresh();
+                return;
+            }
             if(_layer!=0)
             {
-                char k=Current.Rows[p.y][p.x];
-                if(k!='.') _selected=k;
+                // Inspection changes the pinned cell only. The brush, sector
+                // and shield width remain those selected on the assembly sheet.
                 _grid.Pin=p;
                 Refresh();
                 return;
@@ -286,12 +299,17 @@ namespace BastionMarch.Presentation.Bastions
             if(Keyboard.current?.altKey.isPressed==true)
             {
                 char key=Current.Rows[p.y][p.x];
-                if(key=='J' && Current.Modern)
+                if(key=='J')
                 {
                     int width=Current.Footprint(p.x,p.y).Width;
                     if(width is 1 or 2 or 4) _shieldWidth=width;
                 }
-                if(key!='.') Select(key);
+                if(key!='.')
+                {
+                    _stamp=Current.BearingAt(p.x,p.y);
+                    _selected=key;
+                    Select(key);
+                }
                 return;
             }
             // Ctrl modifies only a pointer selection. Binding selection itself to
@@ -304,7 +322,7 @@ namespace BastionMarch.Presentation.Bastions
         private static bool PointerSelection=>
             GameInput.Token(GameCommand.Select).StartsWith("Mouse",StringComparison.Ordinal);
 
-        private bool Cutting=>Current.Modern && _section==PageKind.Frame;
+        private bool Cutting=>_section==PageKind.Frame;
         private OpBlueprint RemoveAt(Vector2Int point) =>
             Cutting && Current.Rows[point.y][point.x]=='X'
                 ? Draft.FrameRect(point.x,point.y,point.x,point.y,true)
@@ -320,14 +338,14 @@ namespace BastionMarch.Presentation.Bastions
             if(!Inside(p)) return null;
             if(Moving) return Draft.Transfer(_source.x,_source.y,p.x,p.y,_tool==2);
             if(Cutting) return Draft.FrameRect(_source.x,_source.y,p.x,p.y,_tool==3);
-            if(Current.Modern && _tool==3) return _source==p ? RemoveAt(p) : null;
-            if(Current.Modern && _selected=='J') return Draft.Shield(p.x,p.y,_shieldWidth);
-            return Draft.Stroke(_source.x,_source.y,p.x,p.y,_tool==3 ? '.' : _selected);
+            if(_tool==3) return _source==p ? RemoveAt(p) : null;
+            if(_selected=='J') return Draft.Shield(p.x,p.y,_shieldWidth);
+            return Draft.Stroke(_source.x,_source.y,p.x,p.y,_selected,_stamp);
         }
 
         private void Brush()
         {
-            _grid.Brush=Current.Modern && _layer==0 && _tool==0 && !Inside(_source) && !_showModel ? _selected : '.';
+            _grid.Brush=_layer==0 && _tool==0 && !Inside(_source) && !_showModel ? _selected : '.';
             _grid.EmitterWidth=_shieldWidth;
             _grid.FieldPreview=null;
             _grid.Cut=_quickRemove || _tool==3;
@@ -337,14 +355,14 @@ namespace BastionMarch.Presentation.Bastions
             {
                 var proposed=Draft.Shield(p.x,p.y,_shieldWidth);
                 if(OperationDrawing.Same(proposed,Current)) _brushWarning=T("needsSpace");
-                else if(proposed.Review().Valid) _grid.FieldPreview=proposed.Build();
-                else _brushWarning=Warning(proposed.Review().Issues.First(e=>e.Severity==2));
+                else if(proposed.TacticalReview().Valid) _grid.FieldPreview=proposed.BuildTactical();
+                else _brushWarning=Warning(proposed.TacticalReview().Issues.First(e=>e.Severity==2));
             }
             else if(_grid.Brush is not ('.' or 'X') && Inside(p) && Current.Rows[p.y][p.x]=='X' &&
                 !Current.CanMount(p.x,p.y,_grid.Brush))
             {
                 var proposal=Draft.Paint(p.x,p.y,_grid.Brush);
-                var fault=proposal.Review().Issues.FirstOrDefault(e=>e.Severity==2 && e.Key==_grid.Brush &&
+                var fault=proposal.TacticalReview().Issues.FirstOrDefault(e=>e.Severity==2 && e.Key==_grid.Brush &&
                     e.X==p.x && e.Y>=p.y);
                 _brushWarning=fault.Severity==2 ? Warning(fault) : T(_grid.Brush=='S' ? "shaftClear" : "needsSpace");
             }
@@ -359,9 +377,9 @@ namespace BastionMarch.Presentation.Bastions
                 _candidate=Proposal(p);
                 _grid.Plan=_candidate ?? Current;
                 _grid.Model=OperationDrawing.Same(_grid.Plan,Current) ? _built : null;
-                if(Current.Modern && _selected=='J' && _grid.Model==null && _grid.Plan.Review().Valid)
-                    _grid.Model=_grid.Plan.Build();
-                Balance(_grid.Plan.Review());
+                if(_selected=='J' && _grid.Model==null && _grid.Plan.TacticalReview().Valid)
+                    _grid.Model=_grid.Plan.BuildTactical();
+                Balance(_grid.Plan.TacticalReview());
             }
             Brush();
             Tips();
@@ -376,7 +394,7 @@ namespace BastionMarch.Presentation.Bastions
             bool failed=!_quickRemove && Moving && Inside(p) && _source!=p && OperationDrawing.Same(Current,next);
             bool clipped=_tool==0 && _selected=='S' && Inside(p) && Current.Rows[p.y][p.x]!='S' &&
                 OperationDrawing.Same(Current,next) && !_quickRemove;
-            bool denied=Current.Modern && _tool==0 && !Cutting && !_quickRemove && Inside(p) &&
+            bool denied=_tool==0 && !Cutting && !_quickRemove && Inside(p) &&
                 OperationDrawing.Same(Current,next);
             bool occupied=Cutting && _tool==3 && Inside(p) && OperationDrawing.Same(Current,next)
                 && Current.Rows[p.y][p.x] is not ('.' or 'X');
@@ -384,7 +402,7 @@ namespace BastionMarch.Presentation.Bastions
             else { Cancel(); Refresh(); }
             if(cancelled) { _feedback="cutCancelled"; Refresh(); }
             else if(failed) { _feedback="noSpace"; Refresh(); }
-            else if(clipped) { _feedback=Current.Modern ? "shaftClear" : "shaftSpace"; Refresh(); }
+            else if(clipped) { _feedback="shaftClear"; Refresh(); }
             else if(denied || occupied) { _feedback=occupied ? "removeFirst" : "needsSpace"; Refresh(); }
         }
 
@@ -417,8 +435,7 @@ namespace BastionMarch.Presentation.Bastions
                 if(_layer==0 && GameInput.Pressed(GameCommand.Delete) && Mouse.current!=null)
                 {
                     _grid.Point(Mouse.current.position.ReadValue());
-                    if(Inside(_grid.Hover)) Change(Current.Modern ? RemoveAt(_grid.Hover) :
-                        Draft.Paint(_grid.Hover.x,_grid.Hover.y,'.'));
+                    if(Inside(_grid.Hover)) Change(RemoveAt(_grid.Hover));
                 }
             }
             var m=Mouse.current;

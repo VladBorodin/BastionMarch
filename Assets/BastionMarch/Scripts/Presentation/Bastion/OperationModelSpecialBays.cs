@@ -8,6 +8,10 @@ namespace BastionMarch.Presentation.Bastions
         internal const string ArmouryId = "yard.assault";
         internal const string ForgeId = "yard.engineers";
         internal const string ScoutId = "yard.scouts";
+        internal const string MotorId = "yard.motor";
+        internal const string RadarId = "yard.radar";
+        internal const string CollectorId = "yard.collector";
+        internal const string ResolverId = "yard.resolver";
         internal const string LockerId = "yard.magazine";
         internal const string ShieldId = "yard.shield";
         internal const string SiloHead = "yard.silo.head";
@@ -24,6 +28,10 @@ namespace BastionMarch.Presentation.Bastions
                 case ArmouryId: art.ReadyRoom(); break;
                 case ForgeId: art.BridgeKit(); break;
                 case ScoutId: art.ObserverPost(); break;
+                case MotorId: art.MotorPool(stocked); break;
+                case RadarId: art.RangeDisplay(stocked); break;
+                case CollectorId: art.SignalCoil(stocked); break;
+                case ResolverId: art.Resolver(stocked); break;
                 case LockerId: art.CartridgeRoom(stocked); break;
                 case ShieldId: art.PulseCoils(stocked); break;
                 case SiloHead or SiloBody or SiloTail: art.MissileBay(id, stocked); break;

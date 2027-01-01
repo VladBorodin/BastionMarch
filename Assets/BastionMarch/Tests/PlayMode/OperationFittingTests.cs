@@ -164,7 +164,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             for(int i=0;i<3 && !(infantry ? shaft.OnGround : h.Tripod!=null);i++)
             {
                 Press("execute");
-                for(int f=0;f<40 && View.Playing;f++) View.AdvancePlayback(.84);
+                for(int f=0;f<40 && View.Playing;f++) View.AdvancePlayback(View.PhaseDuration/View.Speed);
                 Assert.That(View.Planning,Is.True);
             }
             View.AdvancePlayback(.1);
@@ -193,7 +193,7 @@ namespace BastionMarch.Presentation.PlayModeTests
                 if(infantry)
                 {
                     Press("stow"); Press("execute");
-                    View.AdvancePlayback(1);
+                    View.AdvancePlayback(View.PhaseDuration/View.Speed);
                     Assert.That(h.Crew.People.Any(p=>p.Outside),Is.False);
                 }
             }

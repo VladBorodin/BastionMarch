@@ -34,6 +34,7 @@ namespace BastionMarch.Simulation.Combat
         public int Generation { get; private set; }
         public int FuelLimit { get; private set; }
         public int FuelRate { get; private set; }
+        public double Cruise { get; private set; }
         public int ShellLimit { get; private set; }
         public int BeltLimit { get; private set; }
         public int KitLimit { get; private set; }
@@ -81,6 +82,7 @@ namespace BastionMarch.Simulation.Combat
             Generation=hull.Generation;
             FuelLimit=hull.FuelLimit;
             FuelRate=hull.FuelRate;
+            Cruise=hull.Cruise;
             ShellLimit=hull.ShellLimit;
             BeltLimit=hull.BeltLimit;
             KitLimit=hull.KitLimit;

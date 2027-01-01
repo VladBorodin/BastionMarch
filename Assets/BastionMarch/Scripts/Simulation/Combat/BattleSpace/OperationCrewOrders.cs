@@ -12,6 +12,12 @@ namespace BastionMarch.Simulation.Combat
         private readonly HashSet<int> _details=new();
         private bool ClaimedByDetail(int roomId) => _hull.Design!=null && _details.Contains(roomId);
 
+        private void ClaimDetail(OpTeam team,int roomId)
+        {
+            _details.Add(roomId);
+            if(_hull.Tactical) team.DetailTarget=roomId;
+        }
+
         // Find an operational service room through the same passages the
         // actual crew can use. The first workshop in the drawing may be lost.
         private OpRoom Nearest(int from,OpRole role,Func<OpRoom,bool> condition=null)
@@ -44,14 +50,18 @@ namespace BastionMarch.Simulation.Combat
 
         // Only a declared, currently open passage admits a team. Air and blast
         // permeability, panel holes and diagonal contacts never create a route.
-        private int Route(int from,int to,bool fight=false)
+        private int Route(int from,int to,bool fight=false)=>FirstStep(from,to,fight,out _);
+
+        private int FirstStep(int from,int to,bool fight,out int steps)
         {
+            steps=0;
             if (from==to) return from;
             var first=new int[_hull.Rooms.Count];
             Array.Fill(first,-1);
             first[from]=from;
             var queue=new Queue<int>();
             queue.Enqueue(from);
+            int remaining=1;
             while (queue.Count>0)
             {
                 int at=queue.Dequeue();
@@ -60,20 +70,22 @@ namespace BastionMarch.Simulation.Combat
                     if (first[room.Id]>=0 || room.Hp<=0) continue;
                     if ((room.Fire>=4 || room.Smoke>=7) && !(fight && room.Id==to)) continue;
                     first[room.Id]=at==from ? room.Id : first[at];
-                    if (room.Id==to) return first[room.Id];
+                    if (room.Id==to) { steps++; return first[room.Id]; }
                     queue.Enqueue(room.Id);
                 }
+                if (--remaining==0) { remaining=queue.Count; steps++; }
             }
             return -1;
         }
 
-        private void Move(OpTeam team,int next,int goal,OpDuty duty)
+        private void Move(OpTeam team,int next,int goal,OpDuty duty,bool byLift=false)
         {
             if (next<0)
             {
                 Occupy(team,OpDuty.Blocked,goal);
                 return;
             }
+            if (_hull.Tactical && !byLift && RequestCrossing(team,next,goal,duty)) return;
             foreach (var member in team.People)
                 if (member.Ready && member.Room==team.Room) member.Room=next;
             team.Room=next;
@@ -94,6 +106,13 @@ namespace BastionMarch.Simulation.Combat
             {
                 team.Morale=Math.Min(100,team.Morale+8);
                 Occupy(team,OpDuty.Recover);
+            }
+            else if (_hull.Tactical && team.HasKit && Nearest(team.Room,OpRole.Workshop) is { } shop)
+            {
+                // A cancelled or superseded repair frees the unused kit only
+                // when the detail actually brings it back to a working store.
+                if (team.Room==shop.Id) _hull.ReturnKit(team);
+                else Move(team,Route(team.Room,shop.Id),shop.Id,OpDuty.Move);
             }
             else if (team.Room!=team.Home)
                 Move(team,Route(team.Room,team.Home),team.Home,OpDuty.Move);
@@ -145,6 +164,7 @@ namespace BastionMarch.Simulation.Combat
                 Dispatch(detail,order,_hull.Priority);
             if (Free(detail)) Dispatch(detail,OpOrder.Repair,-1);
             if (Free(detail)) Dispatch(detail,OpOrder.Seal,-1);
+            if (_hull.Alarm && !Free(detail)) detail.Responding=true;
         }
 
         private bool Suitable(OpRoom room,OpOrder order) => order switch
@@ -173,9 +193,20 @@ namespace BastionMarch.Simulation.Combat
             if (order==OpOrder.Cool)
             {
                 var room=priority<0 ? PumpRoom(team.Room) : _hull.Rooms[priority];
+                if (_hull.Tactical && room.Fire>0 &&
+                    (room.Role!=OpRole.Magazine || _hull.ShellsAt(room.Id)==0))
+                    return ApproachFire(team,room);
                 if (room.Role==OpRole.Magazine) room=PumpRoom(team.Room);
                 if (team.Room!=room.Id) Move(team,Route(team.Room,room.Id,true),room.Id,OpDuty.Move);
-                else if (room.Role==OpRole.Pump) SupplyCoolant(team,priority);
+                else if (room.Role==OpRole.Pump)
+                {
+                    SupplyCoolant(team,priority);
+                    if (_hull.Tactical && Free(team))
+                    {
+                        SupportFire(team,priority);
+                        if (Free(team)) Occupy(team,OpDuty.Watch,room.Id);
+                    }
+                }
                 else Fight(team,room,team.Role==OpRole.Pump ? 2 : 1);
                 return true;
             }
@@ -186,6 +217,11 @@ namespace BastionMarch.Simulation.Combat
                     .FirstOrDefault(r=>Route(team.Room,r.Id,true)>=0);
             if (target==null) return false;
             if (_hull.Design!=null && !team.Ordered && Route(team.Room,target.Id,true)<0) return false;
+            if (_hull.Tactical && target.Fire>0)
+            {
+                ClaimDetail(team,target.Id);
+                return ApproachFire(team,target);
+            }
             if (_hull.Design!=null && order==OpOrder.Repair && !team.HasKit && target.Fire==0)
             {
                 var shop=Nearest(team.Room,OpRole.Workshop,r=>_hull.KitsAt(r.Id)>0);
@@ -197,13 +233,13 @@ namespace BastionMarch.Simulation.Combat
                 }
                 if (team.Room!=shop.Id)
                 {
-                    _details.Add(target.Id);
+                    ClaimDetail(team,target.Id);
                     Move(team,Route(team.Room,shop.Id),shop.Id,OpDuty.Move);
                     return true;
                 }
                 if (!_hull.IssueKit(team)) return false;
             }
-            if (_hull.Design!=null) _details.Add(target.Id);
+            if (_hull.Design!=null) ClaimDetail(team,target.Id);
             if (team.Room!=target.Id)
                 Move(team,Route(team.Room,target.Id,true),target.Id,OpDuty.Move);
             else if (target.Fire>0) Fight(team,target,1);
@@ -263,6 +299,14 @@ namespace BastionMarch.Simulation.Combat
 
         private void CoolMagazine()
         {
+            if (_hull.Tactical)
+            {
+                if (_hull.Fuse>0)
+                    foreach (var operatorTeam in _teams)
+                        if (OnPumpDuty(operatorTeam)) SupplyCoolant(operatorTeam,_hull.Priority);
+                if (_hull.Design==null && _coolTick!=_hull.Tick) _hull.Cooling=0;
+                return;
+            }
             var pump=PumpTeam();
             if (_hull.Emergency==OpOrder.Cool && _hull.Fuse>0 && Free(pump) && pump.Room==pump.Home)
                 SupplyCoolant(pump,_hull.Priority);
@@ -279,7 +323,8 @@ namespace BastionMarch.Simulation.Combat
         private bool PumpOnline(OpTeam team)
         {
             var pump=_hull.Design==null ? _hull.Find(OpRole.Pump) : _hull.Rooms[team.Room];
-            return _pumpTick!=_hull.Tick && _hull.Powered && pump.Active && pump.Fire==0;
+            return (_hull.Tactical ? !_usedPumps.Contains(team.Room) : _pumpTick!=_hull.Tick) &&
+                _hull.Powered && pump.Active && pump.Fire==0;
         }
 
         private void LeaveMagazine()
@@ -310,7 +355,8 @@ namespace BastionMarch.Simulation.Combat
                 magazine.Hp<=0 || !PumpOnline(team)) return;
             // A dedicated line links the pump and the magazine. The operator
             // has to reach the pump, not enter a room full of burning shells.
-            _pumpTick=_hull.Tick;
+            if (_hull.Tactical) _usedPumps.Add(team.Room);
+            else _pumpTick=_hull.Tick;
             _hull.Cooling=_hull.Design==null ? (_coolTick==_hull.Tick-1 ? _hull.Cooling+1 : 1) :
                 _hull.Pump(magazine);
             _coolTick=_hull.Tick;
@@ -329,6 +375,7 @@ namespace BastionMarch.Simulation.Combat
         public bool CanContain(int roomId)
         {
             if (roomId<0 || roomId>=_hull.Rooms.Count || _hull.Rooms[roomId].Fire<=0) return false;
+            if (_hull.Tactical) return CoveredByHoses(roomId);
             var pump=PumpTeam();
             if (pump==null || pump.Ordered || pump.Room!=pump.Home || pump.Ready<2 ||
                 pump.Carrying>=0 || !PumpOnline(pump)) return false;
@@ -345,6 +392,18 @@ namespace BastionMarch.Simulation.Combat
 
         private void ProtectRooms()
         {
+            if (_hull.Tactical)
+            {
+                if (!_hull.Rooms.Any(r=>r.Fire>0)) return;
+                foreach (var operatorTeam in _teams)
+                    if (OnPumpDuty(operatorTeam)) SupportFire(operatorTeam,_hull.Priority);
+                foreach (var localTeam in _teams)
+                {
+                    var room=_hull.Rooms[localTeam.Room];
+                    if (Free(localTeam) && room.Fire>FireFloor(room) && room.Hp>0) Fight(localTeam,room,1);
+                }
+                return;
+            }
             var pump=PumpTeam();
             var fire=Free(pump) && pump.Room==pump.Home && PumpOnline(pump) ? HoseTarget(pump) : null;
             foreach (var team in _teams)

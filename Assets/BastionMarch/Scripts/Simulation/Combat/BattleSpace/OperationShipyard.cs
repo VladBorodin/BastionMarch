@@ -94,6 +94,7 @@ namespace BastionMarch.Simulation.Combat
             while(width<limit && x+width<end && Design.Rows[y][x+width]==key &&
                 (Design.Dividers[y]&(1u<<(x+width)))==0) width++;
             if(key=='D' && (width!=limit || y!=0)) report.Mark("drive",2,x,y,key);
+            if(key=='x' && width!=Design.Part(key).Width) report.Mark("footprint",2,x,y,key);
             return width;
         }
 
@@ -144,6 +145,9 @@ namespace BastionMarch.Simulation.Combat
                     int section=mass/part.Height;
                     mass=extension ? section : mass-section*(part.Height-1);
                 }
+                var kit=Design.TraverseKit(room.X+DesignLeft,room.Y);
+                mass+=kit.MassKg;
+                Demand+=kit.Demand;
                 MassKg+=mass;
                 moment+=mass*room.Center.X;
                 if(extension) continue;

@@ -51,7 +51,8 @@ namespace BastionMarch.Presentation.Bastions
             Survey = new FirstMarchRoad(hull.Chassis, route);
             for (int i = 0; i < _profile.Length; i++)
                 _profile[i] = (float)Survey.Height((decimal)i / Density - 96);
-            _pace = .45f * (float)ConvoyMobility.Speed(hull.Chassis, route);
+            _pace = (float)(hull.Tactical ? hull.TravelSpeed(route) / 3.6 :
+                .45 * (double)ConvoyMobility.Speed(hull.Chassis, route));
             float scale = 2 / (float)ConvoyMobility.Clearance(hull.Chassis);
             _stroke = (float)MarchSuspension.Stroke(hull.Chassis) * scale;
             _minimum = (float)MarchSuspension.Minimum(hull.Chassis) * scale;

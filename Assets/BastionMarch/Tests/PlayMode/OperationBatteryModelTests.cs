@@ -150,11 +150,16 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(View.Order.GetPost(gun.Id).Angle, Is.EqualTo(50));
             Press("execute");
             bool recoiled = false;
-            for (int j = 0; j < 32; j++)
+            // Recoil lasts 284 ms in playback time, regardless of phase length.
+            // At 2.4 s per phase the first quarter-phase sample lands 282 ms
+            // after firing. Inspect the same eight phases in steps of at most 50 ms.
+            int samples = (int)System.Math.Ceiling(View.PhaseDuration / .05);
+            for (int j = 0; j < 8 * samples; j++)
             {
-                View.AdvancePlayback(.25 * BastionOperation.PhaseSeconds / View.Speed);
+                View.AdvancePlayback(View.PhaseDuration / samples / View.Speed);
                 Assert.That(Vector2.Distance(tube.InverseTransformPoint(Wound.position), anchor), Is.LessThan(.002f));
                 if (tube.localPosition.x >= -.058f) continue;
+                Assert.That(gun.Status, Is.EqualTo("fired"));
                 Assert.That(bow.localPosition.x, Is.EqualTo(0).Within(.001f));
                 Assert.That(tube.parent.localEulerAngles.z, Is.EqualTo(50).Within(.01f));
                 var discharge = Body.GetComponentsInChildren<Transform>().Single(v => v.name == "Long gun firing");

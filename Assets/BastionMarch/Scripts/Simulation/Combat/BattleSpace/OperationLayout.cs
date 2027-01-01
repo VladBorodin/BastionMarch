@@ -8,7 +8,7 @@ namespace BastionMarch.Simulation.Combat
     // adjacent equal letters needs additional information in a saved design.
     public sealed partial class OpBlueprint
     {
-        public const string NewKeys="abcdefghijklmnopqrstuvw";
+        public const string NewKeys="abcdefghijklmnopqrstuvwxy";
         public bool Modern { get; }
         internal bool Accepts(char key)=>Keys.Contains(key) || Modern && NewKeys.Contains(key);
         internal IReadOnlyList<uint> Dividers { get; }
@@ -76,7 +76,8 @@ namespace BastionMarch.Simulation.Combat
             if(key=='D') return Part('D').Width;
             if(Modern)
             {
-                if(key=='a') return 1;
+                if(key=='x') return 2;
+                if(key is 'a' or 'y') return 1;
                 // Old continuous bow rooms retain their depth on upgrade.
                 if(key!='N' && OpWeapons.For(key) is { } gun) return gun.Width;
             }

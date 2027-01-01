@@ -14,7 +14,7 @@ namespace BastionMarch.Presentation
         Park, Hatch, Reverse, Hold, Forward, Issue, Journal, TrackScout, Stations,
         Direct, Weapons, Effects, AimLeft, AimRight, Mode, Chassis, Replay, Step,
         Phase1, Phase2, Phase3, Phase4, Phase5, PageUp, PageDown, ResetView,
-        Context, PanMiddle, CameraLeft, CameraRight, CameraUp, CameraDown
+        Context, PanMiddle, CameraLeft, CameraRight, CameraUp, CameraDown, DamageAlarm
     }
 
     public enum BindResult { Waiting, Applied, Cancelled, Conflict, Invalid }
@@ -164,7 +164,8 @@ namespace BastionMarch.Presentation
             [GameCommand.CameraLeft] = new(Operation | Yard | PrototypeScene, "A", "LeftArrow"),
             [GameCommand.CameraRight] = new(Operation | Yard | PrototypeScene, "D", "RightArrow"),
             [GameCommand.CameraUp] = new(Operation | Yard | PrototypeScene, "W", "UpArrow"),
-            [GameCommand.CameraDown] = new(Operation | Yard | PrototypeScene, "S", "DownArrow")
+            [GameCommand.CameraDown] = new(Operation | Yard | PrototypeScene, "S", "DownArrow"),
+            [GameCommand.DamageAlarm] = new(Operation, "R")
         };
 
         private readonly Dictionary<GameCommand, Shortcut[]> _keys = new();

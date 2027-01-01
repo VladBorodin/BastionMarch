@@ -15,7 +15,8 @@ namespace BastionMarch.Simulation.Combat
             var events = Array.Empty<BattleIntelCombatEventObservation>();
             decimal origin = enemy.LaunchX ?? enemy.X;
             decimal distance = Math.Abs(home.X - origin);
-            if (online && own.X.HasValue) distance = Math.Min(distance, Math.Abs(own.X.Value - origin));
+            if (online && own.X.HasValue && !own.Recovering)
+                distance = Math.Min(distance, Math.Abs(own.X.Value - origin));
             OpSignal signal = Detect(home, enemy, distance);
             int age = 0;
             BattleBounds estimate = default;
@@ -34,6 +35,20 @@ namespace BastionMarch.Simulation.Combat
                 }
             }
 
+            // Radar is resolved at the end of movement. A reflected pulse or
+            // a bearing to a transmitting station is not a weapon launch.
+            if (home.Sensors.Echo)
+            {
+                signal = OpSignal.Radar;
+                estimate = Locate(west, previous, enemy.X, signal);
+            }
+            else if (home.Sensors.Radar && enemy.Sensors.Pulse &&
+                Math.Abs(home.X - enemy.X) <= OperationHull.InterceptRange &&
+                signal is not (OpSignal.Energy or OpSignal.Flyover))
+            {
+                signal = OpSignal.Emission;
+                estimate = Locate(west, previous, enemy.X, signal);
+            }
             if (visual)
             {
                 var outline = new BattleGeometry(enemy.HullWidth, enemy.HullHeight,
@@ -44,7 +59,7 @@ namespace BastionMarch.Simulation.Combat
             }
             else if (signal != OpSignal.None)
             {
-                bool scan = signal == OpSignal.Flyover || signal == OpSignal.Energy;
+                bool scan = signal is OpSignal.Flyover or OpSignal.Energy or OpSignal.Radar or OpSignal.Emission;
                 areas = new[] { new BattleIntelAreaObservation(ReportId(west, 2), estimate, turn, phase,
                     scan ? BattleIntelAreaSource.Reconnaissance : BattleIntelAreaSource.Acoustic) };
             }
@@ -63,10 +78,17 @@ namespace BastionMarch.Simulation.Combat
                 signal = previous.Signal;
             }
 
+            var survey = home.Sensors.Survey ?? previous.Survey;
+            var structures = previous.Snapshot.Structures;
+            if (home.Sensors.Survey != null)
+                structures = new[] { BattleIntelStructureObservation.FromBattle(west ? _eastId : _westId,
+                    survey.Plan, BattleIntelStructureSource.TacticalScanner, turn, phase) };
+            decimal radius = home.Sensors.Tactical ? home.Sensors.PatrolSight(own.Mission) : OpField.PatrolSight;
             var snapshot = new BattleIntelSnapshot(previous.Snapshot.ObserverSideId, turn, phase,
-                contacts, areas, Array.Empty<BattleIntelThreatObservation>(), events);
+                contacts, areas, Array.Empty<BattleIntelThreatObservation>(), events, structures);
             return new RangeIntelView(snapshot, tick, age, own, enemyScout, bridgeWork, home.Sight * OpField.HullSight / Sight,
-                ownReport ? own.Work : 0, signal, smoke, online, ownReport, destroyed);
+                ownReport ? own.Work : 0, signal, smoke, online, ownReport, destroyed, survey,
+                own.Recovering ? 0 : home.Sight * radius / Sight);
         }
 
         // Simultaneous discharges generate one observation per side and phase.
@@ -79,7 +101,9 @@ namespace BastionMarch.Simulation.Combat
                 return OpSignal.Energy;
             if (enemy.Fired || (signals & OpSignal.Artillery) != 0) return OpSignal.Artillery;
             if ((signals & OpSignal.Light) != 0 && distance <= OpField.LightRadius) return OpSignal.Light;
-            if ((signals & OpSignal.Motion) != 0 && distance <= OpField.MovementRadius) return OpSignal.Motion;
+            if ((signals & OpSignal.Motion) != 0 && (distance <= OpField.MovementRadius ||
+                home.Sensors.Radar && Math.Abs(home.X - (enemy.LaunchX ?? enemy.X)) <= 900m))
+                return OpSignal.Motion;
             return OpSignal.None;
         }
 
@@ -88,6 +112,8 @@ namespace BastionMarch.Simulation.Combat
             (decimal first, decimal floor) = signal switch
             {
                 OpSignal.Flyover => (110m, 100m),
+                OpSignal.Radar => (200m, 100m),
+                OpSignal.Emission => (380m, 160m),
                 OpSignal.Energy => (230m, 130m),
                 OpSignal.Artillery => (640m, 160m),
                 OpSignal.Light => (840m, 520m),

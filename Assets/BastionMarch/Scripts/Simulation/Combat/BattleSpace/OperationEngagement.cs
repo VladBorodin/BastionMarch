@@ -17,7 +17,7 @@ namespace BastionMarch.Simulation.Combat
         public OpOrder Emergency;
         public int Priority;
         public OpFire Fire;
-        public bool Smoke, ChargeShieldsFirst;
+        public bool Smoke, ChargeShieldsFirst, Scan;
         public int ScoutX;
         private OpPostOrder[] _posts;
         public static OpCommand Initial => new()
@@ -108,7 +108,7 @@ namespace BastionMarch.Simulation.Combat
         public OpOutcome Outcome { get; private set; }
         public bool Stopped => Outcome!=OpOutcome.Fighting;
         public bool Settled => Stopped && _rounds.Count==0 && (Outcome==OpOutcome.Overrun ||
-            Own.Safe && _enemy.Safe && !_returning);
+            Own.Safe && (_enemy.Safe || _scuttled) && !_returning && !EvacuationPending);
         public bool Interrupting { get; private set; }
         public bool CanInterrupt => Active && !Interrupting && !Stopped && Time.CurrentActionPhase<Time.ActionPhaseCount;
         public int Withdrawal => _withdrawal;
@@ -126,7 +126,8 @@ namespace BastionMarch.Simulation.Combat
         public int Turn { get; private set; }
         public int Phase { get; private set; }
 
-        internal OperationEngagement(OperationHull player,OperationHull foe,bool ai,RangeWeather weather,ulong seed)
+        internal OperationEngagement(OperationHull player,OperationHull foe,bool ai,RangeWeather weather,ulong seed,
+            OpGarrison garrison=OpGarrison.Redoubt)
         {
             Own=player; _enemy=foe; Ai=ai; Weather=weather;
             _random=new BattleRandomSource(seed);
@@ -146,6 +147,7 @@ namespace BastionMarch.Simulation.Combat
             _eastPose=Pose(foe,_east,true,0);
             Flights=_visible.AsReadOnly();
             Own.Crew.Deploy(); foe.Crew.Deploy();
+            if(player.Tactical) Muster(garrison,seed);
         }
 
         public static OpPose Pose(OperationHull hull,double center,bool east,double velocity)
@@ -171,10 +173,11 @@ namespace BastionMarch.Simulation.Combat
         {
             if(!ReferenceEquals(Time,token) || Active || Settled || !cmd.Valid(Own)) return false;
             if(Own.IsFront && !Stopped && cmd.Smoke && (Own.SmokeCharges<=0 || Intel.SmokeLeft>0)) return false;
+            if(cmd.Scan && (Stopped || cmd.Withdraw || !Own.CanScan)) return false;
             if(!Stopped && cmd.Withdraw && !Own.CanLeave) return false;
             if(!Stopped && cmd.Scout!=ScoutOrder.Keep && !(Searching && cmd.Scout==ScoutOrder.Recall) && (!Own.RadioOnline ||
                 cmd.Scout==ScoutOrder.Recall && !Intel.CanRecall ||
-                cmd.Scout==ScoutOrder.Send && (!Intel.CanSend || !Own.Working(OpRole.Hangar)))) return false;
+                cmd.Scout==ScoutOrder.Send && !CanDispatch(cmd.Kit))) return false;
             if(_clock==null) _clock=new TurnCycle(1,cmd.Phases);
             else if(!_clock.TryBeginNextTurn(Array.Empty<TurnBrigadeParticipant>(),null,cmd.Phases).IsSuccess)
                 throw new InvalidOperationException("Operation clock refused turn");
@@ -354,10 +357,16 @@ namespace BastionMarch.Simulation.Combat
             _east+=_eastPose.Velocity;
             if(!_intel.Advance(Tick+1,westInput,eastInput,_blasts,Turn,Phase))
                 throw new InvalidOperationException("Observation outside the phase");
+            if(Own.Tactical) CompleteRecon();
             _observedSpeed=detected && Intel.Visual ? _eastPose.Velocity : 0;
             _enemyObservation=enemyFix && _intel.East.Visual ? WestPose.Velocity : 0;
             if(!detected && Intel.Visual) Own.Note("fix",-1,(int)_east);
-            if(detected && !Intel.Visual) Own.Note("lost");
+            if(detected && !Intel.Visual)
+            {
+                Own.Note("lost");
+                if(Own.Tactical && !Stopped && _orders.Fire==OpFire.Ready && !Own.CanLaunch(EngineerMission.Scout))
+                    Own.Note("needSpotter");
+            }
             if(!Intel.Visual && (Intel.Heard || Intel.Signal==OpSignal.Motion && Intel.Age==0))
                 Own.Note(Intel.Signal switch
                 {
@@ -367,6 +376,7 @@ namespace BastionMarch.Simulation.Combat
             if(Intel.BridgeKnown && !old.BridgeKnown) Own.Note("bridge");
             if(Intel.Patrol==ScoutStatus.Lost && old.Patrol!=ScoutStatus.Lost) Own.Note("scoutLost");
             if(Own.IsFront) ReportFront(old);
+            if(Own.Tactical) AssessBattle(_intel.East);
             // The scout can be lost to this very salvo. Only publish the
             // result if the sighting survived the observation step.
             foreach(var report in _reports)
@@ -480,6 +490,11 @@ namespace BastionMarch.Simulation.Combat
             }
             else disarmed=!_enemy.Posts.Any(p=>(p==_enemy.Bow || p.Artillery) &&
                 p.Hp>0 && _enemy.Rooms[p.RoomId].Active);
+            if(Own.Tactical)
+            {
+                ResolveTacticalOutcome(disarmed);
+                return;
+            }
             bool broken=_enemy.Destroyed(OpRole.Command) || _enemy.Destroyed(OpRole.Generator) ||
                 disarmed || _enemy.Integrity<=72 || _enemy.Crew.Alive==0;
             _suppression=broken ? _suppression+1 : 0;

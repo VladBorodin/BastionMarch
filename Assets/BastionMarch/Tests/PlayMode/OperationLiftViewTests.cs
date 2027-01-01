@@ -39,6 +39,7 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Press("shipyard");
                 Press("inspectHull");
                 Press("sample1");
+                Assert.That(View.Hull.Tactical, Is.True);
                 AssertSection(false);
                 var hull = View.Hull;
                 var lift = hull.Lifts.Single();
@@ -49,9 +50,24 @@ namespace BastionMarch.Presentation.PlayModeTests
                     float y = (float)hull.Rooms[id].Min.Y;
                     Assert.That(floors.Any(v => v.y > y && v.y < y + .14f && v.x < -1.4f), Is.True);
                     Assert.That(floors.Any(v => v.y > y && v.y < y + .14f && v.x > 1.4f), Is.True);
-                    foreach (float x in new[] { -1.1f, 0, 1.1f })
+                    foreach (float x in new[] { -1.1f, 1.1f })
                         Assert.That(doors.vertices.Any(v => v.y > y + .2f && v.y < y + 1.7f &&
-                            Mathf.Abs(v.x - x) < .1f), Is.True, "Missing gate or fire door");
+                            Mathf.Abs(v.x - x) < .1f), Is.True, $"Missing fire door at {x}, {y}");
+                    // The gate is now two moving meshes. Both leaves must meet
+                    // at the centre of their own landing in corridor coordinates.
+                    for (int side = 0; side < 2; side++)
+                    {
+                        int index = 2 * hull.Rooms[id].Y + side;
+                        var slide = Doors.Find($"Landing gate leaf {index}/Sliding door");
+                        Assert.That(slide, Is.Not.Null, $"Missing gate leaf {index}");
+                        Assert.That(slide.GetComponent<MeshRenderer>().enabled && slide.gameObject.activeInHierarchy,
+                            Is.True, $"Inactive gate leaf {index}");
+                        var landing = Doors.worldToLocalMatrix * slide.localToWorldMatrix;
+                        var vertices = slide.GetComponent<MeshFilter>().sharedMesh.vertices.Select(landing.MultiplyPoint3x4);
+                        Assert.That(vertices.Any(v => v.y > y + .2f && v.y < y + 1.7f &&
+                            Mathf.Abs(v.x) < .1f && (side == 0 ? v.x < 0 : v.x > 0)),
+                            Is.True, $"Gate leaf {index} does not meet the centre at {y}");
+                    }
                 }
                 yield return ShowcaseRecording.Frame(View.ViewCamera, path, "01-yard", 1600, 900);
                 yield return Detail(path, "02-corridor", 2, 2.45f);
@@ -79,6 +95,9 @@ namespace BastionMarch.Presentation.PlayModeTests
                 View.AdvancePlayback(3);
                 Assert.That(Car.localPosition.y, Is.EqualTo(top).Within(.001f));
                 Assert.That(Doors.Find("Car position").localPosition.y, Is.EqualTo(top));
+                var leaf = Doors.Find("Landing gate leaf " + (2 * hull.Decks - 1));
+                Assert.That(leaf.localPosition.x, Is.GreaterThan(.5f));
+                Assert.That(Doors.Find("Landing gate leaf 0").localPosition.x, Is.Zero.Within(.001f));
                 Assert.That(lids.All(t => Mathf.Abs(t.localPosition.x) > 1), Is.True);
                 yield return Detail(path, "04-living", top, 2.68f);
                 Press("yardLiftView");
@@ -98,6 +117,8 @@ namespace BastionMarch.Presentation.PlayModeTests
         public IEnumerator MarchAndBattleKeepTheSharedLiftAndRestoreThePassingCrew()
         {
             Press("commissionStock");
+            Assert.That(View.Hull.Tactical, Is.True);
+            Assert.That(View.Hull.Find(OpRole.Suppression), Is.Not.Null);
             Press("ai");
             Press("depart");
             Press("drive1");
@@ -157,7 +178,7 @@ namespace BastionMarch.Presentation.PlayModeTests
             {
                 Time.timeScale = 0;
                 Press("execute");
-                double phase = BastionOperation.PhaseSeconds / View.Speed;
+                double phase = View.PhaseDuration / View.Speed;
                 View.AdvancePlayback(.63 * phase);
                 Assert.That(lift.Stage, Is.EqualTo(OpLiftStage.Transit));
                 Assert.That(actors.All(r => r.enabled && r.color.a == 1), Is.True);
@@ -191,6 +212,49 @@ namespace BastionMarch.Presentation.PlayModeTests
                 Assert.That(h.Tick, Is.EqualTo(tick));
             }
             finally { Time.timeScale = previous; }
+        }
+
+        [UnityTest]
+        public IEnumerator PassengerQueueAndPriorityComeFromTheCommittedRoster()
+        {
+            Press("commissionStock");
+            Press("ai");
+            Press("depart");
+            Press("arrive");
+            Press("frontView1");
+            Press("liftView");
+            Press("recce");
+            Press("noTask");
+            Press("clock");
+            for (int i = 0; i < 12 && View.Order.Phases > 1; i++) Press("shorter");
+            Assert.AreEqual(1, View.Order.Phases);
+            Press("safety");
+            Press("openLift");
+            var h = View.Hull;
+            var lift = h.Lifts.Single();
+            int pump = h.Find(OpRole.Pump).Id;
+            foreach (int number in new[] { 1, 2, 7, 9, 16, 14, 18, 22, 32, 33 })
+                Assert.That(View.Run.Assign(number, OpOrder.Cool, pump), Is.True);
+            for (int i = 0; i < 12 && lift.QueuedCount == 0; i++)
+            {
+                Press("execute");
+                View.AdvancePlayback(View.PhaseDuration / View.Speed);
+            }
+            Assert.That(lift.QueuedCount, Is.Positive);
+            int command = lift.NextPriority;
+            Assert.That(command, Is.Positive);
+            int tick = h.Tick;
+            Press("liftPriority");
+            Assert.That(lift.PriorityTeam, Is.EqualTo(command));
+            Press("language");
+            Assert.That(lift.PriorityTeam, Is.EqualTo(command));
+            Assert.That(h.Tick, Is.EqualTo(tick));
+            Assert.That(h.Crew.Team(command).QueuePosition, Is.Positive);
+            Press("execute");
+            View.AdvancePlayback(.575 * View.PhaseDuration / View.Speed);
+            Assert.That(lift.ShuttleTeam, Is.EqualTo(command));
+            Assert.That(Mathf.Abs(Car.localPosition.y - lift.PreviousDeck * 2), Is.EqualTo(1).Within(.01f));
+            yield return null;
         }
 
         private IEnumerator Detail(string path, string name, float y, float radius)

@@ -94,7 +94,7 @@ namespace BastionMarch.Simulation.Combat
             _memorial.Add(person);
             var team=Team(person.Team);
             team.Morale=Math.Max(0,team.Morale-24);
-            if (team.Ready<2)
+            if (team.Ready<2 && !(_hull.Tactical && Away(team)))
             {
                 team.Carrying=team.Patient=-1;
                 team.Duty=team.Alive==0 ? OpDuty.Lost : OpDuty.Blocked;
@@ -109,7 +109,7 @@ namespace BastionMarch.Simulation.Combat
         {
             OpPerson chosen=null;
             int next=-1;
-            foreach (var candidate in _people.Where(p=>NeedsHelp(p) && !_claimed.Contains(p.Id) &&
+            foreach (var candidate in _people.Where(p=>NeedsHelp(p) && (!_hull.Tactical || !p.Outside) && !_claimed.Contains(p.Id) &&
                          (!stabilizedOnly || p.Health==OpHealth.Stable) &&
                          (priority<0 || priority==p.Room))
                      .OrderBy(p=>p.Health==OpHealth.Severe ? p.Deadline : int.MaxValue)

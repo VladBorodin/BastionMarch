@@ -56,6 +56,29 @@ namespace BastionMarch.Presentation.PlayModeTests
             yield return null;
         }
 
+        [UnityTest]
+        public IEnumerator AlarmShortcutHonoursModalInputAndOrderBoundaries()
+        {
+            Assert.AreEqual("R",GameInput.Token(GameCommand.DamageAlarm));
+            Press("commissionStock");
+            Press("depart");
+            Press("arrive");
+            Press("safety");
+            yield return Tap(Key.R);
+            Assert.IsTrue(View.Hull.Alarm);
+            Assert.AreEqual(0,View.Hull.Tick);
+            Press("settings");
+            yield return Tap(Key.R);
+            Assert.IsTrue(View.Hull.Alarm);
+            Press("closeSettings");
+            yield return null;
+            Press("damageAlarm");
+            Assert.IsFalse(View.Hull.Alarm);
+            Press("execute");
+            yield return Tap(Key.R);
+            Assert.IsFalse(View.Hull.Alarm);
+        }
+
         private Vector2 Center(string key)
         {
             Canvas.ForceUpdateCanvases();
@@ -249,7 +272,8 @@ namespace BastionMarch.Presentation.PlayModeTests
         {
             View.UseTestSlot();
             Press("shipyard");
-            Press("partX");
+            Press("bench1");
+            Press("tool3");
             yield return null;
             var grid=View.GetComponentInChildren<ShipyardGrid>();
             Assert.AreEqual(BindResult.Applied,GameInput.Bind(GameCommand.Select,"T",out _));

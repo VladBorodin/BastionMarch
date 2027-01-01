@@ -127,13 +127,13 @@ namespace BastionMarch.Simulation.Combat
             private OpSurface _surface;
             private OpOutline _shape;
 
-            internal Sweep(OpTrajectory shot,int age,OpPose target)
+            internal Sweep(OpTrajectory shot,int age,OpPose target,bool wholeFlight=false)
             {
                 _origin=target.Local(shot.At(age));
                 var movement=new OpPoint(shot.Instant ? 0 : target.Velocity,0);
                 _velocity=target.LocalVector(shot.Tangent(age)-movement);
                 _halfAcceleration=.5*target.LocalVector(shot.Acceleration);
-                _limit=Math.Min(1,shot.Duration-age);
+                _limit=wholeFlight ? shot.Duration-age : Math.Min(1,shot.Duration-age);
                 _incidence=-1;
                 _panel=-1;
                 _station=_room=-1;
@@ -177,7 +177,7 @@ namespace BastionMarch.Simulation.Combat
             {
                 foreach (var panel in hull.Panels)
                 {
-                    if ((ownMount.HasValue || station!=null) && panel.Hp<=0) continue;
+                    if (!hull.Tactical && (ownMount.HasValue || station!=null) && panel.Hp<=0) continue;
                     Test(panel.Start,panel.End,panel.Normal,OpRole.Hull,panel.Id);
                 }
                 foreach (var role in Fixtures)
@@ -186,6 +186,10 @@ namespace BastionMarch.Simulation.Combat
                     if (role==ownMount || !Bounds(hull,role,out var low,out var high)) continue;
                     Box(low,high,role,-1,role==OpRole.Turret ? 0 : role==OpRole.Gun ? 1 : -1);
                 }
+                // The check at launch has a source mount. A real hit trace
+                // has none, even if the enemy has an identical station ID.
+                // Keep the entire structural grid solid after armour loss.
+                if (hull.Tactical && (ownMount.HasValue || station!=null)) return;
                 if (hull.DetailedMounts)
                 {
                     Equipment(hull,station);
@@ -316,7 +320,7 @@ namespace BastionMarch.Simulation.Combat
             double radius=station?.Spec!=null ? BarrelRadius(station) : bow ? .175 : .29;
             // Near a bridge a long bow tube can enter the parapet before
             // its muzzle. A projectile sweep starting there misses the entry.
-            if(field && station?.Spec?.Bow==true)
+            if(field && (hull.Tactical || station?.Spec?.Bow==true))
                 foreach(var obstacle in OpField.Cover)
                 {
                     var left=new OpPoint(obstacle.Left,obstacle.Height);
@@ -329,7 +333,7 @@ namespace BastionMarch.Simulation.Combat
                 }
             foreach (var panel in hull.Panels)
             {
-                if (panel.Hp<=0) continue;
+                if (!hull.Tactical && panel.Hp<=0) continue;
                 if ((station?.InBow ?? bow) && panel.RoomId==(station?.RoomId ?? hull.Bow.RoomId) &&
                     panel.Normal.X>.99) continue;
                 if (Distance(start,end,panel.Start,panel.End)<radius-Epsilon) return false;
@@ -345,9 +349,9 @@ namespace BastionMarch.Simulation.Combat
             if (hull.DetailedMounts)
             {
                 station??=bow ? hull.Bow : hull.Roof;
-                if (BlockedByEquipment(hull,station,start,end,radius)) return false;
+                if (!hull.Tactical && BlockedByEquipment(hull,station,start,end,radius)) return false;
             }
-            else if (field)
+            else if (field && !hull.Tactical)
                 for(int i=2;i<hull.Posts.Count;i++)
                 {
                     var post=hull.Posts[i];
@@ -356,7 +360,11 @@ namespace BastionMarch.Simulation.Combat
                     if (Clip(start,delta,post.Pivot-extent,post.Pivot+extent,out var entry,out var exit)
                         && entry<1 && exit>0) return false;
                 }
-            var sweep=new Sweep(shot,0,pose);
+            // A steep short shot can clear the muzzle and fall onto our
+            // own deck two phases later. Use the complete candidate flight
+            // against the launch pose and its planned straight motion. Real
+            // impacts still use one fresh target pose per phase.
+            var sweep=new Sweep(shot,0,pose,wholeFlight:hull.Tactical);
             sweep.Scan(hull,field,mount,station);
             return !sweep.Hit;
         }

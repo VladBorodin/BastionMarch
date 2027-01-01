@@ -30,7 +30,9 @@ namespace BastionMarch.Presentation.PlayModeTests
 
         private OperationHull Arrive()
         {
-            Press("start");
+            Press("commissionStock");
+            Assert.That(View.Hull.Tactical,Is.True);
+            Press("ai");
             Press("depart");
             Press("arrive");
             Assert.That(View.Planning,Is.True);
@@ -40,7 +42,7 @@ namespace BastionMarch.Presentation.PlayModeTests
         [UnityTest]
         public IEnumerator MapFilesSwitchLanguageWithoutChangingTheSelectedPersonOrTheClock()
         {
-            Press("start");
+            Press("commissionStock");
             var hull=View.Run.Player;
             var member=hull.Crew.Team(9).People[1];
             Press("files");
@@ -91,10 +93,10 @@ namespace BastionMarch.Presentation.PlayModeTests
             Press("opTaskRepair");
             CheckTranslations();
             Press("opPersonnelClose");
-            Press("go");
+            Press("execute");
             Assert.That(View.Playing,Is.True);
             Assert.That(Command("files").IsInteractable(),Is.False);
-            View.AdvancePlayback(10);
+            View.AdvancePlayback(12*View.PhaseDuration/View.Speed);
             Assert.That(View.Planning && !View.Playing,Is.True);
             Assert.That(workshop.Hp,Is.GreaterThan(before));
             Assert.That(hull.Kits,Is.LessThan(kits));
@@ -135,9 +137,12 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.That(hull.Crew.Memorial.Single(),Is.SameAs(dead));
             Assert.That(wounded.Health,Is.EqualTo(OpHealth.Severe));
             CheckTranslations();
+            Press("staffAlarm");
+            Assert.That(hull.Alarm,Is.True);
+            Assert.That(hull.Tick,Is.Zero);
             Press("opPersonnelClose");
-            Press("go");
-            View.AdvancePlayback(10);
+            Press("execute");
+            View.AdvancePlayback(12*View.PhaseDuration/View.Speed);
             Assert.That(wounded.Health is OpHealth.Stable or OpHealth.Patient,Is.True);
             Press("files");
             Press("opPersonnelMemorial");
@@ -146,9 +151,46 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [UnityTest]
+        public IEnumerator ReliefToggleAndFoamBankReadOneStateAcrossFilesAndCombat()
+        {
+            var hull=Arrive();
+            Press("frontView1");
+            Press("safety");
+            Assert.That(hull.Alarm,Is.False);
+            Press("damageAlarm");
+            Assert.That(hull.Alarm,Is.True);
+            Press("files");
+            CheckTranslations();
+            Press("staffAlarm");
+            Assert.That(hull.Alarm,Is.False);
+            Press("opPersonnelClose");
+            Assert.That(hull.Tick,Is.Zero);
+            var bank=hull.Find(OpRole.Suppression);
+            var magazine=hull.Find(OpRole.Magazine);
+            var station=View.GetComponentsInChildren<UnityEngine.SpriteRenderer>()
+                .Single(x=>x.name=="Station" && x.transform.parent.name=="Operation Suppression");
+            var full=station.sprite;
+            hull.Damage(magazine,0,3);
+            Press("execute");
+            Assert.That(Command("damageAlarm").IsInteractable(),Is.False);
+            View.AdvancePlayback(.6*View.PhaseDuration/View.Speed);
+            Assert.AreEqual(OperationHull.FoamCapacity-1,hull.FoamAt(bank.Id));
+            Assert.That(hull.Spraying(magazine.Id),Is.True);
+            Assert.That(station.sprite,Is.Not.SameAs(full));
+            Assert.That(hull.Fuse,Is.Zero);
+            View.AdvancePlayback(12*View.PhaseDuration/View.Speed);
+            Press("files");
+            Press("opPersonnelLog");
+            Press("opLogCrew");
+            CheckTranslations();
+            Assert.AreEqual(1,hull.Events.Count(e=>e.Code=="crewFoam"));
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator RefitKeepsTheOriginalDeathStationInTheMemorialAndTheDossier()
         {
-            Press("front");
+            Press("commissionStock");
             var hull=View.Hull;
             hull.Damage(hull.Find(OpRole.Workshop),70);
             var dead=hull.Crew.Memorial.Single();

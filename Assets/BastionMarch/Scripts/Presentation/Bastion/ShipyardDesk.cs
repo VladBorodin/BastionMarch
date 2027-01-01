@@ -16,7 +16,6 @@ namespace BastionMarch.Presentation.Bastions
         private readonly ShipyardGrid _grid;
         private readonly Dictionary<string,Text> _text=new();
         private readonly Image[] _gauges=new Image[3];
-        private readonly string[] _groups={"XSDGFB","CORAKJ","TNYUML","WHPVQ","IEZ"};
         private static readonly RangeWeapon[] Bow={RangeWeapon.Laser,RangeWeapon.Plasma,RangeWeapon.MachineGun};
         private static string T(string key,params object[] args)=>BastionTexts.Ui("yard."+key,args);
         private static string O(string key,params object[] args)=>BastionTexts.Ui("op."+key,args);
@@ -68,24 +67,6 @@ namespace BastionMarch.Presentation.Bastions
             Add(top,"closeYard",1468,14,116,44,Back);
 
             var left=Block(_editor,"Tool chest",14,14,263,798,Slate).rectTransform;
-            var classic=_classic=Slot(left,"Original catalogue",0,0,263,798);
-            Add(classic,"upgradeYard",11,10,240,41,Upgrade);
-            int yy=58;
-            for(int i=0;i<_groups.Length;i++)
-            {
-                Field(classic,"grp"+i,13,yy,238,25,15,Brass,true);
-                yy+=27;
-                int j=0;
-                foreach(char k in _groups[i])
-                {
-                    int x=11+j%2*124,y=yy+39*(j/2);
-                    string name="part"+k;
-                    AddPart(classic,name,k,x,y,116,34);
-                    j++;
-                }
-                yy+=39*((j+1)/2)+3;
-            }
-            Field(classic,"required",14,753,233,40,15,Muted);
             BuildCatalogue(left);
 
             var bench=Block(_editor,"Draft",289,14,971,798,Slate).rectTransform;
@@ -121,16 +102,17 @@ namespace BastionMarch.Presentation.Bastions
                 axis.text=((char)('A'+i)).ToString();
                 _grid.DeckLabels[i]=axis;
             }
-            var layers=new[]{170,165,169,135};
+            var layers=new[]{136,145,145,96,135};
             int edge=10;
-            for(int j=0;j<4;j++)
+            for(int j=0;j<layers.Length;j++)
             {
                 int layer=j;
                 Add(bench,"sheet"+j,edge,461,layers[j],37,()=>Sheet(layer));
                 edge+=layers[j]+5;
             }
             Field(bench,"pointer",edge+5,460,954-edge,39,16,Mint,true,TextAnchor.MiddleRight);
-            var info=Block(bench,"Specification",10,507,951,112,Panel).rectTransform;
+            var info=_specification=Block(bench,"Specification",10,507,951,112,Panel).rectTransform;
+            BuildSectorCard(bench);
             Field(info,"item",13,3,436,37,21,Brass,true);
             Field(info,"partData",448,4,488,35,17,Letter,true,TextAnchor.MiddleRight);
             Field(info,"use",13,39,922,34,18,Letter);

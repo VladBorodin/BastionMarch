@@ -142,7 +142,7 @@ namespace BastionMarch.Presentation.Bastions
                                 _machines.Add(new Fitting(this, bay, null, 1, room.Width - 1, 1));
                             continue;
                         case OpRole.Shaft:
-                        case OpRole.Hangar: continue;
+                        case OpRole.Hangar when !_hull.Tactical: continue;
                     }
                     int at = 0;
                     while (at < room.Width)
@@ -211,6 +211,7 @@ namespace BastionMarch.Presentation.Bastions
                         ? (ModuleDefinitionIds.StandardAmmoStorage, 2) : (ShowcaseInterior.LockerId, 1);
                     case OpRole.Hospital: return (FirstMarchCatalog.HospitalId, 2);
                     case OpRole.Pump: return (ConvoyEquipment.PumpId, 1);
+                    case OpRole.Suppression: return (ShowcaseInterior.FoamId, 1);
                     case OpRole.Vent: return (FirstMarchCatalog.VentId, 2);
                     case OpRole.Workshop: return (ModuleDefinitionIds.StandardRepairBay, 2);
                     case OpRole.Battery: return (ConvoyEquipment.BankId, 1);
@@ -219,6 +220,9 @@ namespace BastionMarch.Presentation.Bastions
                     case OpRole.Assault: return (ShowcaseInterior.ArmouryId, 1);
                     case OpRole.Engineers: return (ShowcaseInterior.ForgeId, 1);
                     case OpRole.Scouts: return (ShowcaseInterior.ScoutId, 1);
+                    case OpRole.Hangar: return (ShowcaseInterior.MotorId, 1);
+                    case OpRole.Scanner: return (at % 2 == 0 ? ShowcaseInterior.CollectorId : ShowcaseInterior.ResolverId, 1);
+                    case OpRole.Radar when _hull.Tactical: return (ShowcaseInterior.RadarId, 1);
                     case OpRole.Gun when _hull.Design != null && room.Id == _hull.Bow.RoomId &&
                         !_hull.Bow.Light && at == room.Width - 1: return (ModuleDefinitionIds.BeamWeaponPlatform, 1);
                     case OpRole.Gun: return at == room.Width - 1
@@ -264,14 +268,22 @@ namespace BastionMarch.Presentation.Bastions
                 {
                     bool live = powered && _room.Live;
                     bool stores = _room.Stocked || _room.Missiles > _slot;
-                    int key = _room.Condition + (live ? 1000 : 0) + (stores ? 2000 : 0);
+                    if (_id == ShowcaseInterior.MotorId)
+                    {
+                        _art.enabled = _room.Parked(_slot);
+                        if (!_art.enabled) return;
+                        stores = _room.InRepair(_slot);
+                    }
+                    int key = _room.Condition + (live ? 1000 : 0) + (stores ? 2000 : 0) + 4000 * _room.Foam;
                     if (key == _key) return;
                     _key = key;
                     _art.sprite = _id switch
                     {
                         null => view._kit.IsolationPanel(live),
+                        ShowcaseInterior.FoamId => view._kit.FoamStation(_room.Foam, live),
                         ModuleDefinitionIds.StandardAmmoStorage => view._kit.Get(_id, _native, live, stores),
-                        ShowcaseInterior.LockerId or ShowcaseInterior.ShieldId or
+                        ShowcaseInterior.LockerId or ShowcaseInterior.ShieldId or ShowcaseInterior.MotorId or
+                            ShowcaseInterior.CollectorId or ShowcaseInterior.ResolverId or ShowcaseInterior.RadarId or
                             ShowcaseInterior.SiloHead or ShowcaseInterior.SiloBody or ShowcaseInterior.SiloTail =>
                             view._kit.SpecialBay(_id, live, stores),
                         ShowcaseInterior.HoistId or ShowcaseInterior.ArmouryId or

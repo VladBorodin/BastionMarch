@@ -1,3 +1,4 @@
+using BastionMarch.Simulation.Bastions;
 using BastionMarch.Simulation.Combat;
 using BastionMarch.Simulation.Crew;
 using UnityEngine;
@@ -28,6 +29,8 @@ namespace BastionMarch.Presentation.Bastions
                 private readonly BrigadeType _trade;
                 private OpHealth _health;
                 private bool _visible, _carried, _specialist, _left;
+                private bool _betweenDecks;
+                private Party _carrier;
                 private int _room, _from, _index;
                 private Vector2 _start, _end;
                 private float _portal, _length, _offset;
@@ -45,14 +48,17 @@ namespace BastionMarch.Presentation.Bastions
                 internal void Read(Interior view)
                 {
                     _health = _member.Health;
+                    bool previouslyVisible = _visible;
                     _visible = !_member.Outside && !view._living.IsResting(_member) && (_member.Alive ||
                         _member.DeathTick == view._hull.Tick && _member.DeathSortie == view._hull.Crew.Sorties);
                     _specialist = _carried = false;
+                    _betweenDecks = false;
+                    _carrier = null;
                     if (!_visible) return;
                     _room = _member.Room;
                     _from = _member.From;
                     _index = view._bays[_room].Occupants++;
-                    _start = view._tick >= 0 ? _end : Local(view._bays[_from].Room.Center);
+                    _start = previouslyVisible && view._tick >= 0 ? _end : Local(view._bays[_from].Room.Center);
                     if (_member.Ready) _team.Enlist(this, _room);
                 }
 
@@ -76,25 +82,45 @@ namespace BastionMarch.Presentation.Bastions
                     _specialist = work;
                 }
 
-                internal void Lift() => _carried = true;
+                internal void Lift(Party carrier)
+                {
+                    _carried = true;
+                    _carrier = carrier;
+                }
 
                 internal void Route(Interior view)
                 {
                     if (!_visible) return;
                     if (_from == _room && view._tick < 0) _start = _end;
                     _portal = _start.x;
-                    if (_from != _room)
+                    var crossing = (_carrier ?? _team).Roster;
+                    bool travel = (_carried || _member.Ready) && crossing.Room == _room && crossing.InTransit;
+                    int destination = travel ? crossing.TransitTo : _room;
+                    if (travel && !crossing.LadderSide.HasValue)
+                    {
+                        var next = view._bays[destination].Room;
+                        float offset = Mathf.Clamp(_end.x - (float)view._bays[_room].Room.Center.X, -.91f, .91f);
+                        _end = Vector2.Lerp(_start, Local(next.Center) + Vector2.right * offset,
+                            1f / (crossing.TransitLength - crossing.TransitStep + 1));
+                    }
+                    if (_from != destination)
                     {
                         foreach (var door in view._doors)
                         {
                             var w = door.Wall;
-                            if (!(w.A == _from && w.B == _room || w.B == _from && w.A == _room)) continue;
+                            if (!(w.A == _from && w.B == destination || w.B == _from && w.A == destination)) continue;
                             _portal = (float)(w.Start.X + w.End.X) * .5f;
                             // An open vertical shaft has two escape ladders.
                             // Reserve the middle for the actual travelling car.
                             if (w.MaxHp == 0 && w.Passage && w.Start.Y == w.End.Y)
-                                _portal += (_start.x < _portal ? -1 : 1) *
+                                _portal += (crossing.LadderSide.HasValue ?
+                                    crossing.LadderSide == CargoShaftSide.Left ? -1 : 1 : _start.x < _portal ? -1 : 1) *
                                     (float)(w.End.X - w.Start.X) * CargoShaftProjection.LadderAxis;
+                            if (travel && crossing.LadderSide.HasValue)
+                            {
+                                _betweenDecks = true;
+                                _end = new Vector2(_portal, (float)w.Start.Y + (_index % 3 - 1) * .29f);
+                            }
                             break;
                         }
                     }
@@ -151,10 +177,12 @@ namespace BastionMarch.Presentation.Bastions
                     if (_from != _room && !_carried)
                         t = Mathf.Clamp01((t - _offset) / Mathf.Max(.79f, 1 - _offset));
                     At = Travel(t, out bool ladder, out bool left);
+                    if (_betweenDecks && t >= 1) ladder = true;
                     bool across = false;
                     foreach (var hoist in view._hoists)
                     {
-                        if (_health is OpHealth.Fit or OpHealth.Light && hoist.Carries(_member.Team, _room) &&
+                        if ((_carried || _health is OpHealth.Fit or OpHealth.Light) &&
+                            hoist.Carries(_member.Team, _member.Id, _room, _carried) &&
                             (_from == _room || _start.y != _end.y || t >= 1))
                         {
                             Ride(view, hoist);
@@ -170,7 +198,7 @@ namespace BastionMarch.Presentation.Bastions
                         return;
                     }
                     float opacity = CargoShaftProjection.Opacity(view._shaftCutaway, across && !ladder);
-                    bool moving = t < 1 && _length > .14f;
+                    bool moving = _betweenDecks || t < 1 && _length > .14f;
                     bool prone = _health != OpHealth.Fit && _health != OpHealth.Light;
                     bool work = !moving && _specialist;
                     bool shortPose = !prone && !work && (moving || _health == OpHealth.Light ||
@@ -188,7 +216,9 @@ namespace BastionMarch.Presentation.Bastions
                     }
                     else if (moving)
                     {
-                        int phase = Mathf.FloorToInt(_length * t * (ladder ? 23.6f : 10.77f));
+                        float pace = view._hull.Tactical ? 8.15f : 10.77f;
+                        int phase = Mathf.FloorToInt(_length * t * (ladder ? 23.6f : pace));
+                        if (ladder && _start.y > _end.y) phase = -phase;
                         _figure.sprite = view._wardrobe.Preview(ladder, phase);
                     }
                     else if (work)
@@ -235,7 +265,8 @@ namespace BastionMarch.Presentation.Bastions
                     _figure.enabled = view._shaftCutaway;
                     if (!_figure.enabled) return;
                     int row = _index / 3 % 2;
-                    _figure.sprite = view._kit.DeckHand(_trade, false, _member.Id % 3);
+                    _figure.sprite = _carried ? view._kit.Casualty(_health, true) :
+                        view._kit.DeckHand(_trade, false, _member.Id % 3);
                     _figure.transform.localPosition = new Vector3(At.x, At.y - row * .127f, -1.114f);
                     _figure.transform.localScale = Vector3.one * (1.016f - row * .105f);
                     _figure.sortingOrder = 4 + row;
@@ -251,8 +282,10 @@ namespace BastionMarch.Presentation.Bastions
                 private int _attending, _room, _target;
                 private Person _patient, _aid;
                 private Vector2 _workAt;
+                private bool _fromDoor;
                 internal OpDuty Duty { get; private set; }
                 internal BrigadeType Trade { get; }
+                internal OpTeam Roster => _team;
 
                 internal Party(OpTeam team)
                 {
@@ -261,7 +294,7 @@ namespace BastionMarch.Presentation.Bastions
                     Trade = team.Role switch
                     {
                         OpRole.Command or OpRole.Helm => BrigadeType.Officer,
-                        OpRole.Radio or OpRole.Radar or OpRole.Scouts => BrigadeType.Signal,
+                        OpRole.Radio or OpRole.Radar or OpRole.Scanner or OpRole.Scouts => BrigadeType.Signal,
                         OpRole.Assault => BrigadeType.Assault,
                         OpRole.Engine => BrigadeType.Driver,
                         OpRole.Hospital => BrigadeType.Medical,
@@ -282,6 +315,12 @@ namespace BastionMarch.Presentation.Bastions
                     _aid = _team.Assisted > 0 ? view._crew[_team.Assisted - 1] : null;
                     _workAt = _team.SealSite != null ? Local(_team.SealSite.Point)
                         : Local(view._bays[_target].Room.Center) + new Vector2(.185f, -.268f);
+                    var target = view._bays[_target].Room;
+                    var bay = view._bays[_room].Room;
+                    _fromDoor = view._hull.Tactical && Duty == OpDuty.FightFire && bay.Role != OpRole.Pump &&
+                        target.Y == bay.Y && (target.Max.X == bay.Min.X || target.Min.X == bay.Max.X);
+                    if (_fromDoor)
+                        _workAt.x = target.X < bay.X ? (float)bay.Min.X - .64f : (float)bay.Max.X + .64f;
                 }
 
                 internal void Enlist(Person person, int room)
@@ -297,7 +336,7 @@ namespace BastionMarch.Presentation.Bastions
                     {
                         float x = Mathf.Clamp(_patient.Location.x, (float)bay.Min.X + 1.03f, (float)bay.Max.X - 1.03f);
                         _patient.Place(view, x, false, false);
-                        _patient.Lift();
+                        _patient.Lift(this);
                         _present[0].Place(view, x - .67f, false, false);
                         _present[1].Place(view, x + .67f, true, false);
                         return;
@@ -307,6 +346,7 @@ namespace BastionMarch.Presentation.Bastions
                     {
                         if (_aid != null) _workAt = _aid.Location;
                         float x = _room != _target ? (float)bay.Center.X : _workAt.x;
+                        if (_fromDoor) x = _workAt.x < x ? (float)bay.Min.X : (float)bay.Max.X;
                         bool left = x < bay.Center.X;
                         _present[0].Place(view, x + (left ? .732f : -.732f), left, true);
                         if (_attending > 1)
@@ -315,7 +355,8 @@ namespace BastionMarch.Presentation.Bastions
                     else if (Duty is OpDuty.Move or OpDuty.Evacuate)
                     {
                         for (int i = 0; i < _attending; i++)
-                            _present[i].Place(view, _present[i].Location.x, i % 2 != 0, false, i * .052f);
+                            _present[i].Place(view, _present[i].Location.x, i % 2 != 0, false,
+                                view._hull.Tactical && _team.InTransit ? 0 : Mathf.Min(.21f, i * .052f));
                     }
                 }
             }

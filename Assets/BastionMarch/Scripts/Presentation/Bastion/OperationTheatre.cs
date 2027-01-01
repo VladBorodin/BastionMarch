@@ -223,7 +223,7 @@ namespace BastionMarch.Presentation.Bastions
             float roof=Mathf.Lerp(pose.East ? _enemyRoof : _roof,(float)h.Roof.Angle,swing);
             float gun=Mathf.Lerp(pose.East ? _enemyGun : _gun,(float)h.Bow.Angle,swing);
             bool live=game.Playing && game.Progress>=.15f;
-            float age=live ? t*(float)BastionOperation.PhaseSeconds : 10;
+            float age=live ? t*(float)game.PhaseDuration : 10;
             bool observe=!game.Playing || live && t+1e-6>=(pose.East ? b.EnemyReveal : b.Reveal);
             model.Sample(time,distance,roof,gun,h.Roof.Status=="fired" ? age : 10,
                 h.Bow.Status=="fired" ? age : 10,h.Bow.Weapon,game.Cutaway,game.Effects,
