@@ -57,6 +57,39 @@ namespace BastionMarch.Presentation.PlayModeTests
         }
 
         [UnityTest]
+        public IEnumerator PatrolReturnButtonAndCancelKeepTheRouteAndRespectTheMenu()
+        {
+            Press("commissionStock");
+            Press("depart");
+            Press("arrive");
+            Press("recce");
+            Press("searchArea");
+            string initial=View.Run.Save();
+            var order=View.Order;
+            for(int i=0;i<2;i++)
+            {
+                yield return null;
+                var text=Command("vehicle").GetComponentInChildren<Text>().text;
+                Assert.That(text,Does.StartWith(BastionTexts.Ui("op.toBastion")));
+                Assert.That(text,Does.Not.Contain("[key:"));
+                Assert.AreSame(Command("vehicle").gameObject,FirstHit(Center("vehicle")));
+                Press("vehicle");
+                Assert.IsTrue(Command("v1").isActiveAndEnabled);
+                Assert.IsFalse(View.FollowingScout);
+                Press("recce");
+                Press("language");
+            }
+            Press("settings");
+            yield return Tap(Key.Escape);
+            Assert.IsTrue(View.FollowingScout);
+            yield return Tap(Key.Escape);
+            Assert.IsFalse(View.FollowingScout);
+            Assert.AreEqual(order.Scout,View.Order.Scout);
+            Assert.AreEqual(order.ScoutX,View.Order.ScoutX);
+            Assert.AreEqual(initial,View.Run.Save());
+        }
+
+        [UnityTest]
         public IEnumerator AlarmShortcutHonoursModalInputAndOrderBoundaries()
         {
             Assert.AreEqual("R",GameInput.Token(GameCommand.DamageAlarm));

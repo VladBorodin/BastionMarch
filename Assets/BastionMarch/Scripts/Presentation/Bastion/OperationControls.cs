@@ -148,6 +148,7 @@ namespace BastionMarch.Presentation.Bastions
         private void Choose(int station)
         {
             _station=station>=_game.Hull.Posts.Count ? Pilot : station;
+            if(_station==Pilot) _expanded=false;
             _game.Confirm=false;
             _game.Notice=null;
             _game.Refresh();
@@ -183,7 +184,16 @@ namespace BastionMarch.Presentation.Bastions
                 {
                     int x=Mathf.RoundToInt(mark.x/Span*OpField.Length);
                     var intel=_game.Bulletin;
-                    if(intel.PatrolX is decimal own && Mathf.Abs(ProjectX((double)own)-mark.x)<14 && -mark.y>30)
+                    // Use the rendered hull, including its motion between phases.
+                    // Keep the lower row available for a patrol under the hull.
+                    var hull=_ours.rectTransform;
+                    var hit=hull.rect;
+                    hit.xMin-=4;
+                    hit.xMax+=4;
+                    hit.yMax+=4;
+                    if(hit.Contains(mark-hull.anchoredPosition))
+                        Choose(Pilot);
+                    else if(intel.PatrolX is decimal own && Mathf.Abs(ProjectX((double)own)-mark.x)<14 && -mark.y>30)
                         Choose(Scout);
                     else if(intel.EnemyPatrolX is decimal enemy && Mathf.Abs(ProjectX((double)enemy)-mark.x)<14 && -mark.y>30)
                         Choose(_game.Hull.Posts.FirstOrDefault(p=>p.Intercepts)?.Id ?? Scout);

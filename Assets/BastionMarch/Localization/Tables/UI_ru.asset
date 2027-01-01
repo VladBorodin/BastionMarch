@@ -8063,6 +8063,14 @@ MonoBehaviour:
     m_Localized: "Цель потеряна. Нужен дозор или огонь по зоне."
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371491940
+    m_Localized: "К бастиону"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491941
+    m_Localized: "К бастиону\n[key:Cancel]"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:

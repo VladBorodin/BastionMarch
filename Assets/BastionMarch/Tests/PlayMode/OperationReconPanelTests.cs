@@ -39,6 +39,87 @@ namespace BastionMarch.Presentation.PlayModeTests
             Assert.IsTrue(View.Planning);
         }
 
+        private void ClickStrip(string name,float x=.5f,float y=.5f)
+        {
+            Canvas.ForceUpdateCanvases();
+            var strip=View.GetComponentsInChildren<RectTransform>().Single(r=>r.name=="Fire line");
+            var item=name==strip.name ? strip : (RectTransform)strip.Find(name);
+            Assert.IsTrue(item.GetComponent<Image>().isActiveAndEnabled,name);
+            var position=item.TransformPoint(Rect.NormalizedToPoint(item.rect,new Vector2(x,y)));
+            View.PointAt(RectTransformUtility.WorldToScreenPoint(View.ViewCamera,position));
+        }
+
+        [UnityTest]
+        public IEnumerator CarrierAndBastionMarkersSelectDifferentRowsWithoutReissuingOrders()
+        {
+            Press("commissionStock");
+            Press("ai");
+            Press("depart");
+            Press("arrive");
+            Press("clock");
+            while(View.Order.Phases>1) Press("shorter");
+            Press("recce");
+            for(int i=0;i<4 && View.Order.Kit!=EngineerMission.Carrier;i++) Press("unit");
+            Assert.AreEqual(EngineerMission.Carrier,View.Order.Kit);
+            ClickStrip("Fire line",.42f,.8f);
+            Assert.AreEqual(2100,View.Order.ScoutX);
+            Assert.AreEqual(ScoutOrder.Send,View.Order.Scout);
+            Execute();
+            Assert.IsTrue(View.OnPatrol);
+            var battle=View.Run.Battle;
+            Assert.AreEqual(EngineerMission.Carrier,battle.Intel.Mission);
+            Assert.AreEqual(1,battle.Tick);
+            string save=View.Run.Save();
+            // The first step is still under the ship's map footprint.
+            ClickStrip("Own vehicle");
+            Assert.IsFalse(View.FollowingScout);
+            Assert.IsTrue(Command("v1").isActiveAndEnabled);
+            ClickStrip("Recon");
+            Assert.IsTrue(View.OnPatrol);
+            Assert.AreEqual(ScoutOrder.Keep,View.Order.Scout);
+            Assert.AreEqual(2100,battle.LastOrder.ScoutX);
+            Assert.AreEqual(save,View.Run.Save());
+            Press("clock");
+            while(View.Order.Phases<8) Press("longer");
+            Press("recce");
+            Press("execute");
+            ClickStrip("Own vehicle");
+            Assert.IsTrue(View.Playing && !View.OnPatrol);
+            Press("recce");
+            Press("execute");
+            Assert.IsTrue(View.Paused && View.OnPatrol);
+            int tick=battle.Tick;
+            ClickStrip("Own vehicle");
+            Assert.IsTrue(View.Paused && !View.OnPatrol);
+            Assert.AreEqual(tick,battle.Tick);
+            Press("execute");
+            View.AdvancePlayback(8.1*View.PhaseDuration/View.Speed);
+            Assert.IsTrue(View.Planning);
+            ClickStrip("Recon");
+            Assert.IsTrue(View.OnPatrol);
+            ClickStrip("Fire line",.61f,.8f);
+            Assert.AreEqual(3050,View.Order.ScoutX);
+            save=View.Run.Save();
+            Readable();
+            var path=Evidence("CarrierReturn");
+            yield return null;
+            yield return ShowcaseRecording.Frame(View.ViewCamera,path,"01-carrier",1600,900);
+            ClickStrip("Own vehicle",.92f);
+            Assert.IsFalse(View.OnPatrol);
+            Assert.AreEqual(ScoutOrder.Send,View.Order.Scout);
+            Assert.AreEqual(3050,View.Order.ScoutX);
+            Assert.AreEqual(EngineerMission.Carrier,View.Order.Kit);
+            Assert.IsTrue(Command("v1").IsInteractable());
+            yield return null;
+            yield return ShowcaseRecording.Frame(View.ViewCamera,path,"02-bastion",1600,900);
+            Press("station0");
+            var post=View.Order.GetPost(0);
+            ClickStrip("Own vehicle");
+            Assert.AreEqual(post,View.Order.GetPost(0));
+            Assert.IsTrue(Command("v1").isActiveAndEnabled);
+            Assert.AreEqual(save,View.Run.Save());
+        }
+
         [UnityTest]
         public IEnumerator GarageEmptiesAndTheSameTeamReturnsAfterRecall()
         {

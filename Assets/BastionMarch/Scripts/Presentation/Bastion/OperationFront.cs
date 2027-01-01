@@ -151,7 +151,9 @@ namespace BastionMarch.Presentation.Bastions
                 _buttons["newer"].button.interactable=false;
             }
             else UpdateRadio();
-            Key("vehicle",T("vehicle"),_station==Pilot ? Brass : Face);
+            if(_station==Scout)
+                Key("vehicle",T(GamePreferences.Hints && !_expanded ? "toBastionKey" : "toBastion"),Mint);
+            else Key("vehicle",T("vehicle"),_station==Pilot ? Brass : Face);
             for(int j=0;j<_readouts.Length;j++)
             {
                 string key="station"+j;

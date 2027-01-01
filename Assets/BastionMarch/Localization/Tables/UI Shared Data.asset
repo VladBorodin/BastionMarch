@@ -7943,6 +7943,14 @@ MonoBehaviour:
     m_Key: op.needSpotter
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371491940
+    m_Key: op.toBastion
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491941
+    m_Key: op.toBastionKey
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

@@ -7970,6 +7970,14 @@ MonoBehaviour:
     m_Localized: "Contact lost. Send a patrol or use area fire."
     m_Metadata:
       m_Items: []
+  - m_Id: 8028773371491940
+    m_Localized: "To bastion"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8028773371491941
+    m_Localized: "To bastion\n[key:Cancel]"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds:
